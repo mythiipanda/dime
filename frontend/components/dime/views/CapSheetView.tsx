@@ -941,7 +941,7 @@ export default function CapSheetView({
             <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
-                  <col className={moves.length === 0 ? "w-[196px] sm:w-[220px]" : "w-[196px] sm:w-[208px]"} />
+                  <col className={moves.length === 0 ? "w-[208px] sm:w-[240px]" : "w-[200px] sm:w-[232px]"} />
                   {seasons.map((season) => (
                     <col key={season} />
                   ))}
@@ -987,17 +987,11 @@ export default function CapSheetView({
                             name={player.player}
                           />
                           <span className="min-w-0">
-                            <span
-                              className="block truncate text-ui leading-5 text-ink"
-                              title={player.player}
-                            >
+                            <span className="block text-ui leading-5 text-ink">
                               {player.player}
                             </span>
                             {contractTypeLine(player.contract_type) && (
-                              <span
-                                className="block truncate text-meta leading-4 text-ink-2"
-                                title={contractTypeLine(player.contract_type) ?? undefined}
-                              >
+                              <span className="block text-meta leading-4 text-ink-2">
                                 {contractTypeLine(player.contract_type)}
                               </span>
                             )}
