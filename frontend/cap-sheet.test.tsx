@@ -885,6 +885,9 @@ test("option toggle naming follows the action activation performs", async () => 
 test("signing form labels the inputs and the primary action ignores an empty submission", async () => {
   const mounted = await mountCapSheet();
   try {
+    const disclosure = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-expanded") !== null) as HTMLButtonElement;
+    assert.ok(disclosure, "the collapsed scenario rail offers an Add signing disclosure");
+    await click(disclosure);
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
     const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
     const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
@@ -894,8 +897,10 @@ test("signing form labels the inputs and the primary action ignores an empty sub
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
     assert.match(amountInput.closest("label")?.textContent ?? "", /\$M\/yr/);
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
+    const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
-    assert.match(mounted.host.textContent ?? "", /No moves yet/, "an empty submission adds no signing move");
+    assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /Payroll after/, "no scenario evaluation appears for an empty submission");
   } finally {
     await mounted.cleanup();
   }
