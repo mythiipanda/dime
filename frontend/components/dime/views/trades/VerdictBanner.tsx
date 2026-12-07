@@ -7,6 +7,32 @@ type VerdictBannerProps = {
   currentVerdict: boolean | null;
 };
 
+function ApronChip({
+  team,
+  apron2,
+  hardCap,
+}: {
+  team: string;
+  apron2: boolean;
+  hardCap?: string | null;
+}) {
+  if (hardCap)
+    return (
+      <span className="rounded bg-red-tint px-1.5 py-0.5 text-meta font-bold text-red">
+        {team} hard-capped at the {hardCap}
+      </span>
+    );
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 text-meta font-bold ${
+        apron2 ? "bg-red-tint text-red" : "bg-orange-tint text-orange"
+      }`}
+    >
+      {team} over {apron2 ? "apron 2" : "apron 1"}
+    </span>
+  );
+}
+
 export function VerdictBanner({
   check,
   verdictDrift,
@@ -39,12 +65,28 @@ export function VerdictBanner({
         </div>
       )}
       {check.state === "ok" && (
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
           <span
-            className={`text-body font-bold ${check.rows.legal ? "text-green" : "text-red"}`}
+            className={`rounded px-2 py-0.5 text-body font-bold ${
+              check.rows.legal
+                ? "bg-green-tint text-green"
+                : "bg-red-tint text-red"
+            }`}
           >
             {check.rows.legal ? "Legal trade" : "Not legal"}
           </span>
+          {check.rows.team_a.over_apron1 && (
+            <ApronChip
+              team={check.rows.team_a.team}
+              apron2={check.rows.team_a.over_apron2}
+            />
+          )}
+          {check.rows.team_b.over_apron1 && (
+            <ApronChip
+              team={check.rows.team_b.team}
+              apron2={check.rows.team_b.over_apron2}
+            />
+          )}
           {check.rows.issues.map((issue, index) => (
             <span key={index} className="text-ink-2">
               {issue}
@@ -59,9 +101,15 @@ export function VerdictBanner({
         </div>
       )}
       {check.state === "ok-legs" && (
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
           <span
-            className={`text-body font-bold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
+            className={`rounded px-2 py-0.5 text-body font-bold ${
+              check.legal === null
+                ? "bg-surface-2 text-ink"
+                : check.legal
+                  ? "bg-green-tint text-green"
+                  : "bg-red-tint text-red"
+            }`}
           >
             {check.legal === null
               ? "Matching cannot be fully determined"
@@ -69,6 +117,16 @@ export function VerdictBanner({
                 ? "Matching passes for every team"
                 : "Matching fails for at least one team"}
           </span>
+          {check.rows
+            .filter((row) => row.over_apron1 || row.over_apron2 || row.hard_cap)
+            .map((row) => (
+              <ApronChip
+                key={row.team}
+                team={row.team}
+                apron2={row.over_apron2 === true}
+                hardCap={row.hard_cap}
+              />
+            ))}
           {check.issues.map((issue, index) => (
             <span key={index} className="text-ink-2">
               {issue}

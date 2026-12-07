@@ -19,17 +19,13 @@ export function PayrollCard({
         <span className=" text-meta tracking-wider text-ink-3">
           payroll
         </span>
-        <span className="">
+        <span className="text-body font-bold tabular-nums text-ink">
           {money(payroll.before)} → {money(payroll.after)}
         </span>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
         <span>out {money(payroll.out)}</span>
         <span>allowed in {money(payroll.allowed)}</span>
-        {payroll.apron1 && (
-          <span className="text-orange">over apron 1</span>
-        )}
-        {payroll.apron2 && <span className="text-red">over apron 2</span>}
       </div>
       <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
       {payroll.tpeCreation && (
