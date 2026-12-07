@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, DataBarScale, type DataBarDomain, type DataBarScaleFormat, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -189,18 +189,26 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
+function metricScaleFormat(key: keyof SeasonLine): DataBarScaleFormat {
+  if (key.endsWith("_pct")) return (value) => `${(value * 100).toFixed(0)}%`;
+  if (key === "net_rating") return (value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`;
+  return (value) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
 function PairedMetricBars({
   entries,
   domain,
   signed,
   leaderIndex,
   tied,
+  scaleFormat,
 }: {
   entries: { label: string; value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
+  scaleFormat: DataBarScaleFormat;
 }) {
   return (
     <div className="grid min-w-0 gap-y-1">
@@ -229,6 +237,11 @@ function PairedMetricBars({
           </div>
         );
       })}
+      <div className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] gap-x-3">
+        <span aria-hidden="true" />
+        <DataBarScale domain={domain} signed={signed} format={scaleFormat} className="mt-0.5 w-full" />
+        <span aria-hidden="true" />
+      </div>
     </div>
   );
 }
@@ -596,6 +609,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
+                                  scaleFormat={metricScaleFormat(metric.key)}
                                 />
                               </td>
                             </tr>
@@ -749,6 +763,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
+                          scaleFormat={metricScaleFormat(metric.key)}
                         />
                       </td>
                     </tr>

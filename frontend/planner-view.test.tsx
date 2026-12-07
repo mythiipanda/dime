@@ -95,7 +95,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
-    assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 4, "sub-scale contract slivers are suppressed");
+    assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
+    assert.ok(host.querySelector('[role="meter"][aria-label*="salary cap"]'), "payroll meters declare the salary-cap reference");
     root.unmount();
   }
   finally {
