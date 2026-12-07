@@ -7,7 +7,6 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
-import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -278,9 +277,9 @@ export default function WarehouseView() {
       </div>
     </div>
 
-    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[280px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+    {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[240px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className="flex flex-col lg:flex-row lg:items-start">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:w-72 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
+      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:w-60 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
         <div className="space-y-0.5 py-3 text-meta text-ink-2">
           <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
           <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
@@ -288,7 +287,7 @@ export default function WarehouseView() {
         {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
           const active = table.name === selected;
           return <li key={table.name}>
-            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-14 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2.5 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
+            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-11 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
               {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${Math.max(2, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
               <span className="relative block min-w-0 break-all font-mono text-meta font-semibold leading-snug text-ink" title={table.name}>{table.name}</span>
               <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
@@ -344,11 +343,11 @@ export default function WarehouseView() {
                   const numeric = isNumericType(column.type);
                   const max = sampleShape.maxima.get(column.name) ?? 0;
                   let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : numeric && typeof raw === "number" ? <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span> : fmtCell(raw);
-                  if (raw != null && numeric && typeof raw === "number" && max > 0) content = <span className="flex min-w-20 items-center justify-end gap-2"><DataBar value={Math.abs(raw)} domain={[0, max]} anchor="right" tone="ink" labelPosition="hidden" className="w-10 shrink-0" trackClassName="h-[2px] bg-inset" barClassName="opacity-30" /><span className="shrink-0 text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span></span>;
                   if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
-                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
+                  const fillPct = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.min(100, (Math.abs(raw) / max) * 100) : 0;
+                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-ink/5" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
