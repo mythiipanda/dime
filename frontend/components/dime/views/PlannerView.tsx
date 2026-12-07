@@ -110,7 +110,7 @@ function SeasonSummary({ block, domain }: { block: ProjectionSeason; domain: Dat
         showScale
         format={formatMoney}
         markers={block.lines ? [{ value: block.lines.cap, label: "cap" }] : []}
-        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(block.lines?.cap ?? 0)} salary cap`}
+        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)}${block.lines ? ` against the ${formatMoney(block.lines.cap)} salary cap` : ""}`}
       />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
