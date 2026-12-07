@@ -125,11 +125,17 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const edgeValue = (color: string | null, value: string, leader: boolean, side: "left" | "right") => (
-    <span className={`flex w-[72px] shrink-0 items-center gap-1.5 whitespace-nowrap text-ui leading-none tabular-nums ${side === "left" ? "justify-end" : "justify-start"}`}>
-      {side === "right" && <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />}
+  const valueTag = (pos: number, color: string | null, abbr: string, value: string, lane: "above" | "below", leader: boolean) => (
+    <span
+      aria-hidden
+      className={`absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
+        lane === "above" ? "bottom-1/2 mb-1" : "top-1/2 mt-1"
+      }`}
+      style={{ left: `${pos}%` }}
+    >
+      <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
+      <span className="font-bold text-ink">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
-      {side === "left" && <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />}
     </span>
   );
   return (
@@ -155,22 +161,22 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               aria-valuemin={r.domain[0]}
               aria-valuemax={r.domain[1]}
               aria-valuenow={value}
-              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-surface"
-              style={{ left: `${pos}%`, borderColor: color ?? undefined }}
+              className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
+              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
           return (
-            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[128px_minmax(0,1fr)_8rem]">
+            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)_8rem]">
               <div className="col-start-1 row-start-1 min-w-0 self-center">
                 <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
                 {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="flex items-center gap-2">
-                  {edgeValue(awayColor, r.fmt(r.away), awayLead, "left")}
-                  <span aria-hidden className="w-7 shrink-0 text-right text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
-                  <div className="relative h-5 min-w-0 flex-1">
-                    <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" />
+                <div className="relative h-9 px-10">
+                  <div className="relative h-full">
+                    <span aria-hidden className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
+                    <span aria-hidden className="absolute left-full top-1/2 ml-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
+                    <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
                     {r.signed && (
                       <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
                         <span className="h-[11px] w-px bg-ink-3" />
@@ -179,15 +185,15 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     {spanWidth > 0.5 && (
                       <span
                         aria-hidden
-                        className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-ink-3"
+                        className="absolute top-1/2 h-[5px] -translate-y-1/2 bg-ink-3"
                         style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                       />
                     )}
                     {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                     {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
+                    {valueTag(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead)}
+                    {valueTag(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead)}
                   </div>
-                  <span aria-hidden className="w-7 shrink-0 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
-                  {edgeValue(homeColor, r.fmt(r.home), homeLead, "right")}
                 </div>
               </div>
               <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
