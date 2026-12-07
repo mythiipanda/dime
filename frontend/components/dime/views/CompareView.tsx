@@ -3,7 +3,7 @@
 import { contractLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
 import { SourceLine } from "@/components/ds/SourceLine";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { moneyMillions } from "@/lib/money";
@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, DataBarScale, type DataBarDomain, type DataBarScaleFormat, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -195,25 +195,28 @@ function PairedMetricBars({
   signed,
   leaderIndex,
   tied,
+  format,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
+  format?: DataBarScaleFormat;
 }) {
   return (
-    <div className="grid min-w-0 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
         return (
-          <div key={index} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3">
+          <Fragment key={index}>
             <DataBar
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
               signed={signed}
-              anchor="right"
+              anchor="left"
+              baseline
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
@@ -222,9 +225,11 @@ function PairedMetricBars({
               labelPosition="hidden"
             />
             <span className={`text-right tabular-nums leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
-          </div>
+          </Fragment>
         );
       })}
+      <DataBarScale domain={domain} signed={signed} format={format} className="mt-0.5" />
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -602,6 +607,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
+                                  format={value => metric.fmt(value)}
                                 />
                               </td>
                             </tr>
@@ -776,6 +782,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
+                          format={value => metric.fmt(value)}
                         />
                       </td>
                     </tr>
