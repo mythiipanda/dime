@@ -83,7 +83,7 @@ export function TradeTeamColumn({
     <div className="flex-1 min-w-0 flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <label
-          className="flex shrink-0 items-center gap-1.5 font-head text-[14px] font-semibold tracking-[-0.01em] text-ink"
+          className="flex shrink-0 items-center gap-1.5 font-head text-body font-semibold tracking-[-0.01em] text-ink"
           htmlFor={`trade-team-${side}`}
         >
           {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}

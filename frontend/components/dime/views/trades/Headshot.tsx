@@ -18,7 +18,7 @@ export function Headshot({
   const color = teamColor(team);
   const box =
     shape === "row"
-      ? "h-[22px] w-[30px] rounded-[4px]"
+      ? "h-[22px] w-[30px] rounded-sm"
       : "size-[18px] rounded-full";
   if (!url || failed) {
     const initials = avatarInitials(name);

@@ -43,7 +43,7 @@ export function RosterAssets({
 }: RosterAssetsProps) {
   return (
     <div className="rounded-card border border-line-soft bg-surface">
-      <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+      <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
         {teamColor(abbr) ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
         {abbr} roster{" "}
         {roster?.state === "ready" ? `· ${roster.season}` : ""}
@@ -97,7 +97,7 @@ export function RosterAssets({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-16" />
-                  <span className="text-[11.5px] tabular-nums text-ink-2">
+                  <span className="text-meta tabular-nums text-ink-2">
                     {money(player.salary)}
                   </span>
                   {picked ? (
@@ -111,7 +111,7 @@ export function RosterAssets({
           })}
         {roster?.state === "ready" && roster.picks.length > 0 && (
           <div className="border-t border-line-soft px-3 py-2">
-            <div className="pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">
+            <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
               Draft picks (no salary value)
             </div>
             <div className="flex flex-wrap gap-1">

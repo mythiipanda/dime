@@ -14,7 +14,7 @@ export const tapFeedback =
 export const chipButton =
   `h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
 export const playerButton =
-  `w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover ${tapFeedback}`;
+  `w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-ui hover:bg-hover ${tapFeedback}`;
 export const quietActionButton =
   `h-7 rounded-full px-2 text-meta font-medium text-ink-3 hover:bg-hover hover:text-ink ${tapFeedback}`;
 export const primaryActionButton =
