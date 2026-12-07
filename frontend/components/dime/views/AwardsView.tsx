@@ -273,23 +273,23 @@ function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGa
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_9.5rem] lg:gap-x-3 lg:gap-y-2 lg:pr-5 ${leader ? "border-line-strong py-3 lg:py-5 lg:content-center" : "border-line py-1.5 lg:flex-1 lg:content-center"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] lg:gap-x-3 ${leader ? "border-line-strong py-3" : "border-line py-2"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <div className="lg:row-span-2">
+      <div className="lg:row-span-2 lg:self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-span-full grid grid-cols-3 gap-x-2 gap-y-1 pt-1 lg:contents lg:gap-x-4 lg:pt-0">
-        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-2 ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
+        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1">
+      <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
         <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-7" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-8 lg:row-start-2" />
     </div>
   );
 }
@@ -314,9 +314,8 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   return (
     <div className="flex flex-1 flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-1 lg:flex-col">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 w-px bg-line-strong lg:right-5" />
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_9.5rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid lg:pr-5">
+        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
@@ -337,7 +336,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             leader
             leadGap={leaderGap}
           />
-          <section aria-label="Chase pack" className="lg:flex lg:flex-1 lg:flex-col">
+          <section aria-label="Chase pack">
             {chase.map((candidate) => (
               <LadderRow
                 key={candidate.player}
