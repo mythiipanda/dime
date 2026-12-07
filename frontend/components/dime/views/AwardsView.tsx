@@ -214,17 +214,17 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
   if (!driver) {
     return (
       <span className="flex items-baseline gap-1 whitespace-nowrap">
-        <span className="text-meta text-ink-3">{label}</span>
+        <span className="text-meta text-ink-3 lg:hidden">{label}</span>
         <span className="text-ui font-bold tabular-nums text-ink-3">—</span>
       </span>
     );
   }
   const parts = driverParts(driver);
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap">
-      <span className="text-meta text-ink-3">{label}</span>
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className="text-meta text-ink-3 lg:hidden">{label}</span>
       <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
-      <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      <span className="inline-block w-10 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
     </span>
   );
 }
@@ -232,18 +232,17 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
 function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   return (
-    <div className={`mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-meta leading-4 text-ink-2 ${className}`}>
+    <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 text-meta leading-4 text-ink-2 ${className}`}>
       {candidate.case_for ? (
-        <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
-          <span className="mr-1 font-bold text-ink-3">For</span>
-          {compactCaseFor(candidate.case_for)}
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="w-11 shrink-0 font-bold text-ink-3">For</span>
+          <span className="min-w-0 whitespace-normal">{compactCaseFor(candidate.case_for)}</span>
         </span>
       ) : null}
-      {candidate.case_for && candidate.case_against ? <span aria-hidden="true" className="text-ink-3">·</span> : null}
       {candidate.case_against ? (
-        <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
-          <span className="mr-1 font-bold text-ink-3">Against</span>
-          {compactCaseAgainst(candidate.case_against)}
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="w-11 shrink-0 font-bold text-ink-3">Against</span>
+          <span className="min-w-0 whitespace-normal">{compactCaseAgainst(candidate.case_against)}</span>
         </span>
       ) : null}
     </div>
@@ -408,7 +407,11 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
-            <span className="text-meta font-bold text-ink-3">Evidence</span>
+            <span className="grid grid-cols-3 gap-x-3" aria-label="Evidence">
+              {columns.map((stat) => (
+                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-3">{stat.toLowerCase()}</span>
+              ))}
+            </span>
             <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
           <LadderRow
