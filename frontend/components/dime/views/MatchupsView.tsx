@@ -129,7 +129,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
     <span
       aria-hidden
       className={`absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap px-1 py-0.5 text-meta leading-none tabular-nums ${
-        side === "above" ? "bottom-[calc(50%+5px)]" : "top-[calc(50%+5px)]"
+        side === "above" ? "bottom-[calc(50%+2px)]" : "top-[calc(50%+2px)]"
       }`}
       style={{ left: `${pos}%` }}
     >
@@ -141,7 +141,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   return (
     <div>
       <div className="flex items-center justify-end border-b border-line pb-1.5 text-meta text-ink-3">Edge</div>
-      <div className="space-y-2">
+      <div>
         {rows.map((r) => {
           const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
           const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
@@ -166,13 +166,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
             />
           );
           return (
-            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line pt-2 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_8rem]">
+            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line sm:grid-cols-[132px_minmax(0,1fr)_8rem]">
               <div className="col-start-1 row-start-1 min-w-0">
                 <span className="text-ui text-ink-2">{r.label}</span>
                 {r.scaleUnit !== "%" && <span className="ml-1.5 text-meta text-ink-3">{r.scaleUnit}</span>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="relative h-[42px]">
+                <div className="relative h-[34px]">
                   <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
                   <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
                   <div className="absolute inset-y-0 left-10 right-10">
@@ -268,23 +268,32 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
           ` Injury report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
       </div>
     );
+  const populated = sides.filter((s) => s.entries && s.entries.length > 0);
+  const quiet = sides.filter((s) => !s.entries || s.entries.length === 0);
   return (
-    <div className="mt-3 grid gap-x-8 gap-y-4 border-t border-line pt-3 sm:grid-cols-2">
-      {sides.map((s) => {
-        return (
-          <div key={s.team.abbr} className="min-w-0">
-            <div className="flex items-center gap-1.5 text-meta">
+    <div className="mt-3 border-t border-line pt-3">
+      {quiet.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
+          {quiet.map((s) => (
+            <span key={s.team.abbr} className="inline-flex items-center gap-1.5">
               <TeamDot abbr={s.team.abbr} />
-              <span className="font-bold text-ink">{s.team.abbr}</span>
-              <span className="text-ink-3">injury report</span>
-            </div>
-            {s.entries === null ? (
-              <p className="mt-2 text-ui text-ink-3">Report unavailable.</p>
-            ) : s.entries.length === 0 ? (
-              <p className="mt-2 text-ui text-ink-3">No out or doubtful players listed.</p>
-            ) : (
+              <span className="font-bold text-ink-2">{s.team.abbr}</span>
+              {s.entries === null ? "report unavailable" : "no out or doubtful players listed"}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className={`grid gap-x-8 gap-y-4 ${populated.length > 1 ? "sm:grid-cols-2" : ""}`}>
+        {populated.map((s) => {
+          return (
+            <div key={s.team.abbr} className="min-w-0">
+              <div className="flex items-center gap-1.5 text-meta">
+                <TeamDot abbr={s.team.abbr} />
+                <span className="font-bold text-ink">{s.team.abbr}</span>
+                <span className="text-ink-3">injury report</span>
+              </div>
               <ul className="mt-2 space-y-2">
-                {s.entries.map((note, i) => {
+                {(s.entries ?? []).map((note, i) => {
                   const status = injuryStatus(note);
                   const { player, rest } = splitInjuryNote(note);
                   return (
@@ -304,10 +313,10 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
                   );
                 })}
               </ul>
-            )}
-          </div>
-        );
-      })}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
