@@ -32,6 +32,9 @@ import {
     LOOP_STOP_AFTER_INJECTIONS,
     SUBMIT_AUDIT_MAX_REJECTIONS,
     SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION,
+    appendAuditGapDisclosure,
+    auditGapSignature,
+    packagingOnlyAuditGaps,
     callCeilingLimits,
     buildLoopStopRecord,
     buildCallCeilingRecord,
@@ -1407,6 +1410,20 @@ function wrapBridgeTools(
     }));
 }
 
+function compactAuditContext(text: string): string {
+    return text
+        .replace(/[`*_#|\[\]]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 140);
+}
+
+function unsupportedRepairFlag(flag: string): string {
+    return flag
+        .replace("verify with sql_exec and correct or drop this figure", "verify with sql_exec and correct this figure; delete it only when the ask does not need it")
+        .replace("recompute it in sql_exec or delete it from the text", "recompute it in sql_exec and replace the figure; delete it only when the ask does not need it");
+}
+
 export function submissionCitedRefs(submission: AnswerSubmission | undefined): Set<string> {
     const refs = new Set<string>();
     if (!submission)
@@ -1706,6 +1723,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     let submitAuditRejections = 0;
                     let zeroEvidenceRepromptUsed = false;
                     let lastAuditRejectionKey = "";
+                    let lastAuditGaps: Record<string, unknown> | undefined;
+                    let lastAuditSignature = "";
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
@@ -1735,14 +1754,19 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         },
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
-                            if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS)
-                                return null;
                             const submissionKey = JSON.stringify([submission.blocks, submission.artifacts ?? [], submission.omitted ?? []]);
                             if (submissionKey === lastAuditRejectionKey) {
+                                if (submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS) {
+                                    const gaps = lastAuditGaps ?? { identical_resubmission: ["the submission is unchanged after the audit rejection cap"] };
+                                    appendAuditGapDisclosure(submission, gaps, "audit repair budget exhausted by an unchanged resubmission");
+                                    emit({ type: "tool_call", name: "submit_answer_audit" });
+                                    emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: "audit repair budget exhausted on an unchanged resubmission — accepting with disclosure rather than burning another regeneration" });
+                                    return null;
+                                }
                                 submitAuditRejections += 1;
                                 emit({ type: "tool_call", name: "submit_answer_audit" });
                                 emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
-                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, drop the unsupported claims, or keep them only with an explicit in-prose caveat plus an entry in omitted, then submit the REVISED answer.`;
+                                return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, or keep it only with an explicit in-prose caveat plus an entry in omitted. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; repair the flagged values narrowly, then submit the REVISED answer.`;
                             }
                             let audit = auditAnswerNumbers(
                                 submission,
@@ -1772,7 +1796,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             }
                             const omitted = submission.omitted ?? [];
                             const missingArtifacts = audit.missing_in_artifacts
-                                .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload; copy it into an artifact row`)
+                                .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload near "${compactAuditContext(claim.context)}"; copy this value into the matching artifact row, adding a numeric column when none fits, without removing prose or neighboring rows`)
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
                             const undeliveredCompileAsks = compileContext ? askClauses(start.q ?? "")
@@ -1791,6 +1815,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             const missingTables = missingRequiredTables(start.q, consultedTables)
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const unsupportedClaims = audit.unsupported_claims
+                                .map(flag => unsupportedRepairFlag(flag))
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
                             const unevidencedAsks = audit.unevidenced_asks
                                 .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
@@ -1808,14 +1833,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 && isDataAsk(start.q);
                             if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
                                 return null;
-                            const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
-                            if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION) {
-                                emit({ type: "tool_call", name: "submit_answer_audit" });
-                                emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps noted but the submission stands, since a rejection here leaves no room to correct and resubmit` });
-                                return null;
-                            }
-                            submitAuditRejections += 1;
-                            lastAuditRejectionKey = submissionKey;
                             const capFlags = (flags: string[]) =>
                                 flags.length > 4 ? [...flags.slice(0, 4), `+${flags.length - 4} more of the same class`] : flags;
                             const gaps: Record<string, unknown> = {};
@@ -1862,10 +1879,34 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             if (limitationAdvisories.length > 0)
                                 gaps.limitation_challenges = limitationAdvisories;
 
+                            const budgetFraction = start.runTimeoutMs ? (Date.now() - startedAt) / start.runTimeoutMs : 0;
+                            const gapSignature = auditGapSignature(gaps);
+                            const capReached = submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS;
+                            const stalledRepair = submitAuditRejections > 0 && gapSignature !== "" && gapSignature === lastAuditSignature;
+                            const presentationOnlyRepair = submitAuditRejections > 0 && packagingOnlyAuditGaps(gaps);
+                            const acceptDespiteGaps = (reason: string, detail: string) => {
+                                appendAuditGapDisclosure(submission, gaps, reason);
+                                emit({ type: "tool_call", name: "submit_answer_audit" });
+                                emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: detail });
+                                return null;
+                            };
+                            if (capReached)
+                                return acceptDespiteGaps("audit repair budget exhausted", "audit repair budget exhausted — accepting with disclosure rather than burning another regeneration");
+                            if (!zeroEvidenceOnSubmit && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION)
+                                return acceptDespiteGaps("late-budget leniency", `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps disclosed and the submission stands, since a rejection here leaves no room to correct and resubmit`);
+                            if (!zeroEvidenceOnSubmit && stalledRepair)
+                                return acceptDespiteGaps("same audit gaps survived one repair", "same audit gaps survived a repair attempt — accepting with disclosure rather than burning another regeneration on a stalled loop");
+                            if (!zeroEvidenceOnSubmit && presentationOnlyRepair)
+                                return acceptDespiteGaps("artifact packaging gaps survived one repair", "artifact packaging gaps survived a repair attempt — accepting with disclosure rather than burning another regeneration on presentation-only churn");
+
+                            submitAuditRejections += 1;
+                            lastAuditRejectionKey = submissionKey;
+                            lastAuditGaps = gaps;
+                            lastAuditSignature = gapSignature;
                             lastRejectedSubmission = submission;
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(gaps) });
-                            return `Not submitted — the honesty audit still finds unacknowledged gaps (rejection ${submitAuditRejections}/${SUBMIT_AUDIT_MAX_REJECTIONS}): ${JSON.stringify(gaps)}. Produce the requested artifact kinds, move prose-stated figures into artifact payloads, cover every flagged ask, query every table named in missing_required_tables, state every required metric value in prose or a payload, and correct or drop each unsupported figure that matches no tool output, back every narrated ask facet with at least one tool call or result, or record each one in the omitted field. A submission whose blocks only announce or confirm the analysis ("Submitted.", "Done", "see above") is never acceptable — copy the computed figures and tables into the blocks themselves even when gaps remain; when an artifact kind genuinely cannot be produced, deliver that content as a markdown table inside a block and name it in omitted. After ${SUBMIT_AUDIT_MAX_REJECTIONS} rejections the next submission is accepted as-is.`;
+                            return `Not submitted — the honesty audit still finds unacknowledged gaps (rejection ${submitAuditRejections}/${SUBMIT_AUDIT_MAX_REJECTIONS}): ${JSON.stringify(gaps)}. Repair narrowly in one pass: produce the requested artifact kinds, move prose-stated figures into artifact payloads, cover every flagged ask, query every table named in missing_required_tables, state every required metric value in prose or a payload, and correct each unsupported figure against tool output or record the specific gap in omitted. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; drop an unsupported figure only when it is not needed to answer the ask. A submission whose blocks only announce or confirm the analysis ("Submitted.", "Done", "see above") is never acceptable — copy the computed figures and tables into the blocks themselves even when gaps remain; when an artifact kind genuinely cannot be produced, deliver that content as a markdown table inside a block and name it in omitted. After ${SUBMIT_AUDIT_MAX_REJECTIONS} rejections the next submission is accepted with the remaining gaps disclosed.`;
                         }
                     );
                     const verifyTool = createVerifyAnswerNumbersTool(
