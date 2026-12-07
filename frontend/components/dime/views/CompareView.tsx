@@ -219,7 +219,7 @@ function PairedMetricBars({
   format: (value: number) => string;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
@@ -242,7 +242,7 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <span aria-hidden="true" className="flex justify-between pt-1 text-meta tabular-nums leading-none text-ink-2">
+      <span aria-hidden="true" className="flex justify-between pt-0.5 text-meta tabular-nums leading-none text-ink-3">
         <span>{format(domain[0])}</span>
         <span>{format(domain[1])}</span>
       </span>
@@ -322,7 +322,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         if (!value.ok) setError(value.error ?? "Could not load the comparison");
         else setData(value);
       })
-      .catch(() => { if (active) setError("Could not reach the backend"); })
+      .catch(() => { if (active) setError("Could not load the comparison"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [picks, hydrated, attempt]);
@@ -609,11 +609,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           const comparison = metricComparison(values, metric.direction);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="py-2.5 pr-4">
+                              <td className="py-2 pr-4">
                                 <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                                 <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
                               </td>
-                              <td className="py-2.5 pl-4">
+                              <td className="py-2 pl-4">
                                 <PairedMetricBars
                                   entries={featuredExample.players.map(player => ({
                                     value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
@@ -785,17 +785,17 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     <Fragment key={metric.key}>
                       {groupStart && (
                         <tr aria-hidden="true">
-                          <td colSpan={2} className={`${metricIndex === 0 ? "pt-0" : "pt-5"} pb-1`}>
-                            <span className={`block pt-1.5 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-3 ${metricIndex === 0 ? "" : "border-t border-line"}`}>{metric.group}</span>
+                          <td colSpan={2} className={`${metricIndex === 0 ? "pt-0" : "pt-4"} pb-1`}>
+                            <span className={`block pt-2 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
                           </td>
                         </tr>
                       )}
                     <tr className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="py-2.5 pr-4">
+                      <td className="py-2 pr-4">
                         <span className={`block leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                         <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
-                      <td className="py-2.5 pl-4">
+                      <td className="py-2 pl-4">
                         <PairedMetricBars
                           entries={players.map(player => ({
                             value: player.season_line.row?.[metric.key],
