@@ -172,7 +172,11 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
   );
 }
 
-function ScoreBar({ score, maxScore, delta, lead, showScale = false }: { score: number; maxScore: number; delta?: number; lead?: boolean; showScale?: boolean }) {
+function projectionScaleFormat(value: number): string {
+  return value.toFixed(2);
+}
+
+function ScoreBar({ score, domain, delta, lead, showScale = false }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean; showScale?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
@@ -182,14 +186,15 @@ function ScoreBar({ score, maxScore, delta, lead, showScale = false }: { score: 
         ) : null}
       </div>
       <DataBar
-        value={score > 0 && maxScore > 0 ? score : null}
-        domain={[0, maxScore > 0 ? maxScore : 1]}
+        value={Number.isFinite(score) ? score : null}
+        domain={domain}
         anchor="right"
         tone="accent"
         barClassName={lead ? undefined : "bg-accent/40"}
         trackClassName="h-1.5"
         labelPosition="hidden"
-        ariaLabel={`${score.toFixed(2)} on a 0 to ${maxScore} projection scale`}
+        format={projectionScaleFormat}
+        ariaLabel={`${score.toFixed(2)} on a ${projectionScaleFormat(domain[0])} to ${projectionScaleFormat(domain[1])} projection scale`}
         showScale={showScale}
         className="mt-1 w-full"
       />
@@ -262,10 +267,10 @@ function evidenceColumns(board: AwardBoard): string[] {
 
 const EVIDENCE_GRID_POSITIONS = ["lg:col-start-4", "lg:col-start-5", "lg:col-start-6"];
 
-function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGap }: {
+function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
-  scoreScale: number;
+  scoreDomain: readonly [number, number];
   leaderScore: number;
   leader?: boolean;
   leadGap?: number;
@@ -274,7 +279,7 @@ function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGa
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] lg:gap-x-3 ${leader ? "border-line-strong py-3" : "border-line py-2"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] lg:gap-x-3 ${leader ? "border-line-strong py-2.5" : "border-line py-1.5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -288,10 +293,89 @@ function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGa
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} showScale={leader} />
+        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} showScale={leader} />
       </div>
       <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-8 lg:row-start-2" />
     </div>
+  );
+}
+
+function rankedCandidates(board: AwardBoard): Candidate[] {
+  return [...board.candidates].sort((a, b) => a.rank - b.rank);
+}
+
+function projectionDomain(candidates: Candidate[]): readonly [number, number] {
+  const scores = candidates.map((candidate) => candidate.score).filter((score) => Number.isFinite(score));
+  const minimum = Math.min(...scores);
+  const maximum = Math.max(...scores);
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return [0, 1];
+  if (maximum - minimum >= 0.01) return [minimum, maximum];
+  return [Math.max(0, minimum - 0.05), maximum + 0.05];
+}
+
+function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeAward: string }) {
+  const groups = boards
+    .filter((board) => board.award !== activeAward && board.ok && board.candidates.length > 0)
+    .map((board) => ({ board, candidates: rankedCandidates(board).slice(0, 2) }))
+    .filter((group) => group.candidates.length > 0);
+  if (groups.length === 0) return null;
+  return (
+    <section aria-label="Other award races" className="mt-4">
+      <div className="flex items-center px-1 pb-1.5">
+        <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
+      </div>
+      <div className="hidden grid-cols-[5rem_1.25rem_2rem_minmax(12rem,1fr)_9rem_5rem_5rem] items-end gap-x-3 border-y border-line px-1 pb-1 pt-1.5 lg:grid">
+        <span className="text-meta font-bold text-ink-3">Award</span>
+        <span />
+        <span />
+        <span className="text-meta font-bold text-ink-3">Player</span>
+        <span className="text-right text-meta font-bold text-ink-3">Best edge</span>
+        <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+        <span className="text-right text-meta font-bold text-ink-3">Gap</span>
+      </div>
+      <div className="border-b border-line">
+        {groups.flatMap(({ board, candidates }) => {
+          const leaderScore = candidates[0]?.score ?? 0;
+          const runnerScore = candidates[1]?.score;
+          return candidates.map((candidate, index) => {
+            const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
+            const edgeParts = edge ? driverParts(edge) : null;
+            const gap = index === 0
+              ? (typeof runnerScore === "number" ? candidate.score - runnerScore : null)
+              : candidate.score - leaderScore;
+            return (
+              <div
+                key={`${board.award}-${candidate.player}`}
+                className={`grid grid-cols-[1.25rem_2rem_minmax(0,1fr)_4.5rem] items-center gap-x-2 border-t px-1 py-1 lg:grid-cols-[5rem_1.25rem_2rem_minmax(12rem,1fr)_9rem_5rem_5rem] lg:gap-x-3 ${index === 0 ? "border-line-strong" : "border-line"}`}
+              >
+                <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 lg:col-start-1 lg:block">{index === 0 ? (AWARD_LABELS[board.award] ?? board.award) : ""}</span>
+                <span className="col-start-1 text-meta tabular-nums text-ink-3 lg:col-start-2">{candidate.rank}</span>
+                <div className="col-start-2 lg:col-start-3">
+                  <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={28} />
+                </div>
+                <div className="col-start-3 min-w-0 lg:col-start-4">
+                  {index === 0 ? <span className="mb-0.5 block text-meta font-bold leading-4 text-ink-3 lg:hidden">{AWARD_LABELS[board.award] ?? board.award}</span> : null}
+                  <PlayerTeamLine candidate={candidate} />
+                </div>
+                <div className="hidden min-w-0 text-right lg:col-start-5 lg:block">
+                  {edge && edgeParts ? (
+                    <span className="inline-flex max-w-full items-baseline justify-end gap-1 whitespace-nowrap">
+                      <span className="text-ui font-bold tabular-nums text-ink">{edgeParts.value}</span>
+                      <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
+                      <span className={`rounded-full bg-inset px-1 py-px text-meta font-bold tabular-nums ${edge.z >= 2 ? "text-accent" : "text-ink-2"}`}>z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
+                    </span>
+                  ) : <span className="text-meta tabular-nums text-ink-3">—</span>}
+                </div>
+                <div className={`col-start-4 text-right text-ui tabular-nums lg:col-start-6 ${index === 0 ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
+                <div className="hidden text-right text-meta tabular-nums text-ink-2 lg:col-start-7 lg:block">
+                  {gap === null ? "—" : `${gap > 0 ? "+" : gap < 0 ? "−" : ""}${Math.abs(gap).toFixed(2)}`}
+                </div>
+              </div>
+            );
+          });
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -303,16 +387,15 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
       </div>
     );
   }
-  const ranked = [...board.candidates].sort((a, b) => a.rank - b.rank);
+  const ranked = rankedCandidates(board);
   const leader = ranked[0];
   const chase = ranked.slice(1);
-  const maxScore = Math.max(0, ...board.candidates.map((candidate) => candidate.score));
   const leaderScore = leader?.score ?? 0;
-  const scoreScale = Math.max(1, Math.ceil(maxScore));
+  const scoreDomain = projectionDomain(board.candidates);
   const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   const columns = evidenceColumns(board);
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
@@ -325,7 +408,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
           <LadderRow
             candidate={leader}
             columns={columns}
-            scoreScale={scoreScale}
+            scoreDomain={scoreDomain}
             leaderScore={leaderScore}
             leader
             leadGap={leaderGap}
@@ -336,7 +419,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
-                scoreScale={scoreScale}
+                scoreDomain={scoreDomain}
                 leaderScore={leaderScore}
               />
             ))}
@@ -552,6 +635,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             {active && (
               <div key={active.award} className="flex min-h-full flex-col">
                 <Board board={active} winners={winnerHistory[active.award] ?? []} />
+                <AwardRaceIndex boards={boards} activeAward={active.award} />
               </div>
             )}
           </div>
