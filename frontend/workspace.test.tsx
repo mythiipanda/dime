@@ -38,21 +38,21 @@ async function mount(element: React.ReactElement, fetcher: typeof fetch, check: 
 
 test("Home distinguishes absent and empty schedules, renders next date and cites real snapshots", () => {
   const html = renderToStaticMarkup(<HomeContent data={snapshot} />);
-  assert.match(html, /No games today/); assert.match(html, /No schedule source/); assert.match(html, /silver_team_ratings/); assert.match(html, /2025-26/); assert.match(html, /2026-04-13/); assert.match(html, /\+10.3/); assert.doesNotMatch(html, /Sample data|injur/i);
+  assert.match(html, /No games today/); assert.match(html, /Schedule data is unavailable/); assert.match(html, /silver_team_ratings/); assert.match(html, /2025-26/); assert.match(html, /2026-04-13/); assert.match(html, /\+10.3/); assert.doesNotMatch(html, /Sample data|injur/i);
   const scheduled = { ...snapshot, schedule: { ...snapshot.schedule, available: true, next_date: "2026-11-20" } };
-  assert.match(renderToStaticMarkup(<HomeContent data={scheduled} />), /Next scheduled date in the warehouse: 2026-11-20/);
+  assert.match(renderToStaticMarkup(<HomeContent data={scheduled} />), /Next scheduled date: 2026-11-20/);
   const games = { ...snapshot, schedule: { ...snapshot.schedule, available: true, games: [{ GAME_ID: "1", VISITOR_TEAM_ABBREVIATION: "BOS", HOME_TEAM_ABBREVIATION: "NYK", _season: "2026-27", GAME_STATUS_TEXT: "7:30 PM" }] } };
   const slate = renderToStaticMarkup(<HomeContent data={games} />);
   assert.match(slate, /BOS at NYK/); assert.match(slate, /silver_scoreboard/); assert.match(slate, /2026-27/); assert.doesNotMatch(slate, /No games today/);
   const calendar = { ...snapshot, schedule: { ...snapshot.schedule, available: true, table: "silver_schedule", games: [{ id: "2", name: "Atlanta Hawks at Toronto Raptors", date: "2026-11-20T01:30Z", _season: "2026-27" }] } };
   const calendarHtml = renderToStaticMarkup(<HomeContent data={calendar} />);
   assert.match(calendarHtml, /Atlanta Hawks at Toronto Raptors/); assert.match(calendarHtml, /8:30 PM ET/); assert.match(calendarHtml, /silver_schedule/);
-  assert.match(renderToStaticMarkup(<HomeContent data={{ ...snapshot, snapshot: { ...snapshot.snapshot, rows: [] } }} />), /No team ratings are cached/);
+  assert.match(renderToStaticMarkup(<HomeContent data={{ ...snapshot, snapshot: { ...snapshot.snapshot, rows: [] } }} />), /No team ratings are available/);
 });
 
 test("Home errors never substitute invented data", async () => {
   await mount(<HomeView onAsk={() => {}} />, async () => new Response("offline", { status: 503 }), async host => {
-    assert.match(host.textContent!, /Could not load the warehouse snapshot/); assert.match(host.textContent!, /No sample data is substituted/); assert.ok(host.querySelector('[role="alert"]'));
+    assert.match(host.textContent!, /League data could not be loaded/); assert.match(host.textContent!, /No sample data is shown/); assert.ok(host.querySelector('[role="alert"]'));
   });
 });
 

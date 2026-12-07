@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, Book, LayoutGrid, List, MessageCircle, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, LayoutGrid, List, Search, Trash2, X } from "lucide-react";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
 import ArtifactChart from "../dime/ArtifactChart";
@@ -43,7 +43,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
     <section className="home-metrics" aria-label="League snapshot metrics">
       <div className="home-metric"><p className="home-metric-value tabular-nums">{schedule.games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
       <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${leader.NET_RATING > 0 ? "+" : ""}${leader.NET_RATING.toFixed(1)}` : ""}</p></div>
-      <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Cached season</p></div>
+      <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Season</p></div>
     </section>
     <section className="home-chart" aria-label="Net rating chart">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Net rating, top teams</h2><span className="text-meta text-ink-3">{snapshot.season || "Season unavailable"}</span></div>
@@ -53,7 +53,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
         xLabels={chartRows.map(row => row.TEAM_NAME)}
         title="Net rating, top teams"
         height={Math.max(180, chartRows.length * 34 + 54)}
-      /> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
+      /> : <p className="py-8 text-ui text-ink-3">No team ratings are available.</p>}
     </section>
     <div className="home-lower">
       <section aria-label="Team ratings table">
@@ -62,11 +62,11 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
           <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by net rating, ${sortLabel("NET_RATING")}`} onClick={() => toggleSort("NET_RATING")}>Net{sortKey === "NET_RATING" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
-        </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are cached.</p>}
+        </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are available.</p>}
       </section>
       <section aria-label="Today's schedule">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{humanizeSourceName(schedule.table)}</span></div>
-        {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-[13px] font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-[11.5px] tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-[11px] text-ink-3">{humanizeSourceName(schedule.table)} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "No schedule source is available in this warehouse." : "No games cached for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date in the warehouse: {schedule.next_date}.</p> : null}</div>}
+        {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-[13px] font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-[11.5px] tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-[11px] text-ink-3">{humanizeSourceName(schedule.table)} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "Schedule data is unavailable." : "No games are listed for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date: {schedule.next_date}.</p> : null}</div>}
         <SourceLine table={schedule.table} asOf={schedule.last_fetch || undefined} extra={humanizeProvenanceText(schedule.seasons.join(", ") || "No season rows for today")} />
       </section>
     </div>
@@ -84,9 +84,9 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
     return () => { active = false; };
   }, [attempt]);
   return <div className="workspace-page">
-    <PageHeader title="Around the league" description="The cached schedule and a warehouse-backed league snapshot. Evidence first, with coverage and freshness in view." actions={<Button size="sm" variant="quiet" onClick={onAsk}>Explore workflows <ArrowRight width={13} height={13} /></Button>} />
+    <PageHeader title="Around the league" description="Today’s schedule and league ratings." actions={<Button size="sm" variant="quiet" onClick={onAsk}>Explore workflows <ArrowRight width={13} height={13} /></Button>} />
     <MorningPage onAsk={onMorningAsk} />
-    {error ? <div role="alert" className="rounded-xl border border-line p-6"><p className="mb-4 text-ui text-red">Could not load the warehouse snapshot. No sample data is substituted.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : data ? <HomeContent data={data} /> : <p role="status" className="py-12 text-ui text-ink-3">Loading the warehouse snapshot…</p>}
+    {error ? <div role="alert" className="rounded-xl border border-line p-6"><p className="mb-4 text-ui text-red">League data could not be loaded. No sample data is shown.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : data ? <HomeContent data={data} /> : <p role="status" className="py-12 text-ui text-ink-3">Loading league data…</p>}
   </div>;
 }
 
@@ -114,7 +114,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
     setState({ status: "loading" });
     const token = readTokenFor(object.object_id);
     if (!token) {
-      setState({ status: "error", message: "This artifact is registered in your workspace, but its local access token is unavailable in this browser." });
+      setState({ status: "error", message: "This artifact is saved in your workspace, but it can’t be opened in this browser." });
       return;
     }
     fetch(`${BACKEND}/s/${encodeURIComponent(token)}`, { cache: "no-store" })
@@ -126,7 +126,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
         if (cancelled) return;
         const resolved = body.artifact && typeof body.artifact === "object" ? asResolvedArtifacts([body.artifact as Record<string, unknown>]) : [];
         if (!resolved.length) {
-          setState({ status: "error", message: "The durable object is present, but its captured artifact payload could not be resolved." });
+          setState({ status: "error", message: "The saved artifact is incomplete and can’t be opened." });
           return;
         }
         setState({
@@ -137,22 +137,22 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
         });
       })
       .catch(() => {
-        if (!cancelled) setState({ status: "error", message: "This artifact could not be loaded from the workbench backend." });
+        if (!cancelled) setState({ status: "error", message: "This artifact could not be loaded." });
       });
     return () => { cancelled = true; };
   }, [object.object_id]);
-  return <section className="mb-6 rounded-xl bg-surface p-5" aria-label="Workspace artifact">
+  return <section className="mb-6 border-t border-line pt-6" aria-label="Workspace artifact">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="mb-2 flex items-center gap-2"><Chip>{object.parent_id ? "Forked artifact" : "Shared artifact"}</Chip><span className="rounded-md border border-line px-2 py-px text-meta tracking-wide text-ink-3">durable copy</span></div>
+        <div className="mb-2 flex items-center gap-2"><Chip>{object.parent_id ? "Forked artifact" : "Shared artifact"}</Chip></div>
         <h2 className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{object.title}</h2>
         <p className="mt-1 text-meta text-ink-3">Saved in this workspace{state.status === "ready" && state.capturedAt ? ` · captured ${new Date(state.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p>
       </div>
       <Button variant="quiet" size="sm" onClick={onClose} aria-label="Close artifact"><X width={14} height={14} /></Button>
     </div>
     {state.status === "loading" ? <p role="status" className="py-10 text-center text-ui text-ink-3">Loading the saved artifact…</p> : state.status === "error" ? <div role="alert" className="rounded-lg bg-inset p-4"><p className="text-ui font-bold text-ink">This artifact can&apos;t be opened</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{state.message}</p></div> : <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="overflow-hidden rounded-lg border border-line bg-surface"><ArtifactBody artifact={state.artifact} /></div>
-      <aside className="rounded-lg bg-inset p-4">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface"><ArtifactBody artifact={state.artifact} /></div>
+      <aside className="lg:border-l lg:border-line-soft lg:pl-5">
         <h3 className="text-ui font-bold">Provenance</h3>
         <ProvenancePanel provenance={state.artifact.provenance ?? undeclaredProvenance()} source={state.artifact.source} />
         <p className="mt-3 pt-3 text-meta leading-relaxed text-ink-3">This copy is independent of the original share. {state.evidenceCount ? `${state.evidenceCount} pinned evidence ${state.evidenceCount === 1 ? "source is" : "sources are"} preserved with it.` : "No pinned evidence rows were preserved with it."}</p>
@@ -231,7 +231,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   };
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
-    <PageHeader title="Library" description="Conversations, analyst projects, boards and durable artifacts in this workspace." />
+    <PageHeader title="Library" />
     {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})` }} /></div>
       <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
@@ -242,7 +242,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     </div> : null}
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
-    {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded from the server.{cachedThreads ? " Showing cached conversations." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
+    {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded.{cachedThreads ? " Showing conversations saved in this browser." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
     {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="py-16 text-center">{allItems.length ? <>
       <h2 className="text-body font-bold">No matching research</h2>
       <p className="mt-1 text-ui text-ink-3">{query ? `Nothing matches “${query}”.` : "Nothing matches this filter."}</p>
@@ -255,7 +255,6 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
       const kindLabel = item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project";
       const row = <div className="flex min-w-0 flex-1 items-center gap-4 px-4 py-2.5 text-left">
-        <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent-ink">{item.kind === "thread" ? <MessageCircle width={13} height={13} /> : item.kind === "artifact" ? <BarChart3 width={13} height={13} /> : <Book width={13} height={13} />}</span>
         <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title}</span>
         {item.preview ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{item.preview}</span> : <span className="min-w-0 flex-1 basis-0 max-lg:hidden" />}
         <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">{kindLabel}</span>
@@ -268,17 +267,16 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => {
       const open = item.kind === "board" ? () => onBoard?.(item.id) : item.kind === "artifact" ? () => setOpenArtifactId(item.id) : item.kind === "thread" ? () => onThread(item.id) : null;
       return <Surface key={`${item.kind}-${item.id}`} className={`flex flex-col${open ? " relative transition-all duration-150 border-line-strong hover:-translate-y-px hover:shadow-[0_4px_12px_rgb(0_0_0/0.06)]" : ""}`}>
-      <div className="flex flex-1 items-start gap-3.5">
-        <span aria-hidden="true" className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-accent-tint text-accent-ink">{item.kind === "thread" ? <MessageCircle width={17} height={17} /> : item.kind === "artifact" ? <BarChart3 width={17} height={17} /> : <Book width={17} height={17} />}</span>
+      <div className="flex flex-1 items-start">
         <div className="flex min-w-0 flex-1 flex-col">
       {open ? <h2 className="mb-1.5 text-body font-bold leading-snug"><button type="button" onClick={open} className="line-clamp-2 break-words rounded-[var(--radius-chip)] text-left transition-colors duration-150 after:absolute after:inset-0 after:content-[''] hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">{item.title}</button></h2> : <h2 className="mb-1.5 line-clamp-2 break-words text-body font-bold leading-snug">{item.title}</h2>}
       {item.preview ? <p className="mb-2 line-clamp-2 text-meta leading-5 text-ink-2">{item.preview}</p> : null}
-      <p className="mt-auto pt-1 text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"} · {item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+      <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <p className="text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"} · {item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10 shrink-0" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+      </div>
         </div>
       </div>
-      {item.kind === "board" && <div className="mt-auto flex items-center justify-end gap-1 pt-3">
-        <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>
-      </div>}
     </Surface>;
     })}</div>}
   </div>;
