@@ -9,8 +9,8 @@ import { columnPercentiles, metricPresentation, type Board, type BoardCell, type
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 import { playerInitials } from "../lib/player-initials";
 
-function BestAnnotation({ visible = false }: { visible?: boolean }) {
-  return <span className="inline-flex items-center gap-1.5 leading-none"><span aria-hidden="true" className="inline-block size-1.5 rotate-45 bg-accent" /><span className={visible ? "font-normal" : "sr-only"}>Best in column</span></span>;
+function BestAnnotation({ visible = false, active = true }: { visible?: boolean; active?: boolean }) {
+  return <span className="inline-flex items-center gap-1.5 leading-none"><span aria-hidden="true" className={"inline-block size-1.5 rotate-45" + (active ? " bg-accent" : " invisible")} /><span className={visible ? "font-normal" : "sr-only"}>Best in column</span></span>;
 }
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
@@ -102,7 +102,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </PopoverContent></Popover>}
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
-          {cell ? <div className="relative flex h-8 items-center justify-end gap-1.5">{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}<BoardValue cell={cell} metric={metric} column={column} player={row.name} /></div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
+          {cell ? <div className="relative flex h-8 items-center justify-end gap-1.5"><BestAnnotation active={ranks[metric_id]?.[row.player_id] === 1} /><BoardValue cell={cell} metric={metric} column={column} player={row.name} /></div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
     </table>
