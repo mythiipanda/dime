@@ -347,7 +347,7 @@ export default function WarehouseView() {
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
                   const fillPct = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.min(100, (Math.abs(raw) / max) * 100) : 0;
-                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-ink/5" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
+                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-[2px] bg-ink/30" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
