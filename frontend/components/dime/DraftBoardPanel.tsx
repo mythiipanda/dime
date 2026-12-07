@@ -281,7 +281,7 @@ export function DraftBoardPanel({
       <div className="rounded-lg border border-line bg-inset p-4">
         <p className="text-ui font-bold text-ink">No {season || "selected"} draft-board coverage.</p>
         <p className="mt-1 max-w-[68ch] text-meta leading-5 text-ink-3">
-          {error && !error.startsWith("no board rows") ? `The warehouse returned: ${error}. ` : ""}No board rows are stored for this class. Covered classes in this warehouse: {covered}. No substitute class or zero-filled rows are shown.
+          {error && !error.startsWith("no board rows") ? `${error}. ` : ""}No board rows are stored for this class. Covered classes: {covered}. No substitute class or zero-filled rows are shown.
         </p>
       </div>
     );
@@ -332,7 +332,6 @@ export function DraftBoardPanel({
                   </EvidenceTh>
                 );
               })}
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-0 bg-inset p-0 font-normal"><span className="sr-only">Coverage</span></EvidenceTh>
             </tr>
           </thead>
           <tbody className="bg-surface">
@@ -367,7 +366,6 @@ export function DraftBoardPanel({
                       </EvidenceTd>
                     );
                   })}
-                  <EvidenceTd className="w-0 p-0 align-middle">{row.stats_available ? null : <span className="sr-only">College stats missing</span>}</EvidenceTd>
                 </tr>
               );
             })}
