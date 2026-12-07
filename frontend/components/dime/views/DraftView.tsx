@@ -76,7 +76,10 @@ type Draft = {
   };
 };
 
-const prospectBoardTierCss = `
+const draftWorkspaceCss = `
+.tools-view > .draft-workspace {
+  min-height: max-content;
+}
 .draft-board-tiers div[aria-label$="prospect board"] {
   max-height: none;
   overflow: visible;
@@ -87,14 +90,10 @@ const prospectBoardTierCss = `
 .draft-board-tiers table[aria-label$="prospect board"] tbody tr:first-child td {
   border-top: 0;
 }
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1),
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11),
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) {
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) {
   position: relative;
 }
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
   background-color: color-mix(in srgb, var(--ink-3) 5%, var(--surface));
   padding-top: 27px;
   padding-bottom: 8px;
@@ -102,19 +101,17 @@ const prospectBoardTierCss = `
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
   border-top: 0;
 }
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
   border-top: 2px solid var(--line-strong);
 }
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td:nth-child(3)::before {
   position: absolute;
   left: 0;
   right: 0;
   top: 7px;
   padding-inline: 12px;
   overflow: hidden;
+  color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: 700;
   letter-spacing: 0.09em;
@@ -123,19 +120,23 @@ const prospectBoardTierCss = `
   white-space: nowrap;
   pointer-events: none;
 }
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
-  color: var(--ink-3);
-}
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before {
-  content: "Tier 1 · ranks 1-10";
+  content: "Ranks 1-10";
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before {
-  content: "Tier 2 · ranks 11-20";
+  content: "Ranks 11-20";
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
-  content: "Tier 3 · ranks 21-30";
+  content: "Ranks 21-30";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(31) td:nth-child(3)::before {
+  content: "Ranks 31-40";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(41) td:nth-child(3)::before {
+  content: "Ranks 41-50";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(51) td:nth-child(3)::before {
+  content: "Ranks 51-60";
 }
 `;
 
@@ -312,7 +313,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
 
   return (
-    <div className="workspace-page">
+    <div className="workspace-page draft-workspace">
+      <style>{draftWorkspaceCss}</style>
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="ds-page-title">Draft & free agency</h1>
         <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
@@ -353,7 +355,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} wide>
             <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
-              <style>{prospectBoardTierCss}</style>
               <DraftBoardPanel
                 rows={blocks.board?.rows}
                 season={blocks.board?.season ?? draftClass}
