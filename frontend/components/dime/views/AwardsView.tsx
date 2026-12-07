@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -176,7 +176,7 @@ function projectionScaleFormat(value: number): string {
   return value.toFixed(2);
 }
 
-function ScoreBar({ score, domain, delta, lead, showScale = false }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean; showScale?: boolean }) {
+function ScoreBar({ score, domain, delta, lead }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
@@ -195,7 +195,6 @@ function ScoreBar({ score, domain, delta, lead, showScale = false }: { score: nu
         labelPosition="hidden"
         format={projectionScaleFormat}
         ariaLabel={`${score.toFixed(2)} on a ${projectionScaleFormat(domain[0])} to ${projectionScaleFormat(domain[1])} projection scale`}
-        showScale={showScale}
         className="mt-1 w-full"
       />
     </div>
@@ -293,7 +292,7 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} showScale={leader} />
+        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} />
       </div>
       <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-8 lg:row-start-2" />
     </div>
@@ -306,11 +305,9 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
 
 function projectionDomain(candidates: Candidate[]): readonly [number, number] {
   const scores = candidates.map((candidate) => candidate.score).filter((score) => Number.isFinite(score));
-  const minimum = Math.min(...scores);
   const maximum = Math.max(...scores);
-  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return [0, 1];
-  if (maximum - minimum >= 0.01) return [minimum, maximum];
-  return [Math.max(0, minimum - 0.05), maximum + 0.05];
+  if (!Number.isFinite(maximum) || maximum <= 0) return [0, 1];
+  return [0, maximum];
 }
 
 function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; leader?: boolean; gap?: number | null }) {
@@ -406,7 +403,10 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
             {columns.map((stat) => <span key={stat} className="text-right text-meta font-bold text-ink-3">{stat}</span>)}
-            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+            <span className="flex min-w-0 flex-col" aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}>
+              <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+              <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="mt-1.5 w-full" />
+            </span>
           </div>
           <LadderRow
             candidate={leader}

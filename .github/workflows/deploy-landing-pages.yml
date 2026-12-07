@@ -36,6 +36,7 @@ jobs:
           touch site/out/.nojekyll
           find site/out -type d -exec chmod 755 {} +
           find site/out -type f -exec chmod 644 {} +
+          node site/scripts/verify-landing.mjs site/out /dime
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/out
