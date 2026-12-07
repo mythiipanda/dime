@@ -108,11 +108,13 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
         {inkWidth > 0 && <span className="absolute inset-y-0 left-0 bg-ink-3/45" style={{ width: `${inkWidth}%` }} />}
+        {inkWidth > 0 && inkWidth < 100 && <span className="absolute inset-y-0 w-[2px] -translate-x-full bg-ink-2/80" style={{ left: `${inkWidth}%` }} />}
         {ticks.map((tick) => (
           <span key={tick.key} className={`absolute inset-y-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
       </span>
       <span aria-hidden className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+        <span className="text-meta tabular-nums text-ink-3">$0</span>
         {ticks.map((tick) => (
           <span key={tick.key} className="inline-flex items-baseline gap-1 whitespace-nowrap leading-none">
             <span className={`h-2 w-[3px] self-center ${tick.swatch}`} />
@@ -120,6 +122,7 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
             <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
           </span>
         ))}
+        {!ticks.some((tick) => Math.abs(tick.value - domain[1]) / span < 0.01) && <span className="ml-auto text-meta tabular-nums text-ink-3">{formatMoney(domain[1])}</span>}
       </span>
     </div>
   );
