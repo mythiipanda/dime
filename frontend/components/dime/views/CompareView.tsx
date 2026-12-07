@@ -498,11 +498,9 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const metricLeadCounts = players.map((_, playerIndex) => metricOutcomes.filter(comparison => comparison != null && !comparison.tied && comparison.leaderIndex === playerIndex).length);
   const highestLeadCount = Math.max(0, ...metricLeadCounts);
   const leadWinners = metricLeadCounts.map((count, index) => ({ count, index })).filter(entry => entry.count === highestLeadCount);
-  const seasonLineTitle = players.length > 1 && highestLeadCount > 0
-    ? leadWinners.length === 1
-      ? `${shortPlayerName(players[leadWinners[0].index].name)} leads ${highestLeadCount} of ${comparableMetricCount} season-line metrics`
-      : `Season line split across ${comparableMetricCount} metrics`
-    : "Season line";
+  const verdictLeaderIndex = players.length > 1 && highestLeadCount > 0 && leadWinners.length === 1 ? leadWinners[0].index : null;
+  const verdictLeader = verdictLeaderIndex != null ? players[verdictLeaderIndex] : null;
+  const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
 
   return (
     <div className="workspace-page">
@@ -728,8 +726,30 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             </div>
           </div>
 
+          {showVerdict && (
+            <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-4 border-b border-line pb-6">
+              {verdictLeader && (
+                <CompareHeadshot id={verdictLeader.player_id} name={verdictLeader.name} team={verdictLeader.season_line.row?.team ?? ""} className="h-14 w-[4.75rem] rounded-xl" />
+              )}
+              <div className="min-w-0">
+                <h2 className="font-head text-title font-bold leading-tight tracking-[-0.02em] text-ink">
+                  {verdictLeader ? `${shortPlayerName(verdictLeader.name)} leads the season line` : "Season line split"}
+                </h2>
+                <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1.5">
+                  {players.map((player, index) => (
+                    <span key={player.player_id} className="flex min-w-0 items-baseline gap-1.5">
+                      <PlayerSlotDot index={index} className="self-center" />
+                      <span className={`font-head text-title font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]}</span>
+                      <span className="truncate text-meta text-ink-3">of {comparableMetricCount} · {shortPlayerName(player.name)}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
-          <Section title={seasonLineTitle} cite={lineCite} artifact={pinArtifact()} wide>
+          <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
             <div className="min-w-0">
               <table className="w-full border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
