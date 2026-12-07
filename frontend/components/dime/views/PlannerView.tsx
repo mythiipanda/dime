@@ -129,17 +129,19 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
   return (
     <div
-      className="col-span-full flex min-h-8 w-full max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1"
+      className="col-span-full flex min-h-8 w-full max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1.5"
       title={disclosures.join("\n") || undefined}
     >
-      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">beyond coverage</span>
-      {blocks.map((block) => (
-        <span key={block.season} className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-          <span className="text-meta font-bold text-ink-3">{block.season}</span>
-          <span className="text-ui font-semibold text-ink-3">{formatMoney(block.pay_after)}</span>
-        </span>
-      ))}
-      <span className="text-meta text-ink-3">Line math unavailable beyond projection coverage</span>
+      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Beyond coverage</span>
+      <span className="flex items-center divide-x divide-line/70">
+        {blocks.map((block) => (
+          <span key={block.season} className="flex items-baseline gap-2 whitespace-nowrap px-3 tabular-nums first:pl-0 last:pr-0">
+            <span className="text-meta font-semibold text-ink-3">{block.season}</span>
+            <span className="text-ui font-semibold text-ink">{formatMoney(block.pay_after)}</span>
+          </span>
+        ))}
+      </span>
+      <span className="ml-auto text-meta text-ink-3">Line math unavailable beyond projection coverage</span>
     </div>
   );
 }
