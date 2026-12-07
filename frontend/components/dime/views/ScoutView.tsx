@@ -213,7 +213,7 @@ function rotationValue(player: RotationPlayer, keys: string[]) {
   return null;
 }
 
-type EdgeSide = PackTeam & { top_pm?: number | null };
+type EdgeSide = PackTeam;
 
 function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: string }) {
   const color = teamColor(abbrev);
@@ -221,59 +221,25 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeVersusTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
-  type EdgeColumn = { key: string; label: string; value: (side: EdgeSide) => number | null; format: (value: number) => string; toned?: boolean };
-  const allColumns: EdgeColumn[] = [
-    { key: "top_pm", label: "Top-unit +/-", value: (side) => side.top_pm ?? null, format: (value) => `${value >= 0 ? "+" : ""}${value}`, toned: true },
-    { key: "off", label: "Off rtg", value: (side) => typeof side.off_rating === "number" ? side.off_rating : null, format: (value) => value.toFixed(1) },
-    { key: "def", label: "Def rtg", value: (side) => typeof side.def_rating === "number" ? side.def_rating : null, format: (value) => value.toFixed(1) },
-  ];
-  const columns = allColumns.filter((column) => column.value(a) != null && column.value(b) != null);
-  if (columns.length === 0) return null;
-  return (
-    <table className="border-collapse">
-      <thead>
-        <tr>
-          <th scope="col" className="pb-1.5" aria-label="Team" />
-          {columns.map((column) => (
-            <th key={column.key} scope="col" className="pb-1.5 pl-6 text-right text-meta font-bold uppercase tracking-wide text-ink-3">{column.label}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {[a, b].map((side) => (
-          <tr key={side.abbrev}>
-            <th scope="row" className="py-0.5 pr-2 text-left font-normal">
-              <span className="inline-flex items-center gap-1.5">
-                <TeamColorDot abbrev={side.abbrev} />
-                <span className="text-ui font-bold text-ink">{side.abbrev}</span>
-              </span>
-            </th>
-            {columns.map((column) => {
-              const value = column.value(side);
-              return (
-                <td key={column.key} className={cn("py-0.5 pl-6 text-right text-ui font-bold tabular-nums", column.toned && value != null && value !== 0 ? signedTone(value) : "text-ink")}>
-                  {value == null ? "-" : column.format(value)}
-                </td>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain }) {
   const net = typeof side.net_rating === "number" ? side.net_rating : null;
+  const off = typeof side.off_rating === "number" ? side.off_rating : null;
+  const def = typeof side.def_rating === "number" ? side.def_rating : null;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <TeamColorDot abbrev={side.abbrev} />
-        <span className="text-ui font-bold text-ink">{side.abbrev}</span>
-        <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">
-          {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
-        </span>
+    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <TeamColorDot abbrev={side.abbrev} />
+          <span className="text-ui font-bold text-ink">{side.abbrev}</span>
+          <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">
+            {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
+          </span>
+        </div>
+        {off != null || def != null ? (
+          <p className="mt-0.5 whitespace-nowrap text-meta tabular-nums text-ink-3">
+            {off != null ? `${off.toFixed(1)} off` : ""}{off != null && def != null ? " · " : ""}{def != null ? `${def.toFixed(1)} def` : ""}
+          </p>
+        ) : null}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] items-center gap-x-3">
         <DataBar
@@ -282,8 +248,8 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
           signed
           tone="team"
           team={side.abbrev}
-          trackClassName="h-1"
-          barClassName="opacity-45"
+          trackClassName="h-2"
+          barClassName="opacity-75"
           labelPosition="hidden"
           className="w-full"
           ariaLabel={`${side.abbrev} net rating`}
@@ -537,20 +503,15 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     const a = data?.pack?.team;
     const b = data?.pack?.opponent;
     if (!a?.abbrev || !b?.abbrev || a.net_rating == null || b.net_rating == null) return null;
-    const topPm = (side: NonNullable<typeof a>) => {
-      const value = (side.top_lineups ?? [])[0]?.PLUS_MINUS;
-      return typeof value === "number" ? value : null;
-    };
     const thin = [a, b]
       .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
       .map((side) => side.abbrev ?? "");
     return {
-      a: { ...a, top_pm: topPm(a) },
-      b: { ...b, top_pm: topPm(b) },
+      a: { ...a },
+      b: { ...b },
       thin,
     };
   }, [data]);
-  const edgeGap = edgeTeams ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating) : null;
   const edgeScaleMin = edgeTeams ? Math.min(0, Math.floor(Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5) : 0;
   const edgeScaleMax = edgeTeams ? Math.max(edgeScaleMin + 5, Math.max(0, Math.ceil(Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5)) : 5;
   const edgeDomain: DataBarDomain = [edgeScaleMin, edgeScaleMax];
@@ -661,38 +622,24 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               </div>
               {edgeTeams ? (
                 <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                    {edgeGap != null ? (
-                      <div className="min-w-0">
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
-                        <p className="mt-1 font-head text-2xl font-bold tracking-tight tabular-nums leading-none text-ink">
-                          {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
-                          {edgeGap !== 0 ? <span className="ml-2 align-baseline text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
-                        </p>
+                  <div className="grid gap-2">
+                    <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
+                    <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
+                    <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                      <span className="hidden sm:block" aria-hidden="true" />
+                      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
+                        <DataBarScale
+                          domain={edgeDomain}
+                          signed
+                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
+                          className="w-full"
+                        />
+                        <span aria-hidden="true" />
                       </div>
+                    </div>
+                    {edgeTeams.thin.length > 0 ? (
+                      <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
                     ) : null}
-                    <div className="grid min-w-56 flex-1 gap-1.5">
-                      <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
-                      <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
-                      <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-                        <span className="hidden sm:block" aria-hidden="true" />
-                        <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
-                          <DataBarScale
-                            domain={edgeDomain}
-                            signed
-                            format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
-                            className="w-full"
-                          />
-                          <span aria-hidden="true" />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-y-2">
-                      <EdgeVersusTable a={edgeTeams.a} b={edgeTeams.b} />
-                      {edgeTeams.thin.length > 0 ? (
-                        <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
-                      ) : null}
-                    </div>
                   </div>
                 </div>
               ) : (
