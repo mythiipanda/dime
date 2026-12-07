@@ -1,8 +1,9 @@
 "use client";
 // beui.dev/components/agents/code-block
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { Check, Copy, FileCode2, LoaderCircle } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import {
   type AgentCodeLanguage,
@@ -126,7 +127,7 @@ export function CodeBlock({
             {filename}
           </span>
         ) : null}
-        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground/55">
+        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {language}
         </span>
         {status !== "none" ? (
@@ -160,7 +161,7 @@ export function CodeBlock({
               onClick={handleCopy}
               whileTap={reduce ? undefined : { scale: 0.95 }}
               transition={SPRING_PRESS}
-              className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               <IconSwap id={copied ? "copied" : "copy"}>
                 {copied ? (
@@ -181,7 +182,7 @@ export function CodeBlock({
         className="scrollbar-hide overflow-auto border-t border-foreground/[0.06] py-2"
         style={{ maxHeight }}
       >
-        <pre className="m-0 min-w-max font-mono text-xs leading-5 text-foreground/85">
+        <pre className={cn("m-0 font-mono text-xs leading-5 text-foreground/85", wrap ? "min-w-0" : "min-w-max")}>
           <code>
             {lines.map((line, index) => {
               const lineNumber = index + 1;
@@ -200,7 +201,7 @@ export function CodeBlock({
                   )}
                 >
                   {showLineNumbers ? (
-                    <span className="select-none pr-3 text-right tabular-nums text-muted-foreground/35">
+                    <span className="select-none pr-3 text-right tabular-nums text-muted-foreground">
                       {lineNumber}
                     </span>
                   ) : null}

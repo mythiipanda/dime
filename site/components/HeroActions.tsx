@@ -15,7 +15,7 @@ export function HeroActions() {
           rel="noopener noreferrer"
           variant="primary"
           size="md"
-          className="h-10 rounded-md bg-ink px-5 text-[13.5px] font-medium text-page hover:bg-[#e5e3db]"
+          className="h-11 rounded-full bg-ink px-5 text-sm font-medium text-page hover:bg-ink/90"
         >
           View on GitHub
         </ButtonLink>
@@ -23,7 +23,7 @@ export function HeroActions() {
           href="#quickstart"
           variant="secondary"
           size="md"
-          className="h-10 rounded-md border border-line-strong bg-transparent px-4 text-[13.5px] font-normal text-ink hover:bg-white/[0.06]"
+          className="h-11 rounded-full border border-line-strong bg-transparent px-4 text-sm font-normal text-ink-2 hover:bg-white/[0.04] hover:text-ink"
         >
           Run locally
         </ButtonLink>

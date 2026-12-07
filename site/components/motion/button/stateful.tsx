@@ -1,11 +1,11 @@
 "use client";
 // beui.dev/components/motion/button/stateful
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { Check, Loader2, X } from "lucide-react";
 import {
   AnimatePresence,
   motion,
-  useReducedMotion,
   type Variants,
 } from "motion/react";
 import {

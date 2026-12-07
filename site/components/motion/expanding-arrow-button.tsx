@@ -1,9 +1,9 @@
 "use client";
 // beui.dev/components/motion/expanding-arrow-button/expanding-arrow
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import {
   motion,
-  useReducedMotion,
   type HTMLMotionProps,
 } from "motion/react";
 import {

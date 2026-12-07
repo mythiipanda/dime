@@ -1,13 +1,13 @@
 "use client";
 // beui.dev/components/motion/popover/gooey
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import {
   animate,
   type MotionValue,
   motion,
   useMotionValue,
   useMotionValueEvent,
-  useReducedMotion,
 } from "motion/react";
 import {
   cloneElement,

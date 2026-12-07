@@ -4,6 +4,9 @@ const nextConfig = {
   output: "export",
   trailingSlash: true,
   basePath,
+  env: {
+    NEXT_PUBLIC_BASE_PATH: basePath,
+  },
   assetPrefix: basePath ? `${basePath}/` : undefined,
   images: {
     unoptimized: true,

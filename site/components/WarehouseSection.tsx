@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { CodeBlock } from "@/components/agents/code-block";
-import { AnimatedNumber } from "@/components/motion/animated-number";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 
@@ -11,7 +10,8 @@ const QUERIES = [
   {
     id: "scoring",
     filename: "scoring_leaders.sql",
-    meta: "10 rows · 6.4 ms · local DuckDB",
+    label: "leaders.sql",
+    meta: "Scoring leaders",
     sql: `SELECT
   p.player_name,
   p.team_abbr,
@@ -32,7 +32,8 @@ LIMIT 10;`,
   {
     id: "apron",
     filename: "apron_exposure.sql",
-    meta: "30 teams · 4.1 ms · local DuckDB",
+    label: "apron.sql",
+    meta: "Apron exposure",
     sql: `SELECT
   team_abbr,
   ROUND(SUM(cap_hit) / 1e6, 1) AS payroll_m,
@@ -49,7 +50,8 @@ LIMIT 10;`,
   {
     id: "wowy",
     filename: "wowy_splits.sql",
-    meta: "5-man lineups · 8.2 ms · local DuckDB",
+    label: "wowy.sql",
+    meta: "Lineup splits",
     sql: `SELECT
   lineup_label,
   team_abbr,
@@ -134,13 +136,27 @@ const COLUMNS: TableColumn<DatasetRow>[] = [
     cell: (row) => (
       <span className="inline-flex items-center justify-end gap-2 font-mono text-[12px] tabular-nums text-ink">
         <span>{row.coverage}</span>
-        <span className="text-ink-3">· {row.detail}</span>
+        <span className="text-ink-2">· {row.detail}</span>
+      </span>
+    ),
+  },
+];
+
+const MOBILE_COLUMNS: TableColumn<DatasetRow>[] = [
+  {
+    key: "dataset",
+    header: "Dataset / coverage",
+    cell: (row) => (
+      <span className="block">
+        <span className="block text-[13.5px] text-ink">{row.dataset}</span>
+        <span className="mt-1 block font-mono text-[12px] text-ink-2">{row.coverage} · {row.detail}</span>
       </span>
     ),
   },
 ];
 
 export function WarehouseSection() {
+  const id = useId();
   const [queryId, setQueryId] = useState<(typeof QUERIES)[number]["id"]>("scoring");
   const activeQuery = QUERIES.find((q) => q.id === queryId) ?? QUERIES[0];
 
@@ -148,30 +164,27 @@ export function WarehouseSection() {
     <MotionConfig reducedMotion="user">
       <dl className="mt-12 grid grid-cols-2 border-y border-line sm:grid-cols-4 sm:divide-x sm:divide-line">
         <div className="py-6 pr-4 sm:px-6 sm:first:pl-0">
-          <dt className="text-[12.5px] text-ink-2">Local DuckDB tables</dt>
+          <dt className="text-xs text-ink-2">Local DuckDB tables</dt>
           <dd className="mt-2 font-serif text-4xl font-normal tracking-[-0.025em] tabular-nums text-ink sm:text-[44px]">
-            <AnimatedNumber value={79} duration={0.6} />
+            79
           </dd>
         </div>
         <div className="border-l border-line py-6 pl-5 sm:border-l-0 sm:px-6">
-          <dt className="text-[12.5px] text-ink-2">Verified box-score rows</dt>
+          <dt className="text-xs text-ink-2">Verified box-score rows</dt>
           <dd className="mt-2 font-serif text-4xl font-normal tracking-[-0.025em] tabular-nums text-ink sm:text-[44px]">
-            <AnimatedNumber value={373093} duration={0.75} />
+            373,093
           </dd>
         </div>
         <div className="border-t border-line py-6 pr-4 sm:border-t-0 sm:px-6">
-          <dt className="text-[12.5px] text-ink-2">Six-year NBA cap sheets</dt>
+          <dt className="text-xs text-ink-2">Six-year NBA cap sheets</dt>
           <dd className="mt-2 font-serif text-4xl font-normal tracking-[-0.025em] tabular-nums text-ink sm:text-[44px]">
-            <AnimatedNumber value={30} duration={0.55} />
+            30
           </dd>
         </div>
         <div className="border-t border-l border-line py-6 pl-5 sm:border-t-0 sm:border-l-0 sm:px-6 sm:pr-0">
-          <dt className="text-[12.5px] text-ink-2">Median local SQL query</dt>
-          <dd className="mt-2 font-serif text-4xl font-normal tracking-[-0.025em] tabular-nums text-ink sm:text-[44px]">
-            <AnimatedNumber value={7} duration={0.5} />
-            <span className="ml-1 font-sans text-[18px] font-normal text-ink-2">
-              ms
-            </span>
+          <dt className="text-xs text-ink-2">Database on your machine</dt>
+          <dd className="mt-2 font-serif text-4xl font-normal tracking-[-0.025em] text-ink sm:text-[44px]">
+            DuckDB
           </dd>
         </div>
       </dl>
@@ -193,38 +206,49 @@ export function WarehouseSection() {
                     <TabsTrigger
                       key={q.id}
                       value={q.id}
-                      className="min-h-[30px] rounded-md px-2.5 font-mono text-[11.5px] text-ink-2 data-[state=active]:text-ink"
+                      id={`${id}-${q.id}`}
+                      aria-controls={`${id}-query`}
+                      className="min-h-11 rounded-full px-2 font-mono text-xs text-ink-2"
                     >
-                      {q.filename}
+                      <span className="sm:hidden">{q.label}</span>
+                      <span className="hidden sm:inline">{q.filename}</span>
                     </TabsTrigger>
                   ))}
                 </TabsList>
               </Tabs>
             </div>
-            <CodeBlock
+            <div id={`${id}-query`} role="tabpanel" aria-labelledby={`${id}-${activeQuery.id}`} tabIndex={0} className="relative z-10 flex-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+              <CodeBlock
               code={activeQuery.sql}
               language="sql"
+              status="none"
               showLineNumbers
               maxHeight={390}
               wrap
               className="relative z-10 flex-1 rounded-none border-0 bg-transparent"
-            />
-            <div className="relative z-10 flex items-center justify-between border-t border-line bg-black/25 px-4 py-2.5 font-mono text-[11.5px] text-ink-2">
-              <span>read-only · zero cloud lock-in</span>
-              <span className="tabular-nums text-ink">{activeQuery.meta}</span>
+              />
+            </div>
+            <div className="relative z-10 flex items-center justify-between gap-2 border-t border-line bg-black/25 px-4 py-3 font-mono text-xs text-ink-2">
+              <span>Sample SQL · local DuckDB</span>
+              <span className="hidden text-ink sm:inline">{activeQuery.meta}</span>
             </div>
           </div>
         </div>
 
         <div className="flex min-w-0 lg:col-span-5">
-          <div className="editorial-backdrop-bronze flex h-full w-full flex-col overflow-hidden rounded-2xl">
-            <Table
+          <div className="editorial-backdrop-bronze @container flex h-full w-full flex-col overflow-hidden rounded-2xl">
+            <div className="relative z-10 hidden h-full @min-[28rem]:block">
+              <Table
               data={DATASET_ROWS}
               columns={COLUMNS}
               getRowId={(row) => row.id}
               height={468}
               className="relative z-10 flex-1 rounded-none border-0 bg-transparent"
-            />
+              />
+            </div>
+            <div className="relative z-10 @min-[28rem]:hidden">
+              <Table data={DATASET_ROWS} columns={MOBILE_COLUMNS} getRowId={(row) => row.id} height={485} rowHeight={62} className="rounded-none border-0 bg-transparent" />
+            </div>
           </div>
         </div>
       </div>

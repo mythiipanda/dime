@@ -1,8 +1,8 @@
 "use client";
 // beui.dev/components/motion/table
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/motion/checkbox";
 import { useMessages } from "@/lib/i18n";

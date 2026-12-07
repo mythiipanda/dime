@@ -1,6 +1,7 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
+import { publicAsset } from "@/lib/public-asset";
 
 type ProductStageProps =
   | {
@@ -29,7 +30,7 @@ export function ProductStage(props: ProductStageProps) {
       {props.mobileSrc && (
         <div className="relative w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d0f] sm:hidden">
           <img
-            src={props.mobileSrc}
+            src={publicAsset(props.mobileSrc)}
             alt={props.alt}
             className="block h-auto w-full"
           />
@@ -41,8 +42,8 @@ export function ProductStage(props: ProductStageProps) {
       >
         {props.kind === "video" && !reduce ? (
           <video
-            src={props.src}
-            poster={props.poster}
+            src={publicAsset(props.src)}
+            poster={publicAsset(props.poster)}
             autoPlay
             muted
             loop
@@ -53,7 +54,7 @@ export function ProductStage(props: ProductStageProps) {
           />
         ) : (
           <img
-            src={props.kind === "video" ? props.poster : props.src}
+            src={publicAsset(props.kind === "video" ? props.poster : props.src)}
             alt={props.alt}
             className="h-full w-full object-cover object-top"
           />

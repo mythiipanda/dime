@@ -1,8 +1,9 @@
 "use client";
 // beui.dev/components/motion/tabs
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cancelFrame, frame, motion, MotionConfig, useReducedMotion, useSpring, type MotionValue, type Transition } from "motion/react";
+import { cancelFrame, frame, motion, MotionConfig, useSpring, type MotionValue, type Transition } from "motion/react";
 import {
   createContext,
   useCallback,

@@ -1,11 +1,11 @@
 "use client";
 // beui.dev/components/motion/shared-layout-bg
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import {
   AnimatePresence,
   type HTMLMotionProps,
   motion,
-  useReducedMotion,
   type Variants,
 } from "motion/react";
 import {

@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, type HTMLMotionProps, motion, useReducedMotion, type Variants } from "motion/react";
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
+import { AnimatePresence, type HTMLMotionProps, motion, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS, SPRING_SWAP } from "@/lib/ease";

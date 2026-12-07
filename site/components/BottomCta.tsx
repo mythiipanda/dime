@@ -1,53 +1,44 @@
 "use client";
 
-import { useState } from "react";
 import { Copy } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { ButtonLink } from "@/components/motion/button/base";
-import {
-  StatefulButton,
-  type ButtonState,
-} from "@/components/motion/button/stateful";
+import { StatefulButton } from "@/components/motion/button/stateful";
+import { useCopy } from "@/lib/hooks/use-copy";
 import { DimeMark } from "./DimeMark";
 
 const REPO_URL = "https://github.com/mythiipanda/dime";
 const CLONE_CMD = "gh repo clone mythiipanda/dime";
 
 export function BottomCta() {
-  const [copyState, setCopyState] = useState<ButtonState>("idle");
-
-  function copyClone() {
-    void navigator.clipboard?.writeText(CLONE_CMD).catch(() => {});
-    setCopyState("success");
-    window.setTimeout(() => setCopyState("idle"), 1600);
-  }
+  const { copied, copy } = useCopy({ text: CLONE_CMD });
 
   return (
     <MotionConfig reducedMotion="user">
-      <section id="quickstart" className="border-t border-line py-14 sm:py-16">
+      <section id="quickstart" className="border-t border-line py-20 sm:py-24">
         <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
-          <div className="editorial-backdrop-bronze rounded-2xl px-6 py-10 sm:px-10 sm:py-12">
-            <div className="relative z-10 flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-              <div className="max-w-lg">
+          <div className="editorial-backdrop-bronze rounded-2xl px-6 py-10 sm:px-8 sm:py-12">
+            <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12 lg:gap-6">
+              <div className="lg:col-span-6">
                 <h2 className="font-serif text-4xl font-normal leading-[1.06] tracking-[-0.025em] text-ink sm:text-[48px]">
                   Run Dime on your machine
                 </h2>
                 <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
-                  MIT-licensed NBA front-office agent and DuckDB warehouse. Clone
-                  the repository, bring your own model key, and query the full
-                  2026–27 season on your machine.
+                  MIT-licensed NBA analyst. Bring your model key and run the
+                  analysis locally. The beta warehouse requires an invite token.
                 </p>
+                <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-[14px] text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Read the setup instructions →</a>
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-3 lg:flex-nowrap">
+              <div className="flex flex-wrap items-center gap-3 lg:col-span-6 lg:justify-end">
                 <StatefulButton
-                  state={copyState}
-                  onClick={copyClone}
+                  state={copied ? "success" : "idle"}
+                  onClick={copy}
                   variant="secondary"
                   size="md"
                   icon={<Copy className="h-3.5 w-3.5" />}
                   successText="Copied"
-                  className="h-10 rounded-md border border-line-strong bg-[#0f0f0e]/85 px-3.5 font-mono text-[12.5px] text-ink"
+                  className="h-11 rounded-full border border-line-strong bg-canvas px-4 font-mono text-xs text-ink"
                 >
                   <span className="text-ink-3">$</span> {CLONE_CMD}
                 </StatefulButton>
@@ -57,7 +48,7 @@ export function BottomCta() {
                   rel="noopener noreferrer"
                   variant="primary"
                   size="md"
-                  className="h-10 rounded-md bg-ink px-5 text-[13.5px] font-medium text-page hover:bg-[#e5e3db]"
+                  className="h-11 rounded-full bg-ink px-5 text-sm font-medium text-page hover:bg-ink/90"
                 >
                   View on GitHub
                 </ButtonLink>
@@ -77,7 +68,7 @@ export function BottomCta() {
           </div>
           <nav
             aria-label="Footer"
-            className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] text-ink-2"
+            className="grid grid-cols-2 items-center gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex sm:flex-wrap"
           >
             <a
               href="#capabilities"

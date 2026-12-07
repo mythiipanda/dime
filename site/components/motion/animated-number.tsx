@@ -1,7 +1,8 @@
 "use client";
 // beui.dev/components/motion/number/animated
 
-import { animate, useInView, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
+import { animate, useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";

@@ -4,6 +4,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
 import { AgentationOverlay } from "../components/AgentationOverlay";
+import { publicAsset } from "@/lib/public-asset";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),
@@ -15,14 +16,14 @@ export const metadata: Metadata = {
     description:
       "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
+    images: [{ url: publicAsset("/og.png"), width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Dime — The AI agent for NBA front offices",
     description:
       "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
-    images: ["/og.png"],
+    images: [publicAsset("/og.png")],
   },
 };
 

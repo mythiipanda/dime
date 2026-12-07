@@ -1,10 +1,10 @@
 "use client";
 
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
 import {
   AnimatePresence,
   type HTMLMotionProps,
   motion,
-  useReducedMotion,
 } from "motion/react";
 import {
   forwardRef,

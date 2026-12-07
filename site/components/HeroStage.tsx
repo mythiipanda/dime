@@ -1,98 +1,92 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { MotionConfig } from "motion/react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { Table, type TableColumn } from "@/components/motion/table";
+import { publicAsset } from "@/lib/public-asset";
+
+const EVIDENCE = [{ id: "top-ten", east: 6, west: 4 }];
+const EVIDENCE_COLUMNS: TableColumn<(typeof EVIDENCE)[number]>[] = [
+  { key: "east", header: "East", align: "right" },
+  { key: "west", header: "West", align: "right" },
+];
 
 const HERO_MODES = [
   {
-    id: "compare",
-    label: "Ask & Compare",
-    src: "/media/crop-compare.png",
-    mobileSrc: "/media/crop-compare.png",
-    alt: "Dime analyst workspace comparing Nikola Jokic and Joel Embiid across 15 NBA season metrics with player headshots and Ask Dime trigger",
+    id: "ask",
+    label: "Ask",
+    question: "Which conference has the NBA’s top scorers?",
+    answer: "Six of the top ten play in the East.",
+    detail: "Dime queries the warehouse, compares the results, and keeps the source rows beside its answer.",
+    src: "/clips/agent-evidence.webp",
+    width: 1150,
+    height: 870,
+    alt: "Dime source artifact: six Eastern and four Western Conference players among the top ten scorers",
   },
   {
-    id: "ask",
-    label: "Cited Artifacts",
-    src: "/clips/hero-agent.webp",
-    mobileSrc: "/clips/hero-mobile.webp",
-    alt: "Dime NBA front-office agent workspace showing Ask analysis alongside live cited artifacts and provenance",
+    id: "compare",
+    label: "Compare",
+    question: "How do Jokić and Embiid compare in 2025–26?",
+    answer: "Jokić leads 11 of 15 season-line metrics.",
+    detail: "Compare season metrics in one view, then ask Dime to explain the differences.",
+    src: "/media/crop-compare.png",
+    width: 1096,
+    height: 680,
+    alt: "Dime comparing Nikola Jokić and Joel Embiid across season metrics",
   },
   {
     id: "scout",
-    label: "Opponent Scout",
+    label: "Scout",
+    question: "Where did Boston have the edge?",
+    answer: "Boston leads net rating by 1.9 points.",
+    detail: "Compare net rating, four factors, and rotation shape before building the opponent brief.",
     src: "/media/crop-scout.png",
-    mobileSrc: "/media/crop-scout.png",
-    alt: "Dime opponent prep workspace comparing Boston Celtics and New York Knicks net rating, four factors, and rotation shape",
+    width: 1166,
+    height: 800,
+    alt: "Dime opponent brief comparing Boston and New York net ratings and four factors",
   },
 ] as const;
 
 export function HeroStage() {
-  const [activeId, setActiveId] = useState<(typeof HERO_MODES)[number]["id"]>("compare");
-  const reduce = useReducedMotion();
-  const active = HERO_MODES.find((m) => m.id === activeId) ?? HERO_MODES[0];
+  const [activeId, setActiveId] = useState("ask");
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="editorial-backdrop-slate rounded-2xl px-3 pt-3 pb-0 sm:px-7 sm:pt-5 lg:px-9 lg:pt-6">
-        <div className="relative z-10 mb-3 flex flex-wrap items-center justify-between gap-3 sm:mb-4">
-          <div className="flex items-center gap-2 text-[12px] text-ink-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" aria-hidden="true" />
-            <span className="font-mono tracking-[-0.01em]">2026–27 · local DuckDB</span>
-          </div>
-          <Tabs
-            value={activeId}
-            onValueChange={(v) => setActiveId(v as (typeof HERO_MODES)[number]["id"])}
-            variant="pill"
-          >
-            <TabsList
-              aria-label="Hero product views"
-              className="rounded-lg border border-white/[0.08] bg-black/35 p-0.5 backdrop-blur-sm"
-            >
+      <div className="editorial-backdrop-slate rounded-2xl p-4 sm:p-8">
+        <Tabs value={activeId} onValueChange={setActiveId} variant="pill">
+          <div className="relative z-10 pb-4">
+            <TabsList aria-label="Dime product views" className="bg-black/25 p-1">
               {HERO_MODES.map((mode) => (
-                <TabsTrigger
-                  key={mode.id}
-                  value={mode.id}
-                  className="min-h-[32px] rounded-md px-3 text-[12px] text-ink-2 data-[state=active]:text-ink"
-                >
+                <TabsTrigger key={mode.id} value={mode.id} className="min-h-11 px-5 text-sm text-ink-2 sm:px-6">
                   {mode.label}
                 </TabsTrigger>
               ))}
             </TabsList>
-          </Tabs>
-        </div>
-
-        <div className="product-window relative overflow-hidden rounded-t-xl border-b-0 bg-[#0d0d0c] sm:hidden">
-          <img
-            src={active.mobileSrc}
-            alt={active.alt}
-            className="block h-auto w-full"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#0a0a09]/95 via-[#0a0a09]/40 to-transparent"
-          />
-        </div>
-
-        <div className="product-window relative hidden aspect-[16/9] w-full overflow-hidden rounded-t-xl border-b-0 bg-[#0d0d0c] sm:block">
-          <AnimatePresence mode="wait">
-            <motion.img
-              key={active.id}
-              src={active.src}
-              alt={active.alt}
-              initial={reduce ? false : { opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="h-full w-full object-cover object-top"
-            />
-          </AnimatePresence>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0a0a09] via-[#0a0a09]/45 to-transparent"
-          />
-        </div>
+          </div>
+          {HERO_MODES.map((mode) => (
+            <TabsContent key={mode.id} value={mode.id} className="hero-proof relative z-10 mt-0 h-[440px] overflow-hidden rounded-xl bg-inset sm:h-[700px] lg:h-[450px]">
+              <div className="grid h-full grid-rows-[auto_1fr] lg:grid-cols-[0.9fr_1.1fr] lg:grid-rows-1">
+                <div className="flex flex-col justify-center px-6 py-6 sm:px-7 sm:py-10">
+                  <p className="max-w-sm text-[18px] leading-snug text-ink-2 sm:text-[23px]">{mode.question}</p>
+                  <blockquote className="mt-4 max-w-sm font-serif text-[30px] leading-[1.12] tracking-[-0.02em] text-ink sm:mt-6 sm:text-[38px]">
+                    {mode.answer}
+                  </blockquote>
+                  <p className="mt-6 hidden max-w-sm text-[15px] leading-relaxed text-ink-2 sm:block">{mode.detail}</p>
+                </div>
+                <div className="flex min-h-0 items-center bg-surface px-3 py-3 sm:px-7 sm:py-7">
+                  {mode.id === "ask" && (
+                    <div className="w-full sm:hidden">
+                      <p className="mb-2 px-3 text-xs text-ink-2">2026–27 · top ten scorers</p>
+                      <Table data={EVIDENCE} columns={EVIDENCE_COLUMNS} getRowId={(row) => row.id} height={94} rowHeight={44} className="rounded-lg border-line bg-transparent" />
+                    </div>
+                  )}
+                  <img src={publicAsset(mode.src)} width={mode.width} height={mode.height} alt={mode.alt} className={`max-h-full w-full rounded-lg object-contain ${mode.id === "ask" ? "hidden sm:block" : "block"}`} fetchPriority={mode.id === "ask" ? "high" : "auto"} />
+                </div>
+              </div>
+            </TabsContent>
+          ))}
+        </Tabs>
       </div>
     </MotionConfig>
   );

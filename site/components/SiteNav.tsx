@@ -53,7 +53,7 @@ export function SiteNav() {
                 <a
                   key={item.href}
                   href={item.href}
-                  className="inline-flex min-h-[44px] items-center rounded-md px-3.5 text-[13.5px] text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   {item.label}
                 </a>
@@ -68,7 +68,7 @@ export function SiteNav() {
               rel="noreferrer"
               variant="secondary"
               size="sm"
-              className="h-9 rounded-md border border-line-strong bg-white/[0.04] px-3.5 text-[13px] font-normal text-ink hover:bg-white/[0.09]"
+              className="h-11 rounded-full border border-line-strong bg-white/[0.04] px-4 text-sm font-normal text-ink hover:bg-white/[0.09]"
             >
               GitHub
             </ButtonLink>
@@ -86,7 +86,7 @@ export function SiteNav() {
                     variant="secondary"
                     size="icon"
                     aria-label={menuOpen ? "Close menu" : "Open menu"}
-                    className="h-10 w-10 rounded-md"
+                    className="h-11 w-11 rounded-md"
                   >
                     {menuOpen ? (
                       <X className="h-4 w-4" aria-hidden="true" />
