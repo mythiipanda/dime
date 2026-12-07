@@ -201,7 +201,12 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-8 bg-inset px-2 py-2 font-normal"><span className="sr-only">Compare</span></EvidenceTh>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-2 font-normal">
+                <span className="flex items-center gap-1.5 whitespace-nowrap">
+                  Compare
+                  {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
+                </span>
+              </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.label;
@@ -224,11 +229,11 @@ export function DraftBoardPanel({
               const checked = selected.includes(row.name);
               const disabled = !checked && selected.length >= 4;
               return (
-                <tr key={row.name} className={`group transition-colors duration-150 hover:bg-inset/70 ${checked ? "bg-accent/5" : ""}`}>
+                <tr key={row.name} aria-selected={checked} onClick={() => { if (!disabled) toggleProspect(row.name); }} className={`group transition-colors duration-150 ${disabled ? "" : "cursor-pointer"} ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
                   <EvidenceTd className="px-2 py-1.5 align-middle">
-                    <label className="relative -my-1.5 flex size-11 cursor-pointer items-center justify-center md:size-7">
-                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className={`peer size-4 rounded-sm accent-accent focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 dark:[color-scheme:dark] max-md:absolute max-md:inset-0 max-md:size-full max-md:opacity-0 md:transition-opacity md:duration-150 ${checked || selectionActive ? "md:opacity-100" : "md:opacity-40 md:group-hover:opacity-100"}`} />
-                      <span aria-hidden="true" className={`pointer-events-none hidden size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40 max-md:flex`}>
+                    <label onClick={event => event.stopPropagation()} className={`relative -my-1.5 flex size-11 items-center justify-center md:size-7 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent transition-colors duration-150 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
                         <Check className="size-3" strokeWidth={3} />
                       </span>
                     </label>
@@ -239,7 +244,7 @@ export function DraftBoardPanel({
                     const showPtsBar = column.key === "pts" && typeof row.pts === "number" && maxPts > 0;
                     const showMissingStats = column.key === "pts" && row.stats_available === false;
                     return (
-                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${hidden}`}>
+                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
                             <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" labelPosition="hidden" />
