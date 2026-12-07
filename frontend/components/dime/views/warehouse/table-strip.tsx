@@ -56,13 +56,13 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
     const activeTop = active.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
     el.scrollTop = Math.max(0, activeTop - (el.clientHeight - active.clientHeight) / 2);
   }, [selected, tables.length]);
-  return <div ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="max-h-40 overflow-y-auto overscroll-contain px-2 pb-2 pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:max-h-44" role="region" aria-label="Warehouse table list" tabIndex={0}>
+  return <div ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="max-h-20 overflow-y-auto overscroll-contain px-2 pb-1 pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" role="region" aria-label="Warehouse table list" tabIndex={0}>
     {groups.map(group => <div key={group.label || "all"} className="px-0.5 py-0.5">
-      {group.label ? <div className="px-2 pt-1.5 text-meta font-medium uppercase tracking-wide text-ink-3">{group.label}</div> : null}
+      {group.label ? <div className="px-2 pt-1 text-meta font-medium uppercase tracking-wide text-ink-3">{group.label}</div> : null}
       <ul className="flex flex-wrap items-center gap-1 py-0.5">{group.tables.map(table => {
         const active = table.name === selected;
         return <li key={table.name}>
-          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex min-h-9 touch-manipulation items-baseline gap-2 rounded-control px-3 py-1.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink hover:bg-hover/70"}`}>
+          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex min-h-8 touch-manipulation items-baseline gap-2 rounded-control px-2.5 py-1 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink hover:bg-hover/70"}`}>
             <span className="whitespace-nowrap font-mono text-meta font-semibold leading-snug">{stripLayerPrefix(table)}</span>
             <span className={`shrink-0 text-meta tabular-nums ${active ? "text-accent-ink/80" : "text-ink-3"}`}>{fmtRows(table.row_count)}</span>
           </button>
