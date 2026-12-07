@@ -4,6 +4,8 @@ from typing import Any
 
 from langchain_core.tools import tool
 
+_BOXSCORE_ENTITY_LIMIT = 100
+
 
 def _pkg():
     return sys.modules[__package__]
@@ -319,6 +321,7 @@ def get_boxscore(game_id: str, season: str | None = None) -> dict[str, Any]:
         [season, f"game:{game_id}"],
         lambda: pkg.nba_stats.boxscore_traditional(game_id, season), season,
         entity=f"game:{game_id}", ttl_s=pkg.TTL_BOX,
+        limit=_BOXSCORE_ENTITY_LIMIT,
     )
     return {"tool": "get_boxscore", "ok": True, "rows": rows,
             "meta": {**meta, "links": pkg.game_links(game_id)}}
