@@ -66,10 +66,6 @@ function coverageText(prospect: CompareProspect) {
   return "College stats matched";
 }
 
-function classOptions(season: string, available: string[]) {
-  return Array.from(new Set(["2026", season, ...available].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
-}
-
 export function DraftBoardPanel({
   rows,
   season,
@@ -194,11 +190,7 @@ export function DraftBoardPanel({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
-          <select id="draft-class" value={season} onChange={event => onSeasonChange(event.target.value)} className="h-7 rounded-lg border border-line bg-surface px-2 text-meta text-ink">
-            {classOptions(season, availableSeasons).map(option => <option key={option} value={option}>{option}</option>)}
-          </select>
-          <Button size="sm" variant="secondary" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+          <Button size="sm" variant="ghost" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
             {creatingBoard ? "Creating board…" : "Create ranked board"}
           </Button>
         </div>
@@ -249,7 +241,7 @@ export function DraftBoardPanel({
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" ? "text-ink" : "text-ink-2"} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
-                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-10 shrink-0" labelPosition="hidden" />
+                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" labelPosition="hidden" />
                             <span className="tabular-nums text-ink">{value}</span>
                           </span>
                         ) : value}
