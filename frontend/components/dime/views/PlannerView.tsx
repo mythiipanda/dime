@@ -98,10 +98,7 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
     { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/60", text: "text-red" },
   ]
     .filter((tick) => Number.isFinite(tick.value))
-    .sort((a, b) => a.value - b.value)
-    .map((tick, index) => ({ ...tick, tier: index }));
-  const tierTops = [2, 15, 28, 41];
-  const labelZoneHeight = 53;
+    .sort((a, b) => a.value - b.value);
   return (
     <div className="mt-2">
       <span
@@ -118,20 +115,14 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
           <span key={tick.key} className={`absolute -inset-y-0.5 w-[2px] -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
       </span>
-      <span aria-hidden className="relative block" style={{ height: labelZoneHeight }}>
-        {ticks.map((tick) => {
-          const tickPct = pos(tick.value);
-          const top = tierTops[tick.tier];
-          return (
-            <span key={tick.key}>
-              <span className={`absolute top-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${tickPct}%`, height: top + 2 }} />
-              <span className="absolute flex -translate-x-full items-baseline gap-1.5 whitespace-nowrap leading-none" style={{ left: `calc(${tickPct}% - 4px)`, top }}>
-                <span className={`text-meta font-bold uppercase tracking-wide ${tick.text}`}>{tick.name}</span>
-                <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
-              </span>
-            </span>
-          );
-        })}
+      <span aria-hidden className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+        {ticks.map((tick) => (
+          <span key={tick.key} className="inline-flex items-baseline gap-1 whitespace-nowrap leading-none">
+            <span className={`h-2 w-[3px] self-center ${tick.swatch}`} />
+            <span className={`text-meta font-bold uppercase tracking-wide ${tick.text}`}>{tick.name}</span>
+            <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
       </span>
     </div>
   );
