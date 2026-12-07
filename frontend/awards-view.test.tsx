@@ -140,6 +140,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(scaleAnnotation, "the projection column carries one shared scale annotation in its header");
     const scaleText = scaleAnnotation?.textContent ?? "";
     assert.ok(scaleText.includes("1.05") && scaleText.includes("1.42"), "the shared projection scale anchors near the candidate minimum so bar length carries the spread");
+    const playerLabel = [...host.querySelectorAll("span")].find((node) => node.textContent === "Player");
+    const ladderHeader = playerLabel?.parentElement ?? null;
+    assert.ok(ladderHeader && !ladderHeader.contains(scaleAnnotation), "the axis scale no longer crowds the column header");
+    assert.ok(
+      chasePack && scaleAnnotation && (chasePack.compareDocumentPosition(scaleAnnotation) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      "the projection axis scale sits in a slim footer below the chase pack, aligned under the bar column",
+    );
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
