@@ -349,8 +349,13 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     const el = chat.scrollRef.current;
     if (!el) return;
     const reveal = () => {
-      if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
-      else el.scrollTop = el.scrollHeight;
+      const target = Array.from(el.querySelectorAll<HTMLElement>("[data-artifact-anchor]")).reverse().find(node => node.getBoundingClientRect().width > 0);
+      const view = el.getBoundingClientRect();
+      const header = document.querySelector(".dime-header")?.getBoundingClientRect();
+      const covered = header ? Math.max(0, header.bottom - view.top) : 0;
+      const top = target ? Math.max(0, el.scrollTop + target.getBoundingClientRect().top - view.top - covered - 24) : el.scrollHeight;
+      if (typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "auto" });
+      else el.scrollTop = top;
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(reveal));
     else setTimeout(reveal, 0);
