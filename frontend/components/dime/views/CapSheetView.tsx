@@ -93,6 +93,12 @@ function contractTypeLine(tag: string | null | undefined): string | null {
   return label === "type unavailable" ? null : label;
 }
 
+function compactContractType(tag: string | null | undefined): string | null {
+  const line = contractTypeLine(tag);
+  if (!line) return null;
+  return line.replace("extension", "ext.").replace(" contract", "");
+}
+
 function MoneyWithOption({
   salary,
   option,
@@ -937,11 +943,16 @@ export default function CapSheetView({
               <span>Swipe sideways for all seasons</span>
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
+            {hasOptionMarkers && (
+              <p className="mt-3 text-right text-meta text-ink-3">
+                <span className="font-bold uppercase text-ink-2">P</span> player option · <span className="font-bold uppercase text-ink-2">T</span> team option
+              </p>
+            )}
             <div className="relative">
             <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
-                  <col className={moves.length === 0 ? "w-[208px] sm:w-[240px]" : "w-[200px] sm:w-[232px]"} />
+                  <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
                   {seasons.map((season) => (
                     <col key={season} />
                   ))}
@@ -987,14 +998,11 @@ export default function CapSheetView({
                             name={player.player}
                           />
                           <span className="min-w-0 min-h-9">
-                            <span className="block truncate text-ui leading-5 text-ink">
+                            <span className="block whitespace-nowrap text-ui leading-5 text-ink">
                               {player.player}
                             </span>
-                            <span
-                              className="block truncate text-meta leading-4 text-ink-2"
-                              title={contractTypeLine(player.contract_type) ?? undefined}
-                            >
-                              {contractTypeLine(player.contract_type)}
+                            <span className="block whitespace-nowrap text-meta leading-4 text-ink-2">
+                              {compactContractType(player.contract_type)}
                             </span>
                           </span>
                         </span>
@@ -1183,11 +1191,6 @@ export default function CapSheetView({
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
-              {hasOptionMarkers && (
-                <p className="mt-1">
-                  Salary markers: <span className="font-bold uppercase">P</span> player option · <span className="font-bold uppercase">T</span> team option.
-                </p>
-              )}
               {unavailableTypeCount > 0 && (
                 <p className="mt-1">
                   Contract type unavailable for {unavailableTypeCount}{" "}
