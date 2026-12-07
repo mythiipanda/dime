@@ -4,9 +4,9 @@ import { teamColor } from "@/lib/team-colors";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
 import {
-  chipButton,
   money,
   normalizePlayerName,
+  packageChip,
 } from "./trade-utils";
 import { pickIdLabel } from "./pick-utils";
 
@@ -39,10 +39,10 @@ export function TradePackage({
   const color = teamColor(abbr);
   return (
     <div
-      className={`rounded-xl border px-2 transition-colors ${
+      className={`rounded-xl border px-1.5 transition-colors ${
         isEmpty
           ? "flex min-h-[34px] items-center justify-center py-1"
-          : "min-h-[52px] py-1.5"
+          : "py-1"
       } ${
         active
           ? "border-accent bg-field"
@@ -101,7 +101,7 @@ export function TradePackage({
           {pkg.players.map((name) => (
             <button
               key={name}
-              className={`${chipButton} inline-flex items-center gap-1.5 pl-1`}
+              className={`${packageChip} inline-flex items-center gap-1 pl-0.5`}
               onClick={() => removeItem(side, "player", name)}
               title="Remove"
             >
@@ -118,7 +118,7 @@ export function TradePackage({
           {pkg.picks.map((id) => (
             <button
               key={id}
-              className={chipButton}
+              className={packageChip}
               onClick={() => removeItem(side, "pick", id)}
               title="Remove"
             >
