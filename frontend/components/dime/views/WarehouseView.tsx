@@ -373,15 +373,21 @@ export default function WarehouseView() {
     </div>
 
     {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[288px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
-      <div className="flex flex-col lg:flex-row lg:items-start">
-      <aside className="relative w-full shrink-0 border-b border-line lg:sticky lg:top-0 lg:w-72 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
-        <div ref={listRef} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="max-h-[36dvh] overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-13rem)]">
-          <div className="space-y-0.5 py-3 text-meta text-ink-2">
+      <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
+      <aside className={`relative w-full shrink-0 border-b border-line${selected ? "" : " lg:sticky lg:top-0 lg:w-72 lg:border-b-0 lg:pr-4"}`} aria-label="Warehouse tables">
+        <div ref={listRef} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className={selected ? "overscroll-contain" : "max-h-[36dvh] overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-13rem)]"}>
+          <div className={`text-meta text-ink-2${selected ? " flex flex-wrap gap-x-4 px-3 pt-2" : " space-y-0.5 py-3"}`}>
             <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
             <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
           </div>
-          {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
+          {visibleTables.length ? <ul className={selected ? "flex items-center gap-1 overflow-x-auto px-3 pb-2 pt-1" : "pb-3"}>{visibleTables.map(table => {
             const active = table.name === selected;
+            if (selected) return <li key={table.name} className="shrink-0">
+              <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex min-h-9 touch-manipulation items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-150 ${active ? "bg-hover shadow-hairline" : "hover:bg-hover/60"}`}>
+                <span className="whitespace-nowrap font-mono text-meta font-semibold leading-snug text-ink">{table.name}</span>
+                <span className="shrink-0 text-meta tabular-nums text-ink-3">{fmtRows(table.row_count)}</span>
+              </button>
+            </li>;
             return <li key={table.name}>
               <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-11 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
                 <span className="relative block min-w-0 break-all font-mono text-meta font-semibold leading-snug text-ink" title={table.name}>{table.name}</span>
@@ -394,7 +400,7 @@ export default function WarehouseView() {
         <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-page via-page/85 to-transparent transition-opacity duration-200 ${listEdges.bottom ? "opacity-100" : "opacity-0"}`} />
       </aside>
 
-      <div className="min-w-0 flex-1 lg:border-l">
+      <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
         <div className="px-4 py-5 lg:px-5">
         {!selectedSummary ? <DataState tone="absent" label="Select a warehouse table" /> : <>
           <div className="flex flex-wrap items-start justify-between gap-3">
