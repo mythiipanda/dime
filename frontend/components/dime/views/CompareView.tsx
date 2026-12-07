@@ -705,13 +705,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className="mb-4 max-w-full overflow-x-auto border-y border-line">
+          <div className="mb-3 max-w-full overflow-x-auto border-y border-line">
             <div className="flex min-w-max items-center">
               {players.map((player, index) => {
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
                 return (
-                  <div key={player.player_id} className={`group flex min-w-0 items-center gap-2 px-3 py-2 ${index > 0 ? "border-l border-line" : ""}`}>
+                  <div key={player.player_id} className={`group flex min-w-0 items-center gap-2 px-3 py-1.5 ${index > 0 ? "border-l border-line" : ""}`}>
                     <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-meta font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
@@ -738,23 +738,21 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </div>
 
           {showVerdict && (
-            <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-4 border-b border-line pb-6">
+            <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4">
               {verdictLeader && (
-                <CompareHeadshot id={verdictLeader.player_id} name={verdictLeader.name} team={verdictLeader.season_line.row?.team ?? ""} className="h-14 w-[4.75rem] rounded-xl" />
+                <CompareHeadshot id={verdictLeader.player_id} name={verdictLeader.name} team={verdictLeader.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
               )}
-              <div className="min-w-0">
-                <h2 className="font-head text-title font-bold leading-tight tracking-[-0.02em] text-ink">
-                  {verdictLeader ? `${shortPlayerName(verdictLeader.name)} leads the season line` : "Season line split"}
-                </h2>
-                <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1.5">
-                  {players.map((player, index) => (
-                    <span key={player.player_id} className="flex min-w-0 items-baseline gap-1.5">
-                      <PlayerSlotDot index={index} className="self-center" />
-                      <span className={`font-head text-title font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]}</span>
-                      <span className="truncate text-meta text-ink-3">of {comparableMetricCount} · {shortPlayerName(player.name)}</span>
-                    </span>
-                  ))}
-                </div>
+              <h2 className="font-head text-body font-bold leading-tight tracking-[-0.015em] text-ink">
+                {verdictLeader ? `${shortPlayerName(verdictLeader.name)} leads the season line` : "Season line split"}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                {players.map((player, index) => (
+                  <span key={player.player_id} className="flex min-w-0 items-baseline gap-1.5">
+                    <PlayerSlotDot index={index} className="self-center" />
+                    <span className={`font-head text-body font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]}</span>
+                    <span className="truncate text-meta text-ink-3">of {comparableMetricCount} · {shortPlayerName(player.name)}</span>
+                  </span>
+                ))}
               </div>
             </div>
           )}
