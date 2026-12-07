@@ -349,11 +349,10 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     const el = chat.scrollRef.current;
     if (!el) return;
     const reveal = () => {
-      const turns = el.querySelectorAll(".assistant-turn");
-      const last = turns[turns.length - 1];
-      if (last instanceof HTMLElement && typeof last.scrollIntoView === "function") last.scrollIntoView({ block: "start" });
+      if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
+      else el.scrollTop = el.scrollHeight;
     };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(reveal);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(reveal));
     else setTimeout(reveal, 0);
   }, [thread, chat.historyLoading, chat.live, chat.messages, chat.scrollRef]);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
@@ -441,7 +440,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
-            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ maskImage: "linear-gradient(to bottom, transparent 0, black 22px)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px)" }}>
+            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px)" }}>
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
