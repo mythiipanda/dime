@@ -5,6 +5,7 @@ import type { Board, BoardMetric, BoardFill } from "./boards";
 import { validCell, type NotebookCell } from "./notebooks";
 import { evaluateComparisonBoard, isComparisonBoardPayload, type ComparisonBoardPayload, type ComparisonEvaluation } from "./comparison-boards";
 import { isMatchupDossierPayload, loadMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "./matchup-dossier";
+import { sharedDate } from "./shared-date";
 
 export type SharedObject = {
   kind: string;
@@ -119,7 +120,7 @@ function isMetricList(value: unknown): value is { ok: true; metrics: BoardMetric
 
 export function captureDisclosureText(object: { pinned?: boolean; pinned_at?: string; newer_exists?: boolean; warehouse_moved?: boolean }): string | null {
   if (!object.pinned || !object.pinned_at) return null;
-  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(object.pinned_at));
+  const date = sharedDate(object.pinned_at);
   return `captured ${date}${object.newer_exists ? " · the author has continued editing since this capture" : ""}${object.warehouse_moved ? " · the warehouse has been updated since this capture; the figures are the capture's, not current" : ""}`;
 }
 

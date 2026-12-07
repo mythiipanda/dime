@@ -1,4 +1,5 @@
 import type { DimeArtifact, DimeProvenance } from "./dime-stream";
+import { sharedDate } from "./shared-date";
 
 export interface ExportBlock {
   heading: string;
@@ -14,7 +15,7 @@ export interface ExportDocument {
   blocks: ExportBlock[];
 }
 
-export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const day = sharedDate;
 export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-";
 
 export function provenanceLines(provenance: DimeProvenance | undefined): string[] {

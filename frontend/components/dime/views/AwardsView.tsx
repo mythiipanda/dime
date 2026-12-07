@@ -9,6 +9,7 @@ import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { avatarInitials } from "@/lib/player-initials";
 
 type Driver = { stat: string; value: number; z: number };
 type Candidate = {
@@ -106,7 +107,7 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
   const color = teamColor(team);
   const px = `${size}px`;
   if (!url || failed) {
-    const initials = name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("");
+    const initials = avatarInitials(name);
     return (
       <span
         aria-hidden="true"

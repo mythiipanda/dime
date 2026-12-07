@@ -9,6 +9,7 @@ import { DataBar } from "@/components/ds/DataBar";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 import { teamColor, playerHeadshotUrl } from "@/lib/team-colors";
+import { avatarInitials } from "@/lib/player-initials";
 import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -44,12 +45,7 @@ function Headshot({
       ? "h-[22px] w-[30px] rounded-[4px]"
       : "size-[18px] rounded-full";
   if (!url || failed) {
-    const initials = name
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("");
+    const initials = avatarInitials(name);
     return (
       <span
         aria-hidden="true"
