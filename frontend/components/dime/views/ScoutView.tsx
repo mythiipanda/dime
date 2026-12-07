@@ -255,20 +255,20 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
           {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] items-center gap-x-3">
         <DataBar
           value={net}
           domain={domain}
           signed
           tone="team"
           team={side.abbrev}
-          trackClassName="h-2"
-          barClassName="opacity-85"
+          trackClassName="h-1"
+          barClassName="opacity-45"
           labelPosition="hidden"
           className="w-full"
           ariaLabel={`${side.abbrev} net rating`}
         />
-        <span className="text-right text-ui font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
+        <span className="text-right text-body font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
       </div>
     </div>
   );
@@ -635,22 +635,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {edgeTeams ? (
                 <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
                   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <p className="flex items-center gap-1.5 text-ui font-bold text-ink">
-                        <TeamColorDot abbrev={edgeTeams.a.abbrev} />
-                        {edgeTeams.a.abbrev}
-                        <span className="font-normal text-ink-3">vs</span>
-                        <TeamColorDot abbrev={edgeTeams.b.abbrev} />
-                        {edgeTeams.b.abbrev}
-                      </p>
-                    </div>
                     {edgeGap != null ? (
-                      <div className="flex flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-left sm:text-right">
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <p className="font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
                           {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
                           {edgeGap !== 0 ? <span className="ml-2 text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
                         </p>
+                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
                       </div>
                     ) : null}
                   </div>
@@ -661,7 +652,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     </div>
                     <div className="mt-1 grid grid-cols-1 items-start gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
                       <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
-                      <div className="grid grid-cols-[minmax(0,1fr)_3rem] gap-x-2">
+                      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
                         <DataBarScale
                           domain={edgeDomain}
                           signed
