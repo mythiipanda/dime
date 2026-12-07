@@ -115,13 +115,6 @@ function TeamDot({ abbr }: { abbr: string }) {
   return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
 
-function teamTag(abbr: string) {
-  const color = surfaceTeamColor(abbr);
-  return (
-    <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
-  );
-}
-
 function scalePosition(value: number, domain: readonly [number, number]): number {
   const [min, max] = domain;
   if (!(max > min) || !Number.isFinite(value)) return 0;
@@ -131,22 +124,22 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const gridCols = "grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] sm:grid-cols-[132px_3.5rem_minmax(0,1fr)_3.5rem_8rem]";
+  const pill = (pos: number, color: string | null, abbr: string, value: string, side: "above" | "below", leader: boolean) => (
+    <span
+      aria-hidden
+      className={`absolute flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-sm bg-inset px-1.5 py-1 text-meta leading-none tabular-nums shadow-hairline ${
+        side === "above" ? "bottom-[calc(50%+8px)]" : "top-[calc(50%+8px)]"
+      }`}
+      style={{ left: `${pos}%` }}
+    >
+      <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
+      <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
+      <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
+    </span>
+  );
   return (
     <div>
-      <div className={`hidden grid-cols-[132px_3.5rem_minmax(0,1fr)_3.5rem_8rem] gap-x-3 border-b border-line pb-2 sm:grid`}>
-        <span />
-        <div className="flex items-center justify-end gap-1.5 text-meta font-bold text-ink">
-          {teamTag(aName)}
-          <TeamDot abbr={aName} />
-        </div>
-        <span />
-        <div className="flex items-center gap-1.5 text-meta font-bold text-ink">
-          <TeamDot abbr={bName} />
-          {teamTag(bName)}
-        </div>
-        <span className="text-right text-meta text-ink-3">Edge</span>
-      </div>
+      <div className="flex items-center justify-end border-b border-line pb-1.5 text-meta text-ink-3">Edge</div>
       <div className="space-y-3">
         {rows.map((r) => {
           const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
@@ -174,40 +167,37 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const leaderColor = surfaceTeamColor(leaderAbbr);
           const gapColor = lead === "even" ? undefined : leaderColor;
           return (
-            <div key={r.label} className={`grid ${gridCols} items-center gap-x-3 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0`}>
-              <div className="col-span-3 min-w-0 sm:col-span-1">
+            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_8rem]">
+              <div className="col-start-1 row-start-1 min-w-0">
                 <span className="text-ui text-ink-2">{r.label}</span>
                 {r.scaleUnit !== "%" && <span className="ml-1.5 text-meta text-ink-3">{r.scaleUnit}</span>}
               </div>
-              <span className={`flex items-center justify-end gap-1.5 text-right text-ui tabular-nums leading-none ${awayLead ? "font-bold text-ink" : "text-ink-2"}`}>
-                <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
-                {r.fmt(r.away)}
-              </span>
-              <div className="min-w-0 self-center">
-                <div className="relative h-4">
-                  <span aria-hidden className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-line-strong" />
-                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-ink-3" style={{ left: `${zeroPos}%` }} />}
-                  {spanWidth > 0.5 && (
-                    <span
-                      aria-hidden
-                      className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-line-strong"
-                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
-                    />
-                  )}
-                  {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
-                  {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-                </div>
-                <div aria-hidden className="relative mt-1 h-4 text-meta font-medium leading-none tabular-nums text-ink-2">
-                  <span className="absolute left-0">{r.fmt(r.domain[0])}</span>
-                  {r.signed && <span className="absolute -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
-                  <span className="absolute right-0">{r.fmt(r.domain[1])}</span>
+              <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                <div className="relative h-[54px]">
+                  <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-2">{r.fmt(r.domain[0])}</span>
+                  <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-2">{r.fmt(r.domain[1])}</span>
+                  <div className="absolute inset-y-0 left-10 right-10">
+                    <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" />
+                    {r.signed && (
+                      <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
+                        <span className="h-[11px] w-px bg-ink-3" />
+                      </span>
+                    )}
+                    {spanWidth > 0.5 && (
+                      <span
+                        aria-hidden
+                        className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line-strong"
+                        style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
+                      />
+                    )}
+                    {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
+                    {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
+                    {pill(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead)}
+                    {pill(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead)}
+                  </div>
                 </div>
               </div>
-              <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
-                {r.fmt(r.home)}
-                <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: homeColor ?? undefined }} />
-              </span>
-              <div className="col-span-3 min-w-0 sm:col-span-1 sm:text-right">
+              <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
                 {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
                   <span
                     className="inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-meta tabular-nums leading-none"
