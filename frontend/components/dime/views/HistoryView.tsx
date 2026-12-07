@@ -476,7 +476,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             {(() => {
               const peakPts = arc.reduce<ArcSeason | null>((best, row) => (row.pts != null && (best == null || (best.pts ?? -1) < row.pts) ? row : best), null);
               const peakRaptor = arc.reduce<ArcSeason | null>((best, row) => (row.raptor != null && (best == null || (best.raptor ?? -99) < row.raptor) ? row : best), null);
-              const inlineStat = "font-medium tabular-nums text-ink";
+              const headerSegments: { label: string; value: string; note?: string }[] = [
+                { label: "seasons", value: String(arc.length), note: `${arc[0]?.season ?? ""} → ${arc[arc.length - 1]?.season ?? ""}` },
+              ];
+              if (peakPts?.pts != null) headerSegments.push({ label: "peak pts", value: fmt(peakPts.pts), note: peakPts.season });
+              if (peakRaptor?.raptor != null) headerSegments.push({ label: "peak raptor", value: fmt(peakRaptor.raptor), note: peakRaptor.season });
+              if (avgPts != null) headerSegments.push({ label: "career pts", value: fmt(avgPts) });
+              if (avgRaptor != null) headerSegments.push({ label: "career raptor", value: fmt(avgRaptor) });
               return (
                 <div>
                 <div className="flex flex-wrap items-start gap-3">
@@ -486,21 +492,17 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <span className="truncate">{career?.meta?.player ?? player}</span>
                       <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
                     </p>
-                    <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                      <span className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</span>
-                      {peakPts?.pts != null && (
-                        <span className="text-meta text-ink-3">peak pts <span className={inlineStat}>{fmt(peakPts.pts)}</span> <span>{peakPts.season}</span></span>
-                      )}
-                      {peakRaptor?.raptor != null && (
-                        <span className="text-meta text-ink-3">peak raptor <span className={inlineStat}>{fmt(peakRaptor.raptor)}</span> <span>{peakRaptor.season}</span></span>
-                      )}
-                      {avgPts != null && (
-                        <span className="text-meta text-ink-3">career pts <span className={inlineStat}>{fmt(avgPts)}</span></span>
-                      )}
-                      {avgRaptor != null && (
-                        <span className="text-meta text-ink-3">career raptor <span className={inlineStat}>{fmt(avgRaptor)}</span></span>
-                      )}
-                    </p>
+                    <dl className="mt-2 flex flex-wrap items-center gap-y-1.5">
+                      {headerSegments.map((seg, i) => (
+                        <div key={seg.label} className={`flex items-baseline gap-1.5 ${i > 0 ? "ml-3.5 border-l border-line/60 pl-3.5" : ""}`}>
+                          <dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{seg.label}</dt>
+                          <dd className="text-ui font-medium tabular-nums text-ink">
+                            {seg.value}
+                            {seg.note && <span className="ml-1 text-meta font-normal text-ink-3">{seg.note}</span>}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         type="button"
