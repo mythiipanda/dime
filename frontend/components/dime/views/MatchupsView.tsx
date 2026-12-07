@@ -125,17 +125,11 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const pill = (pos: number, color: string | null, abbr: string, value: string, side: "above" | "below", leader: boolean, extend: "left" | "right") => (
-    <span
-      aria-hidden
-      className={`absolute flex items-center gap-1 whitespace-nowrap px-1 py-0.5 text-meta leading-none tabular-nums ${
-        side === "above" ? "bottom-[calc(50%+3px)]" : "top-[calc(50%+3px)]"
-      }`}
-      style={{ left: `${pos}%`, transform: extend === "left" ? "translateX(calc(-100% - 5px))" : "translateX(5px)" }}
-    >
-      <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
-      <span className="font-bold text-ink">{abbr}</span>
+  const edgeValue = (color: string | null, value: string, leader: boolean, side: "left" | "right") => (
+    <span className={`flex w-[72px] shrink-0 items-center gap-1.5 whitespace-nowrap text-ui leading-none tabular-nums ${side === "left" ? "justify-end" : "justify-start"}`}>
+      {side === "right" && <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />}
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
+      {side === "left" && <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />}
     </span>
   );
   return (
@@ -172,10 +166,10 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="relative h-[38px]">
-                  <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
-                  <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
-                  <div className="absolute inset-y-0 left-10 right-10">
+                <div className="flex items-center gap-2">
+                  {edgeValue(awayColor, r.fmt(r.away), awayLead, "left")}
+                  <span aria-hidden className="w-7 shrink-0 text-right text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
+                  <div className="relative h-5 min-w-0 flex-1">
                     <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" />
                     {r.signed && (
                       <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
@@ -191,9 +185,9 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     )}
                     {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                     {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-                    {pill(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead, awayPos <= homePos ? "left" : "right")}
-                    {pill(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead, homePos < awayPos ? "left" : "right")}
                   </div>
+                  <span aria-hidden className="w-7 shrink-0 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
+                  {edgeValue(homeColor, r.fmt(r.home), homeLead, "right")}
                 </div>
               </div>
               <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
