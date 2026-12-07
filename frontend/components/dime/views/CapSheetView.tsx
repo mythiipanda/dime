@@ -512,6 +512,7 @@ export default function CapSheetView({
   >({ phase: "idle" });
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
+  const [signingOpen, setSigningOpen] = useState(false);
   const gridScrollRef = useRef<HTMLDivElement>(null);
   const gridOverflowsRight = useOverflowingRight(gridScrollRef);
   const fixture = useFixture();
@@ -940,6 +941,64 @@ export default function CapSheetView({
     setSaveState("No saved cap scenario found on any board");
   }
 
+  const signingForm = (
+    <form
+      className={moves.length > 0 ? "mt-4 border-t border-line pt-3" : "mt-2"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canAddSigning) return;
+        const amount = Math.round(signingAmountValue * 1e6);
+        setMoves((current) => [
+          ...current,
+          { kind: "signing", label: signingLabel.trim(), amount },
+        ]);
+        setSigningAmount("");
+        setSigningLabel("");
+      }}
+    >
+      <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
+        <label className="flex items-center gap-2 border-b border-line-soft px-3">
+          <span className="w-11 shrink-0 text-meta text-ink-3">
+            Player
+          </span>
+          <input
+            value={signingLabel}
+            onChange={(e) => setSigningLabel(e.target.value)}
+            placeholder="Name"
+            aria-label="Signing name"
+            className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+          />
+        </label>
+        <label className="flex items-center gap-2 px-3">
+          <span className="w-11 shrink-0 text-meta text-ink-3">
+            Salary
+          </span>
+          <input
+            value={signingAmount}
+            onChange={(e) => setSigningAmount(e.target.value)}
+            placeholder="0.0"
+            aria-label="Signing amount in millions of dollars per year"
+            inputMode="decimal"
+            className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+          />
+          <span className="shrink-0 text-meta text-ink-3">
+            $M/yr
+          </span>
+        </label>
+        <Button
+          type="submit"
+          variant="quiet"
+          aria-label="Add signing"
+          disabled={!canAddSigning}
+          className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Add signing
+        </Button>
+      </div>
+    </form>
+  );
+
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -1043,6 +1102,29 @@ export default function CapSheetView({
                     {sheet.team} payroll estimate by season
                   </h2>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                {moves.length === 0 && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="rounded-full"
+                      aria-expanded={signingOpen}
+                      onClick={() => setSigningOpen((open) => !open)}
+                    >
+                      <Plus aria-hidden="true" className="size-4" />
+                      Add signing
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="rounded-full"
+                      onClick={loadFromBoard}
+                    >
+                      Load saved scenario
+                    </Button>
+                  </>
+                )}
                 <label className="flex min-h-8 cursor-pointer select-none items-center gap-2.5 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink-2 transition-colors hover:border-ink-3 max-md:min-h-11">
                 <input
                   type="checkbox"
@@ -1056,6 +1138,13 @@ export default function CapSheetView({
                 Count team-option salary
               </label>
               </div>
+              </div>
+              {moves.length === 0 && signingOpen && (
+                <div className="mt-3 max-w-xs">{signingForm}</div>
+              )}
+              {moves.length === 0 && saveState && (
+                <p className="mt-2 text-meta text-ink-2">{saveState}</p>
+              )}
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -1087,6 +1176,45 @@ export default function CapSheetView({
                   </dl>
                 );
               })()}
+              {moves.length === 0 &&
+                (state ? (
+                  (() => {
+                    const estimated =
+                      sheet.meta.ats_exact === false ||
+                      Boolean(sheet.meta.salary_basis) ||
+                      payrollPartial(yearTotals(sheet.season));
+                    return (
+                      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
+                        {(
+                          [
+                            ["Tax", state.over_tax],
+                            ["First apron", state.over_apron1],
+                            ["Second apron", state.over_apron2],
+                          ] as const
+                        ).map(([label, over]) => (
+                          <span key={label} className="flex items-center gap-1.5">
+                            <span className="text-ink-3">{label}</span>
+                            <StatusPill tone={over ? "red" : "green"}>
+                              {over ? "over" : "under"}
+                            </StatusPill>
+                          </span>
+                        ))}
+                        {estimated && (
+                          <span className="text-ink-3">
+                            Screening estimate from the salary ledger; not a
+                            final CBA legality determination.
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <DataState
+                    tone="absent"
+                    label="Apron state unavailable."
+                    className="mt-4"
+                  />
+                ))}
             </div>
             <div
               id="cap-grid-scroll-hint"
@@ -1357,6 +1485,7 @@ export default function CapSheetView({
             </div>
           </section>
 
+          {moves.length > 0 && (
           <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start lg:w-[300px]`}>
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
@@ -1492,61 +1621,7 @@ export default function CapSheetView({
                   )}
                 </div>
               )}
-              <form
-                className={moves.length > 0 ? "mt-4 border-t border-line pt-3" : "mt-2"}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!canAddSigning) return;
-                  const amount = Math.round(signingAmountValue * 1e6);
-                  setMoves((current) => [
-                    ...current,
-                    { kind: "signing", label: signingLabel.trim(), amount },
-                  ]);
-                  setSigningAmount("");
-                  setSigningLabel("");
-                }}
-              >
-                <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
-                  <label className="flex items-center gap-2 border-b border-line-soft px-3">
-                    <span className="w-11 shrink-0 text-meta text-ink-3">
-                      Player
-                    </span>
-                    <input
-                      value={signingLabel}
-                      onChange={(e) => setSigningLabel(e.target.value)}
-                      placeholder="Name"
-                      aria-label="Signing name"
-                      className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 px-3">
-                    <span className="w-11 shrink-0 text-meta text-ink-3">
-                      Salary
-                    </span>
-                    <input
-                      value={signingAmount}
-                      onChange={(e) => setSigningAmount(e.target.value)}
-                      placeholder="0.0"
-                      aria-label="Signing amount in millions of dollars per year"
-                      inputMode="decimal"
-                      className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
-                    />
-                    <span className="shrink-0 text-meta text-ink-3">
-                      $M/yr
-                    </span>
-                  </label>
-                  <Button
-                    type="submit"
-                    variant="quiet"
-                    aria-label="Add signing"
-                    disabled={!canAddSigning}
-                    className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
-                  >
-                    <Plus aria-hidden="true" className="size-4" />
-                    Add signing
-                  </Button>
-                </div>
-              </form>
+              {signingForm}
             </section>
 
             <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
@@ -1644,6 +1719,7 @@ export default function CapSheetView({
               ) : null}
             </section>
           </aside>
+          )}
         </div>
       )}
     </div>
