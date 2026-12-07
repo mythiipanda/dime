@@ -974,7 +974,14 @@ def test_run_seeders_satisfied_dependency_runs_normally(tmp_path, monkeypatch):
     assert ran == ["seed_alpha.py", "seed_beta.py"]
 
 
-def test_preflight_fake_blocked_host_reported():
+def test_preflight_fake_blocked_host_reported(monkeypatch):
+    import urllib.request
+
+    def unreachable(req, timeout=None):
+        raise ConnectionError("unreachable")
+
+    monkeypatch.setattr(urllib.request, "urlopen", unreachable)
+    monkeypatch.setattr("time.sleep", lambda s: None)
     blocked = rw.preflight_upstream_hosts(
         ["definitely-not-a-real-host-abc123.invalid"], timeout_s=4.0)
     assert blocked == ["definitely-not-a-real-host-abc123.invalid"]
@@ -999,6 +1006,7 @@ def test_preflight_connection_failure_means_blocked(monkeypatch):
         raise urllib.error.URLError("connection refused")
 
     monkeypatch.setattr(urllib.request, "urlopen", raise_url)
+    monkeypatch.setattr("time.sleep", lambda s: None)
     assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
 
 
@@ -1009,6 +1017,7 @@ def test_preflight_timeout_means_blocked(monkeypatch):
         raise TimeoutError("timed out")
 
     monkeypatch.setattr(urllib.request, "urlopen", hang)
+    monkeypatch.setattr("time.sleep", lambda s: None)
     assert rw.preflight_upstream_hosts(["example.com"]) == ["example.com"]
 
 
