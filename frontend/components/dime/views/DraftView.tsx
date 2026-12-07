@@ -138,14 +138,6 @@ const draftWorkspaceCss = `
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(51) td:nth-child(3)::before {
   content: "Ranks 51-60";
 }
-.draft-board-tiers table[aria-label$="prospect board"] thead tr th:first-child::after {
-  content: "Compare";
-  display: block;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: 400;
-  white-space: nowrap;
-}
 @media (min-width: 768px) {
   .draft-board-tiers table[aria-label$="prospect board"] thead tr th:first-child,
   .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child {
