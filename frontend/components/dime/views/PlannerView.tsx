@@ -81,6 +81,13 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
+const LINE_TICKS = [
+  { key: "cap" as const, name: "cap", swatch: "bg-accent/65" },
+  { key: "tax" as const, name: "tax", swatch: "bg-orange/65" },
+  { key: "apron1" as const, name: "apron", swatch: "bg-red/55" },
+  { key: "apron2" as const, name: "apron 2", swatch: "bg-red/35" },
+];
+
 function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
   const lines = block.lines;
   if (!lines) return null;
@@ -89,12 +96,7 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
   const pos = (value: number) => clampPercent(((value - domain[0]) / span) * 100);
   const payPos = pos(block.pay_after);
   const inkWidth = payPos;
-  const ticks = [
-    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent/65" },
-    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange/65" },
-    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red/55" },
-    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/35" },
-  ]
+  const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] }))
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
   return (
@@ -102,7 +104,7 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
       <span
         className="relative block h-2 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line and ${formatMoney(lines.apron1)} first apron`}
+        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line and ${formatMoney(lines.apron1)} first apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -113,17 +115,36 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
           <span key={tick.key} className={`absolute inset-y-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
       </span>
-      <span aria-hidden className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-        <span className="text-meta tabular-nums text-ink-3">$0</span>
-        {ticks.map((tick) => (
-          <span key={tick.key} className="inline-flex items-baseline gap-1 whitespace-nowrap leading-none">
-            <span className={`h-2 w-[3px] self-center ${tick.swatch}`} />
-            <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{tick.name}</span>
-            <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
-        {!ticks.some((tick) => Math.abs(tick.value - domain[1]) / span < 0.01) && <span className="ml-auto text-meta tabular-nums text-ink-3">{formatMoney(domain[1])}</span>}
+    </div>
+  );
+}
+
+function CapScaleLegend({ blocks, domain }: { blocks: ProjectionSeason[]; domain: DataBarDomain }) {
+  const rows = blocks.filter((block) => block.lines != null);
+  if (rows.length === 0) return null;
+  const cols = LINE_TICKS.filter((col) => rows.some((block) => Number.isFinite(block.lines?.[col.key])));
+  if (cols.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 px-1">
+      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">
+        Shared scale <span className="tabular-nums font-semibold text-ink-2">$0–{formatMoney(domain[1])}</span>
       </span>
+      {rows.map((block) => (
+        <span key={block.season} className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-meta font-semibold text-ink">{block.season}</span>
+          {cols.map((col) => {
+            const value = block.lines?.[col.key];
+            if (value == null || !Number.isFinite(value)) return null;
+            return (
+              <span key={col.key} className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                <span className={`h-2 w-[3px] self-center ${col.swatch}`} aria-hidden="true" />
+                <span className="text-meta uppercase tracking-wide text-ink-3">{col.name}</span>
+                <span className="text-meta tabular-nums font-semibold text-ink-2">{formatMoney(value)}</span>
+              </span>
+            );
+          })}
+        </span>
+      ))}
     </div>
   );
 }
@@ -473,6 +494,7 @@ export default function PlannerView() {
               <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
             )}
           </div>
+          <CapScaleLegend blocks={projection.seasons} domain={payrollScaleDomain} />
 
           {editing && (
             <div className="mt-3 rounded-control bg-surface px-4 py-1.5 shadow-hairline">
