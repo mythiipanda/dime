@@ -22,8 +22,7 @@ import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter, MessageHeader } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
 
-const INLINE_ONLY_KINDS = ["report_link", "notebook_link"];
-const HOISTED_KINDS = ["table", "cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
+const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
 
 function useWideLayout() {
   const [wide, setWide] = useState(false);
@@ -169,7 +168,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
       </StreamingResponse>
       {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
       {message.stopped ? <StoppedNote /> : null}
-      <StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} />
+      <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
       <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
         <MessageActions>
@@ -190,10 +189,21 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
           <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
         </StreamingResponse>
-        <StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} />
+        <div className="w-full min-w-0"><StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} /></div>
       </MessageContent>
     </Message>
   );
+}
+
+function scrollToArtifactAnchor(anchorId: string) {
+  const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
+  if (!(target instanceof HTMLElement)) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  target.classList.remove("anchor-flash");
+  void target.offsetWidth;
+  target.classList.add("anchor-flash");
+  window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
 }
 
 export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
@@ -282,7 +292,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         artifact,
         shareContext: message.carry?.runId && thread ? { run_id: message.carry.runId, thread, index: artifactIndex } : undefined,
         anchorId: `aa-${thread}-${messageIndex}-${artifactIndex}`,
-        inlineOnly: INLINE_ONLY_KINDS.includes(artifact.kind),
+        inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
         defaultExpanded: `m${messageIndex}` === latestTurnKey,
       });
     });
@@ -294,24 +304,27 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       artifact,
       shareContext: chat.live?.carry?.runId ? { run_id: chat.live.carry.runId, thread, index: artifactIndex } : undefined,
       anchorId: `aa-${thread}-live-${artifactIndex}`,
-      inlineOnly: INLINE_ONLY_KINDS.includes(artifact.kind),
+      inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
       defaultExpanded: true,
     });
   });
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const [railNavOpen, setRailNavOpen] = useState(false);
   const railDismissed = railDismissedAt >= entries.length && entries.length > 0;
   const hasArtifacts = entries.length > 0;
-  const panelOpen = wide && hasArtifacts && !railDismissed;
+  const hasHoistedArtifacts = entries.some(entry => !entry.inlineOnly);
+  const panelOpen = wide && hasArtifacts && !railDismissed && (hasHoistedArtifacts || railNavOpen);
   const hoistLarge = panelOpen;
   const liveWorking = !!chat.live && !chat.live.done;
   const stripVisible = hasArtifacts && !panelOpen && !overlayOpen;
   useEffect(() => {
-    if (!wide) return;
+    if (!wide) { if (railNavOpen) setRailNavOpen(false); return; }
     if (overlayOpen) setOverlayOpen(false);
-  }, [wide, overlayOpen]);
+  }, [wide, overlayOpen, railNavOpen]);
   const closeRails = () => {
     setRailDismissedAt(entries.length);
+    setRailNavOpen(false);
     setOverlayOpen(false);
   };
   useEffect(() => {
@@ -324,18 +337,13 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   }, [panelOpen, overlayOpen, entries.length]);
   const navigateToArtifact = (anchorId: string) => {
     setOverlayOpen(false);
-    const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
-    if (!(target instanceof HTMLElement)) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-    target.classList.remove("anchor-flash");
-    void target.offsetWidth;
-    target.classList.add("anchor-flash");
-    window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+    scrollToArtifactAnchor(anchorId);
   };
   const openRail = () => {
-    if (wide) setRailDismissedAt(0);
-    else setOverlayOpen(true);
+    if (wide) {
+      setRailDismissedAt(0);
+      setRailNavOpen(true);
+    } else setOverlayOpen(true);
   };
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
   const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);

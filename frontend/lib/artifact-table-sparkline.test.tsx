@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 import ArtifactTable from "../components/dime/ArtifactTable";
 
 test("sparkline columns render an inline svg trend with the latest value", () => {
@@ -90,4 +91,27 @@ test("sub-unit rate columns use three decimals consistently", () => {
     );
     assert.match(html, />0\.320</);
     assert.match(html, />0\.285</);
+});
+
+const rankedColumns = [
+    { key: "rank", label: "Rank", numeric: true },
+    { key: "player", label: "Player" },
+    { key: "points", label: "Points/game", numeric: true },
+];
+const rankedRows = Array.from({ length: 12 }, (_, index) => [index + 1, `Player ${index + 1}`, 30 - index] as (string | number)[]);
+
+test("large ranked tables do not duplicate rank with a positional index column", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows} />));
+    assert.equal(dom.window.document.querySelectorAll("thead th").length, rankedColumns.length);
+    assert.equal(dom.window.document.querySelector('th[aria-label="Rank"]'), null);
+    assert.equal(dom.window.document.querySelectorAll("tbody tr")[0].children.length, rankedColumns.length);
+    dom.window.close();
+});
+
+test("ordinal columns do not claim the proportional data-bar emphasis", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows} />));
+    const firstRow = dom.window.document.querySelector("tbody tr")!;
+    assert.equal(firstRow.children[0].querySelector(".bg-accent"), null);
+    assert.ok(firstRow.children[2].querySelector(".bg-accent"));
+    dom.window.close();
 });

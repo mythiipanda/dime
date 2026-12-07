@@ -158,9 +158,11 @@ export default function ArtifactTable<T extends (string | number | null | number
   }), [columns, rows]);
 
   const isIdKey = (key: string | undefined) => /(^|_)id$/i.test((key ?? "").trim());
-  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && !isIdKey(column.key) && rangeByColumn[i]), [columns, rangeByColumn]);
+  const isOrdinalColumn = (column: ArtifactColumn) => /(^|_)(rank|order)$/i.test((column.key ?? "").trim()) || /^(rank|order)$/i.test((column.label ?? "").trim());
+  const hasOrdinalColumn = columns.some(isOrdinalColumn);
+  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && !isIdKey(column.key) && !isOrdinalColumn(column) && rangeByColumn[i]), [columns, rangeByColumn]);
 
-  const showRank = sorted.length >= 10;
+  const showRank = sorted.length >= 10 && !hasOrdinalColumn;
   const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
 
   const barT = (value: number, i: number): number | null => {
@@ -285,8 +287,8 @@ export default function ArtifactTable<T extends (string | number | null | number
                   overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
                 }}
               >
-                {t != null ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[3px] rounded-full bg-accent opacity-[0.14]" /> : null}
-                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-[3px] right-1 h-[3px] rounded-full bg-accent opacity-70" style={{ width: `calc((100% - 8px) * ${t.toFixed(3)})` }} /> : null}
+                {t != null ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[3px] bg-accent opacity-[0.14]" /> : null}
+                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-[3px] right-1 h-[3px] bg-accent opacity-70" style={{ width: `calc((100% - 8px) * ${t.toFixed(3)})` }} /> : null}
                 <span className={`relative${i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? " font-semibold" : ""}`}>{cell(row, i)}</span>
               </EvidenceTd>
               );
