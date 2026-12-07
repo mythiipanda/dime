@@ -148,6 +148,17 @@ function metricEdgeLabel(key: keyof SeasonLine, values: unknown[], names: string
   return `${shortPlayerName(names[comparison.leaderIndex] ?? "")} by ${metricMarginLabel(key, comparison.margin)}`;
 }
 
+function impactErrorCopy(error: string) {
+  const missing = /^no impact row for (.+)$/.exec(error);
+  return missing ? `Impact ratings are not available for the ${missing[1]} season` : error;
+}
+
+function impactZeroStateCopy(players: ComparePlayer[]) {
+  const errors = [...new Set(players.map(player => player.impact.error).filter((error): error is string => typeof error === "string" && error.length > 0))];
+  if (!errors.length) return "Impact ratings are not available for these players";
+  return errors.map(impactErrorCopy).join(" · ");
+}
+
 function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
@@ -807,16 +818,20 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </Section>
 
           <Section title="Impact and rank" cite={impactCite}>
-            <div>
-              {players.map(player => (
-                <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
-                  <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
-                  {player.impact.ok
-                    ? <span className="tabular-nums text-ink-2 sm:text-right">RAPTOR {Number(player.impact.raptor_total).toFixed(1)} · #{player.impact.rank} of {player.impact.of} · WAR {Number(player.impact.war_total).toFixed(1)}</span>
-                    : <span className="text-ink-3 sm:text-right">{player.impact.error}</span>}
-                </div>
-              ))}
-            </div>
+            {players.some(player => player.impact.ok && player.impact.raptor_total != null) ? (
+              <div>
+                {players.map(player => (
+                  <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
+                    <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
+                    {player.impact.ok && player.impact.raptor_total != null
+                      ? <span className="tabular-nums text-ink-2 sm:text-right">RAPTOR {Number(player.impact.raptor_total).toFixed(1)} · #{player.impact.rank} of {player.impact.of} · WAR {Number(player.impact.war_total).toFixed(1)}</span>
+                      : <span className="text-ink-3 sm:text-right">{player.impact.error ?? "No impact rating"}</span>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-meta text-ink-3">{impactZeroStateCopy(players)}</p>
+            )}
           </Section>
 
           <Section title="Contract" cite={contractCite}>
@@ -889,7 +904,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   </ResponsiveContainer>
                 </div>
               </div>
-            ) : <p className="py-6 text-center text-meta text-ink-3">No career rows in the warehouse.</p>}
+            ) : <p className="py-6 text-center text-meta text-ink-3">No career data for these players.</p>}
           </Section>
           </div>
         </div>
