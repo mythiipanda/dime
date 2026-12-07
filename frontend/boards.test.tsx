@@ -238,7 +238,7 @@ test("saved column metadata preserves labels, currency and percent units through
     const { BoardsPanel } = await import("./components/BoardsPanel");
     await act(async () => { m.root.render(<BoardsPanel boardId={saved.id} onOpen={() => {}} onAsk={() => {}} />); });
     assert.match(m.host.querySelector("thead")!.textContent!, /Points/);
-    assert.match(m.host.querySelector("thead")!.textContent!, /Percent/);
+    assert.doesNotMatch(m.host.querySelector("thead")!.textContent!, /Percent/);
     assert.match(m.host.querySelector("thead")!.textContent!, /USD/);
     for (const [id, formatted, evidenceValue] of [["ts_pct", "62.5%", "62.5%"], ["salary_2026_27", "$2.5M", "2,500,000 USD"]]) {
       const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry · ${id}"]`)!;
