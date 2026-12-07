@@ -167,6 +167,28 @@ function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
   );
 }
 
+function nearestScroller(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement;
+  while (node) {
+    const style = getComputedStyle(node);
+    if ((style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight + 8) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function scrollToProspectComparison() {
+  const el = document.getElementById("prospect-comparison");
+  if (!el) return;
+  const scroller = nearestScroller(el);
+  if (!scroller) {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+}
+
 function useCompareFetch(
   season: string,
   selected: string[],
@@ -295,7 +317,7 @@ export function DraftBoardPanel({
           {selectionActive ? (
             <span className="flex items-center gap-2 rounded-full bg-accent/10 px-2.5 py-0.5 text-meta text-ink">
               <span className="font-semibold tabular-nums">{selected.length} selected</span>
-              <a href="#prospect-comparison" onClick={event => { event.preventDefault(); document.getElementById("prospect-comparison")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
+              <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
               <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
             </span>
           ) : null}
