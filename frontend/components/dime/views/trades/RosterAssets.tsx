@@ -1,5 +1,6 @@
 import type { DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { ScrollRegion } from "@/components/ds/ScrollRegion";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, Plus } from "lucide-react";
@@ -69,21 +70,25 @@ export function RosterAssets({
             No salary records for {TRADE_SEASON}.
           </div>
         )}
-        {roster?.state === "ready" && roster.players.length > 0 && sharedMaxSalary > 0 && (
-          <div className="flex justify-end border-b border-line-soft px-3 pt-1.5 pb-1">
-            <span className="flex items-center gap-2">
-              <DataBarScale
-                domain={[0, sharedMaxSalary]}
-                format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
-                className="w-36"
-              />
-              <span className="w-14 shrink-0" aria-hidden="true" />
-              <span className="size-4 shrink-0" aria-hidden="true" />
-            </span>
-          </div>
-        )}
-        {roster?.state === "ready" &&
-          roster.players.map((player) => {
+        {roster?.state === "ready" && roster.players.length > 0 && (
+          <ScrollRegion
+            label={`${abbr} player salaries`}
+            className="max-h-[calc(100vh-19rem)] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          >
+            {sharedMaxSalary > 0 && (
+              <div className="sticky top-0 z-10 flex justify-end border-b border-line-soft bg-surface px-3 pt-1.5 pb-1">
+                <span className="flex items-center gap-2">
+                  <DataBarScale
+                    domain={[0, sharedMaxSalary]}
+                    format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
+                    className="w-36"
+                  />
+                  <span className="w-14 shrink-0" aria-hidden="true" />
+                  <span className="size-4 shrink-0" aria-hidden="true" />
+                </span>
+              </div>
+            )}
+            {roster.players.map((player) => {
             const picked = pkg.players.includes(player.name);
             return (
               <button
@@ -121,7 +126,9 @@ export function RosterAssets({
                 </span>
               </button>
             );
-          })}
+            })}
+          </ScrollRegion>
+        )}
         {roster?.state === "ready" && roster.picks.length > 0 && (
           <div className="border-t border-line-soft px-3 py-2">
             <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
