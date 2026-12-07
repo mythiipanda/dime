@@ -242,7 +242,7 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <span aria-hidden="true" className="flex justify-between pt-1 text-meta tabular-nums leading-none text-ink-3">
+      <span aria-hidden="true" className="flex justify-between pt-1 text-meta tabular-nums leading-none text-ink-2">
         <span>{format(domain[0])}</span>
         <span>{format(domain[1])}</span>
       </span>
@@ -611,7 +611,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
                               <td className="py-2.5 pr-4">
                                 <span className="block font-bold leading-tight text-ink">{metric.label}</span>
-                                <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
+                                <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
                               </td>
                               <td className="py-2.5 pl-4">
                                 <PairedMetricBars
@@ -793,7 +793,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     <tr className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
                       <td className="py-2.5 pr-4">
                         <span className={`block leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
-                        <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
+                        <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
                       <td className="py-2.5 pl-4">
                         <PairedMetricBars
