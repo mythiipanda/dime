@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, DataBarScale, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -106,14 +106,14 @@ const SEASON_METRIC_DOMAINS: Partial<Record<keyof SeasonLine, DataBarDomain>> = 
   apg: [0, 15],
   spg: [0, 4],
   bpg: [0, 4],
-  fg_pct: [0, 1],
-  fg3_pct: [0, 1],
-  ft_pct: [0, 1],
-  ts_pct: [0, 1],
-  usg_pct: [0, 1],
-  off_rating: [0, 140],
-  def_rating: [0, 140],
-  net_rating: [-30, 30],
+  fg_pct: [0.35, 0.65],
+  fg3_pct: [0.2, 0.5],
+  ft_pct: [0.55, 1],
+  ts_pct: [0.4, 0.8],
+  usg_pct: [0.1, 0.4],
+  off_rating: [95, 130],
+  def_rating: [95, 130],
+  net_rating: [-20, 20],
 };
 
 function metricDomain(key: keyof SeasonLine): DataBarDomain {
@@ -208,6 +208,7 @@ function PairedMetricBars({
   leaderIndex,
   tied,
   emphasis,
+  format,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
@@ -215,6 +216,7 @@ function PairedMetricBars({
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
+  format: (value: number) => string;
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-2">
@@ -240,6 +242,8 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
+      <DataBarScale domain={domain} signed={signed} format={format} />
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -617,6 +621,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
+                                  format={metric.fmt}
                                 />
                               </td>
                             </tr>
@@ -799,6 +804,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
                           emphasis={metric.primary}
+                          format={metric.fmt}
                         />
                       </td>
                     </tr>
