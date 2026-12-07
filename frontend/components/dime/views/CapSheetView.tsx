@@ -986,15 +986,16 @@ export default function CapSheetView({
                             id={player.player_id}
                             name={player.player}
                           />
-                          <span className="min-w-0">
-                            <span className="block text-ui leading-5 text-ink">
+                          <span className="min-w-0 min-h-9">
+                            <span className="block truncate text-ui leading-5 text-ink">
                               {player.player}
                             </span>
-                            {contractTypeLine(player.contract_type) && (
-                              <span className="block text-meta leading-4 text-ink-2">
-                                {contractTypeLine(player.contract_type)}
-                              </span>
-                            )}
+                            <span
+                              className="block truncate text-meta leading-4 text-ink-2"
+                              title={contractTypeLine(player.contract_type) ?? undefined}
+                            >
+                              {contractTypeLine(player.contract_type)}
+                            </span>
                           </span>
                         </span>
                       </td>
