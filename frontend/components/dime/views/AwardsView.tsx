@@ -270,23 +270,23 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 hover:bg-surface lg:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_11rem] lg:gap-x-3 ${leader ? "border-line-strong py-2.5" : "border-line py-1.5"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 hover:bg-surface lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] lg:gap-x-4 ${leader ? "border-line-strong py-2.5" : "border-line py-1.5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <div className="lg:row-span-3 lg:self-center">
+      <div className="lg:row-span-2 lg:self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
       </div>
-      <div className="min-w-0 lg:self-start">
+      <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-4 lg:row-start-1 lg:self-center">
+      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
         <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-3 lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-1 lg:col-start-3" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-4 lg:col-start-3 lg:row-start-2" />
     </div>
   );
 }
@@ -394,10 +394,11 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_11rem] items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
+            <span className="text-meta font-bold text-ink-3">Evidence</span>
             <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
           <LadderRow
@@ -420,10 +421,10 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             ))}
           </section>
           <div
-            className="hidden grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_11rem] gap-x-3 px-1 pb-1 lg:grid"
+            className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,12rem)_minmax(14rem,18rem)_10.5rem_minmax(0,1fr)] gap-x-4 px-1 pb-1 lg:grid"
             aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
           >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 w-full" />
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-5 w-full" />
           </div>
         </section>
       ) : null}
