@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Pencil, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil, RotateCcw } from "lucide-react";
+import { KIND_ICONS } from "../dime/ArtifactShell";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -206,6 +207,30 @@ function scrollToArtifactAnchor(anchorId: string) {
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
 }
 
+const RAIL_PREVIEW_LIMIT = 5;
+
+function RailStrip({ entries, onOpen, onNavigate }: { entries: RailEntry[]; onOpen: () => void; onNavigate: (anchorId: string) => void }) {
+  const preview = entries.slice(0, RAIL_PREVIEW_LIMIT);
+  const overflow = entries.length - preview.length;
+  return (
+    <div className="rail-strip" role="navigation" aria-label="Artifacts in this thread">
+      <button type="button" className="icon-button" style={{ width: 28, height: 28 }} aria-label={`Show artifacts panel (${entries.length})`} title="Show artifacts panel" onClick={onOpen}>
+        <PanelRight width={14} height={14} aria-hidden="true" />
+      </button>
+      <span className="rail-strip-count tabular-nums" aria-hidden="true">{entries.length}</span>
+      {preview.map(entry => {
+        const KindIcon = KIND_ICONS[entry.artifact.kind] ?? KIND_ICONS.memo;
+        return (
+          <button key={entry.key} type="button" className="icon-button" style={{ width: 28, height: 28 }} aria-label={`Jump to artifact: ${entry.artifact.title}`} title={entry.artifact.title} onClick={() => onNavigate(entry.anchorId)}>
+            <KindIcon width={13} height={13} aria-hidden="true" />
+          </button>
+        );
+      })}
+      {overflow > 0 ? <button type="button" className="rail-strip-count tabular-nums" aria-label={`Show ${overflow} more artifacts in the panel`} title={`${overflow} more artifacts`} onClick={onOpen}>+{overflow}</button> : null}
+    </div>
+  );
+}
+
 export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
@@ -399,15 +424,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
+            {!chat.following && <button type="button" className="jump-latest" style={{ position: "absolute", right: 16, bottom: 12, zIndex: 20, margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}
           </div>
-          <div className="composer-dock">{!chat.following && <button type="button" className="jump-latest" onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button>}{composer}</div>
+          <div className="composer-dock">{composer}</div>
         </div>
-        {stripVisible && (
-          <button type="button" className="rail-strip" aria-label={`Show artifacts panel (${entries.length})`} onClick={openRail}>
-            <span className="rail-strip-label">Artifacts</span>
-            <span className="rail-strip-count tabular-nums">{entries.length}</span>
-          </button>
-        )}
+        {stripVisible && <RailStrip entries={entries} onOpen={openRail} onNavigate={navigateToArtifact} />}
         {panelOpen && (
           <aside className="artifact-rail" aria-label="Artifacts in this thread">
             <ArtifactRail entries={entries} mode="panel" liveWorking={liveWorking} onClose={closeRails} onNavigate={navigateToArtifact} />
