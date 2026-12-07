@@ -66,6 +66,38 @@ function coverageText(prospect: CompareProspect) {
   return "College stats matched";
 }
 
+function useCompareFetch(
+  season: string,
+  selected: string[],
+  setCompare: (payload: ComparePayload | null) => void,
+  setCompareError: (error: string | null) => void,
+  setCompareLoading: (loading: boolean) => void,
+) {
+  useEffect(() => {
+    if (selected.length < 2) {
+      setCompare(null);
+      setCompareError(null);
+      setCompareLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setCompareLoading(true);
+    setCompareError(null);
+    fetch(`${BACKEND}${apiPath(`/draft/prospects?class_year=${encodeURIComponent(season)}&players=${encodeURIComponent(selected.join(","))}`)}`, { signal: controller.signal })
+      .then(response => response.json())
+      .then((payload: ComparePayload) => {
+        if (!payload.ok) setCompareError(payload.error ?? "Could not compare the selected prospects");
+        else setCompare(payload);
+      })
+      .catch((fetchError: unknown) => {
+        if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
+        setCompareError("Could not reach the prospect comparison service");
+      })
+      .finally(() => setCompareLoading(false));
+    return () => controller.abort();
+  }, [season, selected, setCompare, setCompareError, setCompareLoading]);
+}
+
 export function DraftBoardPanel({
   rows,
   season,
@@ -110,29 +142,7 @@ export function DraftBoardPanel({
     setCompareError(null);
   }, [season]);
 
-  useEffect(() => {
-    if (selected.length < 2) {
-      setCompare(null);
-      setCompareError(null);
-      setCompareLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setCompareLoading(true);
-    setCompareError(null);
-    fetch(`${BACKEND}${apiPath(`/draft/prospects?class_year=${encodeURIComponent(season)}&players=${encodeURIComponent(selected.join(","))}`)}`, { signal: controller.signal })
-      .then(response => response.json())
-      .then((payload: ComparePayload) => {
-        if (!payload.ok) setCompareError(payload.error ?? "Could not compare the selected prospects");
-        else setCompare(payload);
-      })
-      .catch((fetchError: unknown) => {
-        if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
-        setCompareError("Could not reach the prospect comparison service");
-      })
-      .finally(() => setCompareLoading(false));
-    return () => controller.abort();
-  }, [season, selected]);
+  useCompareFetch(season, selected, setCompare, setCompareError, setCompareLoading);
 
   function chooseSort(key: DraftSortKey) {
     setSort(current => current.key === key
