@@ -221,25 +221,46 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeVersusValue({ abbrev, tone, children }: { abbrev?: string; tone?: string; children: ReactNode }) {
+function EdgeVersusTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
+  type EdgeColumn = { key: string; label: string; value: (side: EdgeSide) => number | null; format: (value: number) => string; toned?: boolean };
+  const allColumns: EdgeColumn[] = [
+    { key: "top_pm", label: "Top-unit +/-", value: (side) => side.top_pm ?? null, format: (value) => `${value >= 0 ? "+" : ""}${value}`, toned: true },
+    { key: "off", label: "Off rtg", value: (side) => typeof side.off_rating === "number" ? side.off_rating : null, format: (value) => value.toFixed(1) },
+    { key: "def", label: "Def rtg", value: (side) => typeof side.def_rating === "number" ? side.def_rating : null, format: (value) => value.toFixed(1) },
+  ];
+  const columns = allColumns.filter((column) => column.value(a) != null && column.value(b) != null);
+  if (columns.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <TeamColorDot abbrev={abbrev} />
-      <span className={tone}>{children}</span>
-    </span>
-  );
-}
-
-function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
-      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ui font-bold tabular-nums text-ink">
-        {a}
-        <span className="font-normal text-ink-3">vs</span>
-        {b}
-      </p>
-    </div>
+    <table className="border-collapse">
+      <thead>
+        <tr>
+          <th scope="col" className="pb-1.5" aria-label="Team" />
+          {columns.map((column) => (
+            <th key={column.key} scope="col" className="pb-1.5 pl-6 text-right text-meta font-bold uppercase tracking-wide text-ink-3">{column.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {[a, b].map((side) => (
+          <tr key={side.abbrev}>
+            <th scope="row" className="py-0.5 pr-2 text-left font-normal">
+              <span className="inline-flex items-center gap-1.5">
+                <TeamColorDot abbrev={side.abbrev} />
+                <span className="text-ui font-bold text-ink">{side.abbrev}</span>
+              </span>
+            </th>
+            {columns.map((column) => {
+              const value = column.value(side);
+              return (
+                <td key={column.key} className={cn("py-0.5 pl-6 text-right text-ui font-bold tabular-nums", column.toned && value != null && value !== 0 ? signedTone(value) : "text-ink")}>
+                  {value == null ? "-" : column.format(value)}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -666,33 +687,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                      {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
-                        <EdgeVersusStat
-                          label="Top-unit +/-"
-                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev} tone={edgeTeams.a.top_pm !== 0 ? signedTone(edgeTeams.a.top_pm) : undefined}>{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm}</EdgeVersusValue>}
-                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev} tone={edgeTeams.b.top_pm !== 0 ? signedTone(edgeTeams.b.top_pm) : undefined}>{edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</EdgeVersusValue>}
-                        />
-                      ) : null}
-                      {typeof edgeTeams.a.off_rating === "number" && typeof edgeTeams.b.off_rating === "number" ? (
-                        <EdgeVersusStat
-                          label="Off rtg"
-                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.off_rating.toFixed(1)}</EdgeVersusValue>}
-                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.off_rating.toFixed(1)}</EdgeVersusValue>}
-                        />
-                      ) : null}
-                      {typeof edgeTeams.a.def_rating === "number" && typeof edgeTeams.b.def_rating === "number" ? (
-                        <EdgeVersusStat
-                          label="Def rtg"
-                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.def_rating.toFixed(1)}</EdgeVersusValue>}
-                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.def_rating.toFixed(1)}</EdgeVersusValue>}
-                        />
-                      ) : null}
+                    <div className="flex flex-col gap-y-2">
+                      <EdgeVersusTable a={edgeTeams.a} b={edgeTeams.b} />
                       {edgeTeams.thin.length > 0 ? (
-                        <div>
-                          <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Lineup sample</p>
-                          <p className="mt-0.5 text-ui font-bold text-ink">{edgeTeams.thin.join(" and ")} <span className="font-normal text-ink-3">50–100 min</span></p>
-                        </div>
+                        <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
                       ) : null}
                     </div>
                   </div>
