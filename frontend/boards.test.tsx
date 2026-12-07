@@ -88,7 +88,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
     await click(button(m.host, "Blank board"));
     assert.ok(m.host.textContent?.includes("Add players to start the board"));
     assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
-    await click(button(m.host, "Ask Dime about this board"));
+    await click(button(m.host, "Ask Dime"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
     assert.equal(requests.filter((r) => r.path.includes("chat")).length, 0);
   } finally { await m.cleanup(); }
@@ -175,7 +175,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     const { DimeShell } = await import("./components/shell/DimeShell");
     await act(async () => m.root.render(<DimeShell />));
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
-    await click(button(m.host, "Ask Dime about this board"));
+    await click(button(m.host, "Ask Dime"));
     assert.equal(m.dom.window.location.pathname, "/ask");
     const composer = m.host.querySelector("textarea")!;
     assert.match(composer.value, /Scoring guards/);
