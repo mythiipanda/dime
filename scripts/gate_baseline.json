@@ -125,6 +125,29 @@
     },
     "frontend/components/site/harness/useDimeChat.ts": {
       "useDimeChat": 512
+    },
+    "site/components/agents/code-block.tsx": {
+      "CodeBlock": 164
+    },
+    "site/components/motion/popover.tsx": {
+      "Popover": 188,
+      "PopoverContent": 207
+    },
+    "site/components/motion/table/index.tsx": {
+      "Table": 377
+    },
+    "site/components/motion/table/table-header.tsx": {
+      "TableHeader": 207
+    },
+    "site/components/motion/tabs.tsx": {
+      "TabsList": 257,
+      "TabsTrigger": 151
+    },
+    "site/components/motion/tooltip.tsx": {
+      "TooltipRoot": 405
+    },
+    "site/components/motion/tooltip/use-position.ts": {
+      "useTooltipPosition": 186
     }
   },
   "markdown_long_lines": {

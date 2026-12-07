@@ -37,6 +37,7 @@ jobs:
       - run: |
           cp -r site/out dist
           touch dist/.nojekyll
+          node site/scripts/verify-landing.mjs dist /dime
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
