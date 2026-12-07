@@ -38,8 +38,8 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 ];
 
 function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-label="Workspace library" className="mt-10 flex flex-1 flex-col border-t border-line-soft pt-5">
-    <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
+  return <section aria-label="Workspace library" className="flex flex-col">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
       <section aria-labelledby="empty-comparisons-heading">
         <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
           <h2 id="empty-comparisons-heading" className="font-head text-body font-bold text-ink">Comparisons</h2>
@@ -353,17 +353,25 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const showEmptyWorkspaceLibrary = workspaceLibraryReady && savedBoardCount === 0 && comparisonBoardCount === 0;
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
-  if (!boardId) return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
-    <section aria-labelledby="board-templates-heading" className="mb-2">
+  if (!boardId) {
+    const templatesSection = (trailing: boolean) => <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
         {workspaceLibraryReady && !showEmptyWorkspaceLibrary && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => create(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
       </div>
       <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => create(template)} />)}</div>
-    </section>
-    {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : <div className="flex flex-1 flex-col"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
-    {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
-  </div>;
+    </section>;
+    return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
+      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
+        <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
+        {templatesSection(true)}
+      </> : <>
+        <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
+        {templatesSection(true)}
+      </> : templatesSection(false)}
+      {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
+    </div>;
+  }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><SyncStatus state={boardsArePersistent() ? "synced" : "session-only"} /></div>
@@ -389,13 +397,13 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
           onCopy={copyBoardShareLink}
           onRotate={rotateBoardShare}
           rotating={share.rotating}
-          note={`Share link created. Recipients see this board re-evaluated from the warehouse when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired — only this link works now." : ""}`}
+          note={`Share link created. Recipients see this board recomputed with current stats when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired — only this link works now." : ""}`}
         />
       </div>
     )}
     {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
-    {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling from the warehouse…"}</p>}
+    {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling in current stats…"}</p>}
     {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <div className="border-y border-line px-4 py-12 text-center"><h2 className="font-head text-body font-bold text-ink">{seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare."}</h2>{!seeding && !board.rows.length && template?.seed && <Button className="mt-4" onClick={() => void populate(board, template)}>Add template players</Button>}</div>}
     <BoardPins board={board} onCommit={commit} />
     
