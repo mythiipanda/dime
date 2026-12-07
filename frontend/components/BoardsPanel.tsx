@@ -376,9 +376,9 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
   return <div className="workspace-page">
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><SyncStatus state={boardsArePersistent() ? "synced" : "session-only"} /></div>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button>{!boardsArePersistent() && <SyncStatus state="session-only" />}</div>
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <div className="min-w-0 flex-1 max-sm:w-full">
+      <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-title font-semibold tracking-tight text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} players · {board.columns.length} metrics</p>
       </div>
