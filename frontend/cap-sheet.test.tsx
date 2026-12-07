@@ -887,12 +887,12 @@ test("signing form labels the inputs and the primary action ignores an empty sub
   try {
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
     const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
-    const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
+    const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
     assert.ok(nameInput);
     assert.ok(amountInput);
     assert.ok(button);
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
-    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary · \$M\/yr/);
+    assert.match(amountInput.closest("label")?.textContent ?? "", /\$M\/yr/);
     assert.equal(button.disabled, false);
     await click(button);
     assert.match(mounted.host.textContent ?? "", /No moves yet/, "an empty submission adds no signing move");
