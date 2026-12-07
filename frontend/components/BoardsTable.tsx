@@ -80,9 +80,9 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          return <EvidenceTh numeric scope="col" key={metric_id} className="min-w-36 border-b border-line px-2 pb-[5px] pt-2 sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
+          return <EvidenceTh numeric scope="col" key={metric_id} className="group/col min-w-36 border-b border-line px-2 pb-[5px] pt-2 sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-center justify-end gap-0.5">
-              {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
+              {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
@@ -92,16 +92,17 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </EvidenceTh>;
         })}
       </tr></thead>
-      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`transition-colors duration-150 hover:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
+      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
         <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-[5px] font-normal sm:px-3"><div className="flex items-center gap-2.5"><span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span><div className="min-w-24 flex-1"><button type="button" className="flex w-full items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}>{(() => { const shot = playerHeadshotUrl(row.player_id); return shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-sm object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null; })()}<span className="min-w-0"><span className="block whitespace-nowrap text-[13px] font-medium leading-5 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team || "Team not recorded"}</span></span></button></div>
-          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
+          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className="border-b border-line-soft px-2 py-[5px] sm:px-3">
-          {cell ? <div className="flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const share = cell?.value != null ? ranks[metric_id]?.[row.player_id] : undefined; return <EvidenceTd numeric key={metric_id} className="relative border-b border-line-soft px-2 py-[5px] sm:px-3">
+          {share != null && share > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]" style={{ width: `${share * 100}%` }} /> : null}
+          {cell ? <div className="relative flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
     </table>
