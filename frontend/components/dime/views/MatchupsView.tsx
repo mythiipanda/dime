@@ -186,7 +186,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               <div className="min-w-0 self-center">
                 <div className="relative h-4">
                   <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
-                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
+                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-ink-3" style={{ left: `${zeroPos}%` }} />}
                   {spanWidth > 0.5 && (
                     <span
                       aria-hidden
@@ -196,6 +196,11 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                   )}
                   {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                   {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
+                </div>
+                <div aria-hidden className="relative mt-px h-3.5 text-meta leading-none tabular-nums text-ink-3">
+                  <span className="absolute left-0">{r.fmt(r.domain[0])}</span>
+                  {r.signed && <span className="absolute -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
+                  <span className="absolute right-0">{r.fmt(r.domain[1])}</span>
                 </div>
               </div>
               <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
@@ -575,13 +580,19 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
           <div className="mt-4">
             {games.length > 1 && (
             <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-              {games.filter((m) => m.id !== active.id).map((m) => {
+              {games.map((m) => {
+                const isActive = m.id === active.id;
                 return (
                   <button
                     key={m.id}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => setActiveId(m.id)}
-                    className="select-none rounded-[10px] bg-surface p-3 text-left shadow-hairline transition-[background-color,transform] duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]"
+                    className={`select-none rounded-[10px] p-3 text-left transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
+                      isActive
+                        ? "bg-accent/10 outline outline-2 outline-accent"
+                        : "bg-surface shadow-hairline hover:bg-hover"
+                    }`}
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-ui font-bold text-ink-2">
