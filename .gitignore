@@ -51,6 +51,7 @@ backend/chunk.json
 backend/chunk.txt
 backend/cache/
 nba-analytics-backend/backend_app.log
+assets/pr-evidence/
 
 logs
 *.log
