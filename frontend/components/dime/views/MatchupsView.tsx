@@ -129,7 +129,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
     <span
       aria-hidden
       className={`absolute flex items-center gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
-        lane === "above" ? "bottom-1/2 mb-1" : "top-1/2 mt-1"
+        lane === "above" ? "bottom-1/2 mb-2.5" : "top-1/2 mt-2.5"
       }`}
       style={{
         left: `${pos}%`,
@@ -175,7 +175,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="relative h-9 px-10">
+                <div className="relative h-11 px-10">
                   <div className="relative h-full">
                     <span aria-hidden className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
                     <span aria-hidden className="absolute left-full top-1/2 ml-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
@@ -198,8 +198,14 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                       const gap = Math.abs(awayPos - homePos);
                       const close = gap < 15;
                       const awayLeft = awayPos <= homePos;
-                      const awayNudge = !close ? "center" : awayLeft ? "left" : "right";
-                      const homeNudge = !close ? "center" : awayLeft ? "right" : "left";
+                      const edgeNudge = (pos: number, base: "center" | "left" | "right") => {
+                        if (base !== "center") return base;
+                        if (pos <= 12) return "right" as const;
+                        if (pos >= 88) return "left" as const;
+                        return base;
+                      };
+                      const awayNudge = edgeNudge(awayPos, !close ? "center" : awayLeft ? "left" : "right");
+                      const homeNudge = edgeNudge(homePos, !close ? "center" : awayLeft ? "right" : "left");
                       return (
                         <>
                           {valueTag(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead, awayNudge)}
