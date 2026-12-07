@@ -344,7 +344,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
           {game.away_score != null && game.home_score != null ? (
             <>
-              <span className="font-head text-[30px] tabular-nums leading-none tracking-tight sm:text-[34px]">
+              <span className="font-head text-title tabular-nums leading-none tracking-tight">
                 <span className={game.away_score > game.home_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
                 <span className="mx-1.5 text-ui font-normal text-ink-3">–</span>
                 <span className={game.home_score > game.away_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
