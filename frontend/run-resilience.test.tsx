@@ -88,7 +88,7 @@ test("reload shows the server-run banner and manual refresh rehydrates the compl
   try {
     await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    assert.ok(host.textContent?.includes("This run is still executing on the server — the answer will appear here when complete"), "server-run banner renders after reload");
+    assert.ok(host.textContent?.includes("This answer is still being prepared — it will appear here when it's ready"), "server-run banner renders after reload");
     assert.ok(!host.textContent?.includes("when complete."), "banner matches the specified copy exactly");
     assert.equal(host.querySelectorAll(".user-turn").length, 1, "pending question remains visible");
     runs = [{
@@ -104,7 +104,7 @@ test("reload shows the server-run banner and manual refresh rehydrates the compl
     assert.ok(check, "manual refresh affordance renders");
     await act(async () => check.click());
     await flush(180);
-    assert.ok(!host.textContent?.includes("This run is still executing on the server"), "banner clears once the server row arrives");
+    assert.ok(!host.textContent?.includes("This answer is still being prepared"), "banner clears once the server row arrives");
     assert.ok(host.textContent?.includes("The completed answer."), "completed answer rehydrates into the thread");
     assert.equal(host.querySelectorAll(".user-turn").length, 1, "rehydration does not duplicate the question");
     assert.equal(loadPendingChatRun(thread), null);
@@ -138,7 +138,7 @@ test("pending run polling rehydrates without a manual refresh", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await act(settle);
-    assert.ok(host.textContent?.includes("This run is still executing on the server"), "banner is present before the server row exists");
+    assert.ok(host.textContent?.includes("This answer is still being prepared"), "banner is present before the server row exists");
     runs = [{
       id: "run-polled",
       question,
