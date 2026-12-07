@@ -40,11 +40,28 @@ def write_guard(timeout_s: float = 60.0):
             file_lock.unlock(fh)
 
 
+_ANALYTIC_MACROS = (
+    "CREATE TEMP MACRO IF NOT EXISTS mmss_dec(x) AS CASE WHEN x IS NULL OR x = '' THEN 0.0 "
+    "ELSE CAST(split_part(CAST(x AS VARCHAR), ':', 1) AS DOUBLE) + CAST(split_part(CAST(x AS VARCHAR), ':', 2) AS DOUBLE) / 60.0 END",
+    "CREATE TEMP MACRO IF NOT EXISTS per36(stat, mins) AS CASE WHEN mins IS NULL OR mins <= 0 THEN NULL "
+    "ELSE CAST(stat AS DOUBLE) * 36.0 / CAST(mins AS DOUBLE) END",
+)
+
+
+def _register_analytic_macros(con: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
+    for ddl in _ANALYTIC_MACROS:
+        try:
+            con.execute(ddl)
+        except Exception:
+            pass
+    return con
+
+
 def _connect_once(read_only: bool) -> duckdb.DuckDBPyConnection:
     pkg = _pkg()
     db_path = Path(pkg.DB_PATH)
     if read_only:
-        return pkg.duckdb.connect(str(db_path), read_only=True)
+        return _register_analytic_macros(pkg.duckdb.connect(str(db_path), read_only=True))
     if db_path.resolve() == pkg.CANONICAL_DB_PATH:
         raise PermissionError("canonical benchmark warehouse is immutable")
     con = pkg.duckdb.connect(str(db_path))
