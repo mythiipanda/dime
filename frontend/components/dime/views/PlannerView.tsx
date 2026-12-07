@@ -81,27 +81,21 @@ function capPosition(cap: number, domain: DataBarDomain): number {
   return Math.min(100, Math.max(0, ((cap - domain[0]) / (domain[1] - domain[0])) * 100));
 }
 
-const BEYOND_SPAN_CLASSES = ["", "sm:col-span-1 lg:col-span-1", "sm:col-span-2 lg:col-span-2", "sm:col-span-2 lg:col-span-3", "sm:col-span-2 lg:col-span-4"];
-
 function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) {
   const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
   return (
     <div
-      className={`flex flex-col justify-center rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-2 ${BEYOND_SPAN_CLASSES[Math.min(blocks.length, 4)]}`}
+      className="col-span-full flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1"
       title={disclosures.join("\n") || undefined}
     >
-      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
-        beyond coverage{blocks.length === 1 ? ` · ${blocks[0].season}` : ""}
-      </p>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
-        {blocks.map((block) => (
-          <span key={block.season} className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-            <span className="text-meta font-bold text-ink-3">{block.season}</span>
-            <span className="text-ui font-semibold text-ink-3">{formatMoney(block.pay_after)}</span>
-          </span>
-        ))}
-      </div>
-      <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
+      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">beyond coverage</span>
+      {blocks.map((block) => (
+        <span key={block.season} className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+          <span className="text-meta font-bold text-ink-3">{block.season}</span>
+          <span className="text-ui font-semibold text-ink-3">{formatMoney(block.pay_after)}</span>
+        </span>
+      ))}
+      <span className="text-meta text-ink-3">Line math unavailable beyond projection coverage</span>
     </div>
   );
 }
