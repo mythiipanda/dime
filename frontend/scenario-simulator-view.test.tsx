@@ -87,10 +87,16 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     });
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const outgoingBefore = host.querySelector("#scenario-outgoing-search");
+    const incomingBefore = host.querySelector("#scenario-incoming-search");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
     assert.equal(host.querySelectorAll("select")[1].value, "ATL");
+    assert.notEqual(host.querySelector("#scenario-outgoing-search"), outgoingBefore);
+    assert.notEqual(host.querySelector("#scenario-incoming-search"), incomingBefore);
+    assert.equal((host.querySelector("#scenario-outgoing-search") as HTMLInputElement).value, "");
+    assert.equal((host.querySelector("#scenario-incoming-search") as HTMLInputElement).value, "");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
