@@ -29,7 +29,7 @@ import {
   fetchWarehouseBasis,
 } from "@/lib/cap-draft";
 import { toast } from "sonner";
-import { Check, Plus } from "lucide-react";
+import { ArrowRight, Check, Plus } from "lucide-react";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -921,17 +921,15 @@ export default function CapSheetView({
               className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
             >
               <span>Swipe sideways for all seasons</span>
-              <span aria-hidden="true" className="text-ui text-ink">
-                →
-              </span>
+              <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
             <div className="relative">
             <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
-                  <col className={moves.length === 0 ? "w-[196px] sm:w-[256px]" : "w-[196px] sm:w-[232px]"} />
+                  <col className={moves.length === 0 ? "w-[196px] sm:w-[220px]" : "w-[196px] sm:w-[208px]"} />
                   {seasons.map((season) => (
-                    <col key={season} className="w-[76px] sm:w-[86px]" />
+                    <col key={season} />
                   ))}
                 </colgroup>
                 <thead>
