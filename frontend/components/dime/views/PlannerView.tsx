@@ -85,7 +85,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
   return (
     <div
-      className="col-span-full flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1"
+      className="col-span-full flex min-h-8 w-full max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1"
       title={disclosures.join("\n") || undefined}
     >
       <span className="text-meta font-bold uppercase tracking-wide text-ink-3">beyond coverage</span>
@@ -100,23 +100,30 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   );
 }
 
-function SeasonSummary({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
+function SeasonSummary({ block, domain, wide }: { block: ProjectionSeason; domain: DataBarDomain; wide?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   return (
-    <div className="rounded-[10px] bg-surface px-3 py-2.5 shadow-hairline">
-      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
-        {block.season}
-        {block.lines_projected ? " · projected" : ""}
-      </p>
-      <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-      <p className={`mt-0.5 whitespace-nowrap text-meta font-semibold tabular-nums ${over ? "text-red" : "text-ink-2"}`}>
+    <div className={`rounded-[10px] bg-surface shadow-hairline ${wide ? "px-4 py-3" : "px-3 py-2.5"}`}>
+      <div className={wide ? "flex flex-wrap items-baseline justify-between gap-x-4" : ""}>
+        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
+          {block.season}
+          {block.lines_projected ? " · projected" : ""}
+        </p>
+        {wide && block.lines && (
+          <p className="text-meta font-semibold tabular-nums text-ink-3">
+            tax {formatMoney(block.lines.tax)} · apron {formatMoney(block.lines.apron1)}
+          </p>
+        )}
+      </div>
+      <p className={`mt-1 font-bold tabular-nums text-ink ${wide ? "font-head text-title tracking-tight" : "text-[17px]"}`}>{formatMoney(block.pay_after)}</p>
+      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${over ? "text-red" : "text-ink-2"}`}>
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
       <DataBar
         value={block.pay_after}
         domain={domain}
         tone="ink"
-        size="dense"
+        size={wide ? "emphasis" : "dense"}
         className="mt-1.5"
         labelPosition="hidden"
         markers={block.lines ? [{ value: block.lines.cap }] : []}
@@ -333,6 +340,8 @@ export default function PlannerView() {
       )
     : 1;
   const payrollScaleDomain = [0, payrollScaleMax] as const;
+  const coveredSeasonCount = projection ? projection.seasons.filter((block) => block.lines != null).length : 0;
+  const seasonGridCols = coveredSeasonCount <= 2 ? "sm:grid-cols-2" : coveredSeasonCount === 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4";
   const editing = hydratedTeam === team;
   const signingAmount = Number(signAmount) * 1_000_000;
   const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
@@ -439,9 +448,9 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`mt-3 grid gap-3 ${seasonGridCols}`}>
             {projection.seasons.filter((block) => block.lines != null).map((block) => (
-              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} />
+              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} wide={coveredSeasonCount <= 2} />
             ))}
             {projection.seasons.some((block) => block.lines == null) && (
               <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
