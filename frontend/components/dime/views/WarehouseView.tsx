@@ -9,6 +9,7 @@ import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
 import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { TextField } from "@/components/ds/TextField";
@@ -302,28 +303,21 @@ export default function WarehouseView() {
           {(selected === "silver_shots" || selected === "silver_zone_splits") && detail ? <div className="mt-5"><ShotsExplorer key={`${selected}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
 
           {detailState.status === "loading" ? <div className="mt-6 space-y-3" role="status" aria-label="Loading table detail"><Skeleton className="h-24" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div> : detailState.status === "error" ? <div className="mt-6"><DataState tone="error" label="Could not load table detail" detail={detailState.message} /></div> : detail ? <>
-            <section className="mt-5 border-y border-line py-4" aria-labelledby="warehouse-provenance-heading">
-              <h4 id="warehouse-provenance-heading" className="font-head text-ui font-bold text-ink">Freshness and provenance</h4>
-              <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="mt-0.5 text-ui text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
-                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="mt-0.5 text-ui text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
-                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="mt-0.5 text-ui text-ink">{coverageText(detail)}</dd></div>
-                <div><dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Source attribution</dt><dd className="mt-0.5 break-words text-ui text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
-              </dl>
-            </section>
+            <dl aria-label="Freshness and provenance" className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-line py-2 text-meta">
+              <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
+              <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
+              <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="text-ink">{coverageText(detail)}</dd></div>
+              <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source attribution</dt><dd className="break-words text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
+            </dl>
 
-            <section className="mt-6" aria-labelledby="warehouse-schema-heading">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h4 id="warehouse-schema-heading" className="font-head text-ui font-bold text-ink">Schema</h4>
-                <p className="text-meta text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</p>
-              </div>
+            <QuietDetails className="mt-3 border-b border-line pb-2" label={<><span className="font-head text-ui">Schema</span> <span className="font-normal text-ink-3">{schemaColumns.length} of {detail.columns.length} columns{query.trim() ? " matching search" : ""}</span></>}>
               {schemaColumns.length ? <TableScrollRegion label={`${detail.table} schema`} maxHeight="max-h-80">
                 <table className="w-full text-left text-meta">
                   <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-1.5 pr-3 text-left font-normal text-ink-2">Column</th><th scope="col" className="border-b border-line-strong px-3 py-1.5 text-left font-normal text-ink-2">Type</th><th scope="col" className="border-b border-line-strong px-3 py-1.5 text-left font-normal text-ink-2">Declared unit</th>{schemaHasNotes ? <th scope="col" className="border-b border-line-strong py-1.5 pl-3 text-left font-normal text-ink-2">Metadata note</th> : null}</tr></thead>
                   <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-1 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-1 font-mono text-ink-2">{column.type}</td><td className="border-b border-line px-3 py-1 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td>{schemaHasNotes ? <td className="max-w-md border-b border-line py-1 pl-3 text-ink-3">{column.note ?? ""}</td> : null}</tr>)}</tbody>
                 </table>
               </TableScrollRegion> : <DataState tone="absent" label="No columns match this search" />}
-            </section>
+            </QuietDetails>
 
             </> : null}
         </>}
