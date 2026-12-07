@@ -36,15 +36,6 @@ export function LegMatchingCard({
         {leg.incoming != null && (
           <span>in {money(leg.incoming / 1_000_000)}</span>
         )}
-        {leg.over_apron1 && (
-          <span className="text-orange">over apron 1</span>
-        )}
-        {leg.over_apron2 && (
-          <span className="text-red">over apron 2</span>
-        )}
-        {leg.hard_cap && (
-          <span className="text-red">hard-capped at {leg.hard_cap}</span>
-        )}
       </div>
       {leg.match_rule && (
         <div className="mt-0.5 text-meta text-ink-2">
