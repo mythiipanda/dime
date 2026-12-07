@@ -119,9 +119,12 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const isNext = index === unitCount && unitCount < 3;
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
-      return <div key={index} className={`flex h-9 min-w-0 items-center gap-2 rounded-control px-2.5 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
-        <span className={`text-meta font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
-        {unit ? <span className="truncate text-meta font-semibold text-ink">{kind}{name ? ` · ${name}` : ""}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : null}
+      return <div key={index} className={`flex h-9 min-w-0 items-center gap-1.5 rounded-control px-2 ${unit ? "bg-surface shadow-hairline" : "bg-inset"}`}>
+        <span className={`shrink-0 text-meta font-bold tabular-nums ${isNext ? "text-accent" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
+        {unit ? <>
+          <span className="shrink-0 text-meta font-semibold text-ink">{kind}</span>
+          {name ? <span className="min-w-0 truncate text-meta text-ink-2">{name}{unit.length > 1 ? ` +${unit.length - 1}` : ""}</span> : unit.length > 1 ? <span className="min-w-0 truncate text-meta text-ink-2">+{unit.length - 1}</span> : null}
+        </> : <span className="min-w-0 truncate text-meta text-ink-3">Open</span>}
         {isNext ? <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-accent" /> : null}
       </div>;
     })}
@@ -168,7 +171,30 @@ type ProjectionMetric = {
   value: (season: ProjectionSeason) => string;
   tone?: (season: ProjectionSeason) => string;
   strong?: boolean;
+  lineDependent?: boolean;
 };
+
+type MatrixCell =
+  | { type: "value"; season: ProjectionSeason; index: number }
+  | { type: "uncovered"; span: number; key: string };
+
+function matrixCells(metric: ProjectionMetric, seasons: ProjectionSeason[]): MatrixCell[] {
+  const cells: MatrixCell[] = [];
+  let index = 0;
+  while (index < seasons.length) {
+    const season = seasons[index];
+    if (metric.lineDependent && !season.lines) {
+      let span = 1;
+      while (index + span < seasons.length && !seasons[index + span].lines) span += 1;
+      cells.push({ type: "uncovered", span, key: `${metric.label}-uncovered-${index}` });
+      index += span;
+    } else {
+      cells.push({ type: "value", season, index });
+      index += 1;
+    }
+  }
+  return cells;
+}
 
 type SeasonNotice = { key: string; text: string; tone: string };
 
@@ -187,12 +213,13 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
   const metrics: ProjectionMetric[] = [
     { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
     { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : season.cap_room < 0 ? "text-red" : "text-ink" },
-    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax) },
-    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1) },
-    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2) },
+    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax), lineDependent: true },
+    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1), lineDependent: true },
+    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2), lineDependent: true },
     { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
   ];
   const notices = seasons.flatMap((season, index) => projectionSeasonNotices(season, index));
+  const uncoveredSeasons = seasons.filter(season => !season.lines);
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
       <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
@@ -205,21 +232,25 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
             {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-              <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span>
+              {season.lines ? <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span> : null}
             </th>)}
           </tr>
         </thead>
         <tbody>
           {metrics.map(metric => <tr key={metric.label}>
             <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
-            {seasons.map((season, index) => {
-              const tone = metric.tone?.(season) ?? (metric.strong ? "text-ink" : "text-ink-2");
-              return <td key={`${metric.label}-${seasonLabel(season)}-${index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(season)}</td>;
+            {matrixCells(metric, seasons).map(cell => {
+              if (cell.type === "uncovered") {
+                return <td key={cell.key} colSpan={cell.span} aria-label="Line math unavailable beyond projection coverage" className="border-t border-line bg-inset px-3 py-2 text-center align-middle"><span aria-hidden="true" className="text-meta text-ink-3">–</span></td>;
+              }
+              const tone = metric.tone?.(cell.season) ?? (metric.strong ? "text-ink" : "text-ink-2");
+              return <td key={`${metric.label}-${seasonLabel(cell.season)}-${cell.index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(cell.season)}</td>;
             })}
           </tr>)}
         </tbody>
       </table>
     </div>
+    {uncoveredSeasons.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Line math unavailable beyond projection coverage: {uncoveredSeasons.map(season => seasonLabel(season)).join(", ")}.</p> : null}
     {notices.length ? <ul className="mt-2 space-y-1">{notices.map(notice => <li key={notice.key} className={`text-meta leading-[1.45] ${notice.tone}`}>{notice.text}</li>)}</ul> : null}
   </div>;
 }
