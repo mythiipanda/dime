@@ -13,7 +13,7 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import ArtifactShotChart from "../ArtifactShotChart";
-import ArtifactChart from "../ArtifactChart";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
@@ -152,6 +152,16 @@ function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
 
+const PLAYER_SLOT_COLORS = ["var(--accent)", "var(--ink)", "var(--orange)", "var(--ink-3)"];
+
+function playerSlotColor(index: number) {
+  return PLAYER_SLOT_COLORS[index % PLAYER_SLOT_COLORS.length];
+}
+
+function PlayerSlotDot({ index, className }: { index: number; className?: string }) {
+  return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
+}
+
 function PairedMetricBars({
   entries,
   domain,
@@ -173,7 +183,7 @@ function PairedMetricBars({
         return (
           <div key={index} className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-3">
             <span className={`flex min-w-0 items-center gap-1.5 leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>
-              <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${index === 0 ? "bg-accent" : "bg-ink"}`} />
+              <PlayerSlotDot index={index} />
               <span className="min-w-0 truncate">{entry.label}</span>
             </span>
             <DataBar
@@ -513,7 +523,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
                       <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} className="h-[52px] w-[72px]" />
                       <div className="min-w-0">
-                        <p className="truncate text-ui font-bold text-ink">{examplePlayer.name}</p>
+                        <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink"><PlayerSlotDot index={featuredExample.players.indexOf(examplePlayer)} />{examplePlayer.name}</p>
                         <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
                           {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
                           {team}{player?.season_line.row ? ` · age ${player.season_line.row.age}` : ""}
@@ -658,7 +668,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   <div key={player.player_id} className={`flex min-w-0 items-center gap-2 px-2.5 py-1.5 ${index > 0 ? "border-l border-line" : ""}`}>
                     <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
                     <div className="w-32 min-w-0">
-                      <p className="truncate text-meta font-bold leading-tight text-ink">{player.name}</p>
+                      <p className="flex items-center gap-1.5 truncate text-meta font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
                       {player.season_line.row && (
                         <p className="mt-0.5 flex items-center gap-1 truncate text-meta leading-none text-ink-3">
                           {color && <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
@@ -727,7 +737,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <div>
               {players.map(player => (
                 <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
-                  <span className="min-w-0 font-bold text-ink">{player.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
                   {player.impact.ok
                     ? <span className="tabular-nums text-ink-2 sm:text-right">RAPTOR {Number(player.impact.raptor_total).toFixed(1)} · #{player.impact.rank} of {player.impact.of} · WAR {Number(player.impact.war_total).toFixed(1)}</span>
                     : <span className="text-ink-3 sm:text-right">{player.impact.error}</span>}
@@ -740,7 +750,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <div>
               {players.map(player => (
                 <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
-                  <span className="min-w-0 font-bold text-ink">{player.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
                   {player.contract.ok && player.contract.row
                     ? <span className="tabular-nums text-ink-2 sm:text-right">{money(player.contract.row.salary)} · {contractLabel(player.contract.row.contract_type)}{player.contract.season ? ` · ${player.contract.season} sheet` : ""}</span>
                     : <span className="text-ink-3 sm:text-right">{player.contract.error}</span>}
@@ -762,9 +772,37 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </Section>
 
           <Section title="Age curve: points per game" cite={arcCite} wide>
-            {arcSeries.some(series => series.values.some(value => value != null))
-              ? <ArtifactChart title="Points per game by age" series={arcSeries} xLabels={ageLabels.map(String)} unit="pts" footnote="Career points per game at each age." />
-              : <p className="py-6 text-center text-meta text-ink-3">No career rows in the warehouse.</p>}
+            {arcSeries.some(series => series.values.some(value => value != null)) ? (
+              <div className="min-w-0">
+                <span className="sr-only">Points per game by age</span>
+                <div className="mb-2 flex flex-wrap gap-x-5 gap-y-1.5 text-meta">
+                  {arcSeries.map((series, index) => (
+                    <span key={series.name} className="flex min-w-0 items-center gap-1.5">
+                      <span aria-hidden="true" className="inline-block h-[3px] w-4 shrink-0" style={{ backgroundColor: playerSlotColor(index) }} />
+                      <span className="min-w-0 truncate font-bold text-ink">{series.name}</span>
+                    </span>
+                  ))}
+                </div>
+                <div className="h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={ageLabels.map((age, ageIndex) => Object.fromEntries([["age", age], ...arcSeries.map((series, index) => [`p${index}`, series.values[ageIndex]])]))} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
+                      <CartesianGrid vertical={false} stroke="var(--line-soft)" />
+                      <XAxis dataKey="age" tickLine={false} axisLine={false} tick={{ fill: "var(--ink-3)", fontSize: 12 }} tickMargin={6} />
+                      <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--ink-3)", fontSize: 12 }} width={40} />
+                      <Tooltip
+                        cursor={{ stroke: "var(--line-strong)" }}
+                        contentStyle={{ background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" }}
+                        formatter={(value: unknown, name: unknown) => [`${typeof value === "number" ? value.toFixed(1) : value} pts`, arcSeries[Number(String(name).slice(1))]?.name ?? String(name)]}
+                        labelFormatter={label => `Age ${label}`}
+                      />
+                      {arcSeries.map((series, index) => (
+                        <Line key={series.name} type="linear" dataKey={`p${index}`} name={series.name} stroke={playerSlotColor(index)} strokeWidth={2} dot={{ r: 2.5, strokeWidth: 0, fill: playerSlotColor(index) }} activeDot={{ r: 3.5 }} connectNulls={false} isAnimationActive={false} />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            ) : <p className="py-6 text-center text-meta text-ink-3">No career rows in the warehouse.</p>}
           </Section>
           </div>
         </div>
