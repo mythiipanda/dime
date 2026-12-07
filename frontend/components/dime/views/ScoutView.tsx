@@ -10,7 +10,6 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ScrollRegion } from "@/components/ds/ScrollRegion";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
@@ -279,75 +278,72 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
   const tint = teamColor(teamAbbrev);
   const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
-  const stickyHead = "sticky top-0 z-10 bg-surface";
   return (
-    <div className="rounded-2xl border border-line bg-surface p-3">
+    <div className="min-w-0">
       <div className="mb-2 flex items-baseline justify-end gap-2">
         <span className="text-meta tabular-nums text-ink-3">{shown.length} players</span>
       </div>
-      <ScrollRegion label={`${players.length} player rotation rows`} fade="both" className="max-h-[336px] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink">
       <DataTable label={`${players.length} player rotation rows`}>
-      <thead>
-        <tr>
-          <th scope="col" className={cn(tableHeadCell, stickyHead)}>Player</th>
-          <th scope="col" className={cn(tableHeadNumeric, stickyHead)}>MPG</th>
-          <th scope="col" className={cn(tableHeadNumeric, stickyHead, "w-40 align-top")}>
-            PPG
-            <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="mt-1 w-full" />
-          </th>
-          <th scope="col" className={cn(tableHeadNumeric, stickyHead)}>On/off</th>
-        </tr>
-      </thead>
-      <tbody>
-        {shown.map((player, index) => {
-          const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
-          const mpg = rotationValue(player, ["mpg", "MPG"]);
-          const pts = rotationValue(player, ["ppg", "PPG"]);
-          const diff = rotationValue(player, ["diff", "DIFF"]);
-          const headshot = playerHeadshotUrl(player.PLAYER_ID ?? player.player_id ?? player.playerId);
-          return (
-            <tr key={`${name}-${index}`}>
-              <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
-                <span className="flex items-center gap-2.5">
-                  <span
-                    className="ds-player-avatar relative overflow-hidden"
-                    aria-hidden="true"
-                    style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
-                  >
-                    <span className="flex size-full items-center justify-center text-[9px] font-bold leading-none tracking-wide text-ink">
-                      {playerInitials(name)}
+        <thead>
+          <tr>
+            <th scope="col" className={tableHeadCell}>Player</th>
+            <th scope="col" className={tableHeadNumeric}>MPG</th>
+            <th scope="col" className={cn(tableHeadNumeric, "w-40 align-top")}>
+              PPG
+              <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="mt-1 w-full" />
+            </th>
+            <th scope="col" className={tableHeadNumeric}>On/off</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((player, index) => {
+            const name = String(player.player ?? player.player_name ?? player.PLAYER ?? "?");
+            const mpg = rotationValue(player, ["mpg", "MPG"]);
+            const pts = rotationValue(player, ["ppg", "PPG"]);
+            const diff = rotationValue(player, ["diff", "DIFF"]);
+            const headshot = playerHeadshotUrl(player.PLAYER_ID ?? player.player_id ?? player.playerId);
+            return (
+              <tr key={`${name}-${index}`}>
+                <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
+                  <span className="flex items-center gap-2.5">
+                    <span
+                      className="ds-player-avatar relative overflow-hidden"
+                      aria-hidden="true"
+                      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
+                    >
+                      <span className="flex size-full items-center justify-center text-[9px] font-bold leading-none tracking-wide text-ink">
+                        {playerInitials(name)}
+                      </span>
+                      {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
                     </span>
-                    {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+                    <span>{name}</span>
                   </span>
-                  <span>{name}</span>
-                </span>
-              </th>
-              <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-              <td className={tableNumeric}>
-                <span className="grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
-                  <DataBar
-                    value={pts}
-                    domain={ppgDomain}
-                    anchor="right"
-                    tone="team"
-                    team={teamAbbrev}
-                    trackClassName="h-2"
-                    barClassName="opacity-75"
-                    labelPosition="hidden"
-                    format={(value) => value.toFixed(0)}
-                    className="w-full"
-                    ariaLabel={`${name} points per game`}
-                  />
-                  <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
-                </span>
-              </td>
-              <td className={cn(tableNumeric, diff != null && diff !== 0 ? signedTone(diff) : "")}>{diff == null ? "-" : formatSigned(diff)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </DataTable>
-      </ScrollRegion>
+                </th>
+                <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+                <td className={tableNumeric}>
+                  <span className="grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
+                    <DataBar
+                      value={pts}
+                      domain={ppgDomain}
+                      anchor="right"
+                      tone="team"
+                      team={teamAbbrev}
+                      trackClassName="h-2"
+                      barClassName="opacity-75"
+                      labelPosition="hidden"
+                      format={(value) => value.toFixed(0)}
+                      className="w-full"
+                      ariaLabel={`${name} points per game`}
+                    />
+                    <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
+                  </span>
+                </td>
+                <td className={cn(tableNumeric, diff != null && diff !== 0 ? signedTone(diff) : "")}>{diff == null ? "-" : formatSigned(diff)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </DataTable>
     </div>
   );
 }
