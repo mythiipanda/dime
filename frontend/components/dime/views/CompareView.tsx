@@ -152,33 +152,24 @@ function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
 
-function metricScaleFormat(key: keyof SeasonLine): (value: number) => string {
-  if (key.endsWith("_pct")) return value => `${Math.round(value * 100)}%`;
-  return value => {
-    const fixed = value.toFixed(1);
-    return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
-  };
-}
-
 function PairedMetricBars({
   entries,
   domain,
   signed,
   leaderIndex,
   tied,
-  format,
 }: {
   entries: { label: string; value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
-  format?: (value: number) => string;
 }) {
   return (
     <div className="grid min-w-0 gap-y-1">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
+        const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
         return (
           <div key={index} className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-3">
             <span className={`flex min-w-0 items-center gap-1.5 leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>
@@ -193,10 +184,9 @@ function PairedMetricBars({
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
+              barClassName={dimmed ? "opacity-40" : undefined}
               className="w-full"
               labelPosition="hidden"
-              showScale={index === entries.length - 1}
-              format={format}
             />
             <span className={`text-right tabular-nums leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
           </div>
@@ -569,7 +559,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
-                                  format={metricScaleFormat(metric.key)}
                                 />
                               </td>
                             </tr>
@@ -723,7 +712,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
-                          format={metricScaleFormat(metric.key)}
                         />
                       </td>
                     </tr>
