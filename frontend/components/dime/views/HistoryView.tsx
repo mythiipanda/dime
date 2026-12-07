@@ -561,7 +561,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </div>
               );
             })()}
-            <div className="mt-2 grid gap-2">
+            <div className={`mt-2 grid gap-2 ${raptorRows.length > 0 ? "lg:grid-cols-2" : ""}`}>
               {(() => {
                 const sharedSeasons = arc.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
@@ -595,7 +595,11 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 );
               })()}
             </div>
-            <FadeScrollRegion label={`${player} career season table`} className="mt-2 max-h-[340px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2.5">
+              <span className="text-meta font-medium uppercase tracking-wide text-ink-3">season log</span>
+              <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
+            </div>
+            <FadeScrollRegion label={`${player} career season table`} className="mt-1.5 max-h-[340px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>

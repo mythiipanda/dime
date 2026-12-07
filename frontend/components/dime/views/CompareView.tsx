@@ -152,6 +152,33 @@ function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
 
+function zoneFamilyRank(zone: Zone) {
+  const raw = (zone.zone ?? "").toLowerCase();
+  if (raw === "rim" || raw.includes("restricted") || raw.includes("rim")) return 0;
+  if (raw === "short_mid" || raw.includes("paint")) return 1;
+  if (raw === "long_mid" || raw.includes("mid")) return 2;
+  if (raw.includes("corner")) return 3;
+  if (raw.includes("3") || raw.includes("three") || raw.includes("break") || raw.includes("atb")) return 4;
+  return 5;
+}
+
+function zoneSideRank(zone: Zone) {
+  const raw = (zone.zone ?? "").toLowerCase();
+  if (/(?:^|[\s_-])l(?:$|[\s_-])/.test(raw) || raw.includes("left")) return 1;
+  if (/(?:^|[\s_-])r(?:$|[\s_-])/.test(raw) || raw.includes("right")) return 2;
+  return 0;
+}
+
+function canonicalZoneSort(zones: Zone[]): Zone[] {
+  return [...zones].sort((a, b) => {
+    const family = zoneFamilyRank(a) - zoneFamilyRank(b);
+    if (family !== 0) return family;
+    const side = zoneSideRank(a) - zoneSideRank(b);
+    if (side !== 0) return side;
+    return (a.zone ?? "").localeCompare(b.zone ?? "");
+  });
+}
+
 const PLAYER_SLOT_COLORS = ["var(--accent)", "var(--ink)", "var(--orange)", "var(--ink-3)"];
 
 function playerSlotColor(index: number) {
@@ -764,7 +791,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
               {players.map(player => (
                 <div key={player.player_id}>
                   {player.zones.ok && player.zones.zones?.length
-                    ? <ArtifactShotChart zones={player.zones.zones} footnote={`${player.name} · ${player.season} · fg% vs league`} />
+                    ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones)} footnote={`${player.name} · ${player.season} · fg% vs league`} />
                     : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
                 </div>
               ))}
