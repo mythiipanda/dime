@@ -76,9 +76,19 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   );
 }
 
-function capPosition(cap: number, domain: DataBarDomain): number {
-  if (!(domain[1] > domain[0])) return 0;
-  return Math.min(100, Math.max(0, ((cap - domain[0]) / (domain[1] - domain[0])) * 100));
+function BarLegend({ cap }: { cap: number }) {
+  return (
+    <span aria-hidden className="mt-1.5 flex items-center gap-3 whitespace-nowrap text-meta tabular-nums leading-none text-ink-3">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-block h-[3px] w-3 bg-ink" />
+        payroll
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="inline-block h-[9px] w-[2px] bg-accent" />
+        cap {formatMoney(cap)}
+      </span>
+    </span>
+  );
 }
 
 function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) {
@@ -123,22 +133,13 @@ function SeasonSummary({ block, domain, wide }: { block: ProjectionSeason; domai
         value={block.pay_after}
         domain={domain}
         tone="ink"
-        size={wide ? "emphasis" : "dense"}
-        className="mt-1.5"
+        size="dense"
+        className="mt-2"
         labelPosition="hidden"
         markers={block.lines ? [{ value: block.lines.cap }] : []}
         ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)}${block.lines ? ` against the ${formatMoney(block.lines.cap)} salary cap` : ""}`}
       />
-      {block.lines && (
-        <span aria-hidden className="relative mt-1 block h-[11px] whitespace-nowrap text-meta tabular-nums leading-none">
-          <span
-            className={`absolute font-bold text-ink-2 ${capPosition(block.lines.cap, domain) > 78 ? "-translate-x-full" : capPosition(block.lines.cap, domain) < 14 ? "" : "-translate-x-1/2"}`}
-            style={{ left: `${capPosition(block.lines.cap, domain)}%` }}
-          >
-            cap {formatMoney(block.lines.cap)}
-          </span>
-        </span>
-      )}
+      {block.lines && <BarLegend cap={block.lines.cap} />}
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
