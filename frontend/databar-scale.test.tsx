@@ -35,6 +35,21 @@ test("showScale preserves the row-flex track wrapper so the bar cannot collapse"
   }
 });
 
+test("showScale renders a visible axis rule and hairline tick marks", async () => {
+  const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale labelPosition="hidden" />);
+  try {
+    const scaleRow = host.querySelector("[class*='justify-between']")!;
+    const rule = scaleRow.querySelector("[class*='bg-line']")!;
+    assert.ok(rule, "scale carries a visible horizontal baseline rule");
+    assert.ok(rule.className.includes("inset-x-0"), "rule spans the full bar geometry");
+    const ticks = scaleRow.querySelectorAll("[class*='h-[3px]']");
+    assert.ok(ticks.length >= 3, "at least three tick marks anchor the domain");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("scale endpoints use compact tick formatting for large domains", async () => {
   const { host, dom, root } = await render(<DataBar value={30_000_000} domain={[0, 224_700_000]} showScale labelPosition="hidden" />);
   try {
@@ -85,8 +100,7 @@ test("custom format composes with the unit legend", async () => {
 test("signed zero tick drops out near the endpoints to avoid label collision", async () => {
   const { host, dom, root } = await render(<DataBar value={5} domain={[-1, 30]} signed showScale labelPosition="hidden" />);
   try {
-    const scaleRow = host.querySelector("[class*='justify-between']")!;
-    const absolute = scaleRow.querySelector("[class*='absolute']");
+    const absolute = host.querySelector("[data-zero-tick]");
     assert.equal(absolute, null, "zero tick suppressed when the baseline hugs an endpoint");
   } finally {
     await act(async () => root.unmount());
@@ -97,8 +111,7 @@ test("signed zero tick drops out near the endpoints to avoid label collision", a
 test("signed zero tick survives mid-domain", async () => {
   const { host, dom, root } = await render(<DataBar value={5} domain={[-30, 30]} signed showScale labelPosition="hidden" />);
   try {
-    const scaleRow = host.querySelector("[class*='justify-between']")!;
-    const absolute = scaleRow.querySelector("[class*='absolute']");
+    const absolute = host.querySelector("[data-zero-tick]");
     assert.ok(absolute, "zero tick survives mid-domain");
     assert.equal(absolute!.textContent, "0");
   } finally {

@@ -119,6 +119,9 @@ export function DataBar({
   const scaleVisible = showScale && validDomain(domain);
   const zeroLabelVisible = scaleVisible && signed && zero > 15 && zero < 85;
   const maxEndpoint = scaleUnit ? `${scaleFormat(domain[1])} ${scaleUnit}` : scaleFormat(domain[1]);
+  const midValue = validDomain(domain) ? domain[0] + (domain[1] - domain[0]) / 2 : 0;
+  const midLabelVisible = scaleVisible && !zeroLabelVisible && scaleFormat(midValue) !== scaleFormat(domain[0]) && scaleFormat(midValue) !== scaleFormat(domain[1]);
+  const tickPositions = scaleVisible ? [0, 50, 100] : [];
   const track = (
     <span
       className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
@@ -139,9 +142,15 @@ export function DataBar({
       {scaleVisible ? (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0">{track}</span>
-          <span aria-hidden className="relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap text-meta tabular-nums leading-none text-ink-3">
+          <span aria-hidden className="relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3">
+            <span className="absolute inset-x-0 top-0 h-px bg-line" />
+            {tickPositions.map((position) => (
+              <span key={position} className={cn("absolute top-0 h-[3px] w-px bg-line-strong", position === 0 ? null : position === 100 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${position}%` }} />
+            ))}
+            {zeroLabelVisible ? <span className="absolute top-0 h-[3px] w-px -translate-x-1/2 bg-line-strong" style={{ left: `${zero}%` }} /> : null}
             <span className="shrink-0">{scaleFormat(domain[0])}</span>
-            {zeroLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+            {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
+            {zeroLabelVisible ? <span data-zero-tick className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
             <span className="shrink-0">{maxEndpoint}</span>
           </span>
         </span>
