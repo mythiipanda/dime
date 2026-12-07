@@ -306,8 +306,12 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
 function projectionDomain(candidates: Candidate[]): readonly [number, number] {
   const scores = candidates.map((candidate) => candidate.score).filter((score) => Number.isFinite(score));
   const maximum = Math.max(...scores);
+  const minimum = Math.min(...scores);
   if (!Number.isFinite(maximum) || maximum <= 0) return [0, 1];
-  return [0, maximum];
+  const spread = maximum - minimum;
+  if (spread <= 0) return [0, maximum];
+  const floor = minimum - spread * 0.2;
+  return [Math.max(0, floor), maximum];
 }
 
 function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; leader?: boolean; gap?: number | null }) {
