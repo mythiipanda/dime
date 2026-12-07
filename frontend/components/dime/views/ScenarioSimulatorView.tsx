@@ -206,6 +206,7 @@ function matrixCells(metric: ProjectionMetric, seasons: ProjectionSeason[]): Mat
 }
 
 type SeasonNotice = { key: string; text: string; tone: string };
+type ValidationCheckRow = { key: string; label: string; tone: "red" | "orange" | "neutral"; text: string; alert?: boolean };
 
 function projectionSeasonNotices(season: ProjectionSeason, index: number): SeasonNotice[] {
   const label = seasonLabel(season);
@@ -316,10 +317,27 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const stepLabel = typeof step.label === "string" && step.label ? step.label : "Evaluation details unavailable";
   const evaluationDate = typeof trade?.meta?.evaluation_date === "string" ? trade.meta.evaluation_date : null;
   const tradeError = typeof trade?.error === "string" ? trade.error : null;
+  const needsAttention = badge.label === "needs attention";
+  const baselineOutcome = trade ? `${tradeClean ? "Legal" : "Prohibited or incomplete"} at the league baseline` : "Legality unavailable; this transaction is not fully evaluated.";
+  const evaluatorOutcome = trade && tradeClean && needsAttention ? `${baselineOutcome}; scenario evaluation needs attention` : baselineOutcome;
+  const checks: ValidationCheckRow[] = [];
+  if (tradeError) checks.push({ key: "trade-error", label: "Error", tone: "red", text: tradeError, alert: true });
+  issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue }));
+  errors.forEach((error, index) => checks.push({ key: `error-${index}`, label: "Error", tone: "red", text: error, alert: true }));
+  seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" }));
+  restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
+  stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
+  const redCount = checks.filter(check => check.tone === "red").length;
+  const orangeCount = checks.filter(check => check.tone === "orange").length;
+  const neutralCount = checks.length - redCount - orangeCount;
+  const counts: { count: number; label: string; dot: string; text: string }[] = [];
+  if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red", text: "text-red" });
+  if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange", text: "text-orange" });
+  if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3", text: "text-ink-3" });
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-      <h3 className="flex min-w-0 items-center gap-3 font-head text-title font-bold leading-tight tracking-tight text-ink">
-        <span aria-label={`Move ${moveNumber}`} className="flex size-7 shrink-0 items-center justify-center rounded-control bg-inset text-ui font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
+      <h3 className="flex min-w-0 items-center gap-2 font-head text-body font-bold leading-tight tracking-tight text-ink">
+        <span aria-label={`Move ${moveNumber}`} className="flex size-6 shrink-0 items-center justify-center rounded-control bg-inset text-meta font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
         <span className="min-w-0"><Headline text={headlineText(stepLabel, stepKind)} playerIds={playerIds} /></span>
       </h3>
       <span className="flex shrink-0 items-center gap-2 pt-1.5">
@@ -327,48 +345,31 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
         <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.className}`}>{badge.label}</span>
       </span>
     </div>
-    {(trade || step.kind === "trade") && <div className={`mt-3 flex items-center gap-2.5 rounded-control border px-3 py-2.5 ${trade && tradeClean ? "border-green/30 bg-green-tint" : "border-red/30 bg-red-tint"}`}>
+    {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line-soft bg-inset px-3 py-2.5">
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
-      <p className={`font-head text-ui font-semibold tracking-[-0.01em] ${trade && tradeClean ? "text-green" : "text-red"}`}>{trade ? `Trade evaluator: ${tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}` : "Trade legality is unavailable for this transaction, so the move is not fully evaluated."}</p>
+      <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">Trade evaluator</span>
+      <p className="min-w-0 text-ui font-semibold text-ink">{evaluatorOutcome}</p>
     </div>}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {(() => {
-      type CheckRow = { key: string; label: string; tone: "red" | "orange" | "neutral"; text: string; alert?: boolean };
-      const checks: CheckRow[] = [];
-      if (tradeError) checks.push({ key: "trade-error", label: "Error", tone: "red", text: tradeError, alert: true });
-      issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue }));
-      errors.forEach((error, index) => checks.push({ key: `error-${index}`, label: "Error", tone: "red", text: error, alert: true }));
-      seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" }));
-      restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
-      stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
-      if (!checks.length) return null;
-      const redCount = checks.filter(check => check.tone === "red").length;
-      const orangeCount = checks.filter(check => check.tone === "orange").length;
-      const neutralCount = checks.length - redCount - orangeCount;
-      const counts: { count: number; label: string; dot: string; text: string }[] = [];
-      if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red", text: "text-red" });
-      if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange", text: "text-orange" });
-      if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3", text: "text-ink-3" });
-      return <details className="mt-3 overflow-hidden rounded-control border border-line-soft" open={redCount > 0}>
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 bg-inset px-3 py-1.5 [&::-webkit-details-marker]:hidden">
-          <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
-          <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-            {counts.map(entry => <span key={entry.label} className={`flex items-center gap-1.5 whitespace-nowrap text-meta font-bold ${entry.text}`}>
-              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${entry.dot}`} />
-              <span className="tabular-nums">{entry.count}</span> {entry.label}
-            </span>)}
+    {checks.length ? <details className="mt-3 overflow-hidden rounded-control border border-line-soft">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 bg-inset px-3 py-1.5 [&::-webkit-details-marker]:hidden">
+        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
+        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+          {counts.map(entry => <span key={entry.label} className={`flex items-center gap-1.5 whitespace-nowrap text-meta font-bold ${entry.text}`}>
+            <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${entry.dot}`} />
+            <span className="tabular-nums">{entry.count}</span> {entry.label}
+          </span>)}
+        </span>
+      </summary>
+      <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-t border-line-soft">
+        {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 px-3 py-1.5">
+          <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
+            {check.label}
           </span>
-        </summary>
-        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-t border-line-soft">
-          {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 px-3 py-1.5">
-            <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
-              {check.label}
-            </span>
-            <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
-          </li>)}
-        </ul>
-      </details>;
-    })()}
+          <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
+        </li>)}
+      </ul>
+    </details> : null}
     {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
       {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
