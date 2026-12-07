@@ -66,10 +66,15 @@ export default function ArtifactTable<T extends (string | number | null | number
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [scroll, setScroll] = useState({ left: false, right: false, x: false });
+  const [scroll, setScroll] = useState({ left: false, right: false, x: false, down: false });
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
-    if (region) setScroll({ left: region.scrollLeft > 1, right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1, x: region.scrollWidth > region.clientWidth + 1 });
+    if (region) setScroll({
+      left: region.scrollLeft > 1,
+      right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1,
+      x: region.scrollWidth > region.clientWidth + 1,
+      down: region.scrollHeight > region.clientHeight + 1 && region.scrollTop + region.clientHeight < region.scrollHeight - 1,
+    });
   }, []);
   useEffect(() => {
     measureScroll();
@@ -248,6 +253,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     </div>}
     <div className="relative min-w-0">
     {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
+    {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-9" style={{ background: "linear-gradient(to top, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 45%, transparent)" }} /> : null}
     <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = sorted.length;
