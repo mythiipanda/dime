@@ -140,6 +140,42 @@ function BreakdownRows({
   );
 }
 
+function PayrollRoomMath({
+  lines,
+  capRoom,
+  apronRoom,
+}: {
+  lines: CapSheetResponse["lines"][string];
+  capRoom: number | null;
+  apronRoom: number | null;
+}) {
+  return (
+    <div className=" pt-2">
+      <p className="text-meta font-bold text-ink-3">Room math</p>
+      <div className="mt-1.5 space-y-1 text-meta">
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="text-ink-2">Salary cap</span>
+          <span className="shrink-0 tabular-nums text-ink">
+            {exactMoney(lines.cap)}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="text-ink-2">Cap room estimate</span>
+          <span className="shrink-0 tabular-nums text-ink">
+            {exactMoney(capRoom)}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="text-ink-2">Room under second apron</span>
+          <span className="shrink-0 tabular-nums text-ink">
+            {exactMoney(apronRoom)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PayrollMathContent({
   team,
   season,
@@ -270,29 +306,7 @@ function PayrollMathContent({
           </div>
         )}
         {lines && (
-          <div className=" pt-2">
-            <p className="text-meta font-bold text-ink-3">Room math</p>
-            <div className="mt-1.5 space-y-1 text-meta">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Salary cap</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(lines.cap)}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Cap room estimate</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(capRoom)}
-                </span>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-ink-2">Room under second apron</span>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {exactMoney(apronRoom)}
-                </span>
-              </div>
-            </div>
-          </div>
+          <PayrollRoomMath lines={lines} capRoom={capRoom} apronRoom={apronRoom} />
         )}
     </>
   );
