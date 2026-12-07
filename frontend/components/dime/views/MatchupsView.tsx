@@ -6,9 +6,8 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
-import { DataBarScale } from "@/components/ds/DataBar";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
-import { apiPath } from "@/lib/api";
+import { apiPath, rerunSql } from "@/lib/api";
 import { teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 
@@ -181,27 +180,18 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
                 {r.fmt(r.away)}
               </span>
-              <div className="relative h-10 min-w-0">
-                <div className="absolute inset-x-0 top-1 h-4">
-                  <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
-                  {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
-                  {spanWidth > 0.5 && (
-                    <span
-                      aria-hidden
-                      className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
-                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
-                    />
-                  )}
-                  {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
-                  {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-                </div>
-                <DataBarScale
-                  domain={r.domain}
-                  signed={r.signed}
-                  format={(value) => (r.signed && value > 0 ? "+" : "") + compact1(value)}
-                  unit={r.scaleUnit}
-                  className="absolute inset-x-0 bottom-0"
-                />
+              <div className="relative h-4 min-w-0">
+                <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
+                {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
+                {spanWidth > 0.5 && (
+                  <span
+                    aria-hidden
+                    className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
+                    style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                  />
+                )}
+                {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
+                {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
               </div>
               <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
                 {r.fmt(r.home)}
@@ -354,10 +344,12 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
           {game.away_score != null && game.home_score != null ? (
             <>
-              <span className="font-head text-title font-bold tabular-nums leading-tight text-ink">
-                {game.away_score}<span className="mx-1 text-meta font-normal text-ink-3">–</span>{game.home_score}
+              <span className="font-head text-title tabular-nums leading-none tracking-tight">
+                <span className={game.away_score > game.home_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
+                <span className="mx-1.5 text-ui font-normal text-ink-3">–</span>
+                <span className={game.home_score > game.away_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
-              <span className="mt-0.5 max-w-40 truncate text-meta tabular-nums text-ink-3">
+              <span className="mt-1 max-w-40 truncate text-meta tabular-nums text-ink-3">
                 {game.time}{game.network ? ` · ${game.network}` : ""}
               </span>
             </>
@@ -477,6 +469,42 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       cancelled = true;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    const missing = (data?.games ?? []).filter(
+      (g) => slateState(g) !== "upcoming" && (g.away_score == null || g.home_score == null) && /^\d+$/.test(g.id),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    const ids = missing.map((g) => `'${g.id}'`).join(",");
+    rerunSql(`SELECT GAME_ID, HOME_TEAM_PTS, VISITOR_TEAM_PTS FROM silver_scoreboard WHERE GAME_ID IN (${ids})`)
+      .then((out) => {
+        if (cancelled) return;
+        const scores = new Map<string, { home: number; away: number }>();
+        for (const row of out.rows ?? []) {
+          const id = String(row.GAME_ID ?? "").replace(/^0+/, "");
+          const home = Number(row.HOME_TEAM_PTS);
+          const away = Number(row.VISITOR_TEAM_PTS);
+          if (id && Number.isFinite(home) && Number.isFinite(away)) scores.set(id, { home, away });
+        }
+        if (scores.size === 0) return;
+        setData((current) => {
+          if (!current?.games) return current;
+          return {
+            ...current,
+            games: current.games.map((g) => {
+              const hit = scores.get(g.id.replace(/^0+/, ""));
+              if (!hit || (g.away_score != null && g.home_score != null)) return g;
+              return { ...g, away_score: hit.away, home_score: hit.home };
+            }),
+          };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
 
   const games = useMemo(() => {
     const list = [...(data?.games ?? [])];
