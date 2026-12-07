@@ -139,7 +139,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const scaleAnnotation = host.querySelector('[aria-label^="Projection scale"]');
     assert.ok(scaleAnnotation, "the projection column carries one shared scale annotation in its header");
     const scaleText = scaleAnnotation?.textContent ?? "";
-    assert.ok(scaleText.includes("0.00") && scaleText.includes("1.42"), "the shared projection scale spans the zero-baseline domain endpoints");
+    assert.ok(scaleText.includes("1.05") && scaleText.includes("1.42"), "the shared projection scale anchors near the candidate minimum so bar length carries the spread");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
