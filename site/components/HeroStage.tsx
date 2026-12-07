@@ -18,7 +18,7 @@ const HERO_MODES = [
     label: "Ask",
     question: "Which conference has the NBA’s top scorers?",
     answer: "Six of the top ten play in the East.",
-    detail: "Dime queries the warehouse, compares the results, and keeps the source rows beside its answer.",
+    detail: "Dime pulls the numbers, compares them, and keeps the source rows beside its answer.",
     src: "/clips/agent-evidence.webp",
     mobileSrc: "/clips/agent-evidence.webp",
     width: 1150,
