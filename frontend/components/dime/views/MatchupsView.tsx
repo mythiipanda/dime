@@ -125,13 +125,13 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const pill = (pos: number, color: string | null, abbr: string, value: string, side: "above" | "below", leader: boolean) => (
+  const pill = (pos: number, color: string | null, abbr: string, value: string, side: "above" | "below", leader: boolean, extend: "left" | "right") => (
     <span
       aria-hidden
-      className={`absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap px-1 py-0.5 text-meta leading-none tabular-nums ${
-        side === "above" ? "bottom-[calc(50%+2px)]" : "top-[calc(50%+2px)]"
+      className={`absolute flex items-center gap-1 whitespace-nowrap px-1 py-0.5 text-meta leading-none tabular-nums ${
+        side === "above" ? "bottom-[calc(50%+3px)]" : "top-[calc(50%+3px)]"
       }`}
-      style={{ left: `${pos}%` }}
+      style={{ left: `${pos}%`, transform: extend === "left" ? "translateX(calc(-100% - 5px))" : "translateX(5px)" }}
     >
       <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
       <span className="font-bold text-ink">{abbr}</span>
@@ -166,13 +166,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
             />
           );
           return (
-            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line sm:grid-cols-[132px_minmax(0,1fr)_8rem]">
-              <div className="col-start-1 row-start-1 min-w-0">
-                <span className="text-ui text-ink-2">{r.label}</span>
-                {r.scaleUnit !== "%" && <span className="ml-1.5 text-meta text-ink-3">{r.scaleUnit}</span>}
+            <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[128px_minmax(0,1fr)_8rem]">
+              <div className="col-start-1 row-start-1 min-w-0 self-center">
+                <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
+                {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                <div className="relative h-[34px]">
+                <div className="relative h-[44px]">
                   <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
                   <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
                   <div className="absolute inset-y-0 left-10 right-10">
@@ -191,8 +191,8 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     )}
                     {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                     {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-                    {pill(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead)}
-                    {pill(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead)}
+                    {pill(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead, awayPos <= homePos ? "left" : "right")}
+                    {pill(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead, homePos < awayPos ? "left" : "right")}
                   </div>
                 </div>
               </div>
