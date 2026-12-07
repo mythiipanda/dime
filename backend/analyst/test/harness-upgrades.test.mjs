@@ -1624,6 +1624,124 @@ test("near-budget steer nudges submit_answer before the host abort", async () =>
   }
 });
 
+test("wrap-up steer fires before the wall with remaining budget and evidence count when evidence is in hand", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-wrap-nudge-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const seenContexts = [];
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, (model, context) => {
+    turn++;
+    seenContexts.push(structuredClone(context));
+    const content = turn === 1
+      ? [{ type: "toolCall", id: "call-wrap", name: "codemode", arguments: { code: "await tools.hold({});" } }]
+      : [{ type: "text", text: "Done." }];
+    const msg = {
+      role: "assistant",
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      content,
+      stopReason: turn === 1 ? "toolUse" : "stop",
+      timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: msg.stopReason, message: msg });
+    stream.end();
+    return stream;
+  });
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => ({
+      tools: [{
+        name: "hold",
+        label: "hold",
+        description: "Hold briefly",
+        parameters: Type.Object({}, { additionalProperties: false }),
+        async execute() {
+          await new Promise((resolve) => setTimeout(resolve, 120));
+          return sourceResult(makeSourceRecord("hold", { rows: [] }));
+        },
+      }],
+      results: new Map([["hold", makeSourceRecord("hold")]]),
+      pid: 1006,
+      close: async () => {},
+    }),
+    wrapNudgeDelayMs: 5,
+    budgetNudgeDelayMs: 600000,
+  });
+  try {
+    for await (const _event of pi.stream({
+      q: "Wrap up a long analysis",
+      history: [],
+      model: "fixture:fixture",
+      runTimeoutMs: 60000,
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+    }
+    const secondTurn = seenContexts[1].messages.map((message) => messageText(message.content)).join("\n");
+    assert.match(secondTurn, /of host budget left/);
+    assert.match(secondTurn, /evidence results already in hand/);
+    assert.match(secondTurn, /start synthesizing now/);
+    assert.doesNotMatch(secondTurn, /Host run budget nearly exhausted/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("wrap-up steer stays silent when zero evidence is in hand", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-wrap-noevidence-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const seenContexts = [];
+  let turn = 0;
+  const runtime = await makeFixtureRuntime(agentDir, async (model, context) => {
+    turn++;
+    seenContexts.push(structuredClone(context));
+    if (turn === 1)
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    const msg = {
+      role: "assistant",
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      content: [{ type: "text", text: "Done." }],
+      stopReason: "stop",
+      timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    };
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: msg });
+    stream.end();
+    return stream;
+  });
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => ({ tools: [], results: new Map(), pid: 1007, close: async () => {} }),
+    wrapNudgeDelayMs: 5,
+    budgetNudgeDelayMs: 600000,
+  });
+  try {
+    for await (const _event of pi.stream({
+      q: "Think silently",
+      history: [],
+      model: "fixture:fixture",
+      runTimeoutMs: 60000,
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd, env: {} },
+    })) {
+    }
+    const allText = seenContexts.map((ctx) => ctx.messages.map((message) => messageText(message.content)).join("\n")).join("\n");
+    assert.doesNotMatch(allText, /of host budget left/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("pi execution stream ends after abort even when the run never settles", async () => {
   const pi = createPiExecution({
     resolveRuntime: () => new Promise(() => {}),
