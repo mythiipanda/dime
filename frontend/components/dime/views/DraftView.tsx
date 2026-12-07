@@ -330,7 +330,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   return (
     <div className="workspace-page draft-workspace">
       <style>{draftWorkspaceCss}</style>
-      <header className="mb-5 border-b border-line pb-3">
+      <header className="mb-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="ds-page-title">Draft & free agency</h1>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
