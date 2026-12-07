@@ -226,7 +226,7 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
   const off = typeof side.off_rating === "number" ? side.off_rating : null;
   const def = typeof side.def_rating === "number" ? side.def_rating : null;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_3.25rem_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
           <TeamColorDot abbrev={side.abbrev} />
@@ -241,34 +241,37 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
           </p>
         ) : null}
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] items-center gap-x-3">
-        <DataBar
-          value={net}
-          domain={domain}
-          signed
-          tone="team"
-          team={side.abbrev}
-          trackClassName="h-2"
-          barClassName="opacity-75"
-          labelPosition="hidden"
-          className="w-full"
-          ariaLabel={`${side.abbrev} net rating`}
-        />
-        <span className="text-right text-body font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
-      </div>
+      <span className="text-right text-body font-bold tabular-nums text-ink max-sm:text-left">{net == null ? "-" : formatSigned(net)}</span>
+      <DataBar
+        value={net}
+        domain={domain}
+        signed
+        tone="team"
+        team={side.abbrev}
+        trackClassName="h-2"
+        barClassName="opacity-75"
+        labelPosition="hidden"
+        className="w-full"
+        ariaLabel={`${side.abbrev} net rating`}
+      />
     </div>
   );
 }
 
-function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
-  const shown = players;
+const ROTATION_CORE_ROWS = 9;
+
+function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; teamAbbrev?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = players.length > ROTATION_CORE_ROWS + 1;
+  const shown = collapsible && !expanded ? players.slice(0, ROTATION_CORE_ROWS) : players;
+  const hiddenCount = players.length - shown.length;
   const tint = teamColor(teamAbbrev);
-  const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
+  const maxPts = Math.max(...players.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
   return (
     <div className="min-w-0">
       <div className="mb-2 flex items-baseline justify-end gap-2">
-        <span className="text-meta tabular-nums text-ink-3">{shown.length} players</span>
+        <span className="text-meta tabular-nums text-ink-3">{players.length} players</span>
       </div>
       <DataTable label={`${players.length} player rotation rows`}>
         <thead>
@@ -331,6 +334,17 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
           })}
         </tbody>
       </DataTable>
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-control py-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        >
+          <ChevronDown className={cn("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
+          {expanded ? "Show fewer" : `${hiddenCount} more`}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -447,13 +461,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     fetch(`${BACKEND}${apiPath(`/scout-dossier?team=${encodeURIComponent(team)}&opponent=${encodeURIComponent(opponent)}`)}`)
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(body?.error || `dossier request failed (${response.status})`);
+        if (!response.ok) throw new Error(body?.error || "the opponent report could not be loaded");
         return body as Dossier;
       })
       .then((value) => {
         if (cancelled) return;
         if (!value || value.ok === false) {
-          setError(value?.error || "dossier unavailable");
+          setError(value?.error || "the opponent report is unavailable");
         } else {
           setData(value);
           setDataTarget({ team, opponent });
@@ -462,7 +476,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "dossier unavailable");
+        setError(err instanceof Error ? err.message : "the opponent report is unavailable");
         setLoading(false);
       });
     return () => {
@@ -641,17 +655,15 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     ) : null}
                     <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
                     <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
-                    <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+                    <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[11rem_3.25rem_minmax(0,1fr)]">
                       <span className="hidden sm:block" aria-hidden="true" />
-                      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
-                        <DataBarScale
-                          domain={edgeDomain}
-                          signed
-                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
-                          className="w-full"
-                        />
-                        <span aria-hidden="true" />
-                      </div>
+                      <span className="hidden sm:block" aria-hidden="true" />
+                      <DataBarScale
+                        domain={edgeDomain}
+                        signed
+                        format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
+                        className="w-full"
+                      />
                     </div>
                     {edgeTeams.thin.length > 0 ? (
                       <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
@@ -666,7 +678,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
           <div className="mt-8 grid items-start gap-x-8 gap-y-8 xl:grid-cols-12">
             <SectionShell className="xl:col-span-7 xl:border-r xl:border-line xl:pr-8" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
-              {rotationTable(rotationPlayers, shownOpponent)}
+              <RotationTable key={shownOpponent} players={rotationPlayers} teamAbbrev={shownOpponent} />
             </SectionShell>
 
             <div className="grid items-start gap-y-8 xl:col-span-5">
