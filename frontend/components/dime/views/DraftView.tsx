@@ -254,6 +254,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
   const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
+  const classChoices = Array.from(new Set([blocks?.board?.season ?? draftClass, ...(blocks?.board?.available_seasons ?? [])].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board?.season ?? ""}`,
@@ -337,25 +338,37 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   return (
     <div className="workspace-page draft-workspace">
       <style>{draftWorkspaceCss}</style>
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="ds-page-title">Draft & free agency</h1>
-        <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
-          <TeamDot team={team} />
-          <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-          <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-bold text-ink">
-            {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-          </select>
-        </span>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
-          {data && (
-            <OverflowMenu label="Export report actions">
-              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
-              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
-            </OverflowMenu>
+      <header className="mb-5 border-b border-line pb-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="ds-page-title">Draft & free agency</h1>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            {data && (
+              <OverflowMenu label="Export report actions">
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+              </OverflowMenu>
+            )}
+          </div>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+          <span className="flex items-center gap-1.5">
+            <TeamDot team={team} />
+            <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+            <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-md bg-transparent pr-1 text-meta font-semibold text-ink hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
+              {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+            </select>
+          </span>
+          {classChoices.length > 1 && (
+            <span className="flex items-center gap-1.5">
+              <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
+              <select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onChange={event => setDraftClass(event.target.value)} className="h-7 rounded-md bg-transparent pr-1 text-meta font-semibold text-ink tabular-nums hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
+                {classChoices.map(option => <option key={option} value={option}>{option}</option>)}
+              </select>
+            </span>
           )}
         </div>
-      </div>
+      </header>
 
       {loading && !blocks && (
         <div role="status" aria-label="Loading the draft workspace" className="grid items-stretch gap-4 sm:grid-cols-2">
