@@ -17,7 +17,7 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { DataBar, type DataBarDomain } from "@/components/ds/DataBar";
 import { useScrollEdges } from "@/components/ds/ScrollRegion";
 import { playerInitials } from "@/lib/player-initials";
 
@@ -82,7 +82,7 @@ function capPosition(cap: number, domain: DataBarDomain): number {
   return Math.min(100, Math.max(0, ((cap - domain[0]) / (domain[1] - domain[0])) * 100));
 }
 
-function SeasonSummary({ block, domain, team }: { block: ProjectionSeason; domain: DataBarDomain; team: string }) {
+function SeasonSummary({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   if (beyondCoverage) {
@@ -107,8 +107,7 @@ function SeasonSummary({ block, domain, team }: { block: ProjectionSeason; domai
       <DataBar
         value={block.pay_after}
         domain={domain}
-        tone="team"
-        team={team}
+        tone="ink"
         size="dense"
         className="mt-1.5"
         labelPosition="hidden"
@@ -116,17 +115,14 @@ function SeasonSummary({ block, domain, team }: { block: ProjectionSeason; domai
         ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)}${block.lines ? ` against the ${formatMoney(block.lines.cap)} salary cap` : ""}`}
       />
       {block.lines && (
-        <>
-          <DataBarScale domain={domain} format={formatMoney} markers={[{ value: block.lines.cap }]} className="mt-0.5" />
-          <span aria-hidden className="relative mt-1 block h-[11px] whitespace-nowrap text-meta tabular-nums leading-none">
-            <span
-              className={`absolute font-bold text-ink-2 ${capPosition(block.lines.cap, domain) > 78 ? "-translate-x-full" : capPosition(block.lines.cap, domain) < 14 ? "" : "-translate-x-1/2"}`}
-              style={{ left: `${capPosition(block.lines.cap, domain)}%` }}
-            >
-              cap {formatMoney(block.lines.cap)}
-            </span>
+        <span aria-hidden className="relative mt-1 block h-[11px] whitespace-nowrap text-meta tabular-nums leading-none">
+          <span
+            className={`absolute font-bold text-ink-2 ${capPosition(block.lines.cap, domain) > 78 ? "-translate-x-full" : capPosition(block.lines.cap, domain) < 14 ? "" : "-translate-x-1/2"}`}
+            style={{ left: `${capPosition(block.lines.cap, domain)}%` }}
+          >
+            cap {formatMoney(block.lines.cap)}
           </span>
-        </>
+        </span>
       )}
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
@@ -439,7 +435,7 @@ export default function PlannerView() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} team={team} />
+              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} />
             ))}
           </div>
 
