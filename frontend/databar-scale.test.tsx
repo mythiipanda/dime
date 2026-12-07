@@ -163,6 +163,20 @@ test("DataBarLegend refuses invalid domains", async () => {
   }
 });
 
+test("markers render a threshold tick in the track and a label on the scale", async () => {
+  const money = (value: number) => `$${(value / 1_000_000).toFixed(1)}M`;
+  const { host, dom, root } = await render(<DataBar value={190_000_000} domain={[0, 220_000_000]} showScale format={money} markers={[{ value: 165_000_000, label: "cap" }]} labelPosition="hidden" />);
+  try {
+    const meter = host.querySelector("[role='meter']");
+    assert.equal(meter, null, "no meter role without an aria label");
+    assert.ok(host.querySelector("[class*='bg-accent'][style*='left: 75%']"), "the threshold marker sits at its domain position");
+    assert.ok((host.textContent ?? "").includes("cap"), "the threshold label rides the scale");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("meter aria contract survives the scale layout", async () => {
   const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale labelPosition="hidden" ariaLabel="points per game" />);
   try {

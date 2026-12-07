@@ -108,8 +108,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
-    const ranks = [...host.querySelectorAll('[aria-label="Award race ladder"] span')].filter((node) => !node.closest("[data-scale-endpoints]")).map((node) => node.textContent).filter((t) => t === "1" || t === "2");
-    assert.deepEqual(ranks.slice(0, 2), ["1", "2"], "the ladder reads as one continuous ranking from rank 1");
+    const runnerUpRow = playerLine.parentElement?.parentElement;
+    assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
+    assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
+    assert.ok(leaderRow.querySelector('[role="meter"]')?.parentElement?.parentElement?.textContent?.includes("0"), "the leader projection bar carries its scale endpoints");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');

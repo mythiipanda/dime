@@ -9,6 +9,7 @@ import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
@@ -220,10 +221,6 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function edgeScalePosition(value: number, min: number, max: number) {
-  return max <= min ? 0 : ((value - min) / (max - min)) * 100;
-}
-
 function EdgeVersusValue({ abbrev, tone, children }: { abbrev?: string; tone?: string; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -246,15 +243,8 @@ function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: React
   );
 }
 
-function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: number; scaleMax: number }) {
+function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain }) {
   const net = typeof side.net_rating === "number" ? side.net_rating : null;
-  const color = teamColor(side.abbrev);
-  const zeroPct = edgeScalePosition(0, scaleMin, scaleMax);
-  const endPct = net == null ? zeroPct : edgeScalePosition(net, scaleMin, scaleMax);
-  const left = Math.min(zeroPct, endPct);
-  const width = Math.abs(endPct - zeroPct);
-  const positive = (net ?? 0) >= 0;
-  const labelOutside = positive ? endPct <= 82 : endPct >= 18;
   return (
     <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -264,30 +254,20 @@ function EdgeNetRow({ side, scaleMin, scaleMax }: { side: EdgeSide; scaleMin: nu
           {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
         </span>
       </div>
-      <div className="relative h-5" aria-hidden="true">
-        <div className="absolute inset-y-0 left-0 w-px bg-line" />
-        <div className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPct}%` }} />
-        <div className="absolute inset-y-0 right-0 w-px bg-line" />
-        {net != null ? (
-          <>
-            <div
-              className={cn("absolute top-1.5 h-2", color ? "" : "bg-ink")}
-              style={{ width: `${width}%`, left: `${left}%`, backgroundColor: color ?? undefined }}
-            />
-            <span
-              className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-ui font-bold tabular-nums text-ink"
-              style={labelOutside
-                ? positive
-                  ? { left: `${endPct}%`, marginLeft: 8 }
-                  : { right: `${100 - endPct}%`, marginRight: 8 }
-                : positive
-                  ? { right: 0 }
-                  : { left: 0 }}
-            >
-              {formatSigned(net)}
-            </span>
-          </>
-        ) : null}
+      <div className="grid grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-2">
+        <DataBar
+          value={net}
+          domain={domain}
+          signed
+          tone="team"
+          team={side.abbrev}
+          trackClassName="h-2"
+          barClassName="opacity-85"
+          labelPosition="hidden"
+          className="w-full"
+          ariaLabel={`${side.abbrev} net rating`}
+        />
+        <span className="text-right text-ui font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
       </div>
     </div>
   );
@@ -297,6 +277,7 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
   const shown = players.slice(0, 10);
   const tint = teamColor(teamAbbrev);
   const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
+  const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
   return (
     <DataTable label={`${players.length} player rotation rows`}>
       <thead>
@@ -334,14 +315,20 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
               <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
               <td className={tableNumeric}>
                 <span className="grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
-                  <span className="relative h-2.5" aria-hidden="true">
-                    {pts != null ? (
-                      <span
-                        className={cn("absolute inset-y-0 right-0", tint ? "" : "bg-ink")}
-                        style={{ width: `${(pts / maxPts) * 100}%`, backgroundColor: tint ? `color-mix(in srgb, ${tint} 78%, transparent)` : undefined }}
-                      />
-                    ) : null}
-                  </span>
+                  <DataBar
+                    value={pts}
+                    domain={ppgDomain}
+                    anchor="right"
+                    tone="team"
+                    team={teamAbbrev}
+                    trackClassName="h-2"
+                    barClassName="opacity-75"
+                    labelPosition="hidden"
+                    showScale={index === 0}
+                    format={(value) => value.toFixed(0)}
+                    className="w-full"
+                    ariaLabel={`${name} points per game`}
+                  />
                   <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
                 </span>
               </td>
@@ -385,19 +372,24 @@ function lineupTable(lineups: LineupRow[]) {
 }
 
 function shotProfile(zones: ShotZone[], opponent?: string) {
-  const maxShare = Math.max(...zones.map((zone) => zone.share), 0.01);
-  const color = teamColor(opponent);
   return (
     <div className="grid gap-y-3">
-      {zones.map((zone) => (
+      {zones.map((zone, index) => (
         <div key={zone.zone} className="grid grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] items-center gap-x-3 sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto]">
           <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
-          <div className="relative flex h-3 items-center" aria-hidden>
-            <div
-              className={cn("absolute inset-y-0 left-0", color ? "" : "bg-ink")}
-              style={{ width: `${Math.max(2, (zone.share / maxShare) * 100)}%`, backgroundColor: color ?? undefined }}
-            />
-          </div>
+          <DataBar
+            value={zone.share}
+            domain={[0, 1]}
+            tone="team"
+            team={opponent}
+            trackClassName="h-2"
+            barClassName="opacity-80"
+            labelPosition="hidden"
+            showScale={index === 0}
+            format={(value) => `${(value * 100).toFixed(0)}%`}
+            className="w-full"
+            ariaLabel={`${zone.zone} shot-frequency share`}
+          />
           <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
           <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
         </div>
@@ -523,7 +515,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const edgeGap = edgeTeams ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating) : null;
   const edgeScaleMin = edgeTeams ? Math.min(0, Math.floor(Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5) : 0;
   const edgeScaleMax = edgeTeams ? Math.max(edgeScaleMin + 5, Math.max(0, Math.ceil(Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5)) : 5;
-  const edgeZeroPct = edgeScalePosition(0, edgeScaleMin, edgeScaleMax);
+  const edgeDomain: DataBarDomain = [edgeScaleMin, edgeScaleMax];
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
   const statusMessage = loading && data && team !== opponent
@@ -653,18 +645,19 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                   </div>
                   <div className="mt-2">
                     <div className="grid gap-2">
-                      <EdgeNetRow side={edgeTeams.a} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
-                      <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
+                      <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
+                      <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
                     </div>
                     <div className="mt-1 grid grid-cols-1 items-start gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
                       <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
-                      <div className="relative h-5 text-meta tabular-nums text-ink-3" aria-hidden="true">
-                        <span className="absolute left-0 top-0 h-1.5 w-px bg-line-strong" />
-                        <span className="absolute right-0 top-0 h-1.5 w-px bg-line-strong" />
-                        {edgeZeroPct > 0 && edgeZeroPct < 100 ? <span className="absolute top-0 h-1.5 w-px bg-line-strong" style={{ left: `${edgeZeroPct}%` }} /> : null}
-                        <span className="absolute left-0 top-1.5">{edgeScaleMin}</span>
-                        {edgeZeroPct > 8 && edgeZeroPct < 92 ? <span className="absolute top-1.5 -translate-x-1/2" style={{ left: `${edgeZeroPct}%` }}>0</span> : null}
-                        <span className="absolute right-0 top-1.5">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
+                      <div className="grid grid-cols-[minmax(0,1fr)_3rem] gap-x-2">
+                        <DataBarScale
+                          domain={edgeDomain}
+                          signed
+                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
+                          className="w-full"
+                        />
+                        <span aria-hidden="true" />
                       </div>
                     </div>
                   </div>

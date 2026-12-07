@@ -722,18 +722,6 @@ export default function CapSheetView({
     return all.filter((season) => season >= current);
   }, [sheet]);
 
-  const teamMaxSalary = useMemo(() => {
-    if (!sheet?.players?.length) return 0;
-    let max = 0;
-    for (const player of sheet.players) {
-      for (const year of player.years) {
-        if (year.salary && year.counts_as_standard !== false && year.salary > max)
-          max = year.salary;
-      }
-    }
-    return max;
-  }, [sheet]);
-
   const unavailableTypeCount = useMemo(() => {
     if (!sheet?.players?.length) return 0;
     return sheet.players.filter((p) => contractTypeLine(p.contract_type) === null).length;
@@ -1178,26 +1166,10 @@ export default function CapSheetView({
                           year.salary != null &&
                           !removed &&
                           !nonStandard;
-                        const fillShare =
-                          year.salary != null &&
-                          teamMaxSalary > 0 &&
-                          !removed &&
-                          !nonStandard &&
-                          !declined
-                            ? Math.min(1, year.salary / teamMaxSalary)
-                            : 0;
-                        const salaryFill =
-                          fillShare > 0 ? (
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]"
-                              style={{ width: `${fillShare * 100}%` }}
-                            />
-                          ) : null;
                         return (
                           <td
                             key={season}
-                            className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+                            className={`border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
                               clickable ? "p-0" : "px-2 py-2"
                             } ${
                               nonStandard
@@ -1217,7 +1189,7 @@ export default function CapSheetView({
                             {clickable ? (
                               <button
                                 type="button"
-                                className="relative block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+                                className="block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
                                 title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-pressed={decided}
@@ -1225,7 +1197,6 @@ export default function CapSheetView({
                                   optionToggled(player, year.season)
                                 }
                               >
-                                {salaryFill}
                                 <MoneyWithOption
                                   salary={year.salary}
                                   option={year.option}
@@ -1241,7 +1212,6 @@ export default function CapSheetView({
                                       : null
                                   }
                                 />
-                                {salaryFill}
                               </>
                             )}
                           </td>
