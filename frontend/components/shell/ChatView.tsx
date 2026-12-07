@@ -111,7 +111,7 @@ function InFlightNotice() {
 
 function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefresh: () => void }) {
   return (
-    <div className="pending-run-notice">
+    <div className="pending-run-notice" style={{ width: "min(920px, calc(100% - 48px))" }}>
       <span role="status">This run is still executing on the server — the answer will appear here when complete</span>
       <button type="button" className="pending-run-refresh" disabled={checking} onClick={onRefresh}>{checking ? "Checking…" : "Check now"}</button>
     </div>
@@ -445,14 +445,14 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
-            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px)" }}>
+            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ width: "min(920px, calc(100% - 48px))", paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px)" }}>
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
           </div>
-          <div className="composer-dock border-t border-line">
+          <div className="composer-dock border-t border-line" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
             {!chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
             {composer}
           </div>
