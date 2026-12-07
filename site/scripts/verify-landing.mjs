@@ -8,7 +8,8 @@ const html = await readFile(resolve(output, "index.html"), "utf8");
 const urls = [...html.matchAll(/<(?:img|script|link|source)\b[^>]*>/g)]
   .map((match) => match[0])
   .filter((tag) => !tag.includes('rel="preconnect"'))
-  .flatMap((tag) => [...tag.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]))
+  .flatMap((tag) => [...tag.matchAll(/\b(?:src|href|srcset)="([^"]+)"/gi)]
+    .flatMap((match) => match[1].split(",").map((candidate) => candidate.trim().split(/\s+/)[0])))
   .filter((url) => url.startsWith("/") && !url.startsWith("//"));
 assert.ok(urls.length > 5, "Export must include its media and script references");
 for (const url of urls) {

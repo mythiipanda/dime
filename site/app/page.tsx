@@ -63,20 +63,27 @@ export default function HomePage() {
                   <h3 className="font-serif text-[28px] font-normal leading-tight tracking-[-0.015em] text-ink sm:text-[32px]">
                     CBA &amp; trade engine
                   </h3>
-                  <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-2">
+                  <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
                     Check salary matching and apron limits across multi-team
-                    trades. DAL–NYK example shown; exceptions need review.
+                    trades. DAL–NYK estimate shown; exceptions need review.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">
-                  <img
-                    src={publicAsset("/media/crop-trades.png")}
-                    alt="Dime 2026-27 CBA trade builder evaluating DAL and NYK salaries and apron legality"
-                    className="h-full w-full object-cover object-top"
-                  />
+                  <picture>
+                    <source media="(max-width: 639px)" srcSet={publicAsset("/media/crop-trades-mobile.png")} />
+                    <img
+                      src={publicAsset("/media/crop-trades.png")}
+                      alt="Dime DAL–NYK trade estimate showing selected salaries and salary matching; the example is not legal"
+                      width={1856}
+                      height={1160}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </picture>
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0d0e0e] via-[#0d0e0e]/45 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#0d0e0e] via-[#0d0e0e]/20 to-transparent"
                   />
                 </div>
               </article>
@@ -86,20 +93,27 @@ export default function HomePage() {
                   <h3 className="font-serif text-[28px] font-normal leading-tight tracking-[-0.015em] text-ink sm:text-[32px]">
                     Cap &amp; roster intelligence
                   </h3>
-                  <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-2">
+                  <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
                     Audit six years of payroll, options, and tax exposure across
                     all 30 teams. Dallas example shown; future seasons are projections.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">
-                  <img
-                    src={publicAsset("/media/crop-cap.png")}
-                    alt="Dime six-year NBA cap sheet displaying Dallas Mavericks payroll, apron room, and future contracts"
-                    className="h-full w-full object-cover object-top"
-                  />
+                  <picture>
+                    <source media="(max-width: 639px)" srcSet={publicAsset("/media/crop-cap-mobile.png")} />
+                    <img
+                      src={publicAsset("/media/crop-cap.png")}
+                      alt="Dime Dallas cap sheet showing a $161.8M estimated payroll and $47.2M first-apron room; future contracts are projected"
+                      width={1856}
+                      height={1160}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </picture>
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0e0d0c] via-[#0e0d0c]/45 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#0e0d0c] via-[#0e0d0c]/20 to-transparent"
                   />
                 </div>
               </article>

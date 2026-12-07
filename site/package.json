@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
     "@floating-ui/dom": "^1.8.0",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@fontsource-variable/newsreader": "^5.3.1",

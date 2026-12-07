@@ -5,7 +5,6 @@ import { MotionConfig } from "motion/react";
 import { ButtonLink } from "@/components/motion/button/base";
 import { StatefulButton } from "@/components/motion/button/stateful";
 import { useCopy } from "@/lib/hooks/use-copy";
-import { DimeMark } from "./DimeMark";
 
 const REPO_URL = "https://github.com/mythiipanda/dime";
 const CLONE_CMD = "gh repo clone mythiipanda/dime";
@@ -23,11 +22,11 @@ export function BottomCta() {
                 <h2 className="font-serif text-4xl font-normal leading-[1.06] tracking-[-0.025em] text-ink sm:text-[48px]">
                   Run Dime on your machine
                 </h2>
-                <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
+                <p className="mt-4 text-base leading-relaxed text-ink-2">
                   MIT-licensed NBA analyst. Bring your model key and run the
                   analysis locally. The beta warehouse requires an invite token.
                 </p>
-                <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-[14px] text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Read the setup instructions →</a>
+                <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions →</a>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 lg:col-span-6 lg:justify-end">
@@ -61,14 +60,13 @@ export function BottomCta() {
       <footer className="border-t border-line py-10">
         <div className="mx-auto flex max-w-[1180px] flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center sm:px-8">
           <div className="flex items-center gap-2.5 text-[13px] text-ink-2">
-            <DimeMark className="h-4 w-4 text-ink" />
-            <span className="font-serif text-[17px] text-ink">Dime</span>
+            <span className="font-serif text-xl text-ink">dime</span>
             <span className="text-ink-3">·</span>
             <span>MIT License</span>
           </div>
           <nav
             aria-label="Footer"
-            className="grid grid-cols-2 items-center gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex sm:flex-wrap"
+            className="grid grid-cols-2 items-center gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex sm:flex-wrap [&_a]:min-w-11"
           >
             <a
               href="#capabilities"

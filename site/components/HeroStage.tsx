@@ -20,6 +20,7 @@ const HERO_MODES = [
     answer: "Six of the top ten play in the East.",
     detail: "Dime queries the warehouse, compares the results, and keeps the source rows beside its answer.",
     src: "/clips/agent-evidence.webp",
+    mobileSrc: "/clips/agent-evidence.webp",
     width: 1150,
     height: 870,
     alt: "Dime source artifact: six Eastern and four Western Conference players among the top ten scorers",
@@ -31,6 +32,7 @@ const HERO_MODES = [
     answer: "Jokić leads 11 of 15 season-line metrics.",
     detail: "Compare season metrics in one view, then ask Dime to explain the differences.",
     src: "/media/crop-compare.png",
+    mobileSrc: "/media/crop-compare.png",
     width: 1096,
     height: 680,
     alt: "Dime comparing Nikola Jokić and Joel Embiid across season metrics",
@@ -42,8 +44,9 @@ const HERO_MODES = [
     answer: "Boston leads net rating by 1.9 points.",
     detail: "Compare net rating, four factors, and rotation shape before building the opponent brief.",
     src: "/media/crop-scout.png",
-    width: 1166,
-    height: 800,
+    mobileSrc: "/media/crop-scout-mobile.png",
+    width: 1856,
+    height: 1160,
     alt: "Dime opponent brief comparing Boston and New York net ratings and four factors",
   },
 ] as const;
@@ -72,7 +75,7 @@ export function HeroStage() {
                   <blockquote className="mt-4 max-w-sm font-serif text-[30px] leading-[1.12] tracking-[-0.02em] text-ink sm:mt-6 sm:text-[38px]">
                     {mode.answer}
                   </blockquote>
-                  <p className="mt-6 hidden max-w-sm text-[15px] leading-relaxed text-ink-2 sm:block">{mode.detail}</p>
+                  <p className="mt-6 hidden max-w-sm text-base leading-relaxed text-ink-2 sm:block">{mode.detail}</p>
                 </div>
                 <div className="flex min-h-0 items-center bg-surface px-3 py-3 sm:px-7 sm:py-7">
                   {mode.id === "ask" && (
@@ -81,7 +84,10 @@ export function HeroStage() {
                       <Table data={EVIDENCE} columns={EVIDENCE_COLUMNS} getRowId={(row) => row.id} height={94} rowHeight={44} className="rounded-lg border-line bg-transparent" />
                     </div>
                   )}
-                  <img src={publicAsset(mode.src)} width={mode.width} height={mode.height} alt={mode.alt} className={`max-h-full w-full rounded-lg object-contain ${mode.id === "ask" ? "hidden sm:block" : "block"}`} fetchPriority={mode.id === "ask" ? "high" : "auto"} />
+                  <picture className={`h-full w-full ${mode.id === "ask" ? "hidden sm:block" : "block"}`}>
+                    <source media="(max-width: 639px)" srcSet={publicAsset(mode.mobileSrc)} />
+                    <img src={publicAsset(mode.src)} width={mode.width} height={mode.height} alt={mode.alt} className="h-full w-full rounded-lg object-contain" fetchPriority={mode.id === "ask" ? "high" : "auto"} />
+                  </picture>
                 </div>
               </div>
             </TabsContent>

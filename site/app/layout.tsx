@@ -8,11 +8,11 @@ import { publicAsset } from "@/lib/public-asset";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),
-  title: "Dime — The AI agent for NBA front offices",
+  title: "dime — The AI agent for NBA front offices",
   description:
     "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
   openGraph: {
-    title: "Dime — The AI agent for NBA front offices",
+    title: "dime — The AI agent for NBA front offices",
     description:
       "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
     type: "website",
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Dime — The AI agent for NBA front offices",
+    title: "dime — The AI agent for NBA front offices",
     description:
       "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
     images: [publicAsset("/og.png")],
