@@ -234,7 +234,7 @@ function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: React
   return (
     <div className="min-w-0">
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{label}</p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui font-bold tabular-nums text-ink">
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ui font-bold tabular-nums text-ink">
         {a}
         <span className="font-normal text-ink-3">vs</span>
         {b}
@@ -246,7 +246,7 @@ function EdgeVersusStat({ label, a, b }: { label: string; a: ReactNode; b: React
 function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain }) {
   const net = typeof side.net_rating === "number" ? side.net_rating : null;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
       <div className="flex min-w-0 items-center gap-2.5">
         <TeamColorDot abbrev={side.abbrev} />
         <span className="text-ui font-bold text-ink">{side.abbrev}</span>
@@ -629,10 +629,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               ) : null}
               </div>
               {edgeTeams ? (
-                <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                     {edgeGap != null ? (
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                         <p className="font-head text-2xl font-bold tracking-tight tabular-nums text-ink">
                           {edgeGap === 0 ? "Even" : `${edgeGap >= 0 ? "+" : ""}${edgeGap.toFixed(1)}`}
                           {edgeGap !== 0 ? <span className="ml-2 text-ui font-normal text-ink-3">{edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev}</span> : null}
@@ -640,53 +640,51 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Net-rating gap</p>
                       </div>
                     ) : null}
-                  </div>
-                  <div className="mt-2">
-                    <div className="grid gap-2">
+                    <div className="grid min-w-56 flex-1 gap-1.5">
                       <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
                       <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
+                      <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+                        <span className="hidden sm:block" aria-hidden="true" />
+                        <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
+                          <DataBarScale
+                            domain={edgeDomain}
+                            signed
+                            format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
+                            className="w-full"
+                          />
+                          <span aria-hidden="true" />
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-1 grid grid-cols-1 items-start gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                      <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
-                      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-x-3">
-                        <DataBarScale
-                          domain={edgeDomain}
-                          signed
-                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
-                          className="w-full"
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                      {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
+                        <EdgeVersusStat
+                          label="Top-unit +/-"
+                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev} tone={edgeTeams.a.top_pm !== 0 ? signedTone(edgeTeams.a.top_pm) : undefined}>{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm}</EdgeVersusValue>}
+                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev} tone={edgeTeams.b.top_pm !== 0 ? signedTone(edgeTeams.b.top_pm) : undefined}>{edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</EdgeVersusValue>}
                         />
-                        <span aria-hidden="true" />
-                      </div>
+                      ) : null}
+                      {typeof edgeTeams.a.off_rating === "number" && typeof edgeTeams.b.off_rating === "number" ? (
+                        <EdgeVersusStat
+                          label="Off rtg"
+                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.off_rating.toFixed(1)}</EdgeVersusValue>}
+                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.off_rating.toFixed(1)}</EdgeVersusValue>}
+                        />
+                      ) : null}
+                      {typeof edgeTeams.a.def_rating === "number" && typeof edgeTeams.b.def_rating === "number" ? (
+                        <EdgeVersusStat
+                          label="Def rtg"
+                          a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.def_rating.toFixed(1)}</EdgeVersusValue>}
+                          b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.def_rating.toFixed(1)}</EdgeVersusValue>}
+                        />
+                      ) : null}
+                      {edgeTeams.thin.length > 0 ? (
+                        <div>
+                          <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Lineup sample</p>
+                          <p className="mt-0.5 text-ui font-bold text-ink">{edgeTeams.thin.join(" and ")} <span className="font-normal text-ink-3">50–100 min</span></p>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-                  <div className="mt-3 grid gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {edgeTeams.a.top_pm != null && edgeTeams.b.top_pm != null ? (
-                      <EdgeVersusStat
-                        label="Top-unit plus-minus"
-                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev} tone={edgeTeams.a.top_pm !== 0 ? signedTone(edgeTeams.a.top_pm) : undefined}>{edgeTeams.a.top_pm >= 0 ? "+" : ""}{edgeTeams.a.top_pm}</EdgeVersusValue>}
-                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev} tone={edgeTeams.b.top_pm !== 0 ? signedTone(edgeTeams.b.top_pm) : undefined}>{edgeTeams.b.top_pm >= 0 ? "+" : ""}{edgeTeams.b.top_pm}</EdgeVersusValue>}
-                      />
-                    ) : null}
-                    {typeof edgeTeams.a.off_rating === "number" && typeof edgeTeams.b.off_rating === "number" ? (
-                      <EdgeVersusStat
-                        label="Offensive rating"
-                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.off_rating.toFixed(1)}</EdgeVersusValue>}
-                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.off_rating.toFixed(1)}</EdgeVersusValue>}
-                      />
-                    ) : null}
-                    {typeof edgeTeams.a.def_rating === "number" && typeof edgeTeams.b.def_rating === "number" ? (
-                      <EdgeVersusStat
-                        label="Defensive rating"
-                        a={<EdgeVersusValue abbrev={edgeTeams.a.abbrev}>{edgeTeams.a.def_rating.toFixed(1)}</EdgeVersusValue>}
-                        b={<EdgeVersusValue abbrev={edgeTeams.b.abbrev}>{edgeTeams.b.def_rating.toFixed(1)}</EdgeVersusValue>}
-                      />
-                    ) : null}
-                    {edgeTeams.thin.length > 0 ? (
-                      <div>
-                        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">Lineup sample</p>
-                        <p className="mt-1 text-ui font-bold text-ink">{edgeTeams.thin.join(" and ")} <span className="font-normal text-ink-3">50–100 min</span></p>
-                      </div>
-                    ) : null}
                   </div>
                 </div>
               ) : (
