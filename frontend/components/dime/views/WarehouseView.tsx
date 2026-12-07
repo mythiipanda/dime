@@ -89,6 +89,35 @@ function isIdColumn(name: string): boolean {
 }
 const NO_BAR_RE = /(^|_)(id|season|year)$/i;
 
+const UPPER_TOKENS = new Set(["w", "l", "g", "gp", "gs", "pts", "reb", "ast", "stl", "blk", "tov", "to", "pf", "fg", "fga", "fgm", "fg2", "fg2a", "fg2m", "fg3", "fg3a", "fg3m", "ft", "fta", "ftm", "oreb", "dreb", "min", "usg", "ts", "efg", "pie", "ortg", "drtg", "ws", "bpm", "vorp", "per", "id", "nba", "dd", "td"]);
+const LABEL_ALIASES: Record<string, string> = {
+  team_abbreviation: "Team",
+  team_abbrev: "Team",
+  team_abbr: "Team",
+  team_tricode: "Team",
+  player_name: "Player",
+  full_name: "Player",
+};
+
+function columnLabel(column: WarehouseColumn): string {
+  const alias = LABEL_ALIASES[column.name.toLowerCase()];
+  if (alias) return alias;
+  const tokens = column.name.split(/[_\s]+/).filter(Boolean);
+  const percentish = /^(fraction_0_1|percent|pct)$/i.test(column.unit ?? "") || tokens.some(token => /^(pct|percent)$/i.test(token));
+  const words = tokens.filter(token => !/^(pct|percent)$/i.test(token)).map(token => {
+    const lower = token.toLowerCase();
+    if (UPPER_TOKENS.has(lower) || /^\d/.test(lower)) return lower.toUpperCase();
+    return lower[0].toUpperCase() + lower.slice(1);
+  });
+  const label = words.join(" ");
+  if (percentish) return label ? `${label}%` : "%";
+  return label || column.name;
+}
+
+function columnFullLabel(column: WarehouseColumn): string {
+  return column.unit ? `${column.name} (${column.unit})` : column.name;
+}
+
 function columnNumericRange(rows: Record<string, unknown>[], name: string): { max: number; min: number } {
   let max = 0;
   let min = Infinity;
@@ -285,7 +314,7 @@ export default function WarehouseView() {
         if (value == null) return;
         cellLen = Math.max(cellLen, fmtCell(value).length);
       });
-      const headerPx = Math.max(column.name.length, column.unit ? column.unit.length + 2 : 0) * 7.3;
+      const headerPx = columnLabel(column).length * 7.8;
       const cellPx = Math.min(cellLen, 8) * 8;
       let px = Math.max(headerPx, Math.min(cellPx, 100)) + 14;
       if (column.name === sampleShape.playerNameCol) px += 34;
@@ -382,7 +411,7 @@ export default function WarehouseView() {
             </div>
             {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-[30rem]" persistentHorizontal={gridExpanded}>
               <table className={`w-full text-left text-meta ${gridExpanded ? "min-w-max" : "table-fixed"}`}>
-                <thead className="sticky top-0 z-10 bg-page"><tr>{gridColumns.map((column, columnIndex) => <th key={column.name} scope="col" style={gridFitted && fittedWidths.size ? { width: `${fittedWidths.get(column.name) ?? 80}px`, overflowWrap: "break-word" } : gridFitted ? { overflowWrap: "break-word" } : undefined} title={gridFitted ? column.name + (column.unit ? ` (${column.unit})` : "") : undefined} className={`${gridFitted ? "align-bottom" : "whitespace-nowrap"} border-b border-line-strong px-1.5 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? `sticky left-0 z-30 bg-page shadow-[inset_-1px_0_0_var(--line)] ${gridExpanded ? "min-w-44" : ""}` : ""}`}>{column.name}{column.unit ? <span className="font-normal text-ink-3"> ({column.unit})</span> : null}</th>)}</tr></thead>
+                <thead className="sticky top-0 z-10 bg-page"><tr>{gridColumns.map((column, columnIndex) => <th key={column.name} scope="col" style={gridFitted && fittedWidths.size ? { width: `${fittedWidths.get(column.name) ?? 80}px`, overflowWrap: "break-word" } : gridFitted ? { overflowWrap: "break-word" } : undefined} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`${gridFitted ? "align-bottom" : "whitespace-nowrap"} border-b border-line-strong px-1.5 py-2 font-head font-semibold uppercase tracking-[0.05em] text-ink-3 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? `sticky left-0 z-30 bg-page shadow-[inset_-1px_0_0_var(--line)] ${gridExpanded ? "min-w-44" : ""}` : ""}`}>{columnLabel(column)}</th>)}</tr></thead>
                 <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{gridColumns.map((column, columnIndex) => {
                   const raw = row[column.name];
                   const numeric = isNumericType(column.type);
@@ -392,7 +421,7 @@ export default function WarehouseView() {
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
                   const fillPct = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.min(100, (Math.abs(raw) / max) * 100) : 0;
-                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-1.5 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-[2px] bg-ink/30" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
+                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-1.5 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-px right-0 bg-inset" style={{ width: `${fillPct}%` }} /> : null}<span className="relative">{content}</span></td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
