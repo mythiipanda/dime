@@ -30,7 +30,6 @@ import {
   emptyPackage,
   normalizePlayerName,
   outlineActionButton,
-  primaryActionButton,
   quietActionButton,
   TRADE_SEASON,
 } from "./trades/trade-utils";
@@ -852,10 +851,7 @@ export default function TradesView({
         <div>
           <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
-            {TRADE_SEASON} · salary-matching evaluation
-            {multi
-              ? " · rotational construction: each team's outgoing goes to the next team"
-              : ""}
+            {TRADE_SEASON}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
@@ -898,7 +894,7 @@ export default function TradesView({
           )}
           {onAsk && (
             <button
-              className={primaryActionButton}
+              className={outlineActionButton}
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
