@@ -2,7 +2,7 @@
 
 import { contractLabel } from "@/lib/contract-labels";
 import { StatusPill } from "@/components/ds/StatusPill";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import {
   Popover,
@@ -112,6 +112,27 @@ function MoneyWithOption({
       )}
     </span>
   );
+}
+
+function useOverflowingRight(ref: RefObject<HTMLDivElement | null>): boolean {
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      setOverflowing(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    Array.from(el.children).forEach((child) => observer.observe(child));
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [ref]);
+  return overflowing;
 }
 
 function initialCapTeam(): string {
@@ -491,6 +512,8 @@ export default function CapSheetView({
   >({ phase: "idle" });
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const gridOverflowsRight = useOverflowingRight(gridScrollRef);
   const fixture = useFixture();
   const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
   const scenarioSeason = useMemo(
@@ -1074,12 +1097,13 @@ export default function CapSheetView({
                 →
               </span>
             </div>
-            <div className="mt-2 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-              <table className="w-full min-w-[664px] table-fixed border-collapse text-meta sm:min-w-[766px]">
+            <div className="relative">
+            <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+              <table className="w-full min-w-[648px] table-fixed border-collapse text-meta sm:min-w-[784px]">
                 <colgroup>
-                  <col className={moves.length === 0 ? "w-[164px] sm:w-[240px]" : "w-[164px] sm:w-[196px]"} />
+                  <col className={moves.length === 0 ? "w-[160px] sm:w-[208px]" : "w-[160px] sm:w-[184px]"} />
                   {seasons.map((season) => (
-                    <col key={season} className="w-[92px] sm:w-[104px]" />
+                    <col key={season} className="w-[84px] sm:w-[96px]" />
                   ))}
                 </colgroup>
                 <thead>
@@ -1316,6 +1340,11 @@ export default function CapSheetView({
                   ))}
                 </tfoot>
               </table>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-0 right-0 top-2 z-20 w-16 bg-gradient-to-l from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflowsRight ? "opacity-100" : "opacity-0"}`}
+            />
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
