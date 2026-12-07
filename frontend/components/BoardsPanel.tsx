@@ -110,10 +110,12 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
       const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
       const values = preview.map(row => row.value).filter((value): value is number => value != null);
-      const hi = Math.max(...values, 0);
-      const lo = Math.min(...values, hi);
-      const ceiling = hi > 0 ? hi : 1;
-      const domain: readonly [number, number] = [Math.min(0, lo), ceiling];
+      const hi = values.length ? Math.max(...values) : 0;
+      const lo = values.length ? Math.min(...values) : 0;
+      const spread = hi - lo;
+      const discriminates = spread > 0;
+      const pad = discriminates ? spread * 0.12 : 0;
+      const domain: readonly [number, number] = [lo - pad, hi];
       const scaleFormat = (value: number) => formatBoardValue(value, presentation);
       return <div className="mt-3 border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
@@ -122,18 +124,18 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
           <span className="min-w-0 flex-1 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           {row.team ? <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3">{teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span> : null}
-          <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" format={scaleFormat} className="w-24 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} />
+          {discriminates ? <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" format={scaleFormat} className="w-24 shrink-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
           <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}
-        <div aria-hidden="true" className="flex items-center gap-2 pt-1.5">
+        {discriminates ? <div aria-hidden="true" className="flex items-center gap-2 pt-1.5">
           <span className="min-w-0 flex-1" />
           <span className="flex w-24 shrink-0 justify-between text-meta tabular-nums leading-none text-ink-3">
-            <span>{scaleFormat(domain[0])}</span>
-            <span>{scaleFormat(domain[1])}</span>
+            <span>{scaleFormat(lo)}</span>
+            <span>{scaleFormat(hi)}</span>
           </span>
           <span className="w-11 shrink-0" />
-        </div>
+        </div> : null}
       </div>;
     })() : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-meta">
