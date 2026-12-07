@@ -224,7 +224,7 @@ export default function TradesView({
       .catch(() =>
         setAssets((previous) => ({
           ...previous,
-          [abbr]: { state: "error", error: "Could not reach the backend" },
+          [abbr]: { state: "error", error: "Trade assets are unavailable right now. Check your connection and try again." },
         })),
       );
   }, []);
@@ -335,7 +335,7 @@ export default function TradesView({
         })
         .catch(() => {
           if (checkSeq.current === seq)
-            setCheck({ state: "error", error: "Could not reach the backend" });
+            setCheck({ state: "error", error: "The salary check is unavailable right now. Check your connection and try again." });
         });
       return;
     }
@@ -383,7 +383,7 @@ export default function TradesView({
       })
       .catch(() => {
         if (checkSeq.current === seq)
-          setCheck({ state: "error", error: "Could not reach the backend" });
+          setCheck({ state: "error", error: "The salary check is unavailable right now. Check your connection and try again." });
       });
   }, [pkgs, teams, multi, inventory]);
 
@@ -515,7 +515,7 @@ export default function TradesView({
           setFillers({
             state: "error",
             side,
-            error: "Could not reach the backend",
+            error: "Partner search is unavailable right now. Check your connection and try again.",
           }),
         );
     },
