@@ -254,11 +254,23 @@ function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
       <p className={`font-head text-ui font-semibold tracking-[-0.01em] ${trade && tradeClean ? "text-green" : "text-red"}`}>{trade ? `Trade evaluator: ${tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}` : "Trade legality is unavailable for this transaction, so the move is not fully evaluated."}</p>
     </div>}
-    {tradeError && <p className="mt-2 text-meta leading-[1.45] text-red">{tradeError}</p>}
-    {issues.map(issue => <p key={issue} className="mt-2 text-meta font-semibold leading-[1.45] text-red">{issue}</p>)}
-    {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
-    {restrictions.map(restriction => <p key={`${restriction.threshold}-${restriction.rule}`} className="mt-2 text-meta leading-[1.45] text-orange">{restriction.threshold}: {restriction.rule}</p>)}
-    {stepNotes(step).map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
+    {(() => {
+      type CheckRow = { key: string; label: string; tone: "red" | "orange" | "neutral"; text: string; alert?: boolean };
+      const checks: CheckRow[] = [];
+      if (tradeError) checks.push({ key: "trade-error", label: "Error", tone: "red", text: tradeError, alert: true });
+      issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue }));
+      errors.forEach((error, index) => checks.push({ key: `error-${index}`, label: "Error", tone: "red", text: error, alert: true }));
+      restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
+      stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
+      if (!checks.length) return null;
+      return <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-control border border-line-soft">
+        {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="flex items-baseline gap-2.5 px-3 py-2">
+          <span aria-hidden="true" className={`size-1.5 shrink-0 self-center rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
+          <span className={`w-[76px] shrink-0 text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>{check.label}</span>
+          <span className="min-w-0 flex-1 text-meta leading-[1.45] text-ink-2">{check.text}</span>
+        </li>)}
+      </ul>;
+    })()}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
