@@ -309,12 +309,12 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const evaluationDate = typeof trade?.meta?.evaluation_date === "string" ? trade.meta.evaluation_date : null;
   const tradeError = typeof trade?.error === "string" ? trade.error : null;
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="flex min-w-0 items-center gap-2.5 font-head text-head font-semibold tracking-[-0.01em] text-ink">
-        <span aria-label={`Move ${moveNumber}`} className="flex size-6 shrink-0 items-center justify-center rounded-control bg-inset text-meta font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <h3 className="flex min-w-0 items-center gap-3 font-head text-title font-bold leading-tight tracking-tight text-ink">
+        <span aria-label={`Move ${moveNumber}`} className="flex size-7 shrink-0 items-center justify-center rounded-control bg-inset text-ui font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
         <span className="min-w-0"><Headline text={headlineText(stepLabel, stepKind)} playerIds={playerIds} /></span>
       </h3>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex shrink-0 items-center gap-2 pt-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
         <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.className}`}>{badge.label}</span>
       </span>
@@ -341,8 +341,8 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red", text: "text-red" });
       if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange", text: "text-orange" });
       if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3", text: "text-ink-3" });
-      return <div className="mt-3 overflow-hidden rounded-control border border-line-soft">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-inset px-3 py-1.5">
+      return <details className="mt-3 overflow-hidden rounded-control border border-line-soft" open={redCount > 0}>
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 bg-inset px-3 py-1.5 [&::-webkit-details-marker]:hidden">
           <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
           <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
             {counts.map(entry => <span key={entry.label} className={`flex items-center gap-1.5 whitespace-nowrap text-meta font-bold ${entry.text}`}>
@@ -350,8 +350,8 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
               <span className="tabular-nums">{entry.count}</span> {entry.label}
             </span>)}
           </span>
-        </div>
-        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft">
+        </summary>
+        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-t border-line-soft">
           {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-3 px-3 py-1.5">
             <span className={`flex items-center gap-2 whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
               <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
@@ -360,7 +360,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
             <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
           </li>)}
         </ul>
-      </div>;
+      </details>;
     })()}
     {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
