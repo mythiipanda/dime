@@ -147,11 +147,17 @@ function TableScrollRegion({ label, maxHeight, persistentHorizontal = false, chi
   const leftFadeStart = persistentHorizontal ? "left-44" : "left-0";
   const keyboardStep = Math.max(1, Math.round(edges.clientWidth / 8));
   const scrollbarChrome = persistentHorizontal ? "[&::-webkit-scrollbar]:hidden" : "[&::-webkit-scrollbar]:h-3! [&::-webkit-scrollbar]:w-3! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!";
-  return <div className="relative">
-    <div ref={ref} style={persistentHorizontal ? { scrollbarWidth: "none" } : { scrollbarWidth: "auto", scrollbarColor: "var(--ink-3) var(--inset)" }} className={`${maxHeight} ${scrollAxis} border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${scrollbarChrome}`} role="region" aria-label={label} tabIndex={0}>{children}</div>
-    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 ${leftFadeStart} z-30 w-14 bg-gradient-to-r from-page via-page/80 to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
-    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-30 w-20 bg-gradient-to-l from-page via-page/90 to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
-    {persistentHorizontal && edges.maxScroll > 1 ? <input type="range" min={0} max={Math.ceil(edges.maxScroll)} step={keyboardStep} value={Math.round(edges.scrollLeft)} aria-label={`${label} horizontal scroll`} style={{ "--scroll-thumb-width": `${thumbWidth}px` } as React.CSSProperties} onChange={event => { if (ref.current) ref.current.scrollLeft = Number(event.target.value); }} className="mt-2 h-2 w-full cursor-pointer touch-manipulation appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-moz-range-thumb]:h-2 [&::-moz-range-thumb]:w-[var(--scroll-thumb-width)] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ink-3/70 [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-line [&::-webkit-slider-thumb]:mt-[-2px] [&::-webkit-slider-thumb]:h-2 [&::-webkit-slider-thumb]:w-[var(--scroll-thumb-width)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ink-3/70" /> : null}
+  const slider = persistentHorizontal && edges.maxScroll > 1 ? <div className="flex items-center gap-3 py-2">
+    <input type="range" min={0} max={Math.ceil(edges.maxScroll)} step={keyboardStep} value={Math.round(edges.scrollLeft)} aria-label={`${label} horizontal scroll`} style={{ "--scroll-thumb-width": `${thumbWidth}px` } as React.CSSProperties} onChange={event => { if (ref.current) ref.current.scrollLeft = Number(event.target.value); }} className="h-2 min-w-0 flex-1 cursor-pointer touch-manipulation appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-moz-range-thumb]:h-2 [&::-moz-range-thumb]:w-[var(--scroll-thumb-width)] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ink-3/70 [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-line [&::-webkit-slider-thumb]:mt-[-2px] [&::-webkit-slider-thumb]:h-2 [&::-webkit-slider-thumb]:w-[var(--scroll-thumb-width)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ink-3/70" />
+    <span aria-hidden="true" className="shrink-0 text-meta tabular-nums text-ink-3">{Math.round((edges.scrollLeft / edges.maxScroll) * 100)}% across</span>
+  </div> : null;
+  return <div>
+    {slider}
+    <div className="relative">
+      <div ref={ref} style={persistentHorizontal ? { scrollbarWidth: "none" } : { scrollbarWidth: "auto", scrollbarColor: "var(--ink-3) var(--inset)" }} className={`${maxHeight} ${scrollAxis} border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${scrollbarChrome}`} role="region" aria-label={label} tabIndex={0}>{children}</div>
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 ${leftFadeStart} z-30 w-16 bg-gradient-to-r from-page via-page/90 to-transparent transition-opacity duration-200 ${edges.left ? "opacity-100" : "opacity-0"}`} />
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-30 w-28 bg-gradient-to-l from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${edges.right ? "opacity-100" : "opacity-0"}`} />
+    </div>
   </div>;
 }
 
@@ -220,7 +226,7 @@ export default function WarehouseView() {
     detail.columns.forEach(column => {
       if (!isNumericType(column.type) || NO_BAR_RE.test(column.name)) return;
       const { max, min } = columnNumericRange(detail.rows, column.name);
-      if (max > 0 && !(min > 0 && max / min < 2)) maxima.set(column.name, max);
+      if (max > 0 && !(min > 0 && max / min < 3)) maxima.set(column.name, max);
     });
     const playerIdCol = detail.columns.find(column => PLAYER_ID_RE.test(column.name))?.name ?? null;
     const playerNameCol = detail.columns.find(column => PLAYER_NAME_RE.test(column.name))?.name ?? null;
@@ -332,17 +338,17 @@ export default function WarehouseView() {
             </div>
             {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-[30rem]" persistentHorizontal>
               <table className="w-full min-w-max text-left text-meta">
-                <thead className="sticky top-0 z-10 bg-page"><tr>{sampleColumns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-3 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-30 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                <thead className="sticky top-0 z-10 bg-page"><tr>{sampleColumns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-2 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-30 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
                 <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{sampleColumns.map((column, columnIndex) => {
                   const raw = row[column.name];
                   const numeric = isNumericType(column.type);
                   const max = sampleShape.maxima.get(column.name) ?? 0;
                   let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : fmtCell(raw);
-                  if (raw != null && numeric && typeof raw === "number" && max > 0) content = <span className="flex min-w-24 items-center justify-end gap-2"><DataBar value={Math.abs(raw)} domain={[0, max]} anchor="right" tone="accent" labelPosition="hidden" className="w-14 shrink-0" trackClassName="h-[3px] bg-inset" /><span className="shrink-0 font-semibold tabular-nums text-ink">{fmtCell(raw)}</span></span>;
+                  if (raw != null && numeric && typeof raw === "number" && max > 0) content = <span className="flex min-w-20 items-center justify-end gap-1.5"><DataBar value={Math.abs(raw)} domain={[0, max]} anchor="right" tone="accent" labelPosition="hidden" className="w-10 shrink-0" trackClassName="h-[3px] bg-inset" /><span className="shrink-0 font-semibold tabular-nums text-ink">{fmtCell(raw)}</span></span>;
                   if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
-                  return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
+                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
