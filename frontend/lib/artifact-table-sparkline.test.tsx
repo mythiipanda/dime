@@ -98,7 +98,7 @@ const rankedColumns = [
     { key: "player", label: "Player" },
     { key: "points", label: "Points/game", numeric: true },
 ];
-const rankedRows = Array.from({ length: 12 }, (_, index) => [index + 1, `Player ${index + 1}`, 30 - index] as (string | number)[]);
+const rankedRows = Array.from({ length: 12 }, (_, index) => [index + 1, `Player ${index + 1}`, 30 - index * 2] as (string | number)[]);
 
 test("large ranked tables do not duplicate rank with a positional index column", () => {
     const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows} />));
