@@ -88,29 +88,26 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
   if (!Number.isFinite(span) || span <= 0) return null;
   const pos = (value: number) => clampPercent(((value - domain[0]) / span) * 100);
   const payPos = pos(block.pay_after);
-  const capPos = pos(lines.cap);
-  const overCap = block.pay_after > lines.cap;
-  const inkWidth = overCap ? capPos : payPos;
+  const inkWidth = payPos;
   const ticks = [
-    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent/65", text: "text-accent" },
-    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange/65", text: "text-orange" },
-    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red/55", text: "text-red" },
-    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/35", text: "text-red" },
+    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent/65" },
+    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange/65" },
+    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red/55" },
+    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/35" },
   ]
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
   return (
     <div className="mt-2">
       <span
-        className="relative block h-2.5 bg-inset"
+        className="relative block h-2 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line and ${formatMoney(lines.apron1)} first apron`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
-        {inkWidth > 0 && <span className="absolute inset-y-0 left-0 bg-ink-3/80" style={{ width: `${inkWidth}%` }} />}
-        {overCap && payPos > capPos && <span className="absolute inset-y-0 bg-red/40" style={{ left: `${capPos}%`, width: `${payPos - capPos}%` }} />}
+        {inkWidth > 0 && <span className="absolute inset-y-0 left-0 bg-ink-3/45" style={{ width: `${inkWidth}%` }} />}
         {ticks.map((tick) => (
           <span key={tick.key} className={`absolute inset-y-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
@@ -119,7 +116,7 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
         {ticks.map((tick) => (
           <span key={tick.key} className="inline-flex items-baseline gap-1 whitespace-nowrap leading-none">
             <span className={`h-2 w-[3px] self-center ${tick.swatch}`} />
-            <span className={`text-meta font-bold uppercase tracking-wide ${tick.text}`}>{tick.name}</span>
+            <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{tick.name}</span>
             <span className="text-meta tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
           </span>
         ))}
@@ -149,6 +146,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
 
 function SeasonSummary({ block, domain, wide }: { block: ProjectionSeason; domain: DataBarDomain; wide?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
+  const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   return (
     <div className={`rounded-[10px] bg-surface shadow-hairline ${wide ? "px-4 py-3" : "px-3 py-2.5"}`}>
       <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
@@ -156,7 +154,7 @@ function SeasonSummary({ block, domain, wide }: { block: ProjectionSeason; domai
         {block.lines_projected ? " · projected" : ""}
       </p>
       <p className={`mt-1 font-bold tabular-nums text-ink ${wide ? "font-head text-title tracking-tight" : "text-[17px]"}`}>{formatMoney(block.pay_after)}</p>
-      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${over ? "text-red" : "text-ink-2"}`}>
+      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${violation ? "text-red" : "text-ink-2"}`}>
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
       <PayrollThresholdBar block={block} domain={domain} />
@@ -437,7 +435,7 @@ export default function PlannerView() {
       {failed && !loading && (
         <div role="alert" className="mt-8 rounded-[10px] bg-surface p-6 shadow-hairline">
           <h2 className="text-body font-bold text-ink">The projection didn&apos;t complete</h2>
-          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year evaluation is server-side and may be temporarily unavailable. Nothing here is ever estimated client-side.</p>
+          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year projection is temporarily unavailable. No estimated figures are shown in its place.</p>
           <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-[7px] border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
             Try again
           </button>
@@ -645,7 +643,7 @@ export default function PlannerView() {
                   />
                 </div>
               )}
-              {share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. The backend didn&apos;t accept the mint. Your moves are untouched; try again.</p>}
+              {share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. Your moves are untouched; try again.</p>}
             </div>
           )}
 
