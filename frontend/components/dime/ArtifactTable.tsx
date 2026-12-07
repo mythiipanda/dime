@@ -174,6 +174,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (i !== primaryNumericCol) return null;
     const range = rangeByColumn[i];
     if (!range || !columns[i]?.numeric) return null;
+    if (range.min >= 0) return value / range.max;
     return (value - range.min) / (range.max - range.min);
   };
 
@@ -244,6 +245,10 @@ export default function ArtifactTable<T extends (string | number | null | number
 
   return (
     <div className="relative min-w-0">
+    <style>{`.artifact-table-region { scrollbar-color: var(--ink-3) transparent; }
+.artifact-table-region::-webkit-scrollbar { width: 12px; height: 12px; }
+.artifact-table-region::-webkit-scrollbar-thumb { background: var(--ink-3); border: 3px solid transparent; border-radius: var(--radius-control); background-clip: padding-box; }
+.artifact-table-region::-webkit-scrollbar-thumb:hover { background: var(--ink-2); border: 3px solid transparent; background-clip: padding-box; }`}</style>
     {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
       <p id={hintId} className="text-meta text-ink-2">Scroll for all columns</p>
       <div className="flex gap-1">
@@ -265,7 +270,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="artifact-table-region max-h-[526px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region max-h-[512px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
