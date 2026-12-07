@@ -82,10 +82,6 @@ function formatSigned(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 
-function signedTone(value: number) {
-  return value > 0 ? "text-green" : value < 0 ? "text-red" : "text-ink";
-}
-
 function Source({ name, asOf, omitLabel }: { name?: string; asOf?: string; omitLabel?: boolean }) {
   if (!name) return null;
   const datePart = asOf ? `updated ${compactDate(asOf)}` : null;
@@ -221,27 +217,24 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeNetRow({ side }: { side: EdgeSide }) {
-  const net = typeof side.net_rating === "number" ? side.net_rating : null;
-  const off = typeof side.off_rating === "number" ? side.off_rating : null;
-  const def = typeof side.def_rating === "number" ? side.def_rating : null;
+function EdgeTeamContext({ a, b }: { a: EdgeSide; b: EdgeSide }) {
   return (
-    <div className="flex items-baseline justify-between gap-x-3">
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <TeamColorDot abbrev={side.abbrev} />
-          <span className="text-ui font-bold text-ink">{side.abbrev}</span>
-          <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">
-            {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}
+    <div className="flex flex-wrap gap-x-6 gap-y-1">
+      {[a, b].map((side) => {
+        const off = typeof side.off_rating === "number" ? side.off_rating : null;
+        const def = typeof side.def_rating === "number" ? side.def_rating : null;
+        return (
+          <span key={side.abbrev} className="flex min-w-0 items-baseline gap-2 whitespace-nowrap text-meta tabular-nums text-ink-3">
+            <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
+              <TeamColorDot abbrev={side.abbrev} />
+              {side.abbrev}
+            </span>
+            <span>
+              {side.record}{side.net_rank != null ? ` · net #${side.net_rank}` : ""}{off != null ? ` · ${off.toFixed(1)} off` : ""}{def != null ? ` · ${def.toFixed(1)} def` : ""}
+            </span>
           </span>
-        </div>
-        {off != null || def != null ? (
-          <p className="mt-0.5 whitespace-nowrap text-meta tabular-nums text-ink-3">
-            {off != null ? `${off.toFixed(1)} off` : ""}{off != null && def != null ? " · " : ""}{def != null ? `${def.toFixed(1)} def` : ""}
-          </p>
-        ) : null}
-      </div>
-      <span className="shrink-0 text-right text-body font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
+        );
+      })}
     </div>
   );
 }
@@ -258,33 +251,49 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
   const lo = Math.min(aPos, bPos);
   const hi = Math.max(aPos, bPos);
   const leader = aNet >= bNet ? a : b;
-  const trailer = aNet >= bNet ? b : a;
   const leaderColor = teamColor(leader.abbrev);
-  const gap = Math.abs(aNet - bNet);
   return (
-    <span
-      className="relative block h-3 bg-inset"
-      role="img"
-      aria-label={`${leader.abbrev} leads ${trailer.abbrev} by ${gap.toFixed(1)} net rating on the shared scale`}
-    >
-      {hi > lo ? (
-        <span
-          className="absolute inset-y-0 opacity-40"
-          style={{ left: `${lo}%`, width: `${hi - lo}%`, backgroundColor: leaderColor ?? undefined }}
-          aria-hidden="true"
-        />
-      ) : null}
+    <span className="relative block h-16">
       {[{ side: a, pos: aPos }, { side: b, pos: bPos }].map(({ side, pos }) => {
-        const color = teamColor(side.abbrev);
+        const align = pos < 12 ? "left" : pos > 88 ? "right" : "center";
         return (
           <span
-            key={side.abbrev}
-            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
-            style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
-            aria-hidden="true"
-          />
+            key={`${side.abbrev}-label`}
+            className={cn(
+              "absolute whitespace-nowrap text-ui font-bold tabular-nums text-ink",
+              side === leader ? "top-10" : "top-0",
+              align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center",
+            )}
+            style={{
+              left: `${pos}%`,
+              transform: align === "left" ? undefined : align === "right" ? "translateX(-100%)" : "translateX(-50%)",
+            }}
+          >
+            {side.abbrev} {formatSigned(Number(side.net_rating))}
+          </span>
         );
       })}
+      <span className="absolute inset-x-0 top-7 h-3" aria-hidden="true">
+        <span className="absolute inset-0 bg-inset" />
+        {hi > lo ? (
+          <span
+            className="absolute inset-y-0 opacity-40"
+            style={{ left: `${lo}%`, width: `${hi - lo}%`, backgroundColor: leaderColor ?? undefined }}
+            aria-hidden="true"
+          />
+        ) : null}
+        {[{ side: a, pos: aPos }, { side: b, pos: bPos }].map(({ side, pos }) => {
+          const color = teamColor(side.abbrev);
+          return (
+            <span
+              key={side.abbrev}
+              className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+              aria-hidden="true"
+            />
+          );
+        })}
+      </span>
     </span>
   );
 }
@@ -359,7 +368,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
                   </span>
                 </td>
-                <td className={cn(tableNumeric, diff != null && diff !== 0 ? signedTone(diff) : "")}>{diff == null ? "-" : formatSigned(diff)}</td>
+                <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
               </tr>
             );
           })}
@@ -399,7 +408,7 @@ function lineupTable(lineups: LineupRow[]) {
             <tr key={`${lineup.group}-${index}`}>
               <th scope="row" className={cn(tableCell, "max-w-0 font-normal leading-5 text-ink")}>{lineup.group}</th>
               <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-              <td className={cn(tableNumeric, "whitespace-nowrap", lineup.plus_minus !== 0 ? signedTone(lineup.plus_minus) : "")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+              <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
               <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
               {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
             </tr>
@@ -449,7 +458,7 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
 
 function injuryList(injuries: Array<Record<string, unknown>>) {
   if (injuries.length === 0) {
-    return <p className="text-ui leading-6 text-ink-3">No injuries listed in this warehouse slice.</p>;
+    return <p className="text-ui leading-6 text-ink-3">No injuries are listed in the available data.</p>;
   }
   return (
     <div className="divide-y divide-line">
@@ -507,7 +516,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "the opponent report is unavailable");
+        setError(err instanceof TypeError ? "the opponent report could not be loaded" : err instanceof Error ? err.message : "the opponent report is unavailable");
         setLoading(false);
       });
     return () => {
@@ -669,13 +678,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               ) : null}
               </div>
               {edgeTeams ? (
-                <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3">
-                  <div className="grid gap-2">
+                <div className="mt-3 border-y border-line py-4">
+                  <div className="grid gap-3">
                     {edgeGap != null ? (
-                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line pb-2">
+                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                         <span className="flex items-center gap-2">
                           <TeamColorDot abbrev={edgeGap === 0 ? undefined : edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
-                          <span className="text-body font-bold tabular-nums text-ink">
+                          <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
                             {edgeGap === 0
                               ? "Even"
                               : `${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} ${formatSigned(Math.abs(edgeGap))}`}
@@ -684,9 +693,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </span>
                       </div>
                     ) : null}
-                    <EdgeNetRow side={edgeTeams.a} />
-                    <EdgeNetRow side={edgeTeams.b} />
-                    <div className="pt-1">
+                    <div>
                       <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
                       <DataBarScale
                         domain={edgeDomain}
@@ -695,6 +702,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         className="w-full"
                       />
                     </div>
+                    <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
                     {edgeTeams.thin.length > 0 ? (
                       <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
                     ) : null}
