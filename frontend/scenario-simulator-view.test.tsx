@@ -207,6 +207,86 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
   }
 });
 
+test("scenario simulator qualifies a clean league-baseline trade when scenario evaluation needs attention", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/scenarios/simulate")) {
+      return Response.json({
+        ok: true,
+        steps: [{
+          index: 0,
+          kind: "trade",
+          label: "trade Nikola Jokic for Jayson Tatum",
+          group: null,
+          move_indices: [0, 1],
+          validation: { ok: false, errors: ["first apron hard cap prohibits the transaction"], restrictions: [], hard_cap_triggers: [] },
+          projection: {
+            ok: true,
+            seasons: [{
+              season: "2026-27",
+              pay_before: 210_000_000,
+              pay_after: 210_000_000,
+              cap_room: -20_000_000,
+              players: [],
+              roster_before: 14,
+              roster_after: 14,
+              roster_issues: [],
+              hard_cap: "",
+              hard_cap_violation: null,
+              exception_usage: null,
+              effects: [],
+              moves_in_season: 1,
+              ordering_notes: [],
+              lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 },
+              lines_projected: false,
+            }],
+            warnings: [],
+            disclosures: [],
+          },
+          trade_legality: {
+            ok: true,
+            legal: true,
+            issues: [],
+            rows: [
+              { team: "DEN", matching_ok: true, issues: [] },
+              { team: "BOS", matching_ok: true, issues: [] },
+            ],
+          },
+          notes: [],
+        }],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+    assert.match(host.textContent!, /needs attention/);
+    assert.match(host.textContent!, /Legal at the league baseline; scenario evaluation needs attention/);
+    const validationDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Validation"));
+    assert.equal(validationDetails?.hasAttribute("open"), false);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
 test("scenario simulator rejects non-numeric years of service instead of serializing a silent null", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = mockResolveFetch();
