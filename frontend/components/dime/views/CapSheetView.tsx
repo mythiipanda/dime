@@ -1479,7 +1479,7 @@ export default function CapSheetView({
               >
                 <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
                   <label className="flex items-center gap-2 px-3">
-                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-ink-3">
+                    <span className="shrink-0 text-meta font-bold uppercase tracking-wide text-ink-3">
                       Player
                     </span>
                     <input
@@ -1500,7 +1500,7 @@ export default function CapSheetView({
                         inputMode="decimal"
                         className="h-8 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
                       />
-                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-ink-3">
+                      <span className="shrink-0 text-meta font-bold uppercase tracking-wide text-ink-3">
                         $M/yr
                       </span>
                     </label>
