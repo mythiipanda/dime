@@ -283,42 +283,46 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
       </div>
     );
   return (
-    <div className="mt-3 grid gap-x-6 border-t border-line pt-1 sm:grid-cols-2">
-      {listed.map((s) => {
+    <div className="mt-3 grid gap-x-8 gap-y-4 border-t border-line pt-3 sm:grid-cols-2">
+      {sides.map((s) => {
         const color = surfaceTeamColor(s.team.abbr);
         return (
-          <div key={s.team.abbr} className="py-2.5">
-            <div className="flex items-baseline gap-1.5 text-meta">
+          <div key={s.team.abbr} className="min-w-0">
+            <div className="flex items-center gap-1.5 text-meta">
+              <TeamDot abbr={s.team.abbr} />
               <span className="font-bold" style={color ? { color } : undefined}>{s.team.abbr}</span>
-              <span className="uppercase tracking-[0.08em] text-ink-3">injury report</span>
+              <span className="text-ink-3">injury report</span>
             </div>
-            <ul className="mt-1.5 space-y-2.5">
-              {(s.entries ?? []).map((note, i) => {
-                const status = injuryStatus(note);
-                const { player, rest } = splitInjuryNote(note);
-                return (
-                  <li key={i} className="flex items-start gap-2 text-ui leading-[1.5]">
-                    {status && (
-                      <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-auto min-w-[52px] shrink-0 justify-center whitespace-nowrap px-1.5 text-meta">
-                        {status.label}
-                      </StatusPill>
-                    )}
-                    <span className="min-w-0 line-clamp-2 text-ink-2">
-                      {player && <span className="font-bold text-ink">{player} </span>}
-                      {rest}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            {s.entries === null ? (
+              <p className="mt-2 text-ui text-ink-3">Report unavailable.</p>
+            ) : s.entries.length === 0 ? (
+              <p className="mt-2 text-ui text-ink-3">No out or doubtful players listed.</p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {s.entries.map((note, i) => {
+                  const status = injuryStatus(note);
+                  const { player, rest } = splitInjuryNote(note);
+                  return (
+                    <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-[1.5]">
+                      {status ? (
+                        <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-full justify-center whitespace-nowrap px-1 text-meta">
+                          {status.label}
+                        </StatusPill>
+                      ) : (
+                        <span aria-hidden />
+                      )}
+                      <span className="min-w-0 text-ink-2">
+                        {player && <span className="font-bold text-ink">{player} </span>}
+                        {rest}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         );
       })}
-      {unavailable.map((s) => (
-        <div key={s.team.abbr} className="py-2.5 text-ui text-ink-3">
-          {s.team.abbr} injury report unavailable.
-        </div>
-      ))}
     </div>
   );
 }
