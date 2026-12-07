@@ -255,8 +255,10 @@ const chipButton =
   `h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
 const playerButton =
   `w-full flex items-center justify-between gap-2 border-b border-line-soft px-3 py-[5.5px] text-left text-[12.5px] hover:bg-hover ${tapFeedback}`;
-const actionButton =
-  `h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover ${tapFeedback}`;
+const quietActionButton =
+  `h-7 rounded-full px-2 text-meta font-medium text-ink-3 hover:bg-hover hover:text-ink ${tapFeedback}`;
+const primaryActionButton =
+  `h-7 rounded-full bg-accent px-3 text-meta font-bold text-page shadow-hairline hover:opacity-90 disabled:opacity-40 ${tapFeedback}`;
 
 type ScenarioSnapshot = {
   teams: string[];
@@ -1640,45 +1642,47 @@ export default function TradesView({
               : ""}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
           {pkgs.some((pkg) => pkg.players.length > 0 || pkg.picks.length > 0) && <SyncStatus state={draftSyncState} className="px-1" />}
-          {teams.length < 4 && (
+          <div className="flex items-center gap-0.5">
+            {teams.length < 4 && (
+              <button
+                className={quietActionButton}
+                onClick={addTeam}
+              >
+                Add team
+              </button>
+            )}
             <button
-              className={actionButton}
-              onClick={addTeam}
+              className={quietActionButton}
+              onClick={loadScenario}
             >
-              Add team
+              Load saved
             </button>
-          )}
-          {pkgs.some(
-            (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
-          ) && (
-            <>
-              <span title="Pin trade table">
-                <PinButton artifact={pinArtifact()} />
-              </span>
-              <span title="Pin re-loadable scenario">
-                <PinButton artifact={scenarioArtifact()} />
-              </span>
-            </>
-          )}
+            {pkgs.some(
+              (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
+            ) && (
+              <>
+                <span title="Pin trade table">
+                  <PinButton artifact={pinArtifact()} />
+                </span>
+                <span title="Pin re-loadable scenario">
+                  <PinButton artifact={scenarioArtifact()} />
+                </span>
+              </>
+            )}
+          </div>
           {exampleReady && (
             <button
-              className={`h-7 rounded-full border border-accent bg-accent px-3 text-meta font-bold text-page hover:opacity-90 ${tapFeedback}`}
+              className={primaryActionButton}
               onClick={loadExample}
             >
               Try an example trade
             </button>
           )}
-          <button
-            className={actionButton}
-            onClick={loadScenario}
-          >
-            Load saved
-          </button>
           {onAsk && (
             <button
-              className={`${actionButton} disabled:opacity-40`}
+              className={primaryActionButton}
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
