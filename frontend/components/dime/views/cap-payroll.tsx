@@ -140,20 +140,18 @@ function BreakdownRows({
   );
 }
 
-export function PayrollMathPopover({
+function PayrollMathContent({
   team,
   season,
   totals,
   lines,
   includePending,
-  children,
 }: {
   team: string;
   season: string;
   totals: YearTotals;
   lines: CapSheetResponse["lines"][string] | undefined;
   includePending: boolean;
-  children: ReactNode;
 }) {
   const rows = payrollBreakdownRows(totals, includePending);
   const counted = rows.filter(
@@ -174,19 +172,7 @@ export function PayrollMathPopover({
   const capRoom = lines ? lines.cap - totals.payroll : null;
   const apronRoom = lines ? lines.apron2 - totals.payroll : null;
   return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={`Payroll math for ${season}`}
-        className="w-full cursor-pointer touch-manipulation rounded-full text-right font-bold tabular-nums text-current underline decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
-      >
-        {children}
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="end"
-        aria-label={`Payroll components for ${season}`}
-        className="scrollcue w-80 bg-surface text-ink"
-      >
+    <>
         <PopoverTitle>
           {team} payroll · {season}
         </PopoverTitle>
@@ -308,6 +294,46 @@ export function PayrollMathPopover({
             </div>
           </div>
         )}
+    </>
+  );
+}
+
+export function PayrollMathPopover({
+  team,
+  season,
+  totals,
+  lines,
+  includePending,
+  children,
+}: {
+  team: string;
+  season: string;
+  totals: YearTotals;
+  lines: CapSheetResponse["lines"][string] | undefined;
+  includePending: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={`Payroll math for ${season}`}
+        className="w-full cursor-pointer touch-manipulation rounded-full text-right font-bold tabular-nums text-current underline decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
+      >
+        {children}
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        aria-label={`Payroll components for ${season}`}
+        className="scrollcue w-80 bg-surface text-ink"
+      >
+        <PayrollMathContent
+          team={team}
+          season={season}
+          totals={totals}
+          lines={lines}
+          includePending={includePending}
+        />
       </PopoverContent>
     </Popover>
   );
