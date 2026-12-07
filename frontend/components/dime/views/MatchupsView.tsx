@@ -154,7 +154,6 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
           const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
           const leaderAbbr = lead === "away" ? aName : bName;
-          const leaderColor = lead === "even" ? undefined : surfaceTeamColor(leaderAbbr);
           const awayPos = scalePosition(r.away, r.domain);
           const homePos = scalePosition(r.home, r.domain);
           const zeroPos = scalePosition(0, r.domain);
@@ -210,11 +209,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               </span>
               <div className="col-span-3 min-w-0 text-ui tabular-nums sm:col-span-1 sm:text-right">
                 {lead === "even" ? <span className="text-ink-3">Even</span> : (
-                  <>
-                    <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
-                    <span className="font-bold text-ink">{` +${compact1(Math.abs(edge))}`}</span>
-                    <span className="text-meta text-ink-3">{` ${r.deltaUnit}`}</span>
-                  </>
+                  <span className="inline-flex items-center gap-1.5">
+                    <TeamDot abbr={leaderAbbr} />
+                    <span className="font-bold text-ink">{leaderAbbr}</span>
+                    <span className="font-bold text-ink tabular-nums">{`+${compact1(Math.abs(edge))}`}</span>
+                    <span className="text-meta text-ink-3">{r.deltaUnit}</span>
+                  </span>
                 )}
               </div>
             </div>
@@ -575,7 +575,14 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     <div className="mt-1 flex items-baseline justify-between gap-2 text-meta tabular-nums text-ink-3">
                       <span className="truncate">{m.away.record} · {m.home.record}</span>
                       {m.away.net_rating !== null && m.home.net_rating !== null && (
-                        <span className="shrink-0 whitespace-nowrap">net {signed(m.away.net_rating)} / {signed(m.home.net_rating)}</span>
+                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+                          <span className="text-ink-3">net</span>
+                          <TeamDot abbr={m.away.abbr} />
+                          {signed(m.away.net_rating)}
+                          <span className="text-ink-3">/</span>
+                          <TeamDot abbr={m.home.abbr} />
+                          {signed(m.home.net_rating)}
+                        </span>
                       )}
                     </div>
                   </button>
