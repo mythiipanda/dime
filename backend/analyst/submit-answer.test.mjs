@@ -18,6 +18,7 @@ import { createPiExecution } from "./dist/pi-execution.js";
 import { createAnalyst } from "./dist/analyst.js";
 import { priorSourceTool } from "./dist/pi-context.js";
 import { sourceResult } from "./dist/python-tools.js";
+import { appendAuditGapDisclosure, auditGapDisclosure, auditGapSignature, packagingOnlyAuditGaps } from "./dist/pi-runtime-policy.js";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
   const result = error !== undefined ? { rows, error } : meta !== undefined ? { rows, meta } : { rows };
@@ -1866,6 +1867,8 @@ test("createPiExecution formats missing_in_artifacts feedback with the figure na
   assert.ok(String(auditFail.error).includes("missing_in_artifacts"), "missing_in_artifacts fired");
   assert.ok(String(auditFail.error).includes("359"), "the missing figure itself is named in the feedback");
   assert.ok(String(auditFail.error).includes("artifact payload"), "feedback explains the figure must move into an artifact row");
+  assert.ok(String(auditFail.error).includes("without removing prose or neighboring rows"), "feedback explicitly blocks repair-by-amputation");
+  assert.ok(String(auditFail.error).includes("near ") && String(auditFail.error).includes("Giannis posted"), "feedback names the prose context so the repair target is unambiguous");
   assert.ok(!String(auditFail.error).includes("**"), "markdown debris is stripped from the feedback");
 
   await rm(cwd, { recursive: true, force: true });
@@ -1977,6 +1980,8 @@ test("createPiExecution late-budget leniency accepts a gapped submission instead
   assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
   const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
   assert.ok(leniency, "leniency event emitted for observability");
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (late-budget leniency)")), "late leniency discloses the accepted gaps");
 
   await rm(cwd, { recursive: true, force: true });
 });
@@ -3189,4 +3194,145 @@ test("submit_answer tool accepts string blocks through the input schema", async 
   const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
   assert.match(result.content[0].text, /Answer submitted with 1 block/);
   assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
+});
+
+async function runAuditSequence({ rows, submissions, question = "What happened in the second half?" }) {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-audit-econ-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model) {
+      execRequests++;
+      const submission = submissions[execRequests - 1];
+      const msg = submission
+        ? { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "audit-call-" + execRequests, name: "submit_answer", arguments: submission }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } }
+        : { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: submission ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+  const record = makeSourceRecord("audit-ev-1", { rows });
+  const mockBridge = { tools: [], results: new Map([[record.ref, record]]), pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+  const events = [];
+  for await (const event of pi.stream({
+    q: question,
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  await rm(cwd, { recursive: true, force: true });
+  return { events, execRequests };
+}
+
+function auditResults(events, status) {
+  return events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === status);
+}
+
+test("audit economy helpers normalize volatile context and classify presentation-only gaps", () => {
+  const first = {
+    missing_in_artifacts: ["359 — prose-stated figure missing near one context"],
+    unsupported_claims: ["45.3% | deficit:not-in-tool-results | fix:drop-claim — first wording"],
+    artifact_payload_shape: "derived feedback",
+  };
+  const second = {
+    missing_in_artifacts: ["359 — prose-stated figure missing near different context"],
+    unsupported_claims: ["45.3% | deficit:not-in-tool-results | fix:drop-claim — changed wording"],
+    artifact_payload_shape: "different derived feedback",
+  };
+  assert.equal(auditGapSignature(first), auditGapSignature(second));
+  assert.equal(packagingOnlyAuditGaps({ missing_in_artifacts: ["359"], artifact_payload_shape: "shape" }), true);
+  assert.equal(packagingOnlyAuditGaps({ missing_in_artifacts: ["359"], unsupported_claims: ["45.3%"] }), false);
+  const disclosure = auditGapDisclosure(first, "test reason");
+  assert.ok(disclosure.includes("audit disclosure (test reason)"));
+  assert.ok(disclosure.includes("prose figure(s) not mirrored"));
+  const submission = { omitted: ["existing gap"] };
+  appendAuditGapDisclosure(submission, first, "test reason");
+  assert.equal(submission.omitted.length, 2);
+  assert.equal(submission.host_notes.length, 1);
+  appendAuditGapDisclosure(submission, first, "test reason");
+  assert.equal(submission.omitted.length, 2, "disclosure insertion is idempotent");
+});
+
+test("createPiExecution bounds presentation-only audit churn to one repair and discloses the residual", async () => {
+  const artifact = { kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] };
+  const { events } = await runAuditSequence({
+    rows: [{ player: "Giannis", ts: 41.2, fga: 359, gp: 35 }],
+    question: "How did Giannis shoot?",
+    submissions: [
+      { blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts." }], artifacts: [artifact] },
+      { blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts in 35 games." }], artifacts: [artifact] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 1, JSON.stringify(failures.map((e) => e.error)));
+  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("artifact packaging gaps survived"));
+  assert.ok(accepted, JSON.stringify(events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit")));
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (artifact packaging gaps survived one repair)")), JSON.stringify(answer?.submission?.omitted));
+});
+
+test("createPiExecution accepts a stalled unsupported-figure repair with disclosure instead of looping", async () => {
+  const { events } = await runAuditSequence({
+    rows: [{ rating: 30.5 }],
+    submissions: [
+      { blocks: [{ text: "Efficiency dropped 45.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency fell 45.3% after halftime." }] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 1, JSON.stringify(failures.map((e) => e.error)));
+  assert.ok(String(failures[0].error).includes("replace the figure; delete it only when the ask does not need it"), String(failures[0].error));
+  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("same audit gaps survived"));
+  assert.ok(accepted, "same unresolved figure short-circuits the regeneration loop");
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("figure(s) without matching tool evidence")), JSON.stringify(answer?.submission?.omitted));
+});
+
+test("createPiExecution caps whack-a-mole audit repairs at two rejections and discloses on acceptance", async () => {
+  const { events } = await runAuditSequence({
+    rows: [{ rating: 30.5 }],
+    submissions: [
+      { blocks: [{ text: "Efficiency dropped 45.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency dropped 46.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency dropped 47.3% in the second half." }] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 2, JSON.stringify(failures.map((e) => e.error)));
+  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("audit repair budget exhausted"));
+  assert.ok(accepted, "the post-cap acceptance is observable");
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (audit repair budget exhausted)")), JSON.stringify(answer?.submission?.omitted));
 });

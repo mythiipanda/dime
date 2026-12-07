@@ -75,8 +75,88 @@ export function userGuardError(kind: "repeat" | "repeat_stop" | "ceiling" | "cei
     }
 }
 export const LOOP_STOP_AFTER_INJECTIONS = 3;
-export const SUBMIT_AUDIT_MAX_REJECTIONS = 3;
+export const SUBMIT_AUDIT_MAX_REJECTIONS = 2;
 export const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
+
+const AUDIT_PRESENTATION_GAP_KEYS = new Set([
+    "missing_in_artifacts",
+    "no_artifacts_on_artifact_ask",
+    "prose_table_without_artifact",
+]);
+
+const AUDIT_DERIVED_FEEDBACK_KEYS = new Set([
+    "artifact_payload_shape",
+    "deliverable_tools",
+]);
+
+function auditFlagList(value: unknown): string[] {
+    if (Array.isArray(value))
+        return value.map(item => String(item));
+    if (value === undefined || value === null)
+        return [];
+    return [String(value)];
+}
+
+export function packagingOnlyAuditGaps(gaps: Record<string, unknown>): boolean {
+    const keys = Object.keys(gaps).filter(key => !AUDIT_DERIVED_FEEDBACK_KEYS.has(key));
+    return keys.length > 0 && keys.every(key => AUDIT_PRESENTATION_GAP_KEYS.has(key));
+}
+
+export function auditGapSignature(gaps: Record<string, unknown>): string {
+    const parts: string[] = [];
+    for (const key of Object.keys(gaps).filter(key => !AUDIT_DERIVED_FEEDBACK_KEYS.has(key)).sort()) {
+        const flags = auditFlagList(gaps[key])
+            .filter(flag => !/^\+\d+\s+more\b/.test(flag))
+            .map(flag => {
+                if (key === "unsupported_claims")
+                    return flag.split(" | ")[0]?.trim() ?? flag.trim();
+                if (key === "missing_in_artifacts")
+                    return flag.split(" — ")[0]?.trim() ?? flag.trim();
+                return flag.replace(/\s+/g, " ").trim();
+            })
+            .filter(flag => flag.length > 0)
+            .sort();
+        if (flags.length > 0)
+            parts.push(`${key}=${flags.join("|")}`);
+    }
+    return parts.join(";");
+}
+
+const AUDIT_DISCLOSURE_LABELS: Record<string, string> = {
+    missing_in_artifacts: "prose figure(s) not mirrored into artifact payloads",
+    uncovered_asks: "asked sub-question(s) not covered",
+    no_artifacts_on_artifact_ask: "requested artifact kind(s) missing",
+    prose_table_without_artifact: "prose table(s) without a table artifact",
+    metric_value_gaps: "requested metric value(s) missing",
+    missing_required_tables: "required warehouse table(s) not queried",
+    unsupported_claims: "figure(s) without matching tool evidence",
+    unevidenced_asks: "narrated facet(s) without tool evidence",
+    missing_entities: "asked entity/entities missing",
+    season_misalignments: "season or direction alignment issue(s)",
+    surrender_with_evidence: "unverified data-access surrender claim(s)",
+    no_evidence_on_data_ask: "data answer(s) without evidence",
+    limitation_challenges: "unverified limitation claim(s)",
+};
+
+export function auditGapDisclosure(gaps: Record<string, unknown>, reason: string): string {
+    const parts: string[] = [];
+    for (const key of Object.keys(gaps).filter(key => !AUDIT_DERIVED_FEEDBACK_KEYS.has(key)).sort()) {
+        const count = auditFlagList(gaps[key]).length;
+        if (count === 0)
+            continue;
+        parts.push(`${count} ${AUDIT_DISCLOSURE_LABELS[key] ?? key.replace(/_/g, " ")}`);
+    }
+    return parts.length > 0
+        ? `audit disclosure (${reason}): ${parts.join("; ")}`
+        : `audit disclosure (${reason}): the submission audit ended with unresolved gaps`;
+}
+
+export function appendAuditGapDisclosure<S extends { omitted?: string[]; host_notes?: string[] }>(submission: S, gaps: Record<string, unknown>, reason: string): S {
+    const disclosure = auditGapDisclosure(gaps, reason);
+    submission.omitted = [...new Set([...(submission.omitted ?? []), disclosure])];
+    submission.host_notes = [...new Set([...(submission.host_notes ?? []), disclosure])];
+    return submission;
+}
 
 export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
     const tokens = flag.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
