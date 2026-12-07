@@ -101,7 +101,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </PopoverContent></Popover>}
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const share = cell?.value != null ? ranks[metric_id]?.[row.player_id] : undefined; return <EvidenceTd numeric key={metric_id} className="relative border-b border-line-soft px-2 py-[5px] sm:px-3">
-          {share != null && share > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]" style={{ width: `${share * 100}%` }} /> : null}
+          {share != null && share > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] sm:inset-x-3"><span className="absolute inset-y-0 right-0 bg-ink opacity-30" style={{ width: `${share * 100}%` }} /></span> : null}
           {cell ? <div className="relative flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
@@ -127,7 +127,6 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         </div>;
       })}
     </div>
-    <p className="mt-3 text-[11px] leading-4 text-ink-3">Values are the board&apos;s warehouse-backed cells; select any value in the table for full evidence.</p>
   </aside>}
   </div>;
 }
