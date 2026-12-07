@@ -79,6 +79,8 @@ jobs:
           fetch-depth: 0
       - name: Reject stale repeated cleanup diffs
         run: python scripts/pr_hygiene.py
+      - name: Verify promotion and stale-cleanup hygiene
+        run: python -m unittest scripts.test_pr_hygiene
       - name: Enforce design-system constraints
         run: python backend/scripts/design_lint.py
       - name: Prove the design-system scanner still detects violations
