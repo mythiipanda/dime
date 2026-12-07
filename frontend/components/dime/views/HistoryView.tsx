@@ -597,7 +597,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
-            <FadeScrollRegion label={`${player} career season table`} fade="both" className="mt-1.5 max-h-[252px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <FadeScrollRegion label={`${player} career season table`} fade="both" className="mt-1.5 max-h-[338px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
