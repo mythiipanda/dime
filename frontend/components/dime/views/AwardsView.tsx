@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -194,7 +194,6 @@ function ScoreBar({ score, domain, delta, lead }: { score: number; domain: reado
         barClassName={lead ? undefined : "bg-accent/40"}
         trackClassName="h-1.5"
         labelPosition="hidden"
-        showScale={lead}
         format={projectionScaleFormat}
         ariaLabel={`${score.toFixed(2)} on a ${projectionScaleFormat(domain[0])} to ${projectionScaleFormat(domain[1])} projection scale`}
         className="mt-1 w-full"
@@ -400,6 +399,12 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             </span>
             <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
+          <div
+            aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
+            className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4"
+          >
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 lg:col-start-5" />
+          </div>
           <LadderRow
             candidate={leader}
             columns={columns}
@@ -458,7 +463,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     setError(null);
     fetch(`${BACKEND}${apiPath("/awards")}`)
       .then((response) => {
-        if (!response.ok) throw new Error(`awards request failed (${response.status})`);
+        if (!response.ok) throw new Error("Award projections are unavailable right now");
         return response.json();
       })
       .then((value: AwardsResponse) => {
