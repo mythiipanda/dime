@@ -104,13 +104,60 @@ export function Table<T>({
   labels,
   className,
 }: TableProps<T>) {
+  const tableRecords = useTableRecords<T>({
+    data, columns, getRowId,
+    selectable, selectedRowIds, defaultSelectedRowIds,
+    onSelectionChange, sort: sortProp, defaultSort,
+    onSortChange, resizable, minColumnWidth,
+    onColumnResize, reorderable, onColumnOrderChange,
+    onCellEdit, onColumnRename, onInsertRow,
+    onDeleteRow, onInsertColumn, onDeleteColumn,
+    rowHeight, height, overscan,
+    onEndReached, loading, skeletonRows,
+    emptyState, labels, className,
+  });
+  const tableVirtualLayout = useTableVirtualLayout<T>(tableRecords);
+  return <TableView<T> {...tableVirtualLayout} />;
+}
+
+function useTableRecords<T>({
+  data,
+  columns,
+  getRowId,
+  selectable = false,
+  selectedRowIds,
+  defaultSelectedRowIds,
+  onSelectionChange,
+  sort: sortProp,
+  defaultSort = null,
+  onSortChange,
+  resizable = false,
+  minColumnWidth = 64,
+  onColumnResize,
+  reorderable = false,
+  onColumnOrderChange,
+  onCellEdit,
+  onColumnRename,
+  onInsertRow,
+  onDeleteRow,
+  onInsertColumn,
+  onDeleteColumn,
+  rowHeight = 48,
+  height = 440,
+  overscan = 10,
+  onEndReached,
+  loading = false,
+  skeletonRows = 3,
+  emptyState,
+  labels,
+  className,
+}: TableProps<T>) {
   const t = useMessages("table", tableMessages, labels);
   const reduce = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
   const thRefs: HeaderCellRefs = useRef<
     Record<string, HTMLTableCellElement | null>
   >({});
-
   const rows = useMemo(
     () =>
       data.map((row, index) => ({
@@ -119,7 +166,6 @@ export function Table<T>({
       })),
     [data, getRowId],
   );
-
   const {
     orderedColumns,
     dragKey,
@@ -128,7 +174,6 @@ export function Table<T>({
     moveReorder,
     endReorder,
   } = useColumnReorder({ columns, thRefs, onColumnOrderChange });
-
   const { sort, sortedRows, toggleSort } = useColumnSort({
     rows,
     columns,
@@ -136,14 +181,12 @@ export function Table<T>({
     defaultSort,
     onSortChange,
   });
-
   const { widths, startResize, moveResize, endResize } = useColumnResize({
     orderedColumns,
     thRefs,
     minColumnWidth,
     onColumnResize,
   });
-
   const { selected, allSelected, someSelected, toggleAll, toggleRow } =
     useRowSelection({
       sortedRows,
@@ -151,14 +194,12 @@ export function Table<T>({
       defaultSelectedRowIds,
       onSelectionChange,
     });
-
   const virtualizer = useVirtualizer({
     count: sortedRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan,
   });
-
   const virtualItems = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
   const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0;
@@ -166,21 +207,12 @@ export function Table<T>({
     virtualItems.length > 0
       ? totalSize - virtualItems[virtualItems.length - 1].end
       : 0;
-
   const hasRowMenu = !!(onInsertRow || onDeleteRow);
   const hasColumnMenu = !!(onInsertColumn || onDeleteColumn);
-  // Only shrink-wrap (w-max) once every column has an explicit resized width;
-  // otherwise stay fill-width so a flexible column can't size to cell content.
   const sized =
     orderedColumns.length > 0 &&
     orderedColumns.every((c) => widths[c.key] != null);
-
   const rootFontSize = useRootFontSize();
-  // In a container narrower than the columns, `table-layout: fixed` shrinks
-  // every column toward zero instead of scrolling. Floor the table at what the
-  // columns actually asked for - an absolute declared width where there is one,
-  // and for the ones sharing the remainder whatever content they can fall back
-  // on - then let the viewport scroll past it.
   const minTableWidth = useMemo(() => {
     // A column whose cells render bare inputs has no content for the fallback
     // to measure, which is exactly the column that collapses; a renamable
@@ -209,9 +241,45 @@ export function Table<T>({
     selectable,
     widths,
   ]);
+  return {
+    columns, selectable, resizable,
+    reorderable, onCellEdit, onColumnRename,
+    onInsertRow, onDeleteRow, onInsertColumn,
+    onDeleteColumn, rowHeight, height,
+    onEndReached, loading, skeletonRows,
+    emptyState, className, t,
+    reduce, scrollRef, thRefs,
+    orderedColumns, dragKey, dropIndex,
+    startReorder, moveReorder, endReorder,
+    sort, sortedRows, toggleSort,
+    widths, startResize, moveResize,
+    endResize, selected, allSelected,
+    someSelected, toggleAll, toggleRow,
+    virtualItems, paddingTop, paddingBottom,
+    hasRowMenu, hasColumnMenu, sized,
+    minTableWidth,
+  };
+}
 
-  // Infinite scroll: fire onEndReached once per near-bottom dwell, paused while
-  // loading; the guard resets when the load completes.
+function useTableVirtualLayout<T>(state: ReturnType<typeof useTableRecords<T>>) {
+  const {
+    columns, selectable, resizable,
+    reorderable, onCellEdit, onColumnRename,
+    onInsertRow, onDeleteRow, onInsertColumn,
+    onDeleteColumn, rowHeight, height,
+    onEndReached, loading, skeletonRows,
+    emptyState, className, t,
+    reduce, scrollRef, thRefs,
+    orderedColumns, dragKey, dropIndex,
+    startReorder, moveReorder, endReorder,
+    sort, sortedRows, toggleSort,
+    widths, startResize, moveResize,
+    endResize, selected, allSelected,
+    someSelected, toggleAll, toggleRow,
+    virtualItems, paddingTop, paddingBottom,
+    hasRowMenu, hasColumnMenu, sized,
+    minTableWidth,
+  } = state;
   const endReachedRef = useRef(false);
   useEffect(() => {
     if (!loading) endReachedRef.current = false;
@@ -225,8 +293,6 @@ export function Table<T>({
     }
   }, [onEndReached, loading, rowHeight]);
   const [activeColumn, setActiveColumn] = useState<string | null>(null);
-  // Small delay on leave so the pointer can cross the gap from the header cell
-  // to the portal handle without the column deactivating.
   const deactivateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activateColumn = useCallback((key: string) => {
     if (deactivateTimer.current) clearTimeout(deactivateTimer.current);
@@ -237,7 +303,6 @@ export function Table<T>({
     if (deactivateTimer.current) clearTimeout(deactivateTimer.current);
     deactivateTimer.current = setTimeout(() => setActiveColumn(null), 100);
   }, []);
-
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
   const [activeRow, setActiveRow] = useState<{ id: string; index: number } | null>(
     null,
@@ -260,9 +325,191 @@ export function Table<T>({
     [],
   );
   const activeRowEl = activeRow ? rowRefs.current[activeRow.id] : null;
-  // Real columns + checkbox; the trailing spacer adds one more in colSpans.
   const leadColumns = columns.length + (selectable ? 1 : 0);
+  return {
+    selectable, resizable, reorderable,
+    onCellEdit, onColumnRename, onInsertRow,
+    onDeleteRow, onInsertColumn, onDeleteColumn,
+    rowHeight, height, loading,
+    skeletonRows, emptyState, className,
+    t, reduce, scrollRef,
+    thRefs, orderedColumns, dragKey,
+    dropIndex, startReorder, moveReorder,
+    endReorder, sort, sortedRows,
+    toggleSort, widths, startResize,
+    moveResize, endResize, selected,
+    allSelected, someSelected, toggleAll,
+    toggleRow, virtualItems, paddingTop,
+    paddingBottom, hasRowMenu, hasColumnMenu,
+    sized, minTableWidth, handleScroll,
+    activeColumn, activateColumn, deactivateColumn,
+    rowRefs, activeRow, activateRow,
+    deactivateRow, activeRowEl, leadColumns,
+  };
+}
 
+type TableDataContentProps<T> = Pick<ReturnType<typeof useTableVirtualLayout<T>>,
+  | "sortedRows"
+  | "loading"
+  | "height"
+  | "rowHeight"
+  | "orderedColumns"
+  | "selectable"
+  | "leadColumns"
+  | "emptyState"
+  | "t"
+  | "paddingTop"
+  | "virtualItems"
+  | "selected"
+  | "rowRefs"
+  | "hasRowMenu"
+  | "activateRow"
+  | "deactivateRow"
+  | "toggleRow"
+  | "onCellEdit"
+  | "paddingBottom"
+  | "skeletonRows"
+>;
+
+function TableDataContent<T>(state: TableDataContentProps<T>) {
+  const {
+    sortedRows, loading, height,
+    rowHeight, orderedColumns, selectable,
+    leadColumns, emptyState, t,
+    paddingTop, virtualItems, selected,
+    rowRefs, hasRowMenu, activateRow,
+    deactivateRow, toggleRow, onCellEdit,
+    paddingBottom, skeletonRows,
+  } = state;
+  return (<tbody>
+    {sortedRows.length === 0 ? (
+      loading ? (
+        <SkeletonRows
+          count={Math.max(1, Math.ceil(height / rowHeight))}
+          columns={orderedColumns}
+          selectable={selectable}
+          rowHeight={rowHeight}
+        />
+      ) : (
+        <tr>
+          <td
+            colSpan={leadColumns + 1}
+            className="p-10 text-center text-muted-foreground"
+          >
+            {emptyState ?? t("empty")}
+          </td>
+        </tr>
+      )
+    ) : (
+      <>
+        {paddingTop > 0 ? (
+          <tr aria-hidden style={{ height: paddingTop }}>
+            <td colSpan={leadColumns + 1} />
+          </tr>
+        ) : null}
+        {virtualItems.map((vItem) => {
+          const entry = sortedRows[vItem.index];
+          const isSelected = selected.has(entry.id);
+          return (
+            <tr
+              key={entry.id}
+              ref={(el) => {
+                if (el) rowRefs.current[entry.id] = el;
+                else delete rowRefs.current[entry.id];
+              }}
+              data-selected={isSelected}
+              style={{ height: rowHeight }}
+              onPointerEnter={
+                hasRowMenu
+                  ? () => activateRow(entry.id, vItem.index)
+                  : undefined
+              }
+              onPointerLeave={hasRowMenu ? deactivateRow : undefined}
+              className={cn(
+                "border-border/60 border-b transition-colors",
+                "data-[selected=true]:bg-muted/60",
+                "hover:bg-muted/50",
+              )}
+            >
+              {selectable ? (
+                <td className="text-center">
+                  <div className="flex items-center justify-center">
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleRow(entry.id)}
+                      aria-label={t("selectRow", { row: vItem.index + 1 })}
+                    />
+                  </div>
+                </td>
+              ) : null}
+              {orderedColumns.map((column) => (
+                <td
+                  key={column.key}
+                  className={cn(
+                    "truncate px-4 text-foreground",
+                    alignText(column.align),
+                  )}
+                >
+                  {!column.cell && column.editable ? (
+                    <EditableCell
+                      value={String(readCell(entry.row, column) ?? "")}
+                      label={t("cellLabel", {
+                        column: column.key,
+                        row: vItem.index + 1,
+                      })}
+                      placeholder={t("cellPlaceholder")}
+                      onChange={(next) =>
+                        onCellEdit?.(entry.id, column.key, next)
+                      }
+                    />
+                  ) : (
+                    readCell(entry.row, column)
+                  )}
+                </td>
+              ))}
+              <td aria-hidden />
+            </tr>
+          );
+        })}
+        {paddingBottom > 0 ? (
+          <tr aria-hidden style={{ height: paddingBottom }}>
+            <td colSpan={leadColumns + 1} />
+          </tr>
+        ) : null}
+        {loading ? (
+          <SkeletonRows
+            count={skeletonRows}
+            columns={orderedColumns}
+            selectable={selectable}
+            rowHeight={rowHeight}
+          />
+        ) : null}
+      </>
+    )}
+  </tbody>);
+}
+
+function TableView<T>(state: ReturnType<typeof useTableVirtualLayout<T>>) {
+  const {
+    selectable, resizable, reorderable,
+    onCellEdit, onColumnRename, onInsertRow,
+    onDeleteRow, onInsertColumn, onDeleteColumn,
+    rowHeight, height, loading,
+    skeletonRows, emptyState, className,
+    t, reduce, scrollRef,
+    thRefs, orderedColumns, dragKey,
+    dropIndex, startReorder, moveReorder,
+    endReorder, sort, sortedRows,
+    toggleSort, widths, startResize,
+    moveResize, endResize, selected,
+    allSelected, someSelected, toggleAll,
+    toggleRow, virtualItems, paddingTop,
+    paddingBottom, hasRowMenu, hasColumnMenu,
+    sized, minTableWidth, handleScroll,
+    activeColumn, activateColumn, deactivateColumn,
+    rowRefs, activeRow, activateRow,
+    deactivateRow, activeRowEl, leadColumns,
+  } = state;
   return (
     <div
       className={cn(
@@ -326,112 +573,17 @@ export function Table<T>({
             t={t}
           />
 
-          <tbody>
-            {sortedRows.length === 0 ? (
-              loading ? (
-                <SkeletonRows
-                  count={Math.max(1, Math.ceil(height / rowHeight))}
-                  columns={orderedColumns}
-                  selectable={selectable}
-                  rowHeight={rowHeight}
-                />
-              ) : (
-                <tr>
-                  <td
-                    colSpan={leadColumns + 1}
-                    className="p-10 text-center text-muted-foreground"
-                  >
-                    {emptyState ?? t("empty")}
-                  </td>
-                </tr>
-              )
-            ) : (
-              <>
-                {paddingTop > 0 ? (
-                  <tr aria-hidden style={{ height: paddingTop }}>
-                    <td colSpan={leadColumns + 1} />
-                  </tr>
-                ) : null}
-                {virtualItems.map((vItem) => {
-                  const entry = sortedRows[vItem.index];
-                  const isSelected = selected.has(entry.id);
-                  return (
-                    <tr
-                      key={entry.id}
-                      ref={(el) => {
-                        if (el) rowRefs.current[entry.id] = el;
-                        else delete rowRefs.current[entry.id];
-                      }}
-                      data-selected={isSelected}
-                      style={{ height: rowHeight }}
-                      onPointerEnter={
-                        hasRowMenu
-                          ? () => activateRow(entry.id, vItem.index)
-                          : undefined
-                      }
-                      onPointerLeave={hasRowMenu ? deactivateRow : undefined}
-                      className={cn(
-                        "border-border/60 border-b transition-colors",
-                        "data-[selected=true]:bg-muted/60",
-                        "hover:bg-muted/50",
-                      )}
-                    >
-                      {selectable ? (
-                        <td className="text-center">
-                          <div className="flex items-center justify-center">
-                            <Checkbox
-                              checked={isSelected}
-                              onCheckedChange={() => toggleRow(entry.id)}
-                              aria-label={t("selectRow", { row: vItem.index + 1 })}
-                            />
-                          </div>
-                        </td>
-                      ) : null}
-                      {orderedColumns.map((column) => (
-                        <td
-                          key={column.key}
-                          className={cn(
-                            "truncate px-4 text-foreground",
-                            alignText(column.align),
-                          )}
-                        >
-                          {!column.cell && column.editable ? (
-                            <EditableCell
-                              value={String(readCell(entry.row, column) ?? "")}
-                              label={t("cellLabel", {
-                                column: column.key,
-                                row: vItem.index + 1,
-                              })}
-                              placeholder={t("cellPlaceholder")}
-                              onChange={(next) =>
-                                onCellEdit?.(entry.id, column.key, next)
-                              }
-                            />
-                          ) : (
-                            readCell(entry.row, column)
-                          )}
-                        </td>
-                      ))}
-                      <td aria-hidden />
-                    </tr>
-                  );
-                })}
-                {paddingBottom > 0 ? (
-                  <tr aria-hidden style={{ height: paddingBottom }}>
-                    <td colSpan={leadColumns + 1} />
-                  </tr>
-                ) : null}
-                {loading ? (
-                  <SkeletonRows
-                    count={skeletonRows}
-                    columns={orderedColumns}
-                    selectable={selectable}
-                    rowHeight={rowHeight}
-                  />
-                ) : null}
-              </>
-            )}
-          </tbody>
+          <TableDataContent<T>
+            {...{
+              sortedRows, loading, height,
+              rowHeight, orderedColumns, selectable,
+              leadColumns, emptyState, t,
+              paddingTop, virtualItems, selected,
+              rowRefs, hasRowMenu, activateRow,
+              deactivateRow, toggleRow, onCellEdit,
+              paddingBottom, skeletonRows,
+            }}
+          />
         </table>
       </div>
       {hasRowMenu && activeRow ? (

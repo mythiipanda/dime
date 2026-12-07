@@ -73,6 +73,29 @@ export function CodeBlock({
   className,
   labels,
 }: CodeBlockProps) {
+  const codeBlockContent = useCodeBlockContent({
+    code, language, filename,
+    status, showLineNumbers, highlightLines,
+    maxHeight, wrap, copyable,
+    onCopy, className, labels,
+  });
+  return <CodeBlockView {...codeBlockContent} />;
+}
+
+function useCodeBlockContent({
+  code,
+  language = "typescript",
+  filename,
+  status = "complete",
+  showLineNumbers = true,
+  highlightLines = NO_LINES,
+  maxHeight = 280,
+  wrap = false,
+  copyable = true,
+  onCopy,
+  className,
+  labels,
+}: CodeBlockProps) {
   const t = useMessages("codeBlock", codeBlockMessages, labels);
   const reduce = useReducedMotion() ?? false;
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -89,7 +112,6 @@ export function CodeBlock({
     offset += content.length + 1;
     return line;
   });
-
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || !streaming) return;
@@ -107,7 +129,25 @@ export function CodeBlock({
     });
     return () => cancelAnimationFrame(frame);
   });
+  return {
+    language, filename, status,
+    showLineNumbers, maxHeight, wrap,
+    copyable, onCopy, className,
+    t, reduce, viewportRef,
+    copied, handleCopy, streaming,
+    tokens, highlighted, lines,
+  };
+}
 
+function CodeBlockView(state: ReturnType<typeof useCodeBlockContent>) {
+  const {
+    language, filename, status,
+    showLineNumbers, maxHeight, wrap,
+    copyable, onCopy, className,
+    t, reduce, viewportRef,
+    copied, handleCopy, streaming,
+    tokens, highlighted, lines,
+  } = state;
   return (
     <div
       data-state={status}
@@ -197,7 +237,7 @@ export function CodeBlock({
                     // Tint plus a 2px edge, like changed lines in File Diff:
                     // a tint alone melts into the panel.
                     highlighted.has(lineNumber) &&
-                      "bg-blue-500/10 shadow-[inset_2px_0_0_var(--color-blue-500)]",
+                    "bg-blue-500/10 shadow-[inset_2px_0_0_var(--color-blue-500)]",
                   )}
                 >
                   {showLineNumbers ? (

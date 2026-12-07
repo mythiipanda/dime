@@ -66,27 +66,27 @@ function columnMenuItems<T>(
   return [
     ...(onInsertColumn
       ? [
-          {
-            label: t("insertBefore"),
-            icon: <ArrowLeftToLine />,
-            onSelect: () => onInsertColumn(index, "before"),
-          },
-          {
-            label: t("insertAfter"),
-            icon: <ArrowRightToLine />,
-            onSelect: () => onInsertColumn(index, "after"),
-          },
-        ]
+        {
+          label: t("insertBefore"),
+          icon: <ArrowLeftToLine />,
+          onSelect: () => onInsertColumn(index, "before"),
+        },
+        {
+          label: t("insertAfter"),
+          icon: <ArrowRightToLine />,
+          onSelect: () => onInsertColumn(index, "after"),
+        },
+      ]
       : []),
     ...(onDeleteColumn
       ? [
-          {
-            label: t("deleteColumn"),
-            icon: <Trash2 />,
-            destructive: true,
-            onSelect: () => onDeleteColumn(column.key, index),
-          },
-        ]
+        {
+          label: t("deleteColumn"),
+          icon: <Trash2 />,
+          destructive: true,
+          onSelect: () => onDeleteColumn(column.key, index),
+        },
+      ]
       : []),
   ];
 }
@@ -190,164 +190,211 @@ export function TableHeader<T>({
         />
       ) : null}
       <thead>
-      <tr style={{ height: rowHeight }}>
-        {selectable ? (
-          <th className="sticky top-0 z-10 border-border border-b bg-muted">
-            <div className="flex items-center justify-center">
-              <Checkbox
-                checked={allSelected}
-                indeterminate={!allSelected && someSelected}
-                onCheckedChange={onToggleAll}
-                aria-label={t("selectAll")}
-                className="size-6"
-              />
-            </div>
-          </th>
-        ) : null}
-        {columns.map((column, index) => {
-          const active = sort?.key === column.key;
-          const isDragging = dragKey === column.key;
-          const isActive = activeColumn === column.key;
-          return (
-            <th
-              key={column.key}
-              ref={(el) => {
-                thRefs.current[column.key] = el;
-              }}
-              onPointerEnter={() => onColumnActivate?.(column.key)}
-              onPointerLeave={() => onColumnDeactivate?.()}
-              style={isActive ? { boxShadow: COLUMN_ACTIVE_SHADOW } : undefined}
-              aria-sort={
-                active
-                  ? sort?.direction === "asc"
-                    ? "ascending"
-                    : "descending"
-                  : undefined
-              }
-              data-drop={dragKey ? dropIndex === index : undefined}
-              data-dropend={
-                dragKey
-                  ? dropIndex === columns.length && index === columns.length - 1
-                  : undefined
-              }
-              className={cn(
-                "group sticky top-0 z-10 border-border border-b bg-muted p-0 font-medium text-muted-foreground",
-                "data-[drop=true]:before:absolute data-[drop=true]:before:inset-y-0 data-[drop=true]:before:left-0 data-[drop=true]:before:w-0.5 data-[drop=true]:before:bg-primary",
-                "data-[dropend=true]:after:absolute data-[dropend=true]:after:inset-y-0 data-[dropend=true]:after:right-0 data-[dropend=true]:after:w-0.5 data-[dropend=true]:after:bg-primary",
-              )}
-            >
-              <motion.div
-                className={cn(
-                  "flex h-full items-center",
-                  alignFlex(column.align),
-                )}
-                style={{ height: rowHeight }}
-                animate={
-                  reduce
-                    ? { opacity: isDragging ? 0.5 : 1 }
-                    : {
-                        scale: isDragging ? 1.04 : 1,
-                        opacity: isDragging ? 0.5 : 1,
-                      }
-                }
-                transition={SPRING_PRESS}
-              >
-                {reorderable ? (
-                  <button
-                    type="button"
-                    aria-label={t("reorderColumn", { column: column.key })}
-                    onPointerDown={(e) => onReorderStart(column.key, e)}
-                    onPointerMove={onReorderMove}
-                    onPointerUp={onReorderEnd}
-                    onPointerCancel={onReorderEnd}
-                    className={cn(
-                      "flex h-full w-6 cursor-grab touch-none items-center justify-center text-muted-foreground/60 transition-colors hover:text-foreground active:cursor-grabbing",
-                      // The grip owns the whole press, so iOS must not open its
-                      // callout out of the same one and cancel the drag.
-                      TOUCH_GESTURE_CLASS,
-                    )}
-                  >
-                    <GripVertical className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-                {column.sortable ? (
-                  <button
-                    type="button"
-                    onClick={() => onToggleSort(column.key)}
-                    className={cn(
-                      "flex h-full min-w-0 flex-1 select-none items-center gap-1 px-4 transition-colors hover:text-foreground",
-                      alignFlex(column.align),
-                      active && "text-foreground",
-                    )}
-                  >
-                    <span className="truncate">{column.header}</span>
-                    <motion.span
-                      aria-hidden
-                      className="inline-flex shrink-0"
-                      animate={{
-                        rotate: active && sort?.direction === "desc" ? 180 : 0,
-                        opacity: active ? 1 : 0.35,
-                      }}
-                      transition={
-                        reduce
-                          ? { duration: 0 }
-                          : { duration: 0.18, ease: EASE_OUT }
-                      }
-                    >
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </motion.span>
-                  </button>
-                ) : onColumnRename ? (
-                  <input
-                    value={
-                      typeof column.header === "string" ? column.header : ""
-                    }
-                    aria-label={t("renameColumn", { column: column.key })}
-                    size={1}
-                    onChange={(e) =>
-                      onColumnRename(column.key, e.target.value)
-                    }
-                    className={cn(
-                      "min-w-0 flex-1 truncate appearance-none rounded-md border-0 bg-transparent px-4 font-medium text-muted-foreground outline-none transition-colors focus:bg-muted focus:text-foreground",
-                      alignText(column.align),
-                    )}
-                  />
-                ) : (
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate px-4",
-                      alignText(column.align),
-                    )}
-                  >
-                    {column.header}
-                  </span>
-                )}
-              </motion.div>
-              {resizable ? (
-                <button
-                  type="button"
-                  aria-label={t("resizeColumn", { column: column.key })}
-                  tabIndex={-1}
-                  onPointerDown={(e) => onResizeStart(column.key, e)}
-                  onPointerMove={onResizeMove}
-                  onPointerUp={onResizeEnd}
-                  onPointerCancel={onResizeEnd}
-                  className={cn(
-                    "absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-muted",
-                    // Same for the resize drag: the handle drives it end to end.
-                    TOUCH_GESTURE_CLASS,
-                  )}
+        <tr style={{ height: rowHeight }}>
+          {selectable ? (
+            <th className="sticky top-0 z-10 border-border border-b bg-muted">
+              <div className="flex items-center justify-center">
+                <Checkbox
+                  checked={allSelected}
+                  indeterminate={!allSelected && someSelected}
+                  onCheckedChange={onToggleAll}
+                  aria-label={t("selectAll")}
+                  className="size-6"
                 />
-              ) : null}
+              </div>
             </th>
-          );
-        })}
-        <th
-          aria-hidden
-          className="sticky top-0 z-10 border-border border-b bg-muted"
-        />
-      </tr>
-    </thead>
+          ) : null}
+          <TableHeaderColumnContent<T>
+            {...{
+              columns, sort, dragKey,
+              activeColumn, thRefs, onColumnActivate,
+              onColumnDeactivate, dropIndex, rowHeight,
+              reduce, reorderable, t,
+              onReorderStart, onReorderMove, onReorderEnd,
+              onToggleSort, onColumnRename, resizable,
+              onResizeStart, onResizeMove, onResizeEnd,
+            }}
+          />
+          <th
+            aria-hidden
+            className="sticky top-0 z-10 border-border border-b bg-muted"
+          />
+        </tr>
+      </thead>
     </>
   );
+}
+
+type TableHeaderColumnContentProps<T> = Pick<TableHeaderProps<T>,
+  | "columns"
+  | "sort"
+  | "dragKey"
+  | "activeColumn"
+  | "thRefs"
+  | "onColumnActivate"
+  | "onColumnDeactivate"
+  | "dropIndex"
+  | "rowHeight"
+  | "reduce"
+  | "reorderable"
+  | "t"
+  | "onReorderStart"
+  | "onReorderMove"
+  | "onReorderEnd"
+  | "onToggleSort"
+  | "onColumnRename"
+  | "resizable"
+  | "onResizeStart"
+  | "onResizeMove"
+  | "onResizeEnd"
+>;
+
+function TableHeaderColumnContent<T>(state: TableHeaderColumnContentProps<T>) {
+  const {
+    columns, sort, dragKey,
+    activeColumn, thRefs, onColumnActivate,
+    onColumnDeactivate, dropIndex, rowHeight,
+    reduce, reorderable, t,
+    onReorderStart, onReorderMove, onReorderEnd,
+    onToggleSort, onColumnRename, resizable,
+    onResizeStart, onResizeMove, onResizeEnd,
+  } = state;
+  return (columns.map((column, index) => {
+    const active = sort?.key === column.key;
+    const isDragging = dragKey === column.key;
+    const isActive = activeColumn === column.key;
+    return (
+      <th
+        key={column.key}
+        ref={(el) => {
+          thRefs.current[column.key] = el;
+        }}
+        onPointerEnter={() => onColumnActivate?.(column.key)}
+        onPointerLeave={() => onColumnDeactivate?.()}
+        style={isActive ? { boxShadow: COLUMN_ACTIVE_SHADOW } : undefined}
+        aria-sort={
+          active
+            ? sort?.direction === "asc"
+              ? "ascending"
+              : "descending"
+            : undefined
+        }
+        data-drop={dragKey ? dropIndex === index : undefined}
+        data-dropend={
+          dragKey
+            ? dropIndex === columns.length && index === columns.length - 1
+            : undefined
+        }
+        className={cn(
+          "group sticky top-0 z-10 border-border border-b bg-muted p-0 font-medium text-muted-foreground",
+          "data-[drop=true]:before:absolute data-[drop=true]:before:inset-y-0 data-[drop=true]:before:left-0 data-[drop=true]:before:w-0.5 data-[drop=true]:before:bg-primary",
+          "data-[dropend=true]:after:absolute data-[dropend=true]:after:inset-y-0 data-[dropend=true]:after:right-0 data-[dropend=true]:after:w-0.5 data-[dropend=true]:after:bg-primary",
+        )}
+      >
+        <motion.div
+          className={cn(
+            "flex h-full items-center",
+            alignFlex(column.align),
+          )}
+          style={{ height: rowHeight }}
+          animate={
+            reduce
+              ? { opacity: isDragging ? 0.5 : 1 }
+              : {
+                scale: isDragging ? 1.04 : 1,
+                opacity: isDragging ? 0.5 : 1,
+              }
+          }
+          transition={SPRING_PRESS}
+        >
+          {reorderable ? (
+            <button
+              type="button"
+              aria-label={t("reorderColumn", { column: column.key })}
+              onPointerDown={(e) => onReorderStart(column.key, e)}
+              onPointerMove={onReorderMove}
+              onPointerUp={onReorderEnd}
+              onPointerCancel={onReorderEnd}
+              className={cn(
+                "flex h-full w-6 cursor-grab touch-none items-center justify-center text-muted-foreground/60 transition-colors hover:text-foreground active:cursor-grabbing",
+                // The grip owns the whole press, so iOS must not open its
+                // callout out of the same one and cancel the drag.
+                TOUCH_GESTURE_CLASS,
+              )}
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+          {column.sortable ? (
+            <button
+              type="button"
+              onClick={() => onToggleSort(column.key)}
+              className={cn(
+                "flex h-full min-w-0 flex-1 select-none items-center gap-1 px-4 transition-colors hover:text-foreground",
+                alignFlex(column.align),
+                active && "text-foreground",
+              )}
+            >
+              <span className="truncate">{column.header}</span>
+              <motion.span
+                aria-hidden
+                className="inline-flex shrink-0"
+                animate={{
+                  rotate: active && sort?.direction === "desc" ? 180 : 0,
+                  opacity: active ? 1 : 0.35,
+                }}
+                transition={
+                  reduce
+                    ? { duration: 0 }
+                    : { duration: 0.18, ease: EASE_OUT }
+                }
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </motion.span>
+            </button>
+          ) : onColumnRename ? (
+            <input
+              value={
+                typeof column.header === "string" ? column.header : ""
+              }
+              aria-label={t("renameColumn", { column: column.key })}
+              size={1}
+              onChange={(e) =>
+                onColumnRename(column.key, e.target.value)
+              }
+              className={cn(
+                "min-w-0 flex-1 truncate appearance-none rounded-md border-0 bg-transparent px-4 font-medium text-muted-foreground outline-none transition-colors focus:bg-muted focus:text-foreground",
+                alignText(column.align),
+              )}
+            />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate px-4",
+                alignText(column.align),
+              )}
+            >
+              {column.header}
+            </span>
+          )}
+        </motion.div>
+        {resizable ? (
+          <button
+            type="button"
+            aria-label={t("resizeColumn", { column: column.key })}
+            tabIndex={-1}
+            onPointerDown={(e) => onResizeStart(column.key, e)}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeEnd}
+            onPointerCancel={onResizeEnd}
+            className={cn(
+              "absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-muted",
+              // Same for the resize drag: the handle drives it end to end.
+              TOUCH_GESTURE_CLASS,
+            )}
+          />
+        ) : null}
+      </th>
+    );
+  }));
 }
