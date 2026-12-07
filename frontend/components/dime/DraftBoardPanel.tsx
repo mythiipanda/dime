@@ -216,7 +216,7 @@ export function DraftBoardPanel({
                   </EvidenceTh>
                 );
               })}
-              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-3 py-2 font-normal">Coverage</EvidenceTh>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-0 bg-inset p-0 font-normal"><span className="sr-only">Coverage</span></EvidenceTh>
             </tr>
           </thead>
           <tbody className="bg-surface">
@@ -237,18 +237,21 @@ export function DraftBoardPanel({
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                     const value = formatDraftValue(row, column.key);
                     const showPtsBar = column.key === "pts" && typeof row.pts === "number" && maxPts > 0;
+                    const showMissingStats = column.key === "pts" && row.stats_available === false;
                     return (
-                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" ? "text-ink" : "text-ink-2"} ${hidden}`}>
+                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
                             <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" labelPosition="hidden" />
                             <span className="tabular-nums text-ink">{value}</span>
                           </span>
+                        ) : showMissingStats ? (
+                          <span className="whitespace-nowrap text-ink-3">Stats missing</span>
                         ) : value}
                       </EvidenceTd>
                     );
                   })}
-                  <EvidenceTd className="px-3 py-1.5 align-middle text-meta text-ink-3">{row.stats_available ? "" : "Stats missing"}</EvidenceTd>
+                  <EvidenceTd className="w-0 p-0 align-middle">{row.stats_available ? null : <span className="sr-only">College stats missing</span>}</EvidenceTd>
                 </tr>
               );
             })}
