@@ -181,7 +181,7 @@ function ScoreBar({ score, domain, delta, lead }: { score: number; domain: reado
   return (
     <div className="w-full min-w-20">
       <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-baseline">
-        <span className={`text-right leading-none tabular-nums ${lead ? "font-head text-title font-bold tracking-tight text-ink" : "text-body font-bold text-ink"}`}>{score.toFixed(2)}</span>
+        <span className="text-right text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
         <span className={`whitespace-nowrap text-right text-meta leading-none tabular-nums ${gap !== null && lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>
           {gap !== null ? `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(2)}` : ""}
         </span>
@@ -403,7 +403,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
             className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4"
           >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-ui font-medium text-ink-2 lg:col-start-5" />
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-meta font-normal text-ink-3 lg:col-start-5" />
           </div>
           <LadderRow
             candidate={leader}
