@@ -167,7 +167,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               aria-valuemin={r.domain[0]}
               aria-valuemax={r.domain[1]}
               aria-valuenow={value}
-              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
+              className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
@@ -190,14 +190,14 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                   {spanWidth > 0.5 && (
                     <span
                       aria-hidden
-                      className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-line-strong"
+                      className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-line-strong"
                       style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
                     />
                   )}
                   {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                   {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
                 </div>
-                <div aria-hidden className="relative mt-px h-3.5 text-meta leading-none tabular-nums text-ink-3">
+                <div aria-hidden className="relative mt-1 h-4 text-meta font-medium leading-none tabular-nums text-ink-2">
                   <span className="absolute left-0">{r.fmt(r.domain[0])}</span>
                   {r.signed && <span className="absolute -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
                   <span className="absolute right-0">{r.fmt(r.domain[1])}</span>
