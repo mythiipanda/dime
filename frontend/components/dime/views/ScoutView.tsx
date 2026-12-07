@@ -221,12 +221,12 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain }) {
+function EdgeNetRow({ side }: { side: EdgeSide }) {
   const net = typeof side.net_rating === "number" ? side.net_rating : null;
   const off = typeof side.off_rating === "number" ? side.off_rating : null;
   const def = typeof side.def_rating === "number" ? side.def_rating : null;
   return (
-    <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_3.25rem_minmax(0,1fr)]">
+    <div className="flex items-baseline justify-between gap-x-3">
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
           <TeamColorDot abbrev={side.abbrev} />
@@ -241,20 +241,51 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
           </p>
         ) : null}
       </div>
-      <span className="text-right text-body font-bold tabular-nums text-ink max-sm:text-left">{net == null ? "-" : formatSigned(net)}</span>
-      <DataBar
-        value={net}
-        domain={domain}
-        signed
-        tone="team"
-        team={side.abbrev}
-        trackClassName="h-2"
-        barClassName="opacity-75"
-        labelPosition="hidden"
-        className="w-full"
-        ariaLabel={`${side.abbrev} net rating`}
-      />
+      <span className="shrink-0 text-right text-body font-bold tabular-nums text-ink">{net == null ? "-" : formatSigned(net)}</span>
     </div>
+  );
+}
+
+function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: DataBarDomain }) {
+  const aNet = Number(a.net_rating);
+  const bNet = Number(b.net_rating);
+  const [min, max] = domain;
+  const span = max - min;
+  if (!Number.isFinite(aNet) || !Number.isFinite(bNet) || !(span > 0)) return null;
+  const position = (value: number) => Math.min(100, Math.max(0, ((value - min) / span) * 100));
+  const aPos = position(aNet);
+  const bPos = position(bNet);
+  const lo = Math.min(aPos, bPos);
+  const hi = Math.max(aPos, bPos);
+  const leader = aNet >= bNet ? a : b;
+  const trailer = aNet >= bNet ? b : a;
+  const leaderColor = teamColor(leader.abbrev);
+  const gap = Math.abs(aNet - bNet);
+  return (
+    <span
+      className="relative block h-3 bg-inset"
+      role="img"
+      aria-label={`${leader.abbrev} leads ${trailer.abbrev} by ${gap.toFixed(1)} net rating on the shared scale`}
+    >
+      {hi > lo ? (
+        <span
+          className="absolute inset-y-0 opacity-40"
+          style={{ left: `${lo}%`, width: `${hi - lo}%`, backgroundColor: leaderColor ?? undefined }}
+          aria-hidden="true"
+        />
+      ) : null}
+      {[{ side: a, pos: aPos }, { side: b, pos: bPos }].map(({ side, pos }) => {
+        const color = teamColor(side.abbrev);
+        return (
+          <span
+            key={side.abbrev}
+            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+            style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+            aria-hidden="true"
+          />
+        );
+      })}
+    </span>
   );
 }
 
@@ -653,11 +684,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </span>
                       </div>
                     ) : null}
-                    <EdgeNetRow side={edgeTeams.a} domain={edgeDomain} />
-                    <EdgeNetRow side={edgeTeams.b} domain={edgeDomain} />
-                    <div className="grid grid-cols-1 items-start gap-x-3 sm:grid-cols-[11rem_3.25rem_minmax(0,1fr)]">
-                      <span className="hidden sm:block" aria-hidden="true" />
-                      <span className="hidden sm:block" aria-hidden="true" />
+                    <EdgeNetRow side={edgeTeams.a} />
+                    <EdgeNetRow side={edgeTeams.b} />
+                    <div className="pt-1">
+                      <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
                       <DataBarScale
                         domain={edgeDomain}
                         signed
