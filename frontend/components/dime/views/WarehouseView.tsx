@@ -82,6 +82,11 @@ const PLAYER_ID_RE = /^player_?id$/i;
 const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
 const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
 const ID_RE = /(^id$|_id$)/i;
+const CAMEL_ID_RE = /[a-z]ID$/;
+
+function isIdColumn(name: string): boolean {
+  return ID_RE.test(name) || CAMEL_ID_RE.test(name);
+}
 const NO_BAR_RE = /(^|_)(id|season|year)$/i;
 
 function columnNumericRange(rows: Record<string, unknown>[], name: string): { max: number; min: number } {
@@ -237,7 +242,7 @@ export default function WarehouseView() {
   const sampleNoise = useMemo(() => {
     if (!detail) return new Set<string>();
     return new Set(detail.columns.filter(column => {
-      if (isNumericType(column.type) && ID_RE.test(column.name)) return true;
+      if (isIdColumn(column.name)) return true;
       if (/^nickname$/i.test(column.name) && sampleShape.playerNameCol) return true;
       return false;
     }).map(column => column.name));
@@ -259,6 +264,38 @@ export default function WarehouseView() {
     return sampleColumns.slice(0, PRIORITY_COLUMN_COUNT);
   }, [sampleColumns, showAllColumns]);
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
+  const gridFitted = !gridExpanded;
+  const sampleSectionRef = useRef<HTMLElement | null>(null);
+  const [gridWidth, setGridWidth] = useState(0);
+  useEffect(() => {
+    const el = sampleSectionRef.current;
+    if (!el) return undefined;
+    const update = () => setGridWidth(el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [detail]);
+  const fittedWidths = useMemo(() => {
+    if (!gridFitted || !gridColumns.length || !detail || gridWidth < 100) return new Map<string, number>();
+    const needOf = (column: WarehouseColumn): number => {
+      let cellLen = 0;
+      detail.rows.forEach(row => {
+        const value = row[column.name];
+        if (value == null) return;
+        cellLen = Math.max(cellLen, fmtCell(value).length);
+      });
+      const headerPx = Math.max(column.name.length, column.unit ? column.unit.length + 2 : 0) * 7.3;
+      const cellPx = Math.min(cellLen, 8) * 8;
+      let px = Math.max(headerPx, Math.min(cellPx, 100)) + 14;
+      if (column.name === sampleShape.playerNameCol) px += 34;
+      return px;
+    };
+    const needs = gridColumns.map(column => needOf(column));
+    const totalNeed = needs.reduce((sum, need) => sum + need, 0);
+    const scale = Math.min(1, (gridWidth - 18) / totalNeed);
+    return new Map(gridColumns.map((column, index) => [column.name, needs[index] * scale]));
+  }, [gridFitted, gridColumns, detail, gridWidth, sampleShape.playerNameCol]);
   const goldLayer = catalog?.layers.gold;
   const silverLayer = catalog?.layers.silver;
   const offset = detail?.offset ?? page * PAGE_SIZE;
@@ -338,24 +375,24 @@ export default function WarehouseView() {
         </>}
         </div>
         {detail ? <div className="border-t border-line px-4 py-5 lg:px-5">
-          <section aria-labelledby="warehouse-sample-heading">
+          <section ref={sampleSectionRef} aria-labelledby="warehouse-sample-heading">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns</span></div>
               <div className="flex items-center gap-2">{sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={() => setShowAllColumns(value => !value)}>{showAllColumns ? `Show ${PRIORITY_COLUMN_COUNT} priority columns` : `Show all ${sampleColumns.length} columns`}</Button> : null}{sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={() => setShowTechnical(value => !value)}>{showTechnical ? "Hide technical columns" : `Show ${sampleNoise.size} technical columns`}</Button> : null}<Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
             </div>
             {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-[30rem]" persistentHorizontal={gridExpanded}>
-              <table className={`w-full text-left text-meta ${gridExpanded ? "min-w-max" : ""}`}>
-                <thead className="sticky top-0 z-10 bg-page"><tr>{gridColumns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-2 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-30 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+              <table className={`w-full text-left text-meta ${gridExpanded ? "min-w-max" : "table-fixed"}`}>
+                <thead className="sticky top-0 z-10 bg-page"><tr>{gridColumns.map((column, columnIndex) => <th key={column.name} scope="col" style={gridFitted && fittedWidths.size ? { width: `${fittedWidths.get(column.name) ?? 80}px`, overflowWrap: "break-word" } : gridFitted ? { overflowWrap: "break-word" } : undefined} title={gridFitted ? column.name + (column.unit ? ` (${column.unit})` : "") : undefined} className={`${gridFitted ? "align-bottom" : "whitespace-nowrap"} border-b border-line-strong px-1.5 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? `sticky left-0 z-30 bg-page shadow-[inset_-1px_0_0_var(--line)] ${gridExpanded ? "min-w-44" : ""}` : ""}`}>{column.name}{column.unit ? <span className="font-normal text-ink-3"> ({column.unit})</span> : null}</th>)}</tr></thead>
                 <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{gridColumns.map((column, columnIndex) => {
                   const raw = row[column.name];
                   const numeric = isNumericType(column.type);
                   const max = sampleShape.maxima.get(column.name) ?? 0;
                   let content: React.ReactNode = raw == null ? <span className="text-ink-3">-</span> : numeric && typeof raw === "number" ? <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span> : fmtCell(raw);
-                  if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
+                  if (raw != null && numeric && typeof raw === "number" && isIdColumn(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
                   const fillPct = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.min(100, (Math.abs(raw) / max) * 100) : 0;
-                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-[2px] bg-ink/30" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
+                  return <td key={column.name} className={`max-w-64 truncate whitespace-nowrap border-b border-line px-1.5 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : "relative"}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-[2px] bg-ink/30" style={{ width: `${fillPct}%` }} /> : null}{content}</td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
