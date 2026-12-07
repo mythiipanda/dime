@@ -80,7 +80,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          return <EvidenceTh numeric scope="col" key={metric_id} className="group/col min-w-36 border-b border-line px-2 pb-[5px] pt-2 sm:px-3" aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
+          return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col min-w-36 border-b border-line px-2 pb-[5px] pt-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-center justify-end gap-0.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
@@ -100,8 +100,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const share = cell?.value != null ? ranks[metric_id]?.[row.player_id] : undefined; return <EvidenceTd numeric key={metric_id} className="relative border-b border-line-soft px-2 py-[5px] sm:px-3">
-          {share != null && share > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] sm:inset-x-3"><span className="absolute inset-y-0 right-0 bg-ink opacity-30" style={{ width: `${share * 100}%` }} /></span> : null}
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; const share = cell?.value != null ? ranks[metric_id]?.[row.player_id] : undefined; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-[5px] sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
+          {share != null && share > 0 && sort?.id === metric_id ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] sm:inset-x-3"><span className="absolute inset-y-0 right-0 bg-ink opacity-30" style={{ width: `${share * 100}%` }} /></span> : null}
           {cell ? <div className="relative flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
