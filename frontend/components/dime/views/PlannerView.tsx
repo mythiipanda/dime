@@ -17,14 +17,13 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, type DataBarDomain } from "@/components/ds/DataBar";
 import { useScrollEdges } from "@/components/ds/ScrollRegion";
 import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
 const BASE_SEASON = "2026-27";
-const MINIMUM_CELL_FILL_SHARE = 0.1;
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 
 const EXCEPTION_LABELS: Record<string, string> = {
@@ -78,7 +77,7 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   );
 }
 
-function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: number }) {
+function SeasonSummary({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
   if (beyondCoverage) {
@@ -101,8 +100,8 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
       <DataBar
-        value={maxPay > 0 ? block.pay_after : null}
-        domain={[0, maxPay]}
+        value={block.pay_after}
+        domain={domain}
         tone="ink"
         size="dense"
         barClassName="opacity-60"
@@ -110,7 +109,8 @@ function SeasonSummary({ block, maxPay }: { block: ProjectionSeason; maxPay: num
         labelPosition="hidden"
         showScale
         format={formatMoney}
-        ariaLabel={`${block.season} payroll relative to peak projected payroll of ${formatMoney(maxPay)}`}
+        markers={block.lines ? [{ value: block.lines.cap, label: "cap" }] : []}
+        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(block.lines?.cap ?? 0)} salary cap`}
       />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
@@ -304,11 +304,17 @@ export default function PlannerView() {
         if (aMax !== bMax) return bMax - aMax;
         return a.player.localeCompare(b.player);
       });
-    let maxSalary = 0;
-    for (const row of rows) for (const cell of row.cells) if (cell && cell.salary > maxSalary) maxSalary = cell.salary;
-    return { seasons, rows, maxSalary, fillFloor: maxSalary * MINIMUM_CELL_FILL_SHARE };
+    return { seasons, rows };
   }, [projection]);
 
+  const payrollScaleMax = projection
+    ? Math.max(
+        1,
+        ...projection.seasons.map((season) => season.pay_after),
+        ...projection.seasons.flatMap((season) => season.lines ? [season.lines.apron2] : []),
+      )
+    : 1;
+  const payrollScaleDomain = [0, payrollScaleMax] as const;
   const editing = hydratedTeam === team;
   const signingAmount = Number(signAmount) * 1_000_000;
   const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
@@ -417,7 +423,7 @@ export default function PlannerView() {
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} maxPay={Math.max(...projection.seasons.map((s) => s.pay_after))} />
+              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} />
             ))}
           </div>
 
@@ -448,15 +454,8 @@ export default function PlannerView() {
                       <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
                     </td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`relative px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                        {cell && grid.maxSalary > 0 && cell.salary >= grid.fillFloor && (
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]"
-                            style={{ width: `${Math.min(100, (cell.salary / grid.maxSalary) * 100)}%` }}
-                          />
-                        )}
-                        <span className={`relative ${cell ? "font-semibold" : ""}`}>
+                      <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+                        <span className={cell ? "font-semibold" : ""}>
                           {cell ? formatMoney(cell.salary) : "-"}
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>

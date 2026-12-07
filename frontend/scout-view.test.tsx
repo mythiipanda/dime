@@ -48,7 +48,11 @@ test("scout rotation renders per-game points rather than season totals", async (
     });
     const row = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Jaylen Brown"));
     assert.ok(row, "Jaylen Brown rotation row renders");
-    assert.deepEqual(Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent), ["34.4", "28.7", "-"]);
+    const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent ?? "");
+    assert.equal(cells[0], "34.4");
+    assert.match(cells[1], /28\.7$/);
+    assert.equal(cells[2], "-");
+    assert.ok(row.querySelector('[role="meter"][aria-label="Jaylen Brown points per game"]'), "the PPG bar exposes its meter scale");
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
