@@ -183,14 +183,6 @@ type ProjectionMetric = {
   strong?: boolean;
 };
 
-function uncoveredSeasonSummary(season: ProjectionSeason): string {
-  const parts: string[] = [];
-  const payroll = seasonPayroll(season);
-  if (Number.isFinite(payroll)) parts.push(`payroll ${formatMoney(payroll)}`);
-  if (typeof season.roster_after === "number" && Number.isFinite(season.roster_after)) parts.push(`${season.roster_after} roster slots`);
-  return parts.length ? `${seasonLabel(season)} ${parts.join(", ")}` : seasonLabel(season);
-}
-
 type SeasonNotice = { key: string; text: string; tone: string };
 type ValidationCheckRow = { key: string; label: string; tone: "red" | "orange" | "neutral"; text: string; alert?: boolean };
 
@@ -214,8 +206,6 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
     { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange")},
     { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
   ];
-  const uncoveredSeasons = seasons.filter(season => !season.lines);
-  const columnSeasons = uncoveredSeasons.length === seasons.length ? seasons : seasons.filter(season => season.lines);
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
       <table className="w-full min-w-[520px] table-fixed border-collapse text-meta">
@@ -225,16 +215,16 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
-            {columnSeasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
+            {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-              {season.lines ? <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span> : null}
+              <span className={`mt-0.5 block font-normal ${season.lines ? "text-ink-3" : "text-orange"}`}>{seasonLinesLabel(season)}</span>
             </th>)}
           </tr>
         </thead>
         <tbody>
           {metrics.map(metric => <tr key={metric.label}>
             <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
-            {columnSeasons.map((season, index) => {
+            {seasons.map((season, index) => {
               const tone = metric.tone?.(season) ?? (metric.strong ? "text-ink" : "text-ink-2");
               return <td key={`${metric.label}-${seasonLabel(season)}-${index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(season)}</td>;
             })}
@@ -242,7 +232,6 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
         </tbody>
       </table>
     </div>
-    {uncoveredSeasons.length && uncoveredSeasons.length < seasons.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Line math unavailable beyond projection coverage: {uncoveredSeasons.map(uncoveredSeasonSummary).join("; ")}.</p> : null}
   </div>;
 }
 
