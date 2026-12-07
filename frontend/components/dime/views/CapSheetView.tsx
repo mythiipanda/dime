@@ -885,20 +885,22 @@ export default function CapSheetView({
                       payrollPartial(yearTotals(sheet.season));
                     return (
                       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
-                        {(
-                          [
-                            ["Tax", state.over_tax],
-                            ["First apron", state.over_apron1],
-                            ["Second apron", state.over_apron2],
-                          ] as const
-                        ).map(([label, over]) => (
-                          <span key={label} className="flex items-center gap-1.5">
-                            <span className="text-ink-3">{label}</span>
-                            <StatusPill tone={over ? "red" : "green"}>
-                              {over ? "over" : "under"}
-                            </StatusPill>
-                          </span>
-                        ))}
+                        <div className="flex items-center divide-x divide-line">
+                          {(
+                            [
+                              ["Tax", state.over_tax],
+                              ["First apron", state.over_apron1],
+                              ["Second apron", state.over_apron2],
+                            ] as const
+                          ).map(([label, over]) => (
+                            <span key={label} className="flex items-center gap-1.5 px-3 first:pl-0">
+                              <span className="text-ink-2">{label}</span>
+                              <StatusPill tone={over ? "red" : "green"}>
+                                {over ? "over" : "under"}
+                              </StatusPill>
+                            </span>
+                          ))}
+                        </div>
                         {estimated && (
                           <span className="text-ink-3">
                             Screening estimate from the salary ledger; not a
