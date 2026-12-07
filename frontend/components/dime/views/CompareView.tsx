@@ -208,7 +208,6 @@ function PairedMetricBars({
   leaderIndex,
   tied,
   emphasis,
-  format,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
@@ -216,13 +215,11 @@ function PairedMetricBars({
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
-  format: (value: number) => string;
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
-        const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
         return (
           <Fragment key={index}>
             <DataBar
@@ -234,7 +231,6 @@ function PairedMetricBars({
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
-              barClassName={dimmed ? "opacity-40" : undefined}
               className="w-full"
               labelPosition="hidden"
             />
@@ -242,11 +238,6 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <span aria-hidden="true" className="flex justify-between pt-0.5 text-meta tabular-nums leading-none text-ink-3">
-        <span>{format(domain[0])}</span>
-        <span>{format(domain[1])}</span>
-      </span>
-      <span aria-hidden="true" />
     </div>
   );
 }
@@ -624,7 +615,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
-                                  format={metric.fmt}
                                 />
                               </td>
                             </tr>
@@ -804,7 +794,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
                           emphasis={metric.primary}
-                          format={metric.fmt}
                         />
                       </td>
                     </tr>
