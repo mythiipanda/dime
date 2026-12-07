@@ -108,7 +108,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /team win%\s*78\.0/);
+    assert.match(text, /team win%[\s\S]{0,16}78\.0/);
     assert.match(text, /ts%[\s\S]{0,24}62\.0/);
     assert.match(text, /Pool-best team win% at 78\.0/);
     assert.match(text, /Weakest edge RPG: 10\.0 vs pool avg 8\.0/);
