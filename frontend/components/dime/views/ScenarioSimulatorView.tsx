@@ -339,7 +339,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red" });
   if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange" });
   if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3" });
-  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 px-3 py-1.5">
+  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 py-1.5">
     <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.alert ? "text-red" : "text-ink-3"}`}>
       {check.label}
     </span>
@@ -356,14 +356,14 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
         <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.label === "needs attention" ? "bg-orange-tint text-orange" : badge.className}`}>{badge.label}</span>
       </span>
     </div>
-    {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line-soft bg-inset px-3 py-2.5">
+    {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-y border-line-soft py-2.5">
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
       <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">Trade evaluator</span>
       <p className="min-w-0 text-ui font-semibold text-ink">{evaluatorOutcome}</p>
     </div>}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {checks.length ? <section aria-label="Validation" className="mt-3 overflow-hidden rounded-control border border-line-soft">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-inset px-3 py-1.5">
+    {checks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
           {counts.map(entry => <span key={entry.label} className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold text-ink-2">
@@ -372,17 +372,17 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
           </span>)}
         </span>
       </div>
-      <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft">
+      <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-y border-line-soft">
         {visibleChecks.map(checkRow)}
       </ul>
-      {overflowChecks.length ? <details className="border-t border-line-soft">
-        <summary className="cursor-pointer list-none px-3 py-1.5 text-meta font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">Show {overflowChecks.length} more</summary>
-        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-t border-line-soft">
+      {overflowChecks.length ? <details>
+        <summary className="cursor-pointer list-none py-1.5 text-meta font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">Show {overflowChecks.length} more</summary>
+        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-y border-line-soft">
           {overflowChecks.map(checkRow)}
         </ul>
       </details> : null}
     </section> : null}
-    {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
+    {trade && rows.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2.5 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
       {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
       <div className="mt-2 space-y-1">
@@ -394,9 +394,9 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       </div>
     </div></details> : null}
     {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
-    {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">Projection response contains malformed season rows; this step is not fully evaluated.</p> : null}
+    {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">The projection returned incomplete season data; this step is not fully evaluated.</p> : null}
     {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
-    {disclosures.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
+    {disclosures.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
   </article>;
 }
 
@@ -433,6 +433,7 @@ export default function ScenarioSimulatorView() {
   const [exception, setException] = useState<string>("cap_room");
   const [service, setService] = useState("4");
   const [stretch, setStretch] = useState(false);
+  const [tradeDraftReset, setTradeDraftReset] = useState(0);
   const [writer] = useState(() => new ScenarioWorkspaceWriter());
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
   const simulationSeq = useRef(0);
@@ -453,7 +454,7 @@ export default function ScenarioSimulatorView() {
     void fetchOwnedObject(objectParam).then(object => {
       if (cancelled) return;
       if (!object || object.kind !== "cap_scenario" || !validScenarioPayload(object.payload)) {
-        setLoadError("This scenario object is not editable from this browser. Open it from the browser that created or forked it.");
+        setLoadError("This scenario can't be edited from this browser. Open it from the browser that created or forked it.");
         setHydrated(true);
         return;
       }
@@ -542,14 +543,14 @@ export default function ScenarioSimulatorView() {
   function addMove() {
     setFormError(null);
     if (unitCount >= 3) {
-      setFormError("This beta simulator evaluates at most three sequential transactions. Remove or reorder an existing move first.");
+      setFormError("This simulator evaluates at most three sequential transactions. Remove or reorder an existing move first.");
       return;
     }
     if (moveType === "trade") {
       const out = outgoing;
       const inn = incoming;
       if (!out.length || !inn.length) {
-        setFormError("A trade needs at least one outgoing and one incoming player so the existing legality tools can evaluate both sides.");
+        setFormError("A trade needs at least one outgoing and one incoming player.");
         return;
       }
       if (partner === team) {
@@ -565,11 +566,12 @@ export default function ScenarioSimulatorView() {
       applyMoves([...moves, ...tradeMoves], nextGroups);
       setOutgoing([]);
       setIncoming([]);
+      setTradeDraftReset(current => current + 1);
       return;
     }
     const name = player.trim();
     if (!name) {
-      setFormError("Enter the player name exactly as it appears in Dime's warehouse.");
+      setFormError("Enter the player's full name as shown in Dime.");
       return;
     }
     if (moveType === "waive") {
@@ -616,10 +618,10 @@ export default function ScenarioSimulatorView() {
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
-    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Pinning…" : "Share"}</Button></div>} />
+    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Pinned snapshot link" /></div>}
-    {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share pin did not complete. The workspace object is unchanged; try again.</p>}
+    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
+    {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
@@ -638,12 +640,12 @@ export default function ScenarioSimulatorView() {
               <div>
                 <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
-                <PlayerSearch id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+                <PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
               <div>
                 <FieldLabel><TeamDot team={partner} />Players {team} receives</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
-                <PlayerSearch id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+                <PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
               </div>
             </div>}
             {moveType !== "trade" && <div className="space-y-3">
@@ -663,10 +665,10 @@ export default function ScenarioSimulatorView() {
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+            <Button variant="accent" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
-        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-control bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
+        {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
         {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}
