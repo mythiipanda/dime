@@ -173,6 +173,25 @@ function useOverflowEdges(ref: React.RefObject<HTMLDivElement | null>) {
   return edges;
 }
 
+function useVerticalOverflowEdges(ref: React.RefObject<HTMLDivElement | null>, version: number) {
+  const [edges, setEdges] = useState({ top: false, bottom: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => {
+      const next = { top: el.scrollTop > 1, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 1 };
+      setEdges(current => current.top === next.top && current.bottom === next.bottom ? current : next);
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    Array.from(el.children).forEach(child => observer.observe(child));
+    return () => { el.removeEventListener("scroll", update); observer.disconnect(); };
+  }, [ref, version]);
+  return edges;
+}
+
 function TableScrollRegion({ label, maxHeight, persistentHorizontal = false, children }: { label: string; maxHeight: string; persistentHorizontal?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const edges = useOverflowEdges(ref);
@@ -254,7 +273,8 @@ export default function WarehouseView() {
     return detail.columns.filter(column => `${column.name} ${column.type} ${column.unit ?? ""}`.toLowerCase().includes(q));
   }, [detail, query]);
   const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
-  const listMaxRows = useMemo(() => visibleTables.reduce((max, table) => Math.max(max, table.row_count), 0), [visibleTables]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listEdges = useVerticalOverflowEdges(listRef, visibleTables.length);
   const sampleShape = useMemo(() => {
     if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
     const maxima = new Map<string, number>();
@@ -353,21 +373,24 @@ export default function WarehouseView() {
 
     {catalogState.status === "error" ? <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : catalogState.status === "loading" ? <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[288px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className="flex flex-col lg:flex-row lg:items-start">
-      <aside className="max-h-[36dvh] w-full shrink-0 overflow-y-auto overscroll-contain border-b border-line lg:sticky lg:top-0 lg:max-h-[calc(100dvh-13rem)] lg:w-72 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
-        <div className="space-y-0.5 py-3 text-meta text-ink-2">
-          <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
-          <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
+      <aside className="relative w-full shrink-0 border-b border-line lg:sticky lg:top-0 lg:w-72 lg:border-b-0 lg:pr-4" aria-label="Warehouse tables">
+        <div ref={listRef} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="max-h-[36dvh] overflow-y-auto overscroll-contain lg:max-h-[calc(100dvh-13rem)]">
+          <div className="space-y-0.5 py-3 text-meta text-ink-2">
+            <div>{silverLayer ? `${silverLayer.table_count} silver tables` : "Silver layer unavailable"}</div>
+            <div>{goldLayer?.available ? `${goldLayer.table_count} gold tables` : "No published gold tables"}</div>
+          </div>
+          {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
+            const active = table.name === selected;
+            return <li key={table.name}>
+              <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-11 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
+                <span className="relative block min-w-0 break-all font-mono text-meta font-semibold leading-snug text-ink" title={table.name}>{table.name}</span>
+                <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
+              </button>
+            </li>;
+          })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
         </div>
-        {visibleTables.length ? <ul className="pb-3">{visibleTables.map(table => {
-          const active = table.name === selected;
-          return <li key={table.name}>
-            <button type="button" onClick={() => selectTable(table.name)} aria-current={active ? "true" : undefined} className={`relative flex min-h-11 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2 text-left transition-colors duration-150 ${active ? "bg-hover" : "hover:bg-hover/60"}`}>
-              {listMaxRows > 0 && table.row_count > 0 ? <span aria-hidden="true" className="absolute bottom-0 right-0 h-[2px] bg-accent/60" style={{ width: `${Math.max(2, (table.row_count / listMaxRows) * 100)}%` }} /> : null}
-              <span className="relative block min-w-0 break-all font-mono text-meta font-semibold leading-snug text-ink" title={table.name}>{table.name}</span>
-              <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
-            </button>
-          </li>;
-        })}</ul> : <div className="px-4 py-8"><DataState tone="absent" label={layer === "gold" ? "No gold tables are present" : "No tables match this search"} detail={layer === "gold" ? "This warehouse does not include a published gold layer." : undefined} /></div>}
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-gradient-to-b from-page to-transparent transition-opacity duration-200 ${listEdges.top ? "opacity-100" : "opacity-0"}`} />
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-page via-page/85 to-transparent transition-opacity duration-200 ${listEdges.bottom ? "opacity-100" : "opacity-0"}`} />
       </aside>
 
       <div className="min-w-0 flex-1 lg:border-l">
