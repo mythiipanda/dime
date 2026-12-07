@@ -15,7 +15,6 @@ const REPO_URL = "https://github.com/mythiipanda/dime";
 const NAV_LINKS = [
   { href: "#capabilities", label: "Capabilities" },
   { href: "#agent", label: "Agent" },
-  { href: "#warehouse", label: "Warehouse" },
   { href: "#quickstart", label: "Quickstart" },
 ] as const;
 
