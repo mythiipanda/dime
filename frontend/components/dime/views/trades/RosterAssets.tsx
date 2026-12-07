@@ -95,46 +95,51 @@ export function RosterAssets({
                 </span>
               </div>
             )}
-            {roster.players.map((player) => {
-            const picked = pkg.players.includes(player.name);
-            return (
-              <button
-                key={player.name}
-                className={`${playerButton} group relative text-ink`}
-                style={picked ? pickedRowStyle : undefined}
-                aria-pressed={picked}
-                title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
-                draggable
-                onDragStart={(event) => onAssetDrag(event, player.name)}
-                onClick={() =>
-                  picked
-                    ? removeItem(side, "player", player.name)
-                    : addPlayer(side, player.name)
-                }
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Headshot
-                    id={playerIds[normalizePlayerName(player.name)]}
-                    name={player.name}
-                    team={abbr}
-                    shape="row"
-                  />
-                  <span className="truncate font-medium">{player.name}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
-                  <span className="w-14 text-right text-meta tabular-nums text-ink-2">
-                    {money(player.salary)}
+            <div className="relative">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-[100px] z-10 w-36">
+                <span className="absolute inset-y-0 left-1/2 w-px bg-line-soft" />
+              </div>
+              {roster.players.map((player) => {
+              const picked = pkg.players.includes(player.name);
+              return (
+                <button
+                  key={player.name}
+                  className={`${playerButton} group relative text-ink`}
+                  style={picked ? pickedRowStyle : undefined}
+                  aria-pressed={picked}
+                  title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
+                  draggable
+                  onDragStart={(event) => onAssetDrag(event, player.name)}
+                  onClick={() =>
+                    picked
+                      ? removeItem(side, "player", player.name)
+                      : addPlayer(side, player.name)
+                  }
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Headshot
+                      id={playerIds[normalizePlayerName(player.name)]}
+                      name={player.name}
+                      team={abbr}
+                      shape="row"
+                    />
+                    <span className="truncate font-medium">{player.name}</span>
                   </span>
-                  {picked ? (
-                    <Check aria-hidden="true" className={`size-4 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} />
-                  ) : (
-                    <Plus aria-hidden="true" className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  )}
-                </span>
-              </button>
-            );
-            })}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
+                    <span className="w-14 text-right text-meta tabular-nums text-ink-2">
+                      {money(player.salary)}
+                    </span>
+                    {picked ? (
+                      <Check aria-hidden="true" className={`size-4 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} />
+                    ) : (
+                      <Plus aria-hidden="true" className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                    )}
+                  </span>
+                </button>
+              );
+              })}
+            </div>
           </ScrollRegion>
         )}
         {roster?.state === "ready" && roster.picks.length > 0 && (
