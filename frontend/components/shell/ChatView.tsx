@@ -112,7 +112,7 @@ function InFlightNotice() {
 function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefresh: () => void }) {
   return (
     <div className="pending-run-notice" style={{ width: "min(920px, calc(100% - 48px))" }}>
-      <span role="status">This run is still executing on the server — the answer will appear here when complete</span>
+      <span role="status">This answer is still being prepared — it will appear here when it's ready</span>
       <button type="button" className="pending-run-refresh" disabled={checking} onClick={onRefresh}>{checking ? "Checking…" : "Check now"}</button>
     </div>
   );
