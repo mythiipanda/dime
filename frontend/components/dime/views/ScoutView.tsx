@@ -640,7 +640,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         <TeamColorDot abbrev={edgeTeams.b.abbrev} />
                         {edgeTeams.b.abbrev}
                       </p>
-                      <p className="text-meta tabular-nums text-ink-3">{edgeTeams.a.record} · {edgeTeams.b.record}</p>
                     </div>
                     {edgeGap != null ? (
                       <div className="flex flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-left sm:text-right">
@@ -653,17 +652,20 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     ) : null}
                   </div>
                   <div className="mt-2">
-                    <div className="grid grid-cols-1 items-end gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                      <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
-                      <div className="relative h-5 border-b border-line text-meta tabular-nums text-ink-3" aria-hidden="true">
-                        <span className="absolute left-0">{edgeScaleMin}</span>
-                        {edgeZeroPct > 0 && edgeZeroPct < 100 ? <span className="absolute -translate-x-1/2" style={{ left: `${edgeZeroPct}%` }}>0</span> : null}
-                        <span className="absolute right-0">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
-                      </div>
-                    </div>
-                    <div className="mt-2 grid gap-2">
+                    <div className="grid gap-2">
                       <EdgeNetRow side={edgeTeams.a} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
                       <EdgeNetRow side={edgeTeams.b} scaleMin={edgeScaleMin} scaleMax={edgeScaleMax} />
+                    </div>
+                    <div className="mt-1 grid grid-cols-1 items-start gap-x-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                      <p className="hidden text-meta font-bold uppercase tracking-wide text-ink-3 sm:block">Net rating</p>
+                      <div className="relative h-5 text-meta tabular-nums text-ink-3" aria-hidden="true">
+                        <span className="absolute left-0 top-0 h-1.5 w-px bg-line-strong" />
+                        <span className="absolute right-0 top-0 h-1.5 w-px bg-line-strong" />
+                        {edgeZeroPct > 0 && edgeZeroPct < 100 ? <span className="absolute top-0 h-1.5 w-px bg-line-strong" style={{ left: `${edgeZeroPct}%` }} /> : null}
+                        <span className="absolute left-0 top-1.5">{edgeScaleMin}</span>
+                        {edgeZeroPct > 8 && edgeZeroPct < 92 ? <span className="absolute top-1.5 -translate-x-1/2" style={{ left: `${edgeZeroPct}%` }}>0</span> : null}
+                        <span className="absolute right-0 top-1.5">{edgeScaleMax > 0 ? `+${edgeScaleMax}` : edgeScaleMax}</span>
+                      </div>
                     </div>
                   </div>
                   <div className="mt-3 grid gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-2 lg:grid-cols-4">
