@@ -278,8 +278,9 @@ test("scenario simulator qualifies a clean league-baseline trade when scenario e
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     assert.match(host.textContent!, /needs attention/);
     assert.match(host.textContent!, /Legal at the league baseline; scenario evaluation needs attention/);
-    const validationDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Validation"));
-    assert.equal(validationDetails?.hasAttribute("open"), false);
+    const validationSection = [...host.querySelectorAll("section")].find(node => node.textContent?.includes("Validation"));
+    assert.ok(validationSection);
+    assert.match(validationSection.textContent!, /first apron hard cap prohibits the transaction/);
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
