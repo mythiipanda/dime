@@ -96,7 +96,7 @@ export function RosterAssets({
                   <span className="truncate font-medium">{player.name}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-16" />
+                  <DataBar value={Math.sqrt(player.salary)} domain={[0, Math.sqrt(sharedMaxSalary)]} anchor="right" tone="team" team={abbr} className="w-24" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
                   <span className="text-meta tabular-nums text-ink-2">
                     {money(player.salary)}
                   </span>
