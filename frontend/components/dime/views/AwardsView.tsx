@@ -407,10 +407,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
             {columns.map((stat) => <span key={stat} className="text-right text-meta font-bold text-ink-3">{stat}</span>)}
-            <span className="flex min-w-0 flex-col" aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}>
-              <span className="text-right text-meta font-bold text-ink-3">Projection</span>
-              <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="mt-1.5 w-full" />
-            </span>
+            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
           <LadderRow
             candidate={leader}
@@ -431,6 +428,12 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               />
             ))}
           </section>
+          <div
+            className="hidden grid-cols-[1.25rem_2.5rem_minmax(14rem,1fr)_repeat(3,6.5rem)_11rem] gap-x-3 px-1 pb-1 lg:grid"
+            aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
+          >
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-7 w-full" />
+          </div>
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
