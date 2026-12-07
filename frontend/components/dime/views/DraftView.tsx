@@ -138,27 +138,26 @@ const draftWorkspaceCss = `
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(51) td:nth-child(3)::before {
   content: "Ranks 51-60";
 }
+.draft-board-tiers table[aria-label$="prospect board"] thead tr th:first-child::after {
+  content: "Compare";
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: 400;
+  white-space: nowrap;
+}
 @media (min-width: 768px) {
   .draft-board-tiers table[aria-label$="prospect board"] thead tr th:first-child,
   .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child {
-    width: 32px;
     padding-left: 6px;
     padding-right: 0;
+  }
+  .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child {
+    width: 32px;
   }
   .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child label {
     width: 24px;
     height: 24px;
-  }
-  .draft-board-tiers table[aria-label$="prospect board"] tbody input[type="checkbox"] {
-    opacity: 0.4;
-  }
-  .draft-board-tiers table[aria-label$="prospect board"] tbody tr:hover input[type="checkbox"],
-  .draft-board-tiers table[aria-label$="prospect board"] tbody input[type="checkbox"]:checked,
-  .draft-board-tiers table[aria-label$="prospect board"] tbody input[type="checkbox"]:focus-visible {
-    opacity: 1;
-  }
-  .draft-board-tiers table[aria-label$="prospect board"] tbody input[type="checkbox"]:disabled:not(:checked) {
-    opacity: 0.2;
   }
 }
 `;
