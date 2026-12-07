@@ -2,7 +2,7 @@ name: Deploy landing to Pages
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - "site/**"
       - ".github/workflows/deploy-landing-pages.yml"

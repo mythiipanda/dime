@@ -174,6 +174,42 @@ export function useTooltipPosition({
   onPosition: (side: TooltipSide) => void;
   pointer: ReturnType<typeof useTooltipPointer>;
 }) {
+  const tooltipPositionState = useTooltipPositionState({
+    open, anchor, floatingRef,
+    arrowRef, anchorPoint, followCursor,
+    side, align, sideOffset,
+    onDismiss, onPosition, pointer,
+  });
+  useTooltipPositionUpdates(tooltipPositionState);
+}
+
+function useTooltipPositionState({
+  open,
+  anchor,
+  floatingRef,
+  arrowRef,
+  anchorPoint,
+  followCursor,
+  side,
+  align,
+  sideOffset,
+  onDismiss,
+  onPosition,
+  pointer,
+}: {
+  open: boolean;
+  anchor: TooltipAnchor | null;
+  floatingRef: RefObject<HTMLSpanElement | null>;
+  arrowRef?: RefObject<SVGSVGElement | null>;
+  anchorPoint?: TooltipPoint;
+  followCursor: boolean;
+  side: TooltipSide;
+  align: TooltipAlign;
+  sideOffset?: number;
+  onDismiss: () => void;
+  onPosition: (side: TooltipSide) => void;
+  pointer: ReturnType<typeof useTooltipPointer>;
+}) {
   const { cursor, onMove } = pointer;
   const preferred: Placement = align === "center" ? side : `${side}-${align}`;
   const cursorSide = useRef<Placement | null>(null);
@@ -182,7 +218,7 @@ export function useTooltipPosition({
   }, [open, preferred]);
   const frame = useRef<number | null>(null);
   const version = useRef(0);
-  const update = useRef<() => void>(() => {});
+  const update = useRef<() => void>(() => { });
   const schedule = useCallback(() => {
     // Invalidate older async calculations as soon as new geometry is requested.
     version.current++;
@@ -200,8 +236,25 @@ export function useTooltipPosition({
   }, [onMove, schedule]);
   const pointX = anchorPoint?.x;
   const pointY = anchorPoint?.y;
+  return {
+    open, anchor, floatingRef,
+    arrowRef, followCursor, sideOffset,
+    onDismiss, onPosition, cursor,
+    preferred, cursorSide, frame,
+    version, update, schedule,
+    pointX, pointY,
+  };
+}
 
-  // Latest committed inputs are read without recreating observers for every period/content update.
+function useTooltipPositionUpdates(state: ReturnType<typeof useTooltipPositionState>) {
+  const {
+    open, anchor, floatingRef,
+    arrowRef, followCursor, sideOffset,
+    onDismiss, onPosition, cursor,
+    preferred, cursorSide, frame,
+    version, update, schedule,
+    pointX, pointY,
+  } = state;
   useLayoutEffect(() => {
     update.current = () => {
       const floating = floatingRef.current;
@@ -211,14 +264,14 @@ export function useTooltipPosition({
       const virtual = Boolean(currentCursor) || pointX !== undefined || pointY !== undefined;
       const reference: Element | VirtualElement = virtual
         ? {
-            contextElement: anchor,
-            getBoundingClientRect: () => {
-              const rect = anchor.getBoundingClientRect();
-              const x = currentCursor?.x ?? rect.left + rect.width * (pointX ?? 0.5);
-              const y = currentCursor?.y ?? rect.top + rect.height * (pointY ?? 0.5);
-              return { x, y, left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
-            },
-          }
+          contextElement: anchor,
+          getBoundingClientRect: () => {
+            const rect = anchor.getBoundingClientRect();
+            const x = currentCursor?.x ?? rect.left + rect.width * (pointX ?? 0.5);
+            const y = currentCursor?.y ?? rect.top + rect.height * (pointY ?? 0.5);
+            return { x, y, left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
+          },
+        }
         : anchor;
       const arrowElement = arrowRef?.current ?? null;
       void computePosition(reference, floating, {
@@ -306,7 +359,6 @@ export function useTooltipPosition({
     onPosition,
     cursor,
   ]);
-
   useLayoutEffect(() => {
     const floating = floatingRef.current;
     if (!open || !anchor || !floating) return;
@@ -324,7 +376,6 @@ export function useTooltipPosition({
       frame.current = null;
     };
   }, [open, anchor, floatingRef, followCursor, onDismiss, schedule, cursor]);
-
   useLayoutEffect(
     () => () => {
       version.current++;
