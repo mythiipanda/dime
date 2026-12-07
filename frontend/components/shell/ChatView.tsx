@@ -195,6 +195,17 @@ export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinkin
   );
 }
 
+function scrollToArtifactAnchor(anchorId: string) {
+  const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
+  if (!(target instanceof HTMLElement)) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  target.classList.remove("anchor-flash");
+  void target.offsetWidth;
+  target.classList.add("anchor-flash");
+  window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+}
+
 export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
@@ -308,10 +319,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const liveWorking = !!chat.live && !chat.live.done;
   const stripVisible = hasArtifacts && !panelOpen && !overlayOpen;
   useEffect(() => {
-    if (!wide) {
-      if (railNavOpen) setRailNavOpen(false);
-      return;
-    }
+    if (!wide) { if (railNavOpen) setRailNavOpen(false); return; }
     if (overlayOpen) setOverlayOpen(false);
   }, [wide, overlayOpen, railNavOpen]);
   const closeRails = () => {
@@ -329,14 +337,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   }, [panelOpen, overlayOpen, entries.length]);
   const navigateToArtifact = (anchorId: string) => {
     setOverlayOpen(false);
-    const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
-    if (!(target instanceof HTMLElement)) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-    target.classList.remove("anchor-flash");
-    void target.offsetWidth;
-    target.classList.add("anchor-flash");
-    window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+    scrollToArtifactAnchor(anchorId);
   };
   const openRail = () => {
     if (wide) {
