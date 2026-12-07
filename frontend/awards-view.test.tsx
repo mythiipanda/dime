@@ -136,9 +136,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const runnerUpRow = playerLine.parentElement?.parentElement;
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
-    const scaleText = leaderRow.textContent ?? "";
-    assert.ok(scaleText.includes("1.05") && scaleText.includes("1.42"), "the leader bar carries the shared projection endpoints directly with its track");
-    assert.equal(chasePack?.textContent?.includes("1.05"), false, "the scale annotation appears once with the leader bar instead of repeating through the chase pack");
+    const scaleAxis = host.querySelector<HTMLElement>('[aria-label^="Projection scale from"]');
+    assert.ok(scaleAxis, "one shared projection axis headers the whole ladder");
+    assert.ok(scaleAxis.textContent?.includes("1.05") && scaleAxis.textContent?.includes("1.42"), "the shared axis carries the projection domain endpoints");
+    assert.equal((leaderRow.textContent ?? "").includes("1.05"), false, "no row bar repeats the scale annotation");
+    assert.equal(chasePack?.textContent?.includes("1.05"), false, "the scale annotation appears once above the ladder instead of repeating through the rows");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
