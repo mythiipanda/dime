@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { TextField } from "@/components/ds/TextField";
 
 const PAGE_SIZE = 25;
+const PRIORITY_COLUMN_COUNT = 8;
 const LAYERS = ["all", "silver", "gold"] as const;
 type LayerFilter = typeof LAYERS[number];
 
@@ -171,6 +172,7 @@ export default function WarehouseView() {
   const [attempt, setAttempt] = useState(0);
   const [shotPlayer, setShotPlayer] = useState("");
   const [showTechnical, setShowTechnical] = useState(false);
+  const [showAllColumns, setShowAllColumns] = useState(false);
 
   useEffect(() => {
     const handoff = consumeWarehouseShotHandoff();
@@ -252,6 +254,11 @@ export default function WarehouseView() {
     const visible = ordered.filter(column => !sampleNoise.has(column.name));
     return visible.length ? visible : ordered;
   }, [detail, sampleShape.playerNameCol, sampleNoise, showTechnical]);
+  const gridColumns = useMemo(() => {
+    if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
+    return sampleColumns.slice(0, PRIORITY_COLUMN_COUNT);
+  }, [sampleColumns, showAllColumns]);
+  const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const goldLayer = catalog?.layers.gold;
   const silverLayer = catalog?.layers.silver;
   const offset = detail?.offset ?? page * PAGE_SIZE;
@@ -263,6 +270,7 @@ export default function WarehouseView() {
     setSeason("");
     setPage(0);
     setShowTechnical(false);
+    setShowAllColumns(false);
   };
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
@@ -332,13 +340,13 @@ export default function WarehouseView() {
         {detail ? <div className="border-t border-line px-4 py-5 lg:px-5">
           <section aria-labelledby="warehouse-sample-heading">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{sampleColumns.length} of {detail.columns.length} columns</span></div>
-              <div className="flex items-center gap-2">{sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={() => setShowTechnical(value => !value)}>{showTechnical ? "Hide technical columns" : `Show ${sampleNoise.size} technical columns`}</Button> : null}<Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
+              <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns</span></div>
+              <div className="flex items-center gap-2">{sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={() => setShowAllColumns(value => !value)}>{showAllColumns ? `Show ${PRIORITY_COLUMN_COUNT} priority columns` : `Show all ${sampleColumns.length} columns`}</Button> : null}{sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={() => setShowTechnical(value => !value)}>{showTechnical ? "Hide technical columns" : `Show ${sampleNoise.size} technical columns`}</Button> : null}<Button variant="quiet" size="sm" disabled={!canPrevious} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft width={13} height={13} /> Previous</Button><span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span><Button variant="quiet" size="sm" disabled={!canNext} onClick={() => setPage(value => value + 1)}>Next <ChevronRight width={13} height={13} /></Button></div>
             </div>
-            {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-[30rem]" persistentHorizontal>
-              <table className="w-full min-w-max text-left text-meta">
-                <thead className="sticky top-0 z-10 bg-page"><tr>{sampleColumns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-2 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-30 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
-                <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{sampleColumns.map((column, columnIndex) => {
+            {detail.rows.length ? <TableScrollRegion label={`${detail.table} sample rows`} maxHeight="max-h-[30rem]" persistentHorizontal={gridExpanded}>
+              <table className={`w-full text-left text-meta ${gridExpanded ? "min-w-max" : ""}`}>
+                <thead className="sticky top-0 z-10 bg-page"><tr>{gridColumns.map((column, columnIndex) => <th key={column.name} scope="col" className={`whitespace-nowrap border-b border-line-strong px-2 py-2 font-mono font-normal text-ink-2 ${isNumericType(column.type) ? "text-right" : "text-left"} ${columnIndex === 0 ? "sticky left-0 z-30 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`}>{column.name}{column.unit ? <span className="ml-1 font-normal text-ink-3">({column.unit})</span> : null}</th>)}</tr></thead>
+                <tbody>{detail.rows.map((row, rowIndex) => <tr key={`${offset}-${rowIndex}`} className="hover:bg-hover/60">{gridColumns.map((column, columnIndex) => {
                   const raw = row[column.name];
                   const numeric = isNumericType(column.type);
                   const max = sampleShape.maxima.get(column.name) ?? 0;
