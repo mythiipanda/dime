@@ -128,7 +128,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   const pill = (pos: number, color: string | null, abbr: string, value: string, side: "above" | "below", leader: boolean) => (
     <span
       aria-hidden
-      className={`absolute flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-sm bg-inset px-1.5 py-0.5 text-meta leading-none tabular-nums shadow-hairline ${
+      className={`absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap px-1 py-0.5 text-meta leading-none tabular-nums ${
         side === "above" ? "bottom-[calc(50%+5px)]" : "top-[calc(50%+5px)]"
       }`}
       style={{ left: `${pos}%` }}
@@ -198,7 +198,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               </div>
               <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
                 {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
-                  <span className="inline-flex items-center gap-1.5 rounded-sm bg-inset px-1.5 py-0.5 text-meta tabular-nums leading-none">
+                  <span className="inline-flex items-center gap-1.5 px-0.5 py-0.5 text-meta tabular-nums leading-none">
                     <TeamDot abbr={leaderAbbr} />
                     <span className="font-bold text-ink">{leaderAbbr}</span>
                     <span className="font-bold text-ink">{`+${compact1(Math.abs(edge))}`}</span>
@@ -318,7 +318,7 @@ function slateStaleness(dateIso: string): string | null {
   if (Number.isNaN(slate)) return null;
   const days = Math.floor((Date.now() - slate) / 86400000);
   if (days <= 2) return null;
-  return `warehouse snapshot ${days} days behind today`;
+  return `slate data is ${days} days behind today`;
 }
 
 function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
@@ -436,7 +436,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     setError(null);
     fetch(`${BACKEND}${apiPath("/matchups")}`)
       .then((response) => {
-        if (!response.ok) throw new Error(`matchups request failed (${response.status})`);
+        if (!response.ok) throw new Error("Matchups are unavailable right now.");
         return response.json();
       })
       .then((value: MatchupsResponse) => {
@@ -462,7 +462,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "matchups unavailable");
+        setError(err instanceof Error && err.message.includes("unavailable") ? err.message : "Matchups are unavailable right now. Check your connection and try again.");
         setData(null);
         setLoading(false);
       });
