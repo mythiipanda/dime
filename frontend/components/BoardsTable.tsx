@@ -105,6 +105,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           {cell ? <div className="relative flex items-center justify-end gap-1"><BoardValue cell={cell} metric={metric} column={column} player={row.name} />{ranks[metric_id]?.[row.player_id] === 1 && <BestAnnotation />}</div> : <span className="text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
+      <tfoot><tr><td colSpan={board.columns.length + 1} className="px-2 pb-1 pt-2 text-meta text-ink-3 sm:px-3"><span className="inline-flex items-center gap-1 align-middle"><span aria-hidden="true" className="size-1.5 rotate-45 bg-ink-2" /><span className="font-medium text-ink-2">Best</span></span> marks the top-ranked value in each column.</td></tr></tfoot>
     </table>
   </div>
   {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
