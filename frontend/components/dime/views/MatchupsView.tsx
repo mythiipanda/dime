@@ -122,10 +122,6 @@ function teamTag(abbr: string) {
   );
 }
 
-function endpointFmt(fmt: (v: number) => string, v: number): string {
-  return fmt(v).replace(/\.0(?=%|$)/, "");
-}
-
 function scalePosition(value: number, domain: readonly [number, number]): number {
   const [min, max] = domain;
   if (!(max > min) || !Number.isFinite(value)) return 0;
@@ -175,10 +171,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
+          const leaderColor = surfaceTeamColor(leaderAbbr);
           return (
             <div key={r.label} className={`grid ${gridCols} items-center gap-x-3 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0`}>
               <div className="col-span-3 min-w-0 sm:col-span-1">
-                <span className="block text-ui text-ink-2">{r.label}</span>
+                <span className="text-ui text-ink-2">{r.label}</span>
+                {r.scaleUnit !== "%" && <span className="ml-1.5 text-meta text-ink-3">{r.scaleUnit}</span>}
               </div>
               <span className={`flex items-center justify-end gap-1.5 text-right text-ui tabular-nums leading-none ${awayLead ? "font-bold text-ink" : "text-ink-2"}`}>
                 <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
@@ -198,23 +196,20 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                   {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                   {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
                 </div>
-                <div aria-hidden className="flex justify-between text-meta leading-none tabular-nums text-ink-3">
-                  <span>{endpointFmt(r.fmt, r.domain[0])}</span>
-                  <span className="text-ink-3/70">{r.fmt(r.domain[1]).includes("%") ? "" : r.scaleUnit}</span>
-                  <span>{endpointFmt(r.fmt, r.domain[1])}</span>
-                </div>
               </div>
               <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
                 {r.fmt(r.home)}
                 <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: homeColor ?? undefined }} />
               </span>
-              <div className="col-span-3 min-w-0 text-ui tabular-nums sm:col-span-1 sm:text-right">
-                {lead === "even" ? <span className="text-ink-3">Even</span> : (
-                  <span className="inline-flex items-center gap-1.5">
+              <div className="col-span-3 min-w-0 sm:col-span-1 sm:text-right">
+                {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-meta tabular-nums leading-none"
+                    style={leaderColor ? { backgroundColor: `color-mix(in srgb, ${leaderColor} 16%, transparent)` } : undefined}
+                  >
                     <TeamDot abbr={leaderAbbr} />
-                    <span className="font-bold text-ink">{leaderAbbr}</span>
-                    <span className="font-bold text-ink tabular-nums">{`+${compact1(Math.abs(edge))}`}</span>
-                    <span className="text-meta text-ink-3">{r.deltaUnit}</span>
+                    <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
+                    <span className="font-bold text-ink">{`+${compact1(Math.abs(edge))}`}</span>
                   </span>
                 )}
               </div>
