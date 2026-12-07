@@ -300,7 +300,7 @@ export default function CapSheetView({
         void fetchWarehouseBasis().then((current) => {
           if (current && current !== restored.basis?.warehouse_revision)
             setBasisNote(
-              `The warehouse has been updated since this scenario was last evaluated. The figures shown are current.`,
+              `Salary data has been updated since this scenario was last evaluated. The figures shown are current.`,
             );
         });
       }
@@ -363,7 +363,7 @@ export default function CapSheetView({
         const body = await response.json().catch(() => null);
         if (!response.ok)
           throw new Error(
-            body?.error || `cap sheet request failed (${response.status})`,
+            body?.error || "Could not load the cap sheet.",
           );
         return body as CapSheetResponse;
       })
@@ -743,10 +743,12 @@ export default function CapSheetView({
         </div>
       </header>
 
-      <div aria-live="polite" className="mt-3 min-h-[18px] text-meta">
-        {loading && sheet && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {!loading && error && sheet && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
-      </div>
+      {sheet && (loading || error) && (
+        <div aria-live="polite" className="mt-3 text-meta">
+          {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+          {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
+        </div>
+      )}
 
       {loading && !sheet && (
         <div
@@ -765,10 +767,6 @@ export default function CapSheetView({
           <div className="w-full shrink-0 space-y-5 lg:w-[300px]">
             <Skeleton className="h-[120px] rounded-2xl" />
             <Skeleton className="h-[96px] rounded-2xl" />
-            <p className="text-meta leading-5 text-ink-3">
-              Loading the warehouse salary ledger. The first team can take up to
-              half a minute.
-            </p>
           </div>
         </div>
       )}
@@ -790,7 +788,7 @@ export default function CapSheetView({
       {sheet && (
         <div
           key={sheet.team ?? team}
-          className="mt-6 flex flex-col gap-8 lg:flex-row"
+          className="mt-4 flex flex-col gap-8 lg:flex-row"
           inert={loading || error ? true : undefined}
           aria-busy={loading}
         >
