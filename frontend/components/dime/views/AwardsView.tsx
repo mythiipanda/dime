@@ -391,19 +391,19 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
-            <span className="text-meta font-bold text-ink-3">Player</span>
+            <span className="text-meta font-bold text-ink-2">Player</span>
             <span className="grid grid-cols-3 gap-x-3" aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-3">{stat.toLowerCase()}</span>
+                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2">{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
+            <span className="text-right text-meta font-bold text-ink-2">Projection</span>
           </div>
           <div
             aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
             className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4"
           >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 lg:col-start-5" />
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-ui font-medium text-ink-2 lg:col-start-5" />
           </div>
           <LadderRow
             candidate={leader}
