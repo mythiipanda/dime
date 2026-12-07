@@ -9,6 +9,8 @@ import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { Button } from "@/components/ds/Button";
+import { TextField } from "@/components/ds/TextField";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { fetchProjection, formatMoney, type ProjectionResponse, type ProjectionSeason } from "@/lib/planner";
@@ -426,13 +428,6 @@ export default function PlannerView() {
 
       {projection && grid && !loading && (
         <>
-          {moves.length === 0 && (
-            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-ink-2 shadow-hairline">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} />
-              Baseline projection · no scenario moves yet
-            </p>
-          )}
-
           {syncFailed && (
             <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
               <p className="text-ui text-red">The moves below didn&apos;t persist to the shared draft. They project here but won&apos;t survive reload or reach the cap sheet. Retry by removing and re-adding the last move.</p>
@@ -447,6 +442,41 @@ export default function PlannerView() {
                 </p>
               ))}
             </div>
+          )}
+
+          {editing && (
+            <section aria-labelledby="planner-signing-title" className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
+                <h2 id="planner-signing-title" className="mr-auto w-full self-center text-body font-bold tracking-tight text-ink sm:w-auto">
+                  Sign a free agent
+                </h2>
+                <label className="w-full min-w-0 sm:w-48">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
+                  <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
+                </label>
+                <label className="w-28">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
+                  <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
+                </label>
+                <label className="w-20">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
+                  <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
+                </label>
+                <label className="w-full min-w-0 sm:w-48">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">Mechanism</span>
+                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full">
+                    {EXCEPTIONS.map((ex) => (
+                      <option key={ex} value={ex}>
+                        {exceptionLabel(ex)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button variant="accent" onClick={submitSigning} disabled={!canAddSigning}>
+                  Add signing
+                </Button>
+              </div>
+            </section>
           )}
 
           <div className={`mt-3 grid gap-3 ${seasonGridCols}`}>
@@ -565,45 +595,6 @@ export default function PlannerView() {
               <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
                 Cancel
               </button>
-            </div>
-          )}
-
-          {editing && (
-            <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-ui font-bold text-ink">Sign a free agent</h2>
-              <div className="mt-2 flex flex-wrap items-end gap-2">
-                <label className="text-meta text-ink-3">
-                  Player
-                  <input value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="mt-1 block w-44 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
-                </label>
-                <label className="text-meta text-ink-3">
-                  Salary ($M/yr)
-                  <input
-                    value={signAmount}
-                    onChange={(event) => setSignAmount(event.target.value)}
-                    inputMode="decimal"
-                    placeholder="12"
-                    className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink"
-                  />
-                </label>
-                <label className="text-meta text-ink-3">
-                  Years
-                  <input value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
-                </label>
-                <label className="text-meta text-ink-3">
-                  Exception
-                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="mt-1 block rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink">
-                    {EXCEPTIONS.map((ex) => (
-                      <option key={ex} value={ex}>
-                        {exceptionLabel(ex)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" onClick={submitSigning} disabled={!canAddSigning} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
-                  Add signing
-                </button>
-              </div>
             </div>
           )}
 
