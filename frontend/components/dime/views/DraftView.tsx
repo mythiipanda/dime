@@ -101,7 +101,7 @@ const prospectBoardTierCss = `
   padding-left: 7px;
   border-left: 2px solid var(--accent);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--type-meta);
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 15px;
