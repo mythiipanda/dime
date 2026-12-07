@@ -215,7 +215,7 @@ function PairedMetricBars({
   tied: boolean;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-2">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
@@ -523,7 +523,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="accent" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
+            {onAsk && <Button size="sm" variant="quiet" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<ChevronDown size={13} aria-hidden="true" /></Button></PopoverTrigger>
@@ -600,11 +600,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           const comparison = metricComparison(values, metric.direction);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="py-1.5 pr-4">
+                              <td className="py-2.5 pr-4">
                                 <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                                 <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
                               </td>
-                              <td className="py-1.5 pl-4">
+                              <td className="py-2.5 pl-4">
                                 <PairedMetricBars
                                   entries={featuredExample.players.map(player => ({
                                     value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
@@ -772,11 +772,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     const comparison = metricComparison(values, metric.direction);
                     return (
                     <tr key={metric.key} className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="py-1.5 pr-4">
+                      <td className="py-2.5 pr-4">
                         <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                         <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
-                      <td className="py-1.5 pl-4">
+                      <td className="py-2.5 pl-4">
                         <PairedMetricBars
                           entries={players.map(player => ({
                             value: player.season_line.row?.[metric.key],
