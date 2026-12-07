@@ -446,25 +446,25 @@ export default function PlannerView() {
 
           {editing && (
             <section aria-labelledby="planner-signing-title" className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-              <div className="flex flex-wrap items-end gap-x-3 gap-y-3">
-                <h2 id="planner-signing-title" className="mr-auto w-full self-center text-body font-bold tracking-tight text-ink sm:w-auto">
-                  Sign a free agent
-                </h2>
-                <label className="w-full min-w-0 sm:w-48">
+              <h2 id="planner-signing-title" className="text-body font-bold tracking-tight text-ink">
+                Sign a free agent
+              </h2>
+              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-0">
+                <label className="min-w-0 flex-1">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
-                  <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
+                  <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full sm:rounded-r-none" />
                 </label>
-                <label className="w-28">
+                <label className="sm:w-24">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
-                  <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
+                  <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full sm:rounded-none sm:border-l-0" />
                 </label>
-                <label className="w-20">
+                <label className="sm:w-16">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
-                  <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
+                  <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full sm:rounded-none sm:border-l-0" />
                 </label>
-                <label className="w-full min-w-0 sm:w-48">
+                <label className="min-w-0 sm:w-44">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Mechanism</span>
-                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full">
+                  <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full sm:rounded-none sm:border-l-0">
                     {EXCEPTIONS.map((ex) => (
                       <option key={ex} value={ex}>
                         {exceptionLabel(ex)}
@@ -472,7 +472,7 @@ export default function PlannerView() {
                     ))}
                   </select>
                 </label>
-                <Button variant="accent" onClick={submitSigning} disabled={!canAddSigning}>
+                <Button variant="accent" onClick={submitSigning} disabled={!canAddSigning} className="h-[var(--control-md)] sm:rounded-l-none">
                   Add signing
                 </Button>
               </div>
@@ -569,32 +569,34 @@ export default function PlannerView() {
           </div>
 
           {extendTarget && (
-            <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <p className="w-full text-ui font-bold text-ink">
+            <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+              <p className="text-ui font-bold text-ink">
                 <span className="inline-flex items-center gap-2">
                   Extend <PlayerIdentity name={extendTarget} team={team} playerIds={playerIds} />
                 </span>
               </p>
-              <label className="text-meta text-ink-3">
-                First-year salary ($M)
-                <input
-                  value={extendAmount}
-                  onChange={(event) => setExtendAmount(event.target.value)}
-                  inputMode="decimal"
-                  placeholder="30"
-                  className="mt-1 block w-24 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink"
-                />
-              </label>
-              <label className="text-meta text-ink-3">
-                Years
-                <input value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="mt-1 block w-14 rounded-[6px] border border-line bg-surface px-2 py-1 text-ui text-ink" />
-              </label>
-              <button type="button" onClick={submitExtension} disabled={!canAddExtension} className="rounded-[6px] bg-[var(--accent)] px-3 py-1.5 text-meta font-bold text-page disabled:opacity-50">
-                Add extension
-              </button>
-              <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
-                Cancel
-              </button>
+              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-0">
+                <label className="sm:w-32">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">First-year salary ($M)</span>
+                  <TextField
+                    value={extendAmount}
+                    onChange={(event) => setExtendAmount(event.target.value)}
+                    inputMode="decimal"
+                    placeholder="30"
+                    className="w-full sm:rounded-r-none"
+                  />
+                </label>
+                <label className="sm:w-16">
+                  <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
+                  <TextField value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="w-full sm:rounded-none sm:border-l-0" />
+                </label>
+                <Button variant="accent" onClick={submitExtension} disabled={!canAddExtension} className="h-[var(--control-md)] sm:rounded-l-none">
+                  Add extension
+                </Button>
+                <Button variant="quiet" onClick={() => setExtendTarget(null)} className="h-[var(--control-md)] sm:ml-2">
+                  Cancel
+                </Button>
+              </div>
             </div>
           )}
 
