@@ -125,13 +125,16 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const valueTag = (pos: number, color: string | null, abbr: string, value: string, lane: "above" | "below", leader: boolean) => (
+  const valueTag = (pos: number, color: string | null, abbr: string, value: string, lane: "above" | "below", leader: boolean, nudge: "center" | "left" | "right") => (
     <span
       aria-hidden
-      className={`absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
+      className={`absolute flex items-center gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
         lane === "above" ? "bottom-1/2 mb-1" : "top-1/2 mt-1"
       }`}
-      style={{ left: `${pos}%` }}
+      style={{
+        left: `${pos}%`,
+        transform: nudge === "left" ? "translateX(calc(-100% - 10px))" : nudge === "right" ? "translateX(10px)" : "translateX(-50%)",
+      }}
     >
       <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
       <span className="font-bold text-ink">{abbr}</span>
@@ -191,8 +194,19 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     )}
                     {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                     {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-                    {valueTag(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead)}
-                    {valueTag(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead)}
+                    {(() => {
+                      const gap = Math.abs(awayPos - homePos);
+                      const close = gap < 15;
+                      const awayLeft = awayPos <= homePos;
+                      const awayNudge = !close ? "center" : awayLeft ? "left" : "right";
+                      const homeNudge = !close ? "center" : awayLeft ? "right" : "left";
+                      return (
+                        <>
+                          {valueTag(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead, awayNudge)}
+                          {valueTag(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead, homeNudge)}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
