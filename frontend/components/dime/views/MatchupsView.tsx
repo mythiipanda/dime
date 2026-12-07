@@ -167,11 +167,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               aria-valuemin={r.domain[0]}
               aria-valuemax={r.domain[1]}
               aria-valuenow={value}
-              className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+              className="absolute top-1/2 h-4 w-[3px] -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
           const leaderColor = surfaceTeamColor(leaderAbbr);
+          const gapColor = lead === "even" ? undefined : leaderColor;
           return (
             <div key={r.label} className={`grid ${gridCols} items-center gap-x-3 gap-y-2 border-t border-line pt-3 first:border-0 first:pt-0`}>
               <div className="col-span-3 min-w-0 sm:col-span-1">
@@ -190,7 +191,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     <span
                       aria-hidden
                       className="absolute top-1/2 -mt-px h-[3px] bg-line-strong"
-                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                      style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
                     />
                   )}
                   {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
@@ -572,21 +573,18 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && active && (
         <>
           <div className="mt-4">
+            {games.length > 1 && (
             <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-              {games.map((m) => {
-                const selected = m.id === active.id;
+              {games.filter((m) => m.id !== active.id).map((m) => {
                 return (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => setActiveId(m.id)}
-                    aria-pressed={selected}
-                    className={`select-none rounded-[10px] p-3 text-left transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
-                      selected ? "bg-hover-2 ring-1 ring-accent" : "bg-surface shadow-hairline hover:bg-hover"
-                    }`}
+                    className="select-none rounded-[10px] bg-surface p-3 text-left shadow-hairline transition-[background-color,transform] duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98]"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <div className={`flex items-center gap-1.5 text-ui font-bold ${selected ? "text-ink" : "text-ink-2"}`}>
+                      <div className="flex items-center gap-1.5 text-ui font-bold text-ink-2">
                         <TeamDot abbr={m.away.abbr} />
                         {m.away.abbr} <span className="font-normal text-ink-3">@</span> {m.home.abbr}
                         <TeamDot abbr={m.home.abbr} />
@@ -623,6 +621,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                 );
               })}
             </div>
+            )}
             <div className="mt-3 min-w-0">
               <MatchupDetail key={active.id} game={active} onAsk={onAsk} />
             </div>
