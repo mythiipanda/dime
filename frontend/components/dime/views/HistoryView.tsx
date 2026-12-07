@@ -476,20 +476,32 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             {(() => {
               const peakPts = arc.reduce<ArcSeason | null>((best, row) => (row.pts != null && (best == null || (best.pts ?? -1) < row.pts) ? row : best), null);
               const peakRaptor = arc.reduce<ArcSeason | null>((best, row) => (row.raptor != null && (best == null || (best.raptor ?? -99) < row.raptor) ? row : best), null);
-              const chip = "flex min-w-[72px] flex-col gap-0.5 rounded-[8px] bg-field px-2.5 py-1.5";
-              const chipLabel = "text-meta text-ink-3";
-              const chipValue = "text-ui font-medium tabular-nums text-ink";
+              const inlineStat = "font-medium tabular-nums text-ink";
               return (
                 <div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={52} />
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={34} />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate font-head text-title font-bold leading-tight tracking-tight text-ink">
-                      {career?.meta?.player ?? player}
-                      <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-ink">
+                      <span className="flex items-center gap-1.5 truncate font-head text-ui font-bold leading-tight tracking-tight">
+                        {career?.meta?.player ?? player}
+                        <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                      </span>
+                      <span className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</span>
+                      {peakPts?.pts != null && (
+                        <span className="text-meta text-ink-3">peak pts <span className={inlineStat}>{fmt(peakPts.pts)}</span> <span>{peakPts.season}</span></span>
+                      )}
+                      {peakRaptor?.raptor != null && (
+                        <span className="text-meta text-ink-3">peak raptor <span className={inlineStat}>{fmt(peakRaptor.raptor)}</span> <span>{peakRaptor.season}</span></span>
+                      )}
+                      {avgPts != null && (
+                        <span className="text-meta text-ink-3">career pts <span className={inlineStat}>{fmt(avgPts)}</span></span>
+                      )}
+                      {avgRaptor != null && (
+                        <span className="text-meta text-ink-3">career raptor <span className={inlineStat}>{fmt(avgRaptor)}</span></span>
+                      )}
                     </p>
-                    <p className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</p>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
                         type="button"
                         className="text-meta text-accent underline-offset-2 hover:underline"
@@ -540,34 +552,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     />
                   </form>
                 </div>
-                {(peakPts?.pts != null || peakRaptor?.raptor != null) && (
-                  <div className="mt-3 flex flex-wrap items-stretch gap-1.5 border-t border-line/60 pt-3">
-                    {peakPts?.pts != null && (
-                      <span className={chip}>
-                        <span className={chipLabel}>peak pts</span>
-                        <span className={chipValue}>{fmt(peakPts.pts)}<span className="ml-1 text-meta font-normal text-ink-3">{peakPts.season}</span></span>
-                      </span>
-                    )}
-                    {peakRaptor?.raptor != null && (
-                      <span className={chip}>
-                        <span className={chipLabel}>peak raptor</span>
-                        <span className={chipValue}>{fmt(peakRaptor.raptor)}<span className="ml-1 text-meta font-normal text-ink-3">{peakRaptor.season}</span></span>
-                      </span>
-                    )}
-                    {avgPts != null && (
-                      <span className={chip}>
-                        <span className={chipLabel}>career pts</span>
-                        <span className={chipValue}>{fmt(avgPts)}</span>
-                      </span>
-                    )}
-                    {avgRaptor != null && (
-                      <span className={chip}>
-                        <span className={chipLabel}>career raptor</span>
-                        <span className={chipValue}>{fmt(avgRaptor)}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
                 </div>
               );
             })()}
@@ -583,7 +567,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
                         xLabels={sharedSeasons}
                         title="scoring trajectory"
-                        height={172}
+                        height={264}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -593,7 +577,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: sharedSeasons.map((season) => raptorBySeason.get(season) ?? null) }]}
                           xLabels={sharedSeasons}
                           title="impact trajectory"
-                          height={172}
+                          height={264}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
