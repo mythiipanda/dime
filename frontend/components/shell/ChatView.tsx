@@ -207,6 +207,49 @@ function scrollToArtifactAnchor(anchorId: string) {
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
 }
 
+function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
+  const entries: RailEntry[] = [];
+  const seenArtifacts = new Set<string>();
+  const unseen = (artifact: DimeArtifact) => {
+    const key = artifactDedupeKey(artifact);
+    if (seenArtifacts.has(key)) return false;
+    seenArtifacts.add(key);
+    return true;
+  };
+  let latestTurnKey: string | null = null;
+  messages.forEach((message, messageIndex) => {
+    if (message.role !== "assistant" || message.artifacts.length === 0) return;
+    latestTurnKey = `m${messageIndex}`;
+  });
+  if (live?.artifacts.length) latestTurnKey = "live";
+  messages.forEach((message, messageIndex) => {
+    if (message.role !== "assistant") return;
+    message.artifacts.forEach((artifact, artifactIndex) => {
+      if (!unseen(artifact)) return;
+      entries.push({
+        key: `m${messageIndex}-${artifactIndex}`,
+        artifact,
+        shareContext: message.carry?.runId && thread ? { run_id: message.carry.runId, thread, index: artifactIndex } : undefined,
+        anchorId: `aa-${thread}-${messageIndex}-${artifactIndex}`,
+        inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
+        defaultExpanded: `m${messageIndex}` === latestTurnKey,
+      });
+    });
+  });
+  live?.artifacts.forEach((artifact, artifactIndex) => {
+    if (!unseen(artifact)) return;
+    entries.push({
+      key: `live-${artifactIndex}`,
+      artifact,
+      shareContext: live.carry?.runId ? { run_id: live.carry.runId, thread, index: artifactIndex } : undefined,
+      anchorId: `aa-${thread}-live-${artifactIndex}`,
+      inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
+      defaultExpanded: true,
+    });
+  });
+  return entries;
+}
+
 const RAIL_PREVIEW_LIMIT = 5;
 
 function RailStrip({ entries, onOpen, onNavigate }: { entries: RailEntry[]; onOpen: () => void; onNavigate: (anchorId: string) => void }) {
@@ -294,45 +337,25 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
-  const entries: RailEntry[] = [];
-  const seenArtifacts = new Set<string>();
-  const unseen = (artifact: DimeArtifact) => {
-    const key = artifactDedupeKey(artifact);
-    if (seenArtifacts.has(key)) return false;
-    seenArtifacts.add(key);
-    return true;
-  };
-  let latestTurnKey: string | null = null;
-  chat.messages.forEach((message, messageIndex) => {
-    if (message.role !== "assistant" || message.artifacts.length === 0) return;
-    latestTurnKey = `m${messageIndex}`;
-  });
-  if (chat.live?.artifacts.length) latestTurnKey = "live";
-  chat.messages.forEach((message, messageIndex) => {
-    if (message.role !== "assistant") return;
-    message.artifacts.forEach((artifact, artifactIndex) => {
-      if (!unseen(artifact)) return;
-      entries.push({
-        key: `m${messageIndex}-${artifactIndex}`,
-        artifact,
-        shareContext: message.carry?.runId && thread ? { run_id: message.carry.runId, thread, index: artifactIndex } : undefined,
-        anchorId: `aa-${thread}-${messageIndex}-${artifactIndex}`,
-        inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
-        defaultExpanded: `m${messageIndex}` === latestTurnKey,
-      });
-    });
-  });
-  chat.live?.artifacts.forEach((artifact, artifactIndex) => {
-    if (!unseen(artifact)) return;
-    entries.push({
-      key: `live-${artifactIndex}`,
-      artifact,
-      shareContext: chat.live?.carry?.runId ? { run_id: chat.live.carry.runId, thread, index: artifactIndex } : undefined,
-      anchorId: `aa-${thread}-live-${artifactIndex}`,
-      inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
-      defaultExpanded: true,
-    });
-  });
+  const entries = collectRailEntries(chat.messages, chat.live, thread);
+  const sawHistoryLoad = useRef(false);
+  const restoredScroll = useRef<string | null>(null);
+  useEffect(() => {
+    if (chat.historyLoading) sawHistoryLoad.current = true;
+  }, [chat.historyLoading]);
+  useEffect(() => {
+    if (!sawHistoryLoad.current || chat.historyLoading || chat.live || chat.messages.length === 0 || restoredScroll.current === thread) return;
+    restoredScroll.current = thread;
+    const el = chat.scrollRef.current;
+    if (!el) return;
+    const reveal = () => {
+      const turns = el.querySelectorAll(".assistant-turn");
+      const last = turns[turns.length - 1];
+      if (last instanceof HTMLElement && typeof last.scrollIntoView === "function") last.scrollIntoView({ block: "start" });
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(reveal);
+    else setTimeout(reveal, 0);
+  }, [thread, chat.historyLoading, chat.live, chat.messages, chat.scrollRef]);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [railNavOpen, setRailNavOpen] = useState(false);
