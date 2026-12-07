@@ -152,7 +152,7 @@ function unitCount(columns: WarehouseColumn[]): number {
   return columns.filter(column => column.unit).length;
 }
 
-function useOverflowEdges(ref: React.RefObject<HTMLElement | null>) {
+function useOverflowEdges(ref: React.RefObject<HTMLElement | null>, version: unknown = 0) {
   const [edges, setEdges] = useState({ left: false, right: false, scrollLeft: 0, maxScroll: 0, clientWidth: 0, scrollWidth: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -170,7 +170,7 @@ function useOverflowEdges(ref: React.RefObject<HTMLElement | null>) {
     observer.observe(el);
     Array.from(el.children).forEach(child => observer.observe(child));
     return () => { el.removeEventListener("scroll", update); observer.disconnect(); };
-  }, [ref]);
+  }, [ref, version]);
   return edges;
 }
 
@@ -277,7 +277,7 @@ export default function WarehouseView() {
   const listRef = useRef<HTMLDivElement>(null);
   const listEdges = useVerticalOverflowEdges(listRef, visibleTables.length);
   const stripRef = useRef<HTMLUListElement>(null);
-  const stripEdges = useOverflowEdges(stripRef);
+  const stripEdges = useOverflowEdges(stripRef, `${visibleTables.length}:${selected ?? ""}`);
   const sampleShape = useMemo(() => {
     if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
     const maxima = new Map<string, number>();
