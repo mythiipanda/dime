@@ -118,7 +118,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           setData(value);
         }
       })
-      .catch(() => { if (active) setError("Could not reach the backend"); })
+      .catch(() => { if (active) setError("Could not load the morning page"); })
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };

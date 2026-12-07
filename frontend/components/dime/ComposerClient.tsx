@@ -60,7 +60,7 @@ export function ComposerClient() {
         const latest = stateRef.current;
         const unchanged = latest.phase === "ready" && latest.payload === payloadAtStart && titleRef.current === titleAtStart;
         if (ok && unchanged) dirty.current = false;
-        setSyncNote(ok ? "" : "Your edits are in this browser but did not reach the server");
+        setSyncNote(ok ? "" : "Your edits are kept in this browser only until they save.");
         if (!ok) setSyncState("save-failed");
         else setSyncState(unchanged ? "synced" : "session-only");
       });
