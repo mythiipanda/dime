@@ -633,7 +633,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
                       <EvidenceTd numeric className="relative px-2 py-1 text-ink">
                         {row.pts != null && maxPts > 0 && (
-                          <span className="absolute inset-y-[3px] right-1 bg-ink/10" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
+                          <span className="absolute bottom-[1px] right-1 h-[2px] bg-ink/20" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
                         )}
                         <span className="relative">{fmt(row.pts)}</span>
                       </EvidenceTd>
@@ -927,12 +927,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         {!leadersLoading && !leadersError && leaders?.rows && (
           <div className="mt-2">
             {(() => {
-              const maxValue = leaders.rows.reduce((max, row) => Math.max(max, row.value), 0);
               const categoryLabel = CATEGORIES.find(([id]) => id === category)?.[1] ?? category;
               return (
                 <div>
-                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_72px_auto_34px] items-baseline gap-1.5 border-b border-line/60 pb-1 text-meta text-ink-3">
-                    <span aria-hidden="true" />
+                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-baseline gap-1.5 border-b border-line/60 pb-1 text-meta text-ink-3">
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
@@ -940,15 +938,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     <span className="text-right">z</span>
                   </div>
                   {leaders.rows.map((row) => (
-                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_72px_auto_34px] items-center gap-1.5 py-1.5 text-ui">
+                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-center gap-1.5 py-1.5 text-ui">
                       <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
                       <span className="flex"><Headshot id={row.player_id} size={22} /></span>
-                      <span className="min-w-0 truncate font-medium text-ink">{row.player}</span>
-                      <span className="flex items-center justify-end" aria-hidden="true">
-                        {maxValue > 0 && (
-                          <span className="block h-[8px] bg-ink/15" style={{ width: `${(row.value / maxValue) * 100}%` }} />
-                        )}
-                      </span>
+                      <span className="min-w-0 whitespace-nowrap font-medium text-ink">{row.player}</span>
                       <span className="text-right tabular-nums font-medium text-ink">{row.value}</span>
                       <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
                     </div>
