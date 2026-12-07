@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -172,7 +172,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
   );
 }
 
-function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: number; delta?: number; lead?: boolean }) {
+function ScoreBar({ score, maxScore, delta, lead, showScale = false }: { score: number; maxScore: number; delta?: number; lead?: boolean; showScale?: boolean }) {
   return (
     <div className="w-full min-w-20 text-right">
       <div className="flex items-baseline justify-end gap-x-1.5">
@@ -190,6 +190,7 @@ function ScoreBar({ score, maxScore, delta, lead }: { score: number; maxScore: n
         trackClassName="h-1.5"
         labelPosition="hidden"
         ariaLabel={`${score.toFixed(2)} on a 0 to ${maxScore} projection scale`}
+        showScale={showScale}
         className="mt-1 w-full"
       />
     </div>
@@ -287,7 +288,7 @@ function LadderRow({ candidate, columns, scoreScale, leaderScore, leader, leadGa
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} compact={!leader} className={`lg:row-start-1 lg:self-center ${EVIDENCE_GRID_POSITIONS[index] ?? ""}`} />)}
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} />
+        <ScoreBar score={candidate.score} maxScore={scoreScale} delta={delta} lead={leader} showScale={leader} />
       </div>
       <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-8 lg:row-start-2" />
     </div>
@@ -310,7 +311,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const scoreScale = Math.max(1, Math.ceil(maxScore));
   const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   const columns = evidenceColumns(board);
-  const maxZ = Math.max(0, ...board.candidates.flatMap((candidate) => candidate.drivers.map((driver) => driver.z)));
   return (
     <div className="flex flex-1 flex-col gap-3">
       {leader ? (
@@ -320,13 +320,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span className="text-meta font-bold text-ink-3">Player</span>
             {columns.map((stat) => <span key={stat} className="text-right text-meta font-bold text-ink-3">{stat}</span>)}
-            <span className="text-right text-meta font-bold text-ink-3">
-              Projection
-              <span data-scale-endpoints aria-hidden="true" className="mt-1 flex items-baseline justify-between gap-2 font-normal tabular-nums text-ink-3">
-                <span>{scoreScale}</span>
-                <span>0</span>
-              </span>
-            </span>
+            <span className="text-right text-meta font-bold text-ink-3">Projection</span>
           </div>
           <LadderRow
             candidate={leader}
@@ -350,23 +344,13 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {winners.length > 0 || maxZ > 0 || scoreScale > 0 ? (
+      {winners.length > 0 ? (
         <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta leading-4 text-ink-3">
-            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-              <span className="font-bold text-ink-2">projection scale</span>
-              <DataBarLegend domain={[0, scoreScale]} tone="accent" />
-            </span>
             {winners.length > 0 ? (
               <span>
                 <span className="mr-1 font-bold text-ink-2">Winners</span>
                 {winners.map(winnerLabel).join(" · ")}
-              </span>
-            ) : null}
-            {maxZ > 0 ? (
-              <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
-                <span className="font-bold text-ink-2">z scale</span>
-                <DataBarLegend domain={[0, maxZ]} format={(value) => `+${value.toFixed(1)}`} />
               </span>
             ) : null}
             {winners[0]?.source ? (

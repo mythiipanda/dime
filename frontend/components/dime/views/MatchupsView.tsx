@@ -6,6 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
+import { DataBarScale } from "@/components/ds/DataBar";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { apiPath } from "@/lib/api";
 import { teamColor } from "@/lib/team-colors";
@@ -159,7 +160,6 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           const zeroPos = scalePosition(0, r.domain);
           const spanLeft = Math.min(awayPos, homePos);
           const spanWidth = Math.abs(awayPos - homePos);
-          const tickFmt = (v: number) => (r.signed && v > 0 ? "+" : "") + compact1(v);
           const marker = (pos: number, color: string | null, label: string, value: number) => (
             <span
               key={label}
@@ -181,7 +181,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                 <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full sm:hidden" style={{ backgroundColor: awayColor ?? undefined }} />
                 {r.fmt(r.away)}
               </span>
-              <div className="relative h-9 min-w-0">
+              <div className="relative h-10 min-w-0">
                 <div className="absolute inset-x-0 top-1 h-4">
                   <span aria-hidden className="absolute inset-x-0 top-1/2 -mt-px h-[3px] bg-inset" />
                   {r.signed && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zeroPos}%` }} />}
@@ -195,13 +195,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                   {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
                   {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
                 </div>
-                <div aria-hidden className="absolute inset-x-0 bottom-0 flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
-                  <span className="shrink-0">{tickFmt(r.domain[0])}</span>
-                  {r.signed && zeroPos > 15 && zeroPos < 85 && (
-                    <span className="absolute -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
-                  )}
-                  <span className="shrink-0">{tickFmt(r.domain[1])} {r.scaleUnit}</span>
-                </div>
+                <DataBarScale
+                  domain={r.domain}
+                  signed={r.signed}
+                  format={(value) => (r.signed && value > 0 ? "+" : "") + compact1(value)}
+                  unit={r.scaleUnit}
+                  className="absolute inset-x-0 bottom-0"
+                />
               </div>
               <span className={`flex items-center gap-1.5 text-ui tabular-nums leading-none ${homeLead ? "font-bold text-ink" : "text-ink-2"}`}>
                 {r.fmt(r.home)}

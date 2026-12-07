@@ -47,6 +47,11 @@ function geometryFor(value: number, domain: DataBarDomain, signed: boolean): Geo
 
 export type DataBarScaleFormat = (value: number) => string;
 
+export type DataBarMarker = {
+  value: number;
+  label?: string;
+};
+
 const compactTickFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 const defaultScaleFormat: DataBarScaleFormat = (value) =>
@@ -59,6 +64,64 @@ function fillColor(tone: DataBarTone, team: string | null | undefined): { classN
     return { className: toneClasses.ink };
   }
   return { className: toneClasses[tone] };
+}
+
+function positionInDomain(value: number, domain: DataBarDomain): number {
+  if (!validDomain(domain) || !Number.isFinite(value)) return 0;
+  return clamp(((value - domain[0]) / (domain[1] - domain[0])) * 100, 0, 100);
+}
+
+export function DataBarScale({
+  domain,
+  signed = false,
+  format,
+  unit,
+  markers = [],
+  className,
+}: {
+  domain: DataBarDomain;
+  signed?: boolean;
+  format?: DataBarScaleFormat;
+  unit?: string;
+  markers?: readonly DataBarMarker[];
+  className?: string;
+}) {
+  if (!validDomain(domain)) return null;
+  const scaleFormat = format ?? defaultScaleFormat;
+  const zero = zeroPosition(domain);
+  const zeroLabelVisible = signed && zero > 15 && zero < 85;
+  const maxEndpoint = unit ? `${scaleFormat(domain[1])} ${unit}` : scaleFormat(domain[1]);
+  const midValue = domain[0] + (domain[1] - domain[0]) / 2;
+  const midLabelVisible = !zeroLabelVisible && scaleFormat(midValue) !== scaleFormat(domain[0]) && scaleFormat(midValue) !== scaleFormat(domain[1]);
+  const tickPositions = [0, 50, 100];
+  const visibleMarkers = markers
+    .filter((marker) => Number.isFinite(marker.value))
+    .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));
+  return (
+    <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3", className)}>
+      <span className="absolute inset-x-0 top-0 h-px bg-line" />
+      {tickPositions.map((position) => (
+        <span key={position} className={cn("absolute top-0 h-[3px] w-px bg-line-strong", position === 0 ? null : position === 100 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${position}%` }} />
+      ))}
+      {zeroLabelVisible ? <span className="absolute top-0 h-[3px] w-px -translate-x-1/2 bg-line-strong" style={{ left: `${zero}%` }} /> : null}
+      {visibleMarkers.map(({ position, index }) => (
+        <span key={`marker-tick-${index}`} className="absolute top-0 h-[5px] w-[2px] -translate-x-1/2 bg-accent" style={{ left: `${position}%` }} />
+      ))}
+      <span className="shrink-0">{scaleFormat(domain[0])}</span>
+      {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
+      {zeroLabelVisible ? <span data-zero-tick className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+      {visibleMarkers.map(({ marker, position, index }) => marker.label ? (
+        <span
+          key={`marker-label-${index}`}
+          className={cn("absolute font-bold text-ink-2", position > 82 ? "-translate-x-full" : position < 12 ? null : "-translate-x-1/2")}
+          style={{ left: `${position}%` }}
+        >
+          {marker.label}
+        </span>
+      ) : null)}
+      <span className="shrink-0">{maxEndpoint}</span>
+    </span>
+  );
 }
 
 export function DataBar({
@@ -75,6 +138,7 @@ export function DataBar({
   scaleUnit,
   format,
   baseline,
+  markers = [],
   className,
   trackClassName,
   barClassName,
@@ -93,6 +157,7 @@ export function DataBar({
   scaleUnit?: string;
   format?: DataBarScaleFormat;
   baseline?: boolean;
+  markers?: readonly DataBarMarker[];
   className?: string;
   trackClassName?: string;
   barClassName?: string;
@@ -115,13 +180,10 @@ export function DataBar({
   else fillStyle.left = 0;
   const zero = geometry?.zero ?? zeroPosition(domain);
   const showBaseline = (baseline ?? signed) && validDomain(domain);
-  const scaleFormat = format ?? defaultScaleFormat;
   const scaleVisible = showScale && validDomain(domain);
-  const zeroLabelVisible = scaleVisible && signed && zero > 15 && zero < 85;
-  const maxEndpoint = scaleUnit ? `${scaleFormat(domain[1])} ${scaleUnit}` : scaleFormat(domain[1]);
-  const midValue = validDomain(domain) ? domain[0] + (domain[1] - domain[0]) / 2 : 0;
-  const midLabelVisible = scaleVisible && !zeroLabelVisible && scaleFormat(midValue) !== scaleFormat(domain[0]) && scaleFormat(midValue) !== scaleFormat(domain[1]);
-  const tickPositions = scaleVisible ? [0, 50, 100] : [];
+  const visibleMarkers = markers
+    .filter((marker) => Number.isFinite(marker.value))
+    .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));
   const track = (
     <span
       className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
@@ -134,6 +196,9 @@ export function DataBar({
     >
       {showBaseline ? <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zero}%` }} /> : null}
       {visible ? <span className={cn("absolute inset-y-0", color.className, inside ? "opacity-35" : null, barClassName)} style={fillStyle} /> : null}
+      {visibleMarkers.map(({ position, index }) => (
+        <span key={index} className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-accent" style={{ left: `${position}%` }} />
+      ))}
       {inside ? <span className="absolute inset-0 flex items-center px-2 text-meta font-bold leading-none text-ink"><span className="truncate">{label}</span></span> : null}
     </span>
   );
@@ -142,17 +207,7 @@ export function DataBar({
       {scaleVisible ? (
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0">{track}</span>
-          <span aria-hidden className="relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3">
-            <span className="absolute inset-x-0 top-0 h-px bg-line" />
-            {tickPositions.map((position) => (
-              <span key={position} className={cn("absolute top-0 h-[3px] w-px bg-line-strong", position === 0 ? null : position === 100 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${position}%` }} />
-            ))}
-            {zeroLabelVisible ? <span className="absolute top-0 h-[3px] w-px -translate-x-1/2 bg-line-strong" style={{ left: `${zero}%` }} /> : null}
-            <span className="shrink-0">{scaleFormat(domain[0])}</span>
-            {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
-            {zeroLabelVisible ? <span data-zero-tick className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
-            <span className="shrink-0">{maxEndpoint}</span>
-          </span>
+          <DataBarScale domain={domain} signed={signed} format={format} unit={scaleUnit} markers={markers} />
         </span>
       ) : track}
       {labelPosition === "beside" && label != null ? <span className="shrink-0 text-meta tabular-nums leading-none text-ink-2">{label}</span> : null}
