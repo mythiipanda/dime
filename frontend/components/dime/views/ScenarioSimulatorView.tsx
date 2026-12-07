@@ -181,29 +181,14 @@ type ProjectionMetric = {
   value: (season: ProjectionSeason) => string;
   tone?: (season: ProjectionSeason) => string;
   strong?: boolean;
-  lineDependent?: boolean;
 };
 
-type MatrixCell =
-  | { type: "value"; season: ProjectionSeason; index: number }
-  | { type: "uncovered"; span: number; key: string };
-
-function matrixCells(metric: ProjectionMetric, seasons: ProjectionSeason[]): MatrixCell[] {
-  const cells: MatrixCell[] = [];
-  let index = 0;
-  while (index < seasons.length) {
-    const season = seasons[index];
-    if (metric.lineDependent && !season.lines) {
-      let span = 1;
-      while (index + span < seasons.length && !seasons[index + span].lines) span += 1;
-      cells.push({ type: "uncovered", span, key: `${metric.label}-uncovered-${index}` });
-      index += span;
-    } else {
-      cells.push({ type: "value", season, index });
-      index += 1;
-    }
-  }
-  return cells;
+function uncoveredSeasonSummary(season: ProjectionSeason): string {
+  const parts: string[] = [];
+  const payroll = seasonPayroll(season);
+  if (Number.isFinite(payroll)) parts.push(`payroll ${formatMoney(payroll)}`);
+  if (typeof season.roster_after === "number" && Number.isFinite(season.roster_after)) parts.push(`${season.roster_after} roster slots`);
+  return parts.length ? `${seasonLabel(season)} ${parts.join(", ")}` : seasonLabel(season);
 }
 
 type SeasonNotice = { key: string; text: string; tone: string };
@@ -223,47 +208,41 @@ function projectionSeasonNotices(season: ProjectionSeason, index: number): Seaso
 function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
   const metrics: ProjectionMetric[] = [
     { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
-    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink", lineDependent: true },
-    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax), lineDependent: true },
-    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange"), lineDependent: true },
-    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange"), lineDependent: true },
+    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink"},
+    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax)},
+    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange")},
+    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange")},
     { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
   ];
   const uncoveredSeasons = seasons.filter(season => !season.lines);
-  const firstLineMetric = metrics.findIndex(metric => metric.lineDependent);
-  const lineMetricCount = metrics.filter(metric => metric.lineDependent).length;
+  const columnSeasons = uncoveredSeasons.length === seasons.length ? seasons : seasons.filter(season => season.lines);
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
-      <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
+      <table className="w-full min-w-[520px] table-fixed border-collapse text-meta">
         <colgroup>
           <col className="w-[132px]" />
-          {seasons.map((season, index) => <col key={`${seasonLabel(season)}-${index}`} className={season.lines ? undefined : "w-[88px]"} />)}
         </colgroup>
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
-            {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
+            {columnSeasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
               {season.lines ? <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span> : null}
             </th>)}
           </tr>
         </thead>
         <tbody>
-          {metrics.map((metric, metricIndex) => <tr key={metric.label}>
+          {metrics.map(metric => <tr key={metric.label}>
             <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
-            {matrixCells(metric, seasons).map(cell => {
-              if (cell.type === "uncovered") {
-                if (metricIndex !== firstLineMetric) return null;
-                return <td key={cell.key} rowSpan={lineMetricCount} colSpan={cell.span} aria-label="Line math unavailable beyond projection coverage" className="border-t border-line bg-inset px-3 py-2 text-center align-middle"><span aria-hidden="true" className="text-meta text-ink-3">–</span></td>;
-              }
-              const tone = metric.tone?.(cell.season) ?? (metric.strong ? "text-ink" : "text-ink-2");
-              return <td key={`${metric.label}-${seasonLabel(cell.season)}-${cell.index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(cell.season)}</td>;
+            {columnSeasons.map((season, index) => {
+              const tone = metric.tone?.(season) ?? (metric.strong ? "text-ink" : "text-ink-2");
+              return <td key={`${metric.label}-${seasonLabel(season)}-${index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(season)}</td>;
             })}
           </tr>)}
         </tbody>
       </table>
     </div>
-    {uncoveredSeasons.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Line math unavailable beyond projection coverage: {uncoveredSeasons.map(season => seasonLabel(season)).join(", ")}.</p> : null}
+    {uncoveredSeasons.length && uncoveredSeasons.length < seasons.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Line math unavailable beyond projection coverage: {uncoveredSeasons.map(uncoveredSeasonSummary).join("; ")}.</p> : null}
   </div>;
 }
 
