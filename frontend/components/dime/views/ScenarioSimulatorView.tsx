@@ -322,9 +322,9 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const evaluatorOutcome = trade && tradeClean && needsAttention ? `${baselineOutcome}; scenario evaluation needs attention` : baselineOutcome;
   const checks: ValidationCheckRow[] = [];
   if (tradeError) checks.push({ key: "trade-error", label: "Error", tone: "red", text: tradeError, alert: true });
-  issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue }));
+  issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue, alert: true }));
   errors.forEach((error, index) => checks.push({ key: `error-${index}`, label: "Error", tone: "red", text: error, alert: true }));
-  seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" }));
+  seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" && !notice.key.includes("roster") }));
   restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
   stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
   const toneRank = (tone: ValidationCheckRow["tone"]) => tone === "red" ? 0 : tone === "orange" ? 1 : 2;
@@ -334,12 +334,12 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const redCount = checks.filter(check => check.tone === "red").length;
   const orangeCount = checks.filter(check => check.tone === "orange").length;
   const neutralCount = checks.length - redCount - orangeCount;
-  const counts: { count: number; label: string; dot: string; text: string }[] = [];
-  if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red", text: "text-red" });
-  if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange", text: "text-orange" });
-  if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3", text: "text-ink-3" });
+  const counts: { count: number; label: string; dot: string }[] = [];
+  if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red" });
+  if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange" });
+  if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3" });
   const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 px-3 py-1.5">
-    <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
+    <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.alert ? "text-red" : "text-ink-3"}`}>
       {check.label}
     </span>
     <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
@@ -352,7 +352,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       </h3>
       <span className="flex shrink-0 items-center gap-2 pt-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
-        <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.label === "needs attention" && redCount === 0 ? "bg-orange-tint text-orange" : badge.className}`}>{badge.label}</span>
+        <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.label === "needs attention" ? "bg-orange-tint text-orange" : badge.className}`}>{badge.label}</span>
       </span>
     </div>
     {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line-soft bg-inset px-3 py-2.5">
@@ -365,7 +365,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-inset px-3 py-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-          {counts.map(entry => <span key={entry.label} className={`flex items-center gap-1.5 whitespace-nowrap text-meta font-bold ${entry.text}`}>
+          {counts.map(entry => <span key={entry.label} className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold text-ink-2">
             <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${entry.dot}`} />
             <span className="tabular-nums">{entry.count}</span> {entry.label}
           </span>)}
