@@ -62,6 +62,7 @@ const f1 = (v: number) => v.toFixed(1);
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
 const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
 const compact1 = (v: number) => v.toFixed(1).replace(/\.0$/, "");
+const stripZero = (s: string) => s.replace(/\.0(?=%|$)/, "");
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
@@ -133,7 +134,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
       style={{ left: `${pos}%` }}
     >
       <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
-      <span className="font-bold" style={color ? { color } : undefined}>{abbr}</span>
+      <span className="font-bold text-ink">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
     </span>
   );
@@ -164,8 +165,6 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
             />
           );
-          const leaderColor = surfaceTeamColor(leaderAbbr);
-          const gapColor = lead === "even" ? undefined : leaderColor;
           return (
             <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line pt-3 first:border-0 first:pt-0 sm:grid-cols-[132px_minmax(0,1fr)_8rem]">
               <div className="col-start-1 row-start-1 min-w-0">
@@ -174,8 +173,8 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               </div>
               <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
                 <div className="relative h-[54px]">
-                  <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-2">{r.fmt(r.domain[0])}</span>
-                  <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-2">{r.fmt(r.domain[1])}</span>
+                  <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
+                  <span aria-hidden className="absolute right-0 top-1/2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
                   <div className="absolute inset-y-0 left-10 right-10">
                     <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" />
                     {r.signed && (
@@ -186,8 +185,8 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
                     {spanWidth > 0.5 && (
                       <span
                         aria-hidden
-                        className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line-strong"
-                        style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: gapColor ?? undefined }}
+                        className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-ink-3"
+                        style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                       />
                     )}
                     {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
@@ -199,12 +198,9 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
               </div>
               <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
                 {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-meta tabular-nums leading-none"
-                    style={leaderColor ? { backgroundColor: `color-mix(in srgb, ${leaderColor} 16%, transparent)` } : undefined}
-                  >
+                  <span className="inline-flex items-center gap-1.5 rounded-sm bg-inset px-1.5 py-0.5 text-meta tabular-nums leading-none">
                     <TeamDot abbr={leaderAbbr} />
-                    <span className="font-bold" style={leaderColor ? { color: leaderColor } : undefined}>{leaderAbbr}</span>
+                    <span className="font-bold text-ink">{leaderAbbr}</span>
                     <span className="font-bold text-ink">{`+${compact1(Math.abs(edge))}`}</span>
                   </span>
                 )}
@@ -275,12 +271,11 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   return (
     <div className="mt-3 grid gap-x-8 gap-y-4 border-t border-line pt-3 sm:grid-cols-2">
       {sides.map((s) => {
-        const color = surfaceTeamColor(s.team.abbr);
         return (
           <div key={s.team.abbr} className="min-w-0">
             <div className="flex items-center gap-1.5 text-meta">
               <TeamDot abbr={s.team.abbr} />
-              <span className="font-bold" style={color ? { color } : undefined}>{s.team.abbr}</span>
+              <span className="font-bold text-ink">{s.team.abbr}</span>
               <span className="text-ink-3">injury report</span>
             </div>
             {s.entries === null ? (
