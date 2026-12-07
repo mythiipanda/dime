@@ -928,20 +928,32 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           <div className="mt-2">
             {(() => {
               const maxValue = leaders.rows.reduce((max, row) => Math.max(max, row.value), 0);
-              return leaders.rows.map((row) => (
-                <div key={row.rank} className="flex items-center gap-2 py-1.5 text-ui">
-                  <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{row.rank}</span>
-                  <Headshot id={row.player_id} size={26} />
-                  <span className="min-w-0 flex-1 truncate text-ink-2">{row.player}</span>
-                  <span className="relative block w-[104px] shrink-0 text-right tabular-nums text-ink-3">
-                    {maxValue > 0 && (
-                      <span className="absolute inset-y-[3px] right-0 bg-ink/10" style={{ width: `${(row.value / maxValue) * 100}%` }} aria-hidden="true" />
-                    )}
-                    <span className="relative px-1 font-medium text-ink">{row.value}</span>
-                    <span className="relative ml-1 text-meta">z{row.z > 0 ? "+" : ""}{row.z}</span>
-                  </span>
+              const categoryLabel = CATEGORIES.find(([id]) => id === category)?.[1] ?? category;
+              return (
+                <div>
+                  <div className="grid grid-cols-[16px_28px_minmax(0,1fr)_72px_40px] items-baseline gap-2 border-b border-line/60 pb-1 text-meta text-ink-3">
+                    <span aria-hidden="true" />
+                    <span aria-hidden="true" />
+                    <span aria-hidden="true" />
+                    <span className="text-right">{categoryLabel}</span>
+                    <span className="text-right">z</span>
+                  </div>
+                  {leaders.rows.map((row) => (
+                    <div key={row.rank} className="grid grid-cols-[16px_28px_minmax(0,1fr)_72px_40px] items-center gap-2 py-1.5 text-ui">
+                      <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
+                      <Headshot id={row.player_id} size={26} />
+                      <span className="min-w-0 truncate text-ink-2">{row.player}</span>
+                      <span className="relative block text-right tabular-nums">
+                        {maxValue > 0 && (
+                          <span className="absolute inset-y-[3px] right-0 bg-ink/10" style={{ width: `${(row.value / maxValue) * 100}%` }} aria-hidden="true" />
+                        )}
+                        <span className="relative px-1 font-medium text-ink">{row.value}</span>
+                      </span>
+                      <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
+                    </div>
+                  ))}
                 </div>
-              ));
+              );
             })()}
           </div>
         )}
