@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { ScrollRegion } from "@/components/ds/ScrollRegion";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
@@ -274,18 +275,27 @@ function EdgeNetRow({ side, domain }: { side: EdgeSide; domain: DataBarDomain })
 }
 
 function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
-  const shown = players.slice(0, 10);
+  const shown = players;
   const tint = teamColor(teamAbbrev);
   const maxPts = Math.max(...shown.map((player) => rotationValue(player, ["ppg", "PPG"]) ?? 0), 0.01);
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
+  const stickyHead = "sticky top-0 z-10 bg-surface";
   return (
-    <DataTable label={`${players.length} player rotation rows`}>
+    <div className="rounded-2xl border border-line bg-surface p-3">
+      <div className="mb-2 flex items-baseline justify-end gap-2">
+        <span className="text-meta tabular-nums text-ink-3">{shown.length} players</span>
+      </div>
+      <ScrollRegion label={`${players.length} player rotation rows`} fade="both" className="max-h-[336px] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink">
+      <DataTable label={`${players.length} player rotation rows`}>
       <thead>
         <tr>
-          <th scope="col" className={tableHeadCell}>Player</th>
-          <th scope="col" className={tableHeadNumeric}>MPG</th>
-          <th scope="col" className={cn(tableHeadNumeric, "w-40")}>PPG</th>
-          <th scope="col" className={tableHeadNumeric}>On/off</th>
+          <th scope="col" className={cn(tableHeadCell, stickyHead)}>Player</th>
+          <th scope="col" className={cn(tableHeadNumeric, stickyHead)}>MPG</th>
+          <th scope="col" className={cn(tableHeadNumeric, stickyHead, "w-40 align-top")}>
+            PPG
+            <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="mt-1 w-full" />
+          </th>
+          <th scope="col" className={cn(tableHeadNumeric, stickyHead)}>On/off</th>
         </tr>
       </thead>
       <tbody>
@@ -324,7 +334,6 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
                     trackClassName="h-2"
                     barClassName="opacity-75"
                     labelPosition="hidden"
-                    showScale={index === 0}
                     format={(value) => value.toFixed(0)}
                     className="w-full"
                     ariaLabel={`${name} points per game`}
@@ -338,6 +347,8 @@ function rotationTable(players: RotationPlayer[], teamAbbrev?: string) {
         })}
       </tbody>
     </DataTable>
+      </ScrollRegion>
+    </div>
   );
 }
 
