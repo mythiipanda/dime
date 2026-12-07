@@ -211,6 +211,7 @@ export default function WarehouseView() {
     if (!q || detail.table.toLowerCase().includes(q)) return detail.columns;
     return detail.columns.filter(column => `${column.name} ${column.type} ${column.unit ?? ""}`.toLowerCase().includes(q));
   }, [detail, query]);
+  const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
   const listMaxRows = useMemo(() => visibleTables.reduce((max, table) => Math.max(max, table.row_count), 0), [visibleTables]);
   const sampleShape = useMemo(() => {
     if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
@@ -318,8 +319,8 @@ export default function WarehouseView() {
               </div>
               {schemaColumns.length ? <TableScrollRegion label={`${detail.table} schema`} maxHeight="max-h-80">
                 <table className="w-full text-left text-meta">
-                  <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-2 pr-3 text-left font-normal text-ink-2">Column</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-2">Type</th><th scope="col" className="border-b border-line-strong px-3 py-2 text-left font-normal text-ink-2">Declared unit</th><th scope="col" className="border-b border-line-strong py-2 pl-3 text-left font-normal text-ink-2">Metadata note</th></tr></thead>
-                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-2 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-2 font-mono text-ink-2">{column.type}</td><td className="border-b border-line px-3 py-2 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td><td className="max-w-md border-b border-line py-2 pl-3 leading-relaxed text-ink-2">{column.note || "-"}</td></tr>)}</tbody>
+                  <thead className="sticky top-0 z-10 bg-page"><tr><th scope="col" className="border-b border-line-strong py-1.5 pr-3 text-left font-normal text-ink-2">Column</th><th scope="col" className="border-b border-line-strong px-3 py-1.5 text-left font-normal text-ink-2">Type</th><th scope="col" className="border-b border-line-strong px-3 py-1.5 text-left font-normal text-ink-2">Declared unit</th>{schemaHasNotes ? <th scope="col" className="border-b border-line-strong py-1.5 pl-3 text-left font-normal text-ink-2">Metadata note</th> : null}</tr></thead>
+                  <tbody>{schemaColumns.map(column => <tr key={column.name} className="hover:bg-hover/60"><td className="break-all border-b border-line py-1 pr-3 font-mono text-ink">{column.name}</td><td className="whitespace-nowrap border-b border-line px-3 py-1 font-mono text-ink-2">{column.type}</td><td className="border-b border-line px-3 py-1 text-ink-2">{column.unit || <span className="text-ink-3">—</span>}</td>{schemaHasNotes ? <td className="max-w-md border-b border-line py-1 pl-3 text-ink-3">{column.note ?? ""}</td> : null}</tr>)}</tbody>
                 </table>
               </TableScrollRegion> : <DataState tone="absent" label="No columns match this search" />}
             </section>
@@ -346,7 +347,7 @@ export default function WarehouseView() {
                   if (raw != null && numeric && typeof raw === "number" && ID_RE.test(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
-                  return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-2 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
+                  return <td key={column.name} className={`max-w-72 truncate whitespace-nowrap border-b border-line px-3 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{content}</td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
