@@ -10,11 +10,11 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),
   title: "dime — The AI agent for NBA front offices",
   description:
-    "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
+    "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
   openGraph: {
     title: "dime — The AI agent for NBA front offices",
     description:
-      "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
+      "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
     type: "website",
     images: [{ url: publicAsset("/og.png"), width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
   },
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "dime — The AI agent for NBA front offices",
     description:
-      "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
+      "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
     images: [publicAsset("/og.png")],
   },
 };
