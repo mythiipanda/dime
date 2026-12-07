@@ -18,13 +18,13 @@ function ApronChip({
 }) {
   if (hardCap)
     return (
-      <span className="rounded bg-red-tint px-1.5 py-0.5 text-meta font-bold text-red">
+      <span className="rounded bg-red-tint px-1.5 py-0.5 text-meta font-semibold text-red">
         {team} hard-capped at the {hardCap}
       </span>
     );
   return (
     <span
-      className={`rounded px-1.5 py-0.5 text-meta font-bold ${
+      className={`rounded px-1.5 py-0.5 text-meta font-semibold ${
         apron2 ? "bg-red-tint text-red" : "bg-orange-tint text-orange"
       }`}
     >
@@ -66,12 +66,10 @@ export function VerdictBanner({
       )}
       {check.state === "ok" && (
         <div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
           <span
-            className={`rounded px-2 py-0.5 text-body font-bold ${
-              check.rows.legal
-                ? "bg-green-tint text-green"
-                : "bg-red-tint text-red"
+            className={`font-head text-title font-bold leading-none tracking-tight ${
+              check.rows.legal ? "text-green" : "text-red"
             }`}
           >
             {check.rows.legal ? "Legal trade" : "Not legal"}
@@ -106,14 +104,14 @@ export function VerdictBanner({
       )}
       {check.state === "ok-legs" && (
         <div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
           <span
-            className={`rounded px-2 py-0.5 text-body font-bold ${
+            className={`font-head text-title font-bold leading-none tracking-tight ${
               check.legal === null
-                ? "bg-surface-2 text-ink"
+                ? "text-ink"
                 : check.legal
-                  ? "bg-green-tint text-green"
-                  : "bg-red-tint text-red"
+                  ? "text-green"
+                  : "text-red"
             }`}
           >
             {check.legal === null
