@@ -230,6 +230,8 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
     { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
   ];
   const uncoveredSeasons = seasons.filter(season => !season.lines);
+  const firstLineMetric = metrics.findIndex(metric => metric.lineDependent);
+  const lineMetricCount = metrics.filter(metric => metric.lineDependent).length;
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
       <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
@@ -242,16 +244,17 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
             {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-              <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span>
+              {season.lines ? <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span> : null}
             </th>)}
           </tr>
         </thead>
         <tbody>
-          {metrics.map(metric => <tr key={metric.label}>
+          {metrics.map((metric, metricIndex) => <tr key={metric.label}>
             <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
             {matrixCells(metric, seasons).map(cell => {
               if (cell.type === "uncovered") {
-                return <td key={cell.key} colSpan={cell.span} aria-label="Line math unavailable beyond projection coverage" className="border-t border-line bg-inset px-3 py-2 text-center align-middle"><span aria-hidden="true" className="text-meta text-ink-3">–</span></td>;
+                if (metricIndex !== firstLineMetric) return null;
+                return <td key={cell.key} rowSpan={lineMetricCount} colSpan={cell.span} aria-label="Line math unavailable beyond projection coverage" className="border-t border-line bg-inset px-3 py-2 text-center align-middle"><span aria-hidden="true" className="text-meta text-ink-3">–</span></td>;
               }
               const tone = metric.tone?.(cell.season) ?? (metric.strong ? "text-ink" : "text-ink-2");
               return <td key={`${metric.label}-${seasonLabel(cell.season)}-${cell.index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(cell.season)}</td>;
