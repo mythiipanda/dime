@@ -18,6 +18,7 @@ import {
     limitationChallengeAdvisory,
     loadWarehouseInventory,
     missingRequiredTables,
+    type NumericAudit,
     ZERO_EVIDENCE_DATA_ASK_FLAG,
 } from "./verify-answer.js";
 import type { AnswerSubmission } from "./submit-tool.js";
@@ -70,6 +71,171 @@ function unsupportedRepairFlag(flag: string): string {
         .replace("recompute it in sql_exec or delete it from the text", "recompute it in sql_exec and replace the figure; delete it only when the ask does not need it");
 }
 
+function mirrorArtifactsIntoSubmission(params: SubmissionPreAuditParams, submission: AnswerSubmission, audit: NumericAudit): NumericAudit {
+    if (audit.missing_in_artifacts.length === 0)
+        return audit;
+    if ((submission.artifacts ?? []).length === 0) {
+        params.emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: 0, flagged: 0, gate: "no_artifacts_in_submission" } });
+        params.emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+        return audit;
+    }
+    const mirrorSources = params.contextSources();
+    const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
+    params.emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
+    params.emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
+    if (mirror.mirrored === 0)
+        return audit;
+    submission.artifacts = mirror.artifacts;
+    return auditAnswerNumbers(
+        submission,
+        mirrorSources,
+        params.start.q,
+        params.toolArgsText.join(" ")
+    );
+}
+
+const DELIVERABLE_CLAUSE_RE = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
+
+type SubmissionAuditFlags = {
+    omitted: string[];
+    missingArtifacts: string[];
+    uncoveredAsks: string[];
+    noArtifacts: string[];
+    proseTables: string[];
+    metricGaps: string[];
+    missingTables: string[];
+    unsupportedClaims: string[];
+    unevidencedAsks: string[];
+    missingEntities: string[];
+    seasonMisalignments: string[];
+    surrenderFlags: string[];
+    zeroEvidenceOnSubmit: boolean;
+};
+
+function collectSubmissionAuditFlags(params: SubmissionPreAuditParams, submission: AnswerSubmission, audit: NumericAudit): SubmissionAuditFlags {
+    const omitted = submission.omitted ?? [];
+    const missingArtifacts = audit.missing_in_artifacts
+        .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload near "${compactAuditContext(claim.context)}"; copy this value into the matching artifact row, adding a numeric column when none fits, without removing prose or neighboring rows`)
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const undeliveredCompileAsks = params.hasCompileContext ? askClauses(params.start.q ?? "")
+        .filter(clause => DELIVERABLE_CLAUSE_RE.test(clause))
+        .filter(clause => !params.deliverableCoveredByCompile(clause))
+        .filter(clause => !audit.uncovered_asks.includes(clause)) : [];
+    const uncoveredAsks = (params.hasCompileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !DELIVERABLE_CLAUSE_RE.test(flag)))
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
+        .filter(flag => !params.deliverableCoveredByCompile(flag));
+    const noArtifacts = audit.no_artifacts_on_artifact_ask
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const proseTables = (audit.prose_table_without_artifact ?? [])
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const metricGaps = audit.metric_value_gaps
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const missingTables = missingRequiredTables(params.start.q, params.consultedTables)
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const unsupportedClaims = audit.unsupported_claims
+        .map(flag => unsupportedRepairFlag(flag))
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const unevidencedAsks = audit.unevidenced_asks
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const missingEntities = audit.missing_entities
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const seasonMisalignments = (audit.season_misalignments ?? [])
+        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const surrenderFlags = auditSurrenderClaims(
+        submission,
+        params.contextSources()
+    ).filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const zeroEvidenceOnSubmit = params.dataToolCalls() === 0
+        && (params.start.sources?.length ?? 0) === 0
+        && params.connectedResultCount() === 0
+        && isDataAsk(params.start.q);
+    return {
+        omitted,
+        missingArtifacts,
+        uncoveredAsks,
+        noArtifacts,
+        proseTables,
+        metricGaps,
+        missingTables,
+        unsupportedClaims,
+        unevidencedAsks,
+        missingEntities,
+        seasonMisalignments,
+        surrenderFlags,
+        zeroEvidenceOnSubmit,
+    };
+}
+
+function auditFlagsClean(flags: SubmissionAuditFlags): boolean {
+    return flags.missingArtifacts.length === 0
+        && flags.uncoveredAsks.length === 0
+        && flags.noArtifacts.length === 0
+        && flags.proseTables.length === 0
+        && flags.metricGaps.length === 0
+        && flags.missingTables.length === 0
+        && flags.unsupportedClaims.length === 0
+        && flags.unevidencedAsks.length === 0
+        && flags.missingEntities.length === 0
+        && flags.surrenderFlags.length === 0
+        && flags.seasonMisalignments.length === 0;
+}
+
+function capAuditFlags(flags: string[]): string[] {
+    return flags.length > 4 ? [...flags.slice(0, 4), `+${flags.length - 4} more of the same class`] : flags;
+}
+
+function deliverableToolHints(uncoveredAsks: string[]): string[] {
+    const hints: string[] = [];
+    if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
+        hints.push("a notebook ask is only covered by actually calling compile_notebook — prose that merely describes a notebook never delivers one. Invoke it as a direct tool call exactly in this shape, copying your real narrative and real queries into it: compile_notebook({title: \"<one-line takeaway>\", cells: [{kind: \"markdown\", source: \"<your analysis narrative with the figures>\"}, {kind: \"sql\", source: \"<paste the exact sql_exec query that produced those figures>\"}, {kind: \"markdown\", source: \"<closing read>\"}]}) — sql cells must reuse the exact queries that already ran successfully this run");
+    if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
+        hints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one. Invoke compile_report as a direct tool call with the same evidence-grounded narrative you submit; it accepts the report title and sections in the shape its schema declares");
+    return hints;
+}
+
+function buildAuditGaps(submission: AnswerSubmission, flags: SubmissionAuditFlags): Record<string, unknown> {
+    const gaps: Record<string, unknown> = {};
+    if (flags.missingArtifacts.length > 0)
+        gaps.missing_in_artifacts = capAuditFlags(flags.missingArtifacts);
+    if (flags.uncoveredAsks.length > 0) {
+        gaps.uncovered_asks = capAuditFlags(flags.uncoveredAsks);
+        const deliverableHints = deliverableToolHints(flags.uncoveredAsks);
+        if (deliverableHints.length > 0)
+            gaps.deliverable_tools = deliverableHints;
+    }
+    if (flags.noArtifacts.length > 0)
+        gaps.no_artifacts_on_artifact_ask = flags.noArtifacts;
+    if (flags.proseTables.length > 0)
+        gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
+    if (flags.missingArtifacts.length > 0 || flags.noArtifacts.length > 0 || flags.proseTables.length > 0) {
+        const kindSkeletons = artifactKindSkeletons(flags.noArtifacts);
+        const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
+        gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
+    }
+    if (flags.metricGaps.length > 0)
+        gaps.metric_value_gaps = capAuditFlags(flags.metricGaps);
+    if (flags.missingTables.length > 0)
+        gaps.missing_required_tables = capAuditFlags(flags.missingTables);
+    if (flags.unsupportedClaims.length > 0)
+        gaps.unsupported_claims = capAuditFlags(flags.unsupportedClaims);
+    if (flags.unevidencedAsks.length > 0)
+        gaps.unevidenced_asks = capAuditFlags(flags.unevidencedAsks);
+    if (flags.missingEntities.length > 0)
+        gaps.missing_entities = capAuditFlags(flags.missingEntities);
+    if (flags.seasonMisalignments.length > 0)
+        gaps.season_misalignments = capAuditFlags(flags.seasonMisalignments);
+    if (flags.surrenderFlags.length > 0)
+        gaps.surrender_with_evidence = flags.surrenderFlags;
+    if (flags.zeroEvidenceOnSubmit)
+        gaps.no_evidence_on_data_ask = [ZERO_EVIDENCE_DATA_ASK_FLAG];
+    const limitationAdvisories = auditLimitationClaims(submission, loadWarehouseInventory())
+        .map(challenge => limitationChallengeAdvisory(challenge))
+        .filter(flag => !flagAcknowledgedByOmissions(flag, flags.omitted));
+    if (limitationAdvisories.length > 0)
+        gaps.limitation_challenges = limitationAdvisories;
+    return gaps;
+}
+
 export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (submission: AnswerSubmission) => string | null {
     const state = params.state;
     return     (submission) => {
@@ -88,116 +254,18 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
             return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, or keep it only with an explicit in-prose caveat plus an entry in omitted. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; repair the flagged values narrowly, then submit the REVISED answer.`;
         }
-        let audit = auditAnswerNumbers(
+        const initialAudit = auditAnswerNumbers(
             submission,
             params.contextSources(),
             params.start.q,
             params.toolArgsText.join(" ")
         );
-        if (audit.missing_in_artifacts.length > 0) {
-            if ((submission.artifacts ?? []).length === 0) {
-                params.emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: 0, flagged: 0, gate: "no_artifacts_in_submission" } });
-                params.emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
-            } else {
-                const mirrorSources = params.contextSources();
-                const mirror = autoMirrorArtifacts(submission, audit.missing_in_artifacts, collectVerbatimRowNumbers(mirrorSources));
-                params.emit({ type: "tool_call", name: "artifact_auto_mirror", args: { mirrored: mirror.mirrored, flagged: mirror.flagged } });
-                params.emit({ type: "tool_result", name: "artifact_auto_mirror", status: "ok" });
-                if (mirror.mirrored > 0) {
-                    submission.artifacts = mirror.artifacts;
-                    audit = auditAnswerNumbers(
-                        submission,
-                        mirrorSources,
-                        params.start.q,
-                        params.toolArgsText.join(" ")
-                    );
-                }
-            }
-        }
-        const omitted = submission.omitted ?? [];
-        const missingArtifacts = audit.missing_in_artifacts
-            .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload near "${compactAuditContext(claim.context)}"; copy this value into the matching artifact row, adding a numeric column when none fits, without removing prose or neighboring rows`)
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const deliverableClauseRe = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
-        const undeliveredCompileAsks = params.hasCompileContext ? askClauses(params.start.q ?? "")
-            .filter(clause => deliverableClauseRe.test(clause))
-            .filter(clause => !params.deliverableCoveredByCompile(clause))
-            .filter(clause => !audit.uncovered_asks.includes(clause)) : [];
-        const uncoveredAsks = (params.hasCompileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !deliverableClauseRe.test(flag)))
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
-            .filter(flag => !params.deliverableCoveredByCompile(flag));
-        const noArtifacts = audit.no_artifacts_on_artifact_ask
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const proseTables = (audit.prose_table_without_artifact ?? [])
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const metricGaps = audit.metric_value_gaps
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const missingTables = missingRequiredTables(params.start.q, params.consultedTables)
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const unsupportedClaims = audit.unsupported_claims
-            .map(flag => unsupportedRepairFlag(flag))
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const unevidencedAsks = audit.unevidenced_asks
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const missingEntities = audit.missing_entities
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const seasonMisalignments = (audit.season_misalignments ?? [])
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const surrenderFlags = auditSurrenderClaims(
-            submission,
-            params.contextSources()
-        ).filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        const zeroEvidenceOnSubmit = params.dataToolCalls() === 0
-            && (params.start.sources?.length ?? 0) === 0
-            && params.connectedResultCount() === 0
-            && isDataAsk(params.start.q);
-        if (!zeroEvidenceOnSubmit && missingArtifacts.length === 0 && uncoveredAsks.length === 0 && noArtifacts.length === 0 && proseTables.length === 0 && metricGaps.length === 0 && missingTables.length === 0 && unsupportedClaims.length === 0 && unevidencedAsks.length === 0 && missingEntities.length === 0 && surrenderFlags.length === 0 && seasonMisalignments.length === 0)
+        const audit = mirrorArtifactsIntoSubmission(params, submission, initialAudit);
+        const flags = collectSubmissionAuditFlags(params, submission, audit);
+        const zeroEvidenceOnSubmit = flags.zeroEvidenceOnSubmit;
+        if (!zeroEvidenceOnSubmit && auditFlagsClean(flags))
             return null;
-        const capFlags = (flags: string[]) =>
-            flags.length > 4 ? [...flags.slice(0, 4), `+${flags.length - 4} more of the same class`] : flags;
-        const gaps: Record<string, unknown> = {};
-        if (missingArtifacts.length > 0)
-            gaps.missing_in_artifacts = capFlags(missingArtifacts);
-        if (uncoveredAsks.length > 0) {
-            gaps.uncovered_asks = capFlags(uncoveredAsks);
-            const deliverableHints: string[] = [];
-            if (uncoveredAsks.some(clause => /\bnotebook\b|\brerun\b|\breproducib/i.test(clause)))
-                deliverableHints.push("a notebook ask is only covered by actually calling compile_notebook — prose that merely describes a notebook never delivers one. Invoke it as a direct tool call exactly in this shape, copying your real narrative and real queries into it: compile_notebook({title: \"<one-line takeaway>\", cells: [{kind: \"markdown\", source: \"<your analysis narrative with the figures>\"}, {kind: \"sql\", source: \"<paste the exact sql_exec query that produced those figures>\"}, {kind: \"markdown\", source: \"<closing read>\"}]}) — sql cells must reuse the exact queries that already ran successfully this run");
-            if (uncoveredAsks.some(clause => /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause)))
-                deliverableHints.push("a report or writeup ask is only covered by actually calling compile_report alongside submit_answer — prose describing a report never delivers one. Invoke compile_report as a direct tool call with the same evidence-grounded narrative you submit; it accepts the report title and sections in the shape its schema declares");
-            if (deliverableHints.length > 0)
-                gaps.deliverable_tools = deliverableHints;
-        }
-        if (noArtifacts.length > 0)
-            gaps.no_artifacts_on_artifact_ask = noArtifacts;
-        if (proseTables.length > 0)
-            gaps.prose_table_without_artifact = ["the blocks present a markdown table in prose but no table artifact carries it — move the rows into a table artifact exactly as the artifact_payload_shape shows; prose tables are invisible to the reader's artifact surface"];
-        if (missingArtifacts.length > 0 || noArtifacts.length > 0 || proseTables.length > 0) {
-            const kindSkeletons = artifactKindSkeletons(noArtifacts);
-            const tableShape = 'a table artifact is {kind:"table", title:"<takeaway>", columns:[{key:"rank",label:"Rank",numeric:true},{key:"player",label:"Player"},{key:"value",label:"Net",numeric:true}], rows:[{rank:1,player:"X",value:4.8}]}';
-            gaps.artifact_payload_shape = `${kindSkeletons.length ? `fill these exact shapes for the demanded kinds, copy-paste the structure and replace the placeholder values with your computed rows: ${kindSkeletons.join(" ")} — ` : ""}${tableShape} — copy each figure stated in blocks into a row; a figure in block text alone does not count`;
-        }
-        if (metricGaps.length > 0)
-            gaps.metric_value_gaps = capFlags(metricGaps);
-        if (missingTables.length > 0)
-            gaps.missing_required_tables = capFlags(missingTables);
-        if (unsupportedClaims.length > 0)
-            gaps.unsupported_claims = capFlags(unsupportedClaims);
-        if (unevidencedAsks.length > 0)
-            gaps.unevidenced_asks = capFlags(unevidencedAsks);
-        if (missingEntities.length > 0)
-            gaps.missing_entities = capFlags(missingEntities);
-        if (seasonMisalignments.length > 0)
-            gaps.season_misalignments = capFlags(seasonMisalignments);
-        if (surrenderFlags.length > 0)
-            gaps.surrender_with_evidence = surrenderFlags;
-        if (zeroEvidenceOnSubmit)
-            gaps.no_evidence_on_data_ask = [ZERO_EVIDENCE_DATA_ASK_FLAG];
-        const limitationAdvisories = auditLimitationClaims(submission, loadWarehouseInventory())
-            .map(challenge => limitationChallengeAdvisory(challenge))
-            .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-        if (limitationAdvisories.length > 0)
-            gaps.limitation_challenges = limitationAdvisories;
+        const gaps = buildAuditGaps(submission, flags);
 
         const budgetFraction = params.start.runTimeoutMs ? (Date.now() - params.startedAt) / params.start.runTimeoutMs : 0;
         const gapSignature = auditGapSignature(gaps);
