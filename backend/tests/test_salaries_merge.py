@@ -52,6 +52,20 @@ def test_departed_player_kept_with_last_team():
     assert rows["Departed Two"]["SALARY_2026_27"] is None
 
 
+def test_departed_rows_normalize_all_salary_team_aliases():
+    expected = {"BRK": "BKN", "CHO": "CHA", "PHO": "PHX", "WSH": "WAS"}
+    frame = _frame([_new("Stayer One", "BOS", 600)])
+    old = [
+        {"PLAYER_NAME": f"Alias {source}", "TEAM": source,
+         "SALARY_2025_26": 100, "GUARANTEED": 100}
+        for source in expected
+    ]
+    out = seed.merge_contracts(frame, old)
+    rows = {r["PLAYER_NAME"]: r for r in out.to_dicts()}
+    for source, canonical in expected.items():
+        assert rows[f"Alias {source}"]["TEAM"] == canonical
+
+
 def test_dead_money_dual_rows_both_kept():
     frame = _frame([
         _new("Dual Three", "MIL", 200),

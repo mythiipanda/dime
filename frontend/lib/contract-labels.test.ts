@@ -12,10 +12,10 @@ test("machine constants resolve to human labels", () => {
 });
 
 test("already-human labels pass through", () => {
-  assert.equal(contractLabel("Rookie Scale"), "Rookie Scale");
-  assert.equal(contractLabel("Rookie Extension"), "Rookie Extension");
-  assert.equal(contractLabel("Sign and Trade"), "Sign and Trade");
-  assert.equal(contractLabel("Two-way"), "Two-way");
+  assert.equal(contractLabel("Rookie Scale"), "rookie scale");
+  assert.equal(contractLabel("Rookie Extension"), "rookie extension");
+  assert.equal(contractLabel("Sign and Trade"), "sign and trade");
+  assert.equal(contractLabel("Two-way"), "two-way");
 });
 
 test("unknown machine strings never render raw", () => {

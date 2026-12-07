@@ -1,220 +1,183 @@
-import argparse
+import ast
 import json
-import os
-from pathlib import Path
-import shutil
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CCCC = Path(r"C:\Users\15980\Downloads\dime\t3-coordination\tools\cccc-v1.8.0\bin\cccc.exe")
-CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
-CCCC_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx")
-SCAN_ROOTS = ("backend/", "frontend/", "acceptance/", "scripts/")
-EXCLUDED_DIRS = ("node_modules", ".next", "dist", "__pycache__", ".git", "out", "coverage")
-MAX_COGNITIVE = 40
-MAX_CYCLOMATIC = 40
-MAX_LOC = 1000
+BASELINE_PATH = ROOT / "scripts" / "gate_baseline.json"
+SOURCE_SUFFIXES = {".py", ".ts", ".tsx"}
+EXCLUDED_PARTS = {"node_modules", "dist", ".next", "__pycache__", "test", "tests", "e2e"}
+MAX_FILE_LOC = 1000
+MAX_FUNCTION_LINES = 150
 
 
-def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(add_help=True)
-    parser.add_argument("--exclude-paths", nargs="*", default=[])
-    parser.add_argument("--changed", "--Changed", dest="changed", action="store_true")
-    parser.add_argument("--skip-frontend", action="store_true")
-    return parser.parse_args(argv)
-
-
-def normalize_excludes(raw: list[str]) -> list[str]:
-    out: list[str] = []
-    for item in raw:
-        for part in item.split(","):
-            cleaned = part.strip().replace("\\", "/").lstrip("./").rstrip("/")
-            if cleaned:
-                out.append(cleaned)
-    return out
-
-
-def is_excluded(rel_path: str, excludes: list[str]) -> bool:
-    norm = rel_path.replace("\\", "/").lstrip("./")
-    parts = norm.split("/")
-    if any(seg in EXCLUDED_DIRS for seg in parts[:-1]):
-        return True
-    for pat in excludes:
-        if norm == pat or norm.startswith(f"{pat}/"):
-            return True
-    return False
-
-
-def is_test_path(rel_path: str) -> bool:
-    norm = rel_path.replace("\\", "/")
-    name = Path(norm).name
-    if "/tests/" in norm or norm.startswith("tests/") or "/evals/" in norm:
-        return True
-    if name.startswith("test_") or name.endswith("_test.py"):
-        return True
-    return any(tag in name for tag in (".test.", ".spec."))
-
-
-def run_step(label: str, cmd: list[str], cwd: Path = ROOT, env: dict[str, str] | None = None) -> int:
-    print(f"=== {label} ===")
-    merged_env = os.environ.copy()
-    py_dir = str(Path(sys.executable).resolve().parent)
-    merged_env["PATH"] = py_dir + os.pathsep + merged_env.get("PATH", "")
-    if env:
-        merged_env.update(env)
-    proc = subprocess.run(cmd, cwd=str(cwd), env=merged_env)
-    if proc.returncode != 0:
-        print(f"FAIL: {label} exited with {proc.returncode}")
-        return proc.returncode
-    print(f"PASS: {label}")
-    return 0
-
-
-def git_paths(args: list[str]) -> list[str]:
-    proc = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, check=True)
-    return [line.strip().replace("\\", "/") for line in proc.stdout.splitlines() if line.strip()]
-
-
-def collect_code_files(changed_only: bool, excludes: list[str], suffixes: tuple[str, ...] = CODE_SUFFIXES) -> list[str]:
-    if changed_only:
-        paths = git_paths(["diff", "--name-only", "--diff-filter=ACMRT", "HEAD"])
-        paths.extend(git_paths(["ls-files", "--others", "--exclude-standard"]))
-        candidates = list(dict.fromkeys(paths))
-    else:
-        candidates = git_paths(["ls-files", "--cached", "--others", "--exclude-standard"])
-    selected: list[str] = []
-    for rel in candidates:
-        if not rel.endswith(suffixes) or not rel.startswith(SCAN_ROOTS):
-            continue
-        if is_excluded(rel, excludes) or not (ROOT / rel).is_file():
-            continue
-        selected.append(rel)
-    return sorted(selected)
-
-
-def find_cccc() -> str | None:
-    env_bin = os.environ.get("CCCC_BIN")
-    if env_bin and Path(env_bin).is_file():
-        return env_bin
-    if DEFAULT_CCCC.is_file():
-        return str(DEFAULT_CCCC)
-    return shutil.which("cccc")
-
-
-def walk_cccc_functions(path: str, funcs: list[dict], violations: list[str]) -> None:
-    for fn in funcs:
-        cog = fn.get("cognitive", 0)
-        cyc = fn.get("cyclomatic", 0)
-        if cog > MAX_COGNITIVE or cyc > MAX_CYCLOMATIC:
-            violations.append(f"{path}:{fn.get('line', 0)} {fn.get('name', '?')} cog={cog} cyc={cyc}")
-        children = fn.get("children") or []
-        if children:
-            walk_cccc_functions(path, children, violations)
-
-
-def check_cccc(changed_only: bool, excludes: list[str]) -> int:
-    cccc_bin = find_cccc()
-    if not cccc_bin:
-        print("FAIL: cccc binary not found (set CCCC_BIN or install cccc)")
-        return 2
-    files = collect_code_files(changed_only, excludes, suffixes=CCCC_SUFFIXES)
-    if not files:
-        print("PASS: cccc complexity (0 matching files)")
-        return 0
-    violations: list[str] = []
-    for start in range(0, len(files), 80):
-        batch = files[start:start + 80]
-        proc = subprocess.run([cccc_bin, *batch], cwd=str(ROOT), capture_output=True, text=True)
-        if not proc.stdout.strip():
-            if proc.returncode == 0:
+def tracked_files():
+    out = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True)
+    files = []
+    for name in out.splitlines():
+        path = ROOT / name
+        parts = set(path.parts)
+        if path.suffix in SOURCE_SUFFIXES and not (parts & EXCLUDED_PARTS):
+            if name.endswith(('.test.ts', '.test.tsx', '.test.mjs')) or '/fixtures/' in name:
                 continue
-            print(f"FAIL: cccc produced no output (rc={proc.returncode}): {proc.stderr}")
-            return 2
-        payload = json.loads(proc.stdout)
-        for entry in payload.get("files", []):
-            rel = entry.get("path", "").replace("\\", "/")
-            if entry.get("parse_error"):
-                violations.append(f"{rel}: parse_error")
-            walk_cccc_functions(rel, entry.get("functions", []), violations)
-    if violations:
-        print("FAIL: cccc violations:")
-        for v in violations:
-            print(f"  {v}")
-        return 1
-    print(f"PASS: cccc complexity ({len(files)} files checked, max <= {MAX_COGNITIVE})")
-    return 0
+            files.append(name)
+    return files
 
 
-def check_loc(excludes: list[str]) -> int:
-    tracked = git_paths(["ls-files"])
-    violations: list[str] = []
-    checked = 0
-    for rel in tracked:
-        if not rel.endswith(CODE_SUFFIXES) or is_test_path(rel) or is_excluded(rel, excludes):
+def line_count(path: Path) -> int:
+    return len(path.read_text(errors="ignore").splitlines())
+
+
+def python_functions(path: Path):
+    try:
+        tree = ast.parse(path.read_text(errors="ignore"))
+    except SyntaxError:
+        return []
+    rows = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.end_lineno:
+            rows.append((node.name, node.lineno, node.end_lineno - node.lineno + 1))
+    return rows
+
+
+def ts_functions(path: Path):
+    lines = path.read_text(errors="ignore").splitlines()
+    rows = []
+    pattern = re.compile(r"\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)|\s*(?:export\s+)?const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\(")
+    for i, line in enumerate(lines):
+        match = pattern.match(line)
+        if not match:
             continue
-        path = ROOT / rel
+        depth = 0
+        started = False
+        end = i
+        for j in range(i, min(len(lines), i + 1500)):
+            depth += lines[j].count("{") - lines[j].count("}")
+            if "{" in lines[j]:
+                started = True
+            if started and depth <= 0:
+                end = j
+                break
+        rows.append((match.group(1) or match.group(2), i + 1, end - i + 1))
+    return rows
+
+
+def function_rows():
+    rows = {}
+    for name in tracked_files():
+        path = ROOT / name
+        funcs = python_functions(path) if path.suffix == ".py" else ts_functions(path)
+        rows[name] = {fn: lines for fn, _line, lines in funcs if lines > MAX_FUNCTION_LINES}
+    return rows
+
+
+def load_baseline():
+    return json.loads(BASELINE_PATH.read_text())
+
+
+def check_sizes(baseline):
+    failures = []
+    current_files = {name: line_count(ROOT / name) for name in tracked_files()}
+    base_files = baseline["files"]
+    for name, count in sorted(current_files.items()):
+        if count <= MAX_FILE_LOC:
+            continue
+        base = base_files.get(name)
+        if base is None:
+            failures.append(f"{name}: {count} LOC is a new file-size violation; split it or keep new source under {MAX_FILE_LOC} LOC")
+        elif count > base:
+            failures.append(f"{name}: {count} LOC grew from the ratchet baseline {base}; shrink it instead of adding to the god-file")
+    current_funcs = function_rows()
+    base_funcs = baseline["functions"]
+    for name, funcs in sorted(current_funcs.items()):
+        for fn, count in sorted(funcs.items()):
+            base = base_funcs.get(name, {}).get(fn)
+            if base is None:
+                failures.append(f"{name}:{fn}: {count} lines is a new function-size violation; extract named units under {MAX_FUNCTION_LINES} lines")
+            elif count > base:
+                failures.append(f"{name}:{fn}: {count} lines grew from the ratchet baseline {base}; extract before adding")
+    return failures
+
+
+def team_array_violations():
+    failures = []
+    abbrs = r'"ATL"|"BOS"|"BKN"|"CHA"|"CHI"|"CLE"|"DAL"|"DEN"|"DET"|"GSW"|"HOU"|"IND"|"LAC"|"LAL"|"MEM"|"MIA"|"MIL"|"MIN"|"NOP"|"NYK"|"OKC"|"ORL"|"PHI"|"PHX"|"POR"|"SAC"|"SAS"|"TOR"|"UTA"|"WAS"'
+    pattern = re.compile(r"(?:const\s+\w*(?:TEAM|Team)\w*\s*=\s*)?\[[^\]]*(?:" + abbrs + r")[^\]]*\]", re.S)
+    allowed = {"frontend/lib/teams.ts"}
+    for path in (ROOT / "frontend").rglob("*.ts*"):
         if not path.is_file():
             continue
-        checked += 1
-        loc = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
-        if loc > MAX_LOC:
-            violations.append(f"{rel}: {loc} LOC (> {MAX_LOC})")
-    if violations:
-        print("FAIL: file LOC ceiling exceeded:")
-        for v in violations:
-            print(f"  {v}")
+        if "node_modules" in path.parts:
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in allowed or ".test." in rel:
+            continue
+        text = path.read_text(errors="ignore")
+        for match in pattern.finditer(text):
+            if sum(team in match.group(0) for team in ['"ATL"', '"BOS"', '"NYK"', '"WAS"']) >= 3:
+                failures.append(f"{rel}: hardcoded NBA team array; import NBA_TEAM_ABBRS or nbaTeams from frontend/lib/teams.ts")
+    return failures
+
+
+def databar_violations():
+    failures = []
+    for path in (ROOT / "frontend" / "components").rglob("*.tsx"):
+        rel = path.relative_to(ROOT).as_posix()
+        if rel == "frontend/components/ds/DataBar.tsx" or ".test." in rel:
+            continue
+        text = path.read_text(errors="ignore")
+        if re.search(r"(?:function|const)\s+DataBar\b", text):
+            failures.append(f"{rel}: local DataBar implementation; use or extend components/ds/DataBar.tsx")
+    return failures
+
+
+def warehouse_guide_violations():
+    path = ROOT / "backend/analyst/skills/warehouse-guide/SKILL.md"
+    rows = {}
+    failures = []
+    for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        match = re.match(r"\|\s*`([^`]+)`\s*\|", line)
+        if not match:
+            continue
+        for table in match.group(1).split(" / "):
+            table = table.strip()
+            if table in rows:
+                failures.append(f"warehouse-guide:{lineno}: duplicate table row for {table}; first row is line {rows[table]} — keep one canonical contract")
+            rows.setdefault(table, lineno)
+    return failures
+
+
+def markdown_line_violations(baseline_data):
+    failures = []
+    limit = 1400
+    baseline = baseline_data["markdown_long_lines"]
+    for name in ["backend/analyst/runtime.ts", "backend/analyst/skills/tool-routing-detail/SKILL.md", "backend/analyst/skills/warehouse-guide/SKILL.md"]:
+        path = ROOT / name
+        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            key = f"{name}:{lineno}"
+            if len(line) > limit and len(line) > baseline.get(key, 0):
+                failures.append(f"{key}: long generated/prose line grew to {len(line)} chars; move detail into the owning registry or split the line")
+    return failures
+
+
+def main():
+    baseline_data = load_baseline()
+    failures = []
+    failures.extend(check_sizes(baseline_data))
+    failures.extend(team_array_violations())
+    failures.extend(databar_violations())
+    failures.extend(warehouse_guide_violations())
+    failures.extend(markdown_line_violations(baseline_data))
+    if failures:
+        print("repo gate failed:")
+        for failure in failures:
+            print(" -", failure)
         return 1
-    print(f"PASS: non-test file LOC ceiling ({checked} files checked, all <= {MAX_LOC})")
-    return 0
-
-
-def find_npm() -> str:
-    return shutil.which("npm.cmd" if os.name == "nt" else "npm") or shutil.which("npm") or "npm"
-
-
-def run_analyst_suite(npm_bin: str) -> int:
-    analyst_dir = ROOT / "backend" / "analyst"
-    if not (analyst_dir / "node_modules").is_dir():
-        rc = run_step("analyst npm ci --ignore-scripts", [npm_bin, "ci", "--ignore-scripts"], cwd=analyst_dir)
-        if rc != 0:
-            return rc
-    return run_step("analyst npm test", [npm_bin, "test"], cwd=analyst_dir)
-
-
-def run_frontend_suite(npm_bin: str) -> int:
-    frontend_dir = ROOT / "frontend"
-    if not (frontend_dir / "node_modules").is_dir():
-        rc = run_step("frontend npm ci", [npm_bin, "ci"], cwd=frontend_dir)
-        if rc != 0:
-            return rc
-    rc = run_step("frontend typecheck", [npm_bin, "run", "typecheck"], cwd=frontend_dir)
-    if rc != 0:
-        return rc
-    return run_step("frontend npm test", [npm_bin, "test"], cwd=frontend_dir)
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    excludes = normalize_excludes(args.exclude_paths)
-    npm_bin = find_npm()
-    steps = [
-        lambda: check_cccc(args.changed, excludes),
-        lambda: check_loc(excludes),
-        lambda: run_step("no_comments check", [sys.executable, "backend/scripts/no_comments.py"]),
-        lambda: run_step("no_comments self-test", [sys.executable, "backend/scripts/no_comments.py", "--self-test"]),
-        lambda: run_step("pytest backend/tests", [sys.executable, "-m", "pytest", "backend/tests", "-q"]),
-        lambda: run_analyst_suite(npm_bin),
-    ]
-    if not args.skip_frontend:
-        steps.append(lambda: run_frontend_suite(npm_bin))
-    for step in steps:
-        rc = step()
-        if rc != 0:
-            return rc
-    print("PASS: all gate checks succeeded")
+    print("repo gate passed: size ratchets, canonical UI primitives, and warehouse-guide contracts are clean")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

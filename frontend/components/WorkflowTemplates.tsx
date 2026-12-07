@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "./ds/Button";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "./ds/OverflowMenu";
 import { TextField } from "./ds/TextField";
 import { deleteWorkflowTemplate, listWorkflowTemplates, loadWorkflowTemplate, renameWorkflowTemplate, type WorkflowTemplateRecord } from "../lib/workflow-templates";
 import { fetchOwnedObject, pinShare, readTokenFor, shareLink } from "../lib/objects-client";
@@ -125,24 +126,24 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
 
   return <section aria-labelledby="saved-workflow-templates" className="mb-8">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-      <h2 id="saved-workflow-templates" className="text-ui font-bold text-ink">Saved templates</h2>
+      <h2 id="saved-workflow-templates" className="text-meta font-medium text-ink-3">Saved templates</h2>
       {state.phase === "ready" && state.templates.length > 0 ? <span className="text-meta text-ink-3">{state.templates.length} {state.templates.length === 1 ? "template" : "templates"}</span> : null}
     </div>
     {state.phase === "loading" ? <p role="status" className="text-ui text-ink-2">Loading saved templates…</p> : null}
     {state.phase === "error" ? <div role="alert" className="flex flex-wrap items-center gap-3"><p className="text-ui text-red">{loadError}</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Retry</Button></div> : null}
-    {state.phase === "ready" && state.templates.length === 0 ? <p className="max-w-md text-ui leading-relaxed text-ink-2">Saved templates appear here. Choose a workflow, complete the fields, and save the configuration.</p> : null}
-    {state.phase === "ready" && state.templates.length > 0 ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    {state.phase === "ready" && state.templates.length === 0 ? <div className="py-2"><p className="text-ui font-bold text-ink-2">No saved templates yet</p><p className="mt-1 max-w-md text-meta leading-relaxed text-ink-3">Complete a workflow below and choose Save as template. The saved configuration lands here.</p></div> : null}
+    {state.phase === "ready" && state.templates.length > 0 ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
       {state.templates.map(template => {
         const busy = busyId === template.object_id;
         const isRenaming = renaming?.object_id === template.object_id;
         const isConfirming = confirming === template.object_id;
-        return <li key={template.object_id} className="rounded-xl bg-surface p-5 shadow-hairline">
-          <h3 className="text-ui font-bold text-ink">{template.title}</h3>
+        return <li key={template.object_id} className="rounded-[9px] border border-line-soft bg-surface p-4">
+          <h3 className="break-words text-[13.5px] font-medium text-ink">{template.title}</h3>
           {isRenaming ? <form className="mt-4 grid gap-3" onSubmit={saveRename}>
             <label className="grid gap-2 text-meta font-bold text-ink" htmlFor={`rename-template-${template.object_id}`}>Template name</label>
             <TextField id={`rename-template-${template.object_id}`} value={renameValue} maxLength={160} onChange={event => setRenameValue(event.target.value)} autoFocus />
             <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" loading={busy}>Save name</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(null); setActionError(""); }}>Cancel</Button></div>
-          </form> : isConfirming ? <div className="mt-4"><p className="text-ui text-ink-2">Delete '{template.title}'?</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="destructive" loading={busy} onClick={() => void remove(template)}>Delete template</Button><Button size="sm" variant="quiet" onClick={() => setConfirming("")}>Cancel</Button></div></div> : <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" loading={busy} onClick={() => void instantiate(template)}>Use template</Button><Button size="sm" variant="quiet" loading={busy} onClick={() => void share(template)}>Share</Button><Button size="sm" variant="quiet" onClick={() => { setRenaming(template); setRenameValue(template.title); setConfirming(""); setActionError(""); setStatus(""); }}>Rename</Button><Button size="sm" variant="quiet" onClick={() => { setConfirming(template.object_id); setRenaming(null); setActionError(""); setStatus(""); }}>Delete</Button></div>}
+          </form> : isConfirming ? <div className="mt-4"><p className="break-words text-ui text-ink-2">Delete '{template.title}'?</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="destructive" loading={busy} onClick={() => void remove(template)}>Delete template</Button><Button size="sm" variant="quiet" onClick={() => setConfirming("")}>Cancel</Button></div></div> : <div className="mt-4 flex flex-wrap items-center gap-2"><Button size="sm" variant="accent" loading={busy} onClick={() => void instantiate(template)}>Use template</Button><OverflowMenu label={`Actions for ${template.title}`}><OverflowMenuItem disabled={busy} onSelect={() => void share(template)}>Share</OverflowMenuItem><OverflowMenuItem onSelect={() => { setRenaming(template); setRenameValue(template.title); setConfirming(""); setActionError(""); setStatus(""); }}>Rename</OverflowMenuItem><OverflowMenuSeparator /><OverflowMenuItem destructive onSelect={() => { setConfirming(template.object_id); setRenaming(null); setActionError(""); setStatus(""); }}>Delete template</OverflowMenuItem></OverflowMenu></div>}
           {shares[template.object_id] ? <div className="mt-4 flex max-w-full items-center gap-2">
             <input readOnly aria-label={`Share link for ${template.title}`} className="min-w-0 flex-1 rounded-[7px] border border-line bg-field px-2 py-1 text-meta text-ink-2" value={shares[template.object_id]} onFocus={event => event.target.select()} />
             <button className="shrink-0 text-meta text-ink-2 underline decoration-line underline-offset-2 hover:text-ink" onClick={() => copyToClipboard(shares[template.object_id], () => setCopiedShare(template.object_id))}>{copiedShare === template.object_id ? "Copied" : "Copy"}</button>

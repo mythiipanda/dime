@@ -4,9 +4,9 @@ import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Skeleton } from "@/components/ds/Skeleton";
+import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
-import { apiPath } from "@/lib/api";
+import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { listBoards } from "@/lib/boards";
@@ -14,166 +14,34 @@ import { nbaTeams } from "../../../lib/dime-data-trades";
 import PinButton from "../PinButton";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
-import { exactnessLabel } from "@/lib/contract-labels";
+import type {
+  Assets,
+  CheckState,
+  FillersState,
+  LegsResponse,
+  LegTeamRows,
+  ManualEntry,
+  Package,
+  PartnerRow,
+  ScenarioSnapshot,
+  TpeRow,
+} from "./trades/trade-types";
+import {
+  emptyPackage,
+  normalizePlayerName,
+  outlineActionButton,
+  primaryActionButton,
+  quietActionButton,
+  TRADE_SEASON,
+} from "./trades/trade-utils";
+import { parsePickId, pickIdLabel, pickKey } from "./trades/pick-utils";
+import { TradeTeamColumn } from "./trades/TradeTeamColumn";
+import { TradeFillers } from "./trades/TradeFillers";
+import { VerdictBanner } from "./trades/VerdictBanner";
 
-const money = (v: number) => `$${v.toFixed(1)}M`;
+export { parsePickId, pickIdLabel, pickKey };
 
-const TRADE_SEASON = "2026-27";
 
-type RosterPlayer = { name: string; salary: number };
-type Pick = {
-  year: number;
-  round: number;
-  orig: string;
-  protection: string | null;
-  conditional: boolean;
-  summary: string;
-};
-type Assets =
-  | { state: "loading" }
-  | {
-      state: "ready";
-      players: RosterPlayer[];
-      picks: Pick[];
-      source: string;
-      season: string;
-    }
-  | { state: "error"; error: string };
-
-type TradeSideRows = {
-  team: string;
-  out: number;
-  players: string[];
-  payroll: number;
-  allowed_in: number;
-  match_rule: string;
-  outgoing_needed: number;
-  over_apron1: boolean;
-  over_apron2: boolean;
-  tpe_creation?: {
-    amount: number;
-    expiry: string;
-    condition: string;
-    copy: string;
-  } | null;
-};
-
-type TradeCheckRows = {
-  legal: boolean;
-  issues: string[];
-  team_a: TradeSideRows;
-  team_b: TradeSideRows;
-  disclaimer: string;
-  salary_date?: string;
-};
-
-type LegTeamRows = {
-  team: string;
-  incoming?: number;
-  outgoing?: number;
-  matching_ok?: boolean;
-  match_rule?: string;
-  allowed_incoming?: number;
-  over_apron1?: boolean;
-  over_apron2?: boolean;
-  hard_cap?: string | null;
-  tpe_creation?: {
-    amount: number;
-    expiry: string;
-    condition: string;
-    copy: string;
-  } | null;
-  issues?: string[];
-};
-
-type TpeRow = {
-  team: string;
-  amount: number;
-  kind?: string;
-  origin_year?: number;
-  exactness?: string;
-};
-
-type LegsResponse = {
-  rows?: LegTeamRows[];
-  meta?: { disclaimer?: string; salary_date?: string; rules?: unknown };
-  error?: string;
-  ok?: boolean;
-};
-
-type CheckState =
-  | { state: "idle" }
-  | { state: "loading" }
-  | { state: "ok"; rows: TradeCheckRows }
-  | {
-      state: "ok-legs";
-      rows: LegTeamRows[];
-      disclaimer: string;
-      salary_date?: string;
-      legal: boolean | null;
-      issues: string[];
-    }
-  | { state: "error"; error: string };
-
-type PartnerRow = {
-  team: string;
-  players: string;
-  package_salary: number;
-  legal: boolean;
-  match_rule?: string;
-};
-type FillersState =
-  | { state: "idle" }
-  | { state: "loading"; side: number }
-  | { state: "ok"; side: number; rows: PartnerRow[] }
-  | { state: "error"; side: number; error: string };
-
-type Package = { players: string[]; picks: string[] };
-const emptyPackage = (): Package => ({ players: [], picks: [] });
-
-export const pickKey = (pick: Pick) =>
-  [
-    pick.year,
-    pick.round,
-    pick.orig,
-    pick.protection ?? "",
-    pick.conditional ? "conditional" : "",
-  ]
-    .map((part) => encodeURIComponent(String(part)))
-    .join("|");
-const pickLabel = (pick: Pick) =>
-  `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection}` : ""}`;
-
-function pickParts(id: string): {
-  year: number;
-  round: number;
-  orig: string;
-  protection: string;
-} {
-  if (id.includes("|")) {
-    const [year, round, orig, protection] = id
-      .split("|")
-      .map((part) => decodeURIComponent(part));
-    return {
-      year: Number(year),
-      round: Number(round),
-      orig: orig ?? "",
-      protection: protection ?? "",
-    };
-  }
-  const [year, round, orig] = id.split("-");
-  return {
-    year: Number(year),
-    round: Number(round),
-    orig: orig ?? "",
-    protection: "",
-  };
-}
-
-export function pickIdLabel(id: string): string {
-  const pick = pickParts(id);
-  return `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection}` : ""}`;
-}
 
 export function legsLegal(rows: LegTeamRows[]): boolean | null {
   if (rows.length === 0 || rows.some((row) => row.matching_ok == null))
@@ -181,26 +49,7 @@ export function legsLegal(rows: LegTeamRows[]): boolean | null {
   return rows.every((row) => row.matching_ok === true);
 }
 
-export function parsePickId(id: string): Record<string, unknown> {
-  const pick = pickParts(id);
-  return {
-    year: pick.year,
-    round: pick.round,
-    ...(pick.protection ? { protection: pick.protection } : {}),
-  };
-}
 
-const chipButton =
-  "h-7 shrink-0 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2 hover:bg-hover disabled:opacity-40";
-const playerButton =
-  "w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-meta hover:bg-hover";
-
-type ScenarioSnapshot = {
-  teams: string[];
-  packages: Package[];
-  season: string;
-  verdict: boolean | null;
-};
 
 function seedPartner(seeded: string): string {
   for (const candidate of ["DAL", "NYK"]) {
@@ -293,13 +142,43 @@ export default function TradesView({
   const [fillers, setFillers] = useState<FillersState>({ state: "idle" });
   const [snapshot, setSnapshot] = useState<ScenarioSnapshot | null>(null);
   const [inventory, setInventory] = useState<TpeRow[]>([]);
-  const [manualEntry, setManualEntry] = useState<{
-    side: number;
-    amount: string;
-  } | null>(null);
+  const [manualEntry, setManualEntry] = useState<ManualEntry | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
+  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
+  const idInflight = useRef(new Set<string>());
   const checkSeq = useRef(0);
+  const syncSeq = useRef(0);
+
+  useEffect(() => {
+    const names: string[] = [];
+    for (const roster of Object.values(assets)) {
+      if (roster.state !== "ready") continue;
+      for (const player of roster.players) names.push(player.name);
+    }
+    const pending = names.filter(
+      (name) =>
+        playerIds[normalizePlayerName(name)] == null &&
+        !idInflight.current.has(normalizePlayerName(name)),
+    );
+    if (pending.length === 0) return;
+    for (const name of pending) idInflight.current.add(normalizePlayerName(name));
+    void Promise.allSettled(
+      pending.map(async (name) => {
+        const hits = await resolvePlayers(name, 4);
+        const exact = hits.find(
+          (hit) => normalizePlayerName(hit.name) === normalizePlayerName(name),
+        );
+        if (!exact) return;
+        setPlayerIds((previous) =>
+          previous[normalizePlayerName(name)] != null
+            ? previous
+            : { ...previous, [normalizePlayerName(name)]: exact.id },
+        );
+      }),
+    );
+  }, [assets, playerIds]);
 
   const multi = teams.length > 2;
 
@@ -395,7 +274,10 @@ export default function TradesView({
       (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
     ).length;
     if (populated === 0 || teams.length < 2) return;
+    setDraftSyncState("session-only");
     const handle = setTimeout(() => {
+      const seq = ++syncSeq.current;
+      setDraftSyncState("syncing");
       const legs = teams.map((team, index) => ({
         from: team,
         to: teams[(index + 1) % teams.length],
@@ -406,7 +288,9 @@ export default function TradesView({
         legs,
         TRADE_SEASON,
         inventory.length ? inventory : undefined,
-      );
+      ).then((ok) => {
+        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
+      });
     }, 700);
     return () => clearTimeout(handle);
   }, [teams, pkgs, inventory]);
@@ -925,537 +809,96 @@ export default function TradesView({
 
   const [dragOver, setDragOver] = useState<number | null>(null);
 
-  const renderPackage = (side: number) => {
-    const pkg = pkgs[side] ?? emptyPackage();
-    const abbr = teams[side];
+  let sharedMaxSalary = 0;
+  for (const abbr of teams) {
     const roster = assets[abbr];
-    return (
-      <div
-        className={`min-h-[52px] rounded-xl border border-dashed px-2 py-1.5 transition-colors ${
-          dragOver === side ? "border-accent bg-field" : "border-line"
-        }`}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (dragOver !== side) setDragOver(side);
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            setDragOver(null);
-        }}
-        onDrop={(event) => {
-          setDragOver(null);
-          onPackageDrop(side, event);
-        }}
-        role="group"
-        aria-label={`${abbr} outgoing package`}
-      >
-        {pkg.players.length === 0 && pkg.picks.length === 0 ? (
-          <span className="px-1 text-meta text-ink-2">
-            Drag players or picks here, or click to add
-          </span>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            {pkg.players.map((name) => (
-              <button
-                key={name}
-                className={chipButton}
-                onClick={() => removeItem(side, "player", name)}
-                title="Remove"
-              >
-                  {name}
-                {roster?.state === "ready"
-                  ? ` ${money(roster.players.find((player) => player.name === name)?.salary ?? 0)}`
-                  : ""}{" "}
-                ×
-                </button>
-              ))}
-            {pkg.picks.map((id) => (
-              <button
-                key={id}
-                className={chipButton}
-                onClick={() => removeItem(side, "pick", id)}
-                title="Remove"
-              >
-                {pickIdLabel(id)} ×
-              </button>
-              ))}
-          </div>
-        )}
-      </div>
-    );
+    if (roster?.state !== "ready") continue;
+    for (const player of roster.players)
+      if (player.salary > sharedMaxSalary) sharedMaxSalary = player.salary;
+  }
+
+  const allEmpty = pkgs.every(
+    (pkg) => pkg.players.length === 0 && pkg.picks.length === 0,
+  );
+  const exampleReady =
+    !multi &&
+    allEmpty &&
+    assets[teams[0]]?.state === "ready" &&
+    assets[teams[1]]?.state === "ready";
+
+  const loadExample = () => {
+    const rosterA = assets[teams[0]];
+    const rosterB = assets[teams[1]];
+    if (rosterA?.state !== "ready" || rosterB?.state !== "ready") return;
+    const poolA = rosterA.players.slice(1, 9);
+    const poolB = rosterB.players.slice(1, 9);
+    let best: { a: string; b: string; diff: number } | null = null;
+    for (const playerA of poolA) {
+      for (const playerB of poolB) {
+        const diff = Math.abs(playerA.salary - playerB.salary);
+        if (!best || diff < best.diff)
+          best = { a: playerA.name, b: playerB.name, diff };
+      }
+    }
+    if (!best) return;
+    addPlayer(0, best.a);
+    addPlayer(1, best.b);
   };
 
-  const renderColumn = (side: number) => {
-    const abbr = teams[side];
-    const pkg = pkgs[side] ?? emptyPackage();
-    const roster = assets[abbr];
-    const payroll = sidePayroll(side);
-    const leg = legRow(side);
-    const label = multi
-      ? `${abbr} → ${teams[(side + 1) % teams.length]}`
-      : `Team ${side === 0 ? "A" : "B"} sends`;
-    return (
-      <div key={`${side}-${abbr}`} className="flex-1 min-w-0 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <label
-            className="shrink-0 text-meta font-bold tracking-wide text-ink-2"
-            htmlFor={`trade-team-${side}`}
-          >
-            {label}
-          </label>
-          <div className="flex items-center gap-1">
-            <select
-              id={`trade-team-${side}`}
-              value={abbr}
-              onChange={(event) => setTeamAt(side, event.target.value)}
-              className="h-7 max-w-full rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
-              aria-label={`Team ${side + 1}`}
-            >
-              {nbaTeams.map((team) => (
-                <option key={team.abbr} value={team.abbr}>
-                  {team.abbr} · {team.name}
-                </option>
-              ))}
-            </select>
-            {teams.length > 2 && (
-              <button
-                className="h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover"
-                onClick={() => removeTeam(side)}
-                title="Remove team"
-              >
-                ×
-              </button>
-            )}
-          </div>
-        </div>
-        {renderPackage(side)}
-        <div className="rounded-card border border-line bg-surface shadow-hairline">
-          <div className="px-3 py-2 text-ui font-bold text-ink">
-            {abbr} roster{" "}
-            {roster?.state === "ready" ? `· ${roster.season}` : ""}
-          </div>
-          <div className="max-h-[max(18rem,52vh)] overflow-y-auto" role="region" aria-label={`${abbr} roster`} tabIndex={0}>
-            {roster?.state === "loading" && (
-              <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <Skeleton key={i} className="h-[20px]" />
-                ))}
-              </div>
-            )}
-            {roster?.state === "error" && (
-              <div className="px-3 py-2 text-meta text-red">
-                {roster.error}{" "}
-                <button className="underline" onClick={() => loadAssets(abbr)}>
-                  Try again
-                </button>
-              </div>
-            )}
-            {roster?.state === "ready" && roster.players.length === 0 && (
-              <div className="px-3 py-2 text-meta text-ink-3">
-                No salary records for {TRADE_SEASON}.
-              </div>
-            )}
-            {roster?.state === "ready" &&
-              roster.players.map((player) => {
-              const picked = pkg.players.includes(player.name);
-              return (
-                <button
-                  key={player.name}
-                  className={`${playerButton} ${picked ? "bg-hover text-ink-3" : "text-ink"}`}
-                  draggable
-                    onDragStart={(event) => onAssetDrag(event, player.name)}
-                    onClick={() =>
-                      picked
-                        ? removeItem(side, "player", player.name)
-                        : addPlayer(side, player.name)
-                    }
-                >
-                  <span className="truncate">{player.name}</span>
-                    <span className="shrink-0 text-meta text-ink-2">
-                      {money(player.salary)}
-                    </span>
-                </button>
-              );
-            })}
-          </div>
-          {roster?.state === "ready" && roster.picks.length > 0 && (
-            <div className=" px-3 py-2">
-              <div className="pb-1 text-meta font-bold text-ink-2">
-                Draft picks (no salary value)
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {[...roster.picks]
-                  .sort((a, b) => a.year - b.year || a.round - b.round)
-                  .map((pick) => {
-                  const id = pickKey(pick);
-                  const picked = pkg.picks.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      className={`${chipButton} inline-flex items-baseline gap-1 ${picked ? "bg-hover text-ink-3" : ""}`}
-                      draggable
-                        onDragStart={(event) =>
-                          onAssetDrag(event, `pick:${id}`)
-                        }
-                        onClick={() =>
-                          picked
-                            ? removeItem(side, "pick", id)
-                            : addPick(side, id)
-                        }
-                      title={pick.summary || pickLabel(pick)}
-                    >
-                        <span className={picked ? "" : "text-ink"}>
-                          {pick.year}
-                        </span>
-                      <span className="text-ink-3">R{pick.round}</span>
-                        {pick.orig ? (
-                          <span className="text-meta text-ink-3">
-                            {pick.orig}
-                          </span>
-                        ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-        {payroll && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta tracking-wider text-ink-3">
-                payroll
-              </span>
-              <span className="">
-                {money(payroll.before)} → {money(payroll.after)}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
-              <span>out {money(payroll.out)}</span>
-              <span>allowed in {money(payroll.allowed)}</span>
-              {payroll.apron1 && (
-                <span className="text-orange">over apron 1</span>
-              )}
-              {payroll.apron2 && <span className="text-red">over apron 2</span>}
-            </div>
-            <div className="mt-0.5 text-meta text-ink-2">{payroll.rule}</div>
-            {payroll.tpeCreation && (
-              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
-                  trade exception
-                </span>{" "}
-                {payroll.tpeCreation.copy}{" "}
-                <button
-                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
-                  onClick={() =>
-                    setInventory((rows) => [
-                      ...rows,
-                      {
-                        team: abbr,
-                        amount: payroll.tpeCreation!.amount,
-                        kind: "ordinary",
-                        exactness: "scenario_derived",
-                      },
-                    ])
-                  }
-                >
-                  Add to exception inventory
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {leg && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta tracking-wider text-ink-3">
-                matching
-              </span>
-              <span
-                className={` text-meta ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
-              >
-                {leg.matching_ok === false
-                  ? "fails"
-                  : leg.matching_ok === true
-                    ? "passes"
-                    : "unknown"}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-ink-3">
-              {leg.outgoing != null && (
-                <span>out {money(leg.outgoing / 1_000_000)}</span>
-              )}
-              {leg.incoming != null && (
-                <span>in {money(leg.incoming / 1_000_000)}</span>
-              )}
-              {leg.over_apron1 && (
-                <span className="text-orange">over apron 1</span>
-              )}
-              {leg.over_apron2 && (
-                <span className="text-red">over apron 2</span>
-              )}
-              {leg.hard_cap && (
-                <span className="text-red">hard-capped at {leg.hard_cap}</span>
-              )}
-            </div>
-            {leg.match_rule && (
-              <div className="mt-0.5 text-meta text-ink-2">
-                {leg.match_rule}
-              </div>
-            )}
-            {leg.tpe_creation && (
-              <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
-                <span className=" text-meta tracking-wider text-accent">
-                  trade exception
-                </span>{" "}
-                {leg.tpe_creation.copy}{" "}
-                <button
-                  className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
-                  onClick={() =>
-                    setInventory((rows) => [
-                      ...rows,
-                      {
-                        team: abbr,
-                        amount: leg.tpe_creation!.amount,
-                        kind: "ordinary",
-                        exactness: "scenario_derived",
-                      },
-                    ])
-                  }
-                >
-                  Add to exception inventory
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {(inventory.some((row) => row.team === abbr) ||
-          manualEntry?.side === side) && (
-          <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className=" text-meta tracking-wider text-ink-3">
-                exception inventory
-              </span>
-              {inventory.some((row) => row.team === abbr) && (
-                <span className=" text-meta text-ink-3">
-                  applied to evaluation
-                </span>
-              )}
-            </div>
-            <div className="mt-1 space-y-1">
-              {inventory.map(
-                (row, index) =>
-                  row.team === abbr && (
-                    <div
-                      key={index}
-                      className="flex items-center justify-between gap-2 text-meta text-ink-2"
-                    >
-                  <span>
-                        {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
-                        exception
-                        <span className="ml-1 text-ink-3">
-                          {exactnessLabel(row.exactness ?? "user_declared")}
-                        </span>
-                  </span>
-                  <button
-                    className=" text-meta text-ink-3 hover:text-red"
-                        onClick={() =>
-                          setInventory((rows) =>
-                            rows.filter((_, at) => at !== index),
-                          )
-                        }
-                    title="Remove from inventory"
-                      >
-                        ×
-                      </button>
-                </div>
-                  ),
-              )}
-              {manualEntry?.side === side ? (
-                <form
-                  className="flex items-center gap-1.5"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const millions = parseFloat(manualEntry.amount);
-                    if (Number.isFinite(millions) && millions > 0) {
-                      setInventory((rows) => [
-                        ...rows,
-                        {
-                          team: abbr,
-                          amount: Math.round(millions * 1_000_000),
-                          kind: "ordinary",
-                          exactness: "user_declared",
-                        },
-                      ]);
-                    }
-                    setManualEntry(null);
-                  }}
-                >
-                  <input
-                    autoFocus
-                    className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink"
-                    placeholder="0.0"
-                    value={manualEntry.amount}
-                    onChange={(event) =>
-                      setManualEntry({ side, amount: event.target.value })
-                    }
-                    aria-label={`${abbr} exception amount in millions`}
-                  />
-                  <span className="text-meta text-ink-3">$M</span>
-                  <button
-                    type="submit"
-                    className=" text-meta text-accent underline underline-offset-2"
-                  >
-                    add
-                  </button>
-                  <button
-                    type="button"
-                    className=" text-meta text-ink-3"
-                    onClick={() => setManualEntry(null)}
-                  >
-                    cancel
-                  </button>
-                </form>
-              ) : (
-                <button
-                  className=" text-meta text-ink-3 underline underline-offset-2 hover:text-accent"
-                  onClick={() => setManualEntry({ side, amount: "" })}
-                >
-                  Add exception manually
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        {!inventory.some((row) => row.team === abbr) &&
-          manualEntry?.side !== side && (
-          <button
-            className="w-full text-left text-meta text-ink-3 underline underline-offset-2 hover:text-accent px-1"
-            onClick={() => setManualEntry({ side, amount: "" })}
-            title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
-          >
-            No exceptions on file · Add exception manually
-          </button>
-        )}
-        {(leg || check.state === "ok") && (
-          <button
-            className="w-full rounded-full border border-line bg-surface px-3.5 py-1.5 text-left text-meta text-ink-2 shadow-hairline hover:bg-field"
-            onClick={() => sendToCapSheet(side)}
-          >
-            Send {abbr} to the working scenario → cap sheet & planner
-          </button>
-        )}
-      </div>
-    );
-  };
-
-  const renderFillers = (side: number) => {
-    if (multi || side > 1) return null;
-    const sideRows =
-      check.state === "ok"
-        ? side === 0
-          ? check.rows.team_a
-          : check.rows.team_b
-        : null;
-    const needs = sideRows
-      ? Math.max(0, sideRows.outgoing_needed - sideRows.out)
-      : 0;
-    const active = fillers.state !== "idle" && fillers.side === side;
-    if (needs <= 0) return null;
-    return (
-      <div className="space-y-1">
-        {needs > 0 && !active && (
-          <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
-            onClick={() => suggestFillers(side)}
-          >
-            Side {teams[side]} needs ${(needs / 1_000_000).toFixed(1)}M more
-            outgoing · suggest fillers
-          </button>
-        )}
-        {active && fillers.state === "loading" && (
-          <div className="text-meta text-ink-3">Searching packages…</div>
-        )}
-        {active && fillers.state === "error" && (
-          <div className="text-meta text-red">{fillers.error}</div>
-        )}
-        {active && fillers.state === "ok" && fillers.rows.length === 0 && (
-          <div className="text-meta text-ink-3">No matching trade packages.</div>
-        )}
-        {active &&
-          fillers.state === "ok" &&
-          fillers.rows.map((row, index) => (
-            <div
-              key={index}
-              className="flex items-center justify-between gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-meta"
-            >
-            <span className="min-w-0 truncate">
-              <span className="text-ink">{row.players}</span>
-                <span className="ml-2 text-meta text-ink-3">
-                  {money(row.package_salary / 1_000_000)}
-                  {row.legal ? "" : " · over limit"}
-                </span>
-            </span>
-            <button
-              className="h-6 shrink-0 rounded-full border border-line px-2.5 text-meta text-ink-2 hover:bg-hover"
-                onClick={() =>
-                  row.players
-                    .split(",")
-                    .map((name) => name.trim())
-                    .filter(Boolean)
-                    .forEach((name) => addPlayer(side, name))
-                }
-            >
-              Add
-            </button>
-          </div>
-        ))}
-      </div>
-    );
-  };
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4">
+    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4 max-md:flex-none! max-md:pb-20">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
           <h1 className="text-body font-bold text-ink">Trade builder</h1>
           <div className="text-meta text-ink-2">
-            {TRADE_SEASON} · salary_records · salary-matching evaluation
+            {TRADE_SEASON} · salary-matching evaluation
             {multi
               ? " · rotational construction: each team's outgoing goes to the next team"
               : ""}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {teams.length < 4 && (
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+          {pkgs.some((pkg) => pkg.players.length > 0 || pkg.picks.length > 0) && <SyncStatus state={draftSyncState} className="px-1" />}
+          <div className="flex items-center gap-0.5">
+            {teams.length < 4 && (
+              <button
+                className={quietActionButton}
+                onClick={addTeam}
+              >
+                Add team
+              </button>
+            )}
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
-              onClick={addTeam}
+              className={quietActionButton}
+              onClick={loadScenario}
             >
-              Add team
+              Load saved
+            </button>
+            {pkgs.some(
+              (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
+            ) && (
+              <>
+                <span title="Pin trade table">
+                  <PinButton artifact={pinArtifact()} />
+                </span>
+                <span title="Pin re-loadable scenario">
+                  <PinButton artifact={scenarioArtifact()} />
+                </span>
+              </>
+            )}
+          </div>
+          {exampleReady && (
+            <button
+              className={outlineActionButton}
+              onClick={loadExample}
+            >
+              Try an example trade
             </button>
           )}
-          {pkgs.some(
-            (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
-          ) && (
-            <>
-              <span title="Pin trade table">
-                <PinButton artifact={pinArtifact()} />
-              </span>
-              <span title="Pin re-loadable scenario">
-                <PinButton artifact={scenarioArtifact()} />
-              </span>
-            </>
-          )}
-          <button
-            className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
-            onClick={loadScenario}
-          >
-            Load saved
-          </button>
           {onAsk && (
             <button
-              className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover disabled:opacity-40"
+              className={primaryActionButton}
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
@@ -1470,94 +913,66 @@ export default function TradesView({
         <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>
       )}
 
-      <div className="flex flex-col gap-3 md:flex-row">
-        {teams.map((_, index) => renderColumn(index))}
+      <VerdictBanner
+        check={check}
+        verdictDrift={verdictDrift}
+        snapshot={snapshot}
+        currentVerdict={currentVerdict}
+      />
+      <div className="space-y-1">
+        <TradeFillers
+          side={0}
+          multi={multi}
+          check={check}
+          fillers={fillers}
+          team={teams[0]}
+          suggestFillers={suggestFillers}
+          addPlayer={addPlayer}
+        />
+        <TradeFillers
+          side={1}
+          multi={multi}
+          check={check}
+          fillers={fillers}
+          team={teams[1]}
+          suggestFillers={suggestFillers}
+          addPlayer={addPlayer}
+        />
       </div>
 
-      <div
-        className="rounded-card border border-line bg-surface px-3 py-2 shadow-hairline"
-        aria-live="polite"
-      >
-        {check.state === "idle" && (
-          <div className="text-meta text-ink-3">
-            Add players to at least two sides and the salary check runs
-            automatically.
-          </div>
-        )}
-        {check.state === "loading" && (
-          <div className="text-meta text-ink-3">
-            Checking salary match and apron rules…
-          </div>
-        )}
-        {check.state === "error" && (
-          <div className="text-meta text-red" role="alert">
-            {check.error}
-          </div>
-        )}
-        {check.state === "ok" && (
-          <div className="space-y-1 text-meta">
-            <div
-              className={`font-bold ${check.rows.legal ? "text-green" : "text-red"}`}
-            >
-              {check.rows.legal ? "Legal trade" : "Not legal"}
-            </div>
-            {check.rows.issues.map((issue, index) => (
-              <div key={index} className="text-ink-2">
-                {issue}
-              </div>
-            ))}
-            <div className="mt-1 text-meta text-ink-2">
-              {check.rows.disclaimer}
-            </div>
-            {check.rows.salary_date && (
-              <div className="text-meta text-ink-2">
-                salaries as of {check.rows.salary_date}
-              </div>
-            )}
-          </div>
-        )}
-        {check.state === "ok-legs" && (
-          <div className="space-y-1 text-meta">
-            <div
-              className={`font-bold ${check.legal === null ? "text-ink" : check.legal ? "text-green" : "text-red"}`}
-            >
-              {check.legal === null
-                ? "Matching cannot be fully determined"
-                : check.legal
-                  ? "Matching passes for every team"
-                  : "Matching fails for at least one team"}
-            </div>
-            {check.issues.map((issue, index) => (
-              <div key={index} className="text-ink-2">
-                {issue}
-            </div>
-            ))}
-            {check.disclaimer && (
-              <div className="mt-1 text-meta text-ink-2">
-                {check.disclaimer}
-              </div>
-            )}
-            {check.salary_date && (
-              <div className="text-meta text-ink-2">
-                salaries as of {check.salary_date}
-              </div>
-            )}
-          </div>
-        )}
-        {verdictDrift && snapshot && (
-          <div
-            className="mt-1 rounded-lg border border-line px-2 py-1 text-meta text-ink-2"
-            role="status"
-          >
-            Verdict changed since this scenario was pinned: was{" "}
-            {snapshot.verdict ? "legal" : "not legal"}, now{" "}
-            {currentVerdict ? "legal" : "not legal"} on current salaries.
-          </div>
-        )}
-        <div className="mt-2 space-y-1">
-          {renderFillers(0)}
-          {renderFillers(1)}
-        </div>
+      <div className="flex flex-col gap-3 md:flex-row">
+        {teams.map((abbr, index) => (
+          <TradeTeamColumn
+            key={`${index}-${abbr}`}
+            side={index}
+            abbr={abbr}
+            nextAbbr={teams[(index + 1) % teams.length]}
+            pkg={pkgs[index] ?? emptyPackage()}
+            roster={assets[abbr]}
+            payroll={sidePayroll(index)}
+            leg={legRow(index)}
+            multi={multi}
+            teamCount={teams.length}
+            inventory={inventory}
+            manualEntry={manualEntry}
+            checkState={check.state}
+            sharedMaxSalary={sharedMaxSalary}
+            playerIds={playerIds}
+            dragOver={dragOver}
+            setDragOver={setDragOver}
+            onPackageDrop={onPackageDrop}
+            setTeamAt={setTeamAt}
+            removeTeam={removeTeam}
+            setInventory={setInventory}
+            setManualEntry={setManualEntry}
+            loadAssets={loadAssets}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPlayer={addPlayer}
+            addPick={addPick}
+            sendToCapSheet={sendToCapSheet}
+          />
+        ))}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellPrompt, cellArtifact, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellPrompt, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
 const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
@@ -13,6 +13,8 @@ function nb(): Notebook {
 test("validNotebook accepts real notebooks and rejects malformed cells", () => {
   assert.equal(validNotebook(nb()), true);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "python", source: "" }] }), false);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "**Note.** narrative" }] }), true);
+  assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "markdown", source: "s", result: { answer: "no results on notes" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "sql", source: "s", result: { answer: "wrong kind" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "ask", source: "s", result: { columns: ["A"] } }] }), false);
   assert.equal(validNotebook({ ...nb(), title: "x".repeat(161) }), false);
@@ -73,6 +75,34 @@ test("sqlCellChart picks numeric columns with a label column", () => {
   assert.equal(sqlCellChart({ columns: ["A"], rows: [["x"]] }), null);
 });
 
+test("sqlCellChart excludes id columns from the numeric series", () => {
+  const withIds = {
+    columns: ["PLAYER_ID", "PLAYER", "PPG", "TEAM_ID"],
+    rows: [[1628983, "Shai", 31.4, 1610612760], [203999, "Jokic", 29.0, 1610612743]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(withIds)!;
+  assert.equal(chart.series.length, 1);
+  assert.equal(chart.series[0].name, "PPG");
+  assert.deepEqual(chart.xLabels, ["Shai", "Jokic"]);
+});
+
+test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
+  const mixed = {
+    columns: ["PLAYER", "PPG", "USG", "GP"],
+    rows: [["Shai", 31.4, 0.32, 21], ["Jokic", 29.0, 0.28, 20]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  const chart = sqlCellChart(mixed)!;
+  assert.deepEqual(chart.series.map(series => series.name), ["PPG", "GP"]);
+  const farApart = {
+    columns: ["PLAYER", "PPG", "USG"],
+    rows: [["Shai", 31.4, 0.32], ["Jokic", 29.0, 0.28]],
+    ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
+  };
+  assert.deepEqual(sqlCellChart(farApart)!.series.map(series => series.name), ["PPG"]);
+});
+
 test("cellArtifact maps cells to pinnable artifacts with provenance", () => {
   const notebook = nb();
   const table = cellArtifact(notebook, sqlCell, 0) as TableArtifactPayload;
@@ -96,4 +126,14 @@ test("markdown export carries sources, results and provenance per cell", () => {
   assert.match(md, /\*\*Question:\*\* Who leads\?/);
   assert.match(md, /Source: Dime answer · ran/);
   assert.match(md, /Not run/);
+});
+
+test("markdownCellDisplay elides a leading H1 matching the notebook title, render-only", () => {
+  assert.equal(markdownCellDisplay("# FA study\n\nBody copy", "FA study"), "Body copy");
+  assert.equal(markdownCellDisplay("# fa study\nBody", "FA Study"), "Body");
+  assert.equal(markdownCellDisplay("# Other title\nBody", "FA study"), "# Other title\nBody");
+  assert.equal(markdownCellDisplay("Body first\n# FA study", "FA study"), "Body first\n# FA study");
+  assert.equal(markdownCellDisplay("# FA study", "FA study"), "");
+  assert.equal(markdownCellDisplay("## Not h1\nBody", "Not h1"), "## Not h1\nBody");
+  assert.equal(markdownCellDisplay("# FA study\nBody", ""), "# FA study\nBody");
 });

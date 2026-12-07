@@ -15,7 +15,8 @@ from .league import (
     _get_warehouse_schema,
     rerun_sql,
 )
-from .season_semantics import annotate_result, annotate_schema
+from .season_semantics import annotate_result, annotate_schema, decode_season_value
+from .scope_evidence import scope_evidence_meta
 
 TOOL = "sql_exec"
 TABLES = tuple(sorted(_SQL_TABLES))
@@ -499,6 +500,76 @@ def _error_suggestions(query: str, error: str) -> list[str]:
         return [f"{mentioned[0]}.{name}" for name in matches]
     return matches
 
+
+def _casefolded_mapping_value(mapping: Any, wanted: str) -> Any:
+    if not isinstance(mapping, dict):
+        return None
+    folded = wanted.casefold()
+    for key, value in mapping.items():
+        if str(key).casefold() == folded:
+            return value
+    return None
+
+
+def _season_encoding(schema: dict[str, Any], table: str, column: str) -> str | None:
+    tables = schema.get("tables") if isinstance(schema, dict) else None
+    table_schema = _casefolded_mapping_value(tables, table)
+    metadata = _casefolded_mapping_value(table_schema, column)
+    if not isinstance(metadata, dict):
+        return None
+    semantics = metadata.get("season_semantics")
+    if not isinstance(semantics, dict):
+        return None
+    encoding = semantics.get("encoding")
+    return str(encoding) if isinstance(encoding, str) and encoding else None
+
+
+def _certify_uniform_season(
+    scope: dict[str, Any],
+    schema: dict[str, Any],
+    tables: list[str],
+) -> dict[str, Any] | None:
+    if len(tables) != 1 or tables[0].lower() == "silver_cap_room":
+        return None
+    if scope.get("season_constraint_reasons"):
+        return None
+    constraints = scope.get("season_constraints")
+    if not isinstance(constraints, list) or not constraints or len(constraints) > 8:
+        return None
+    table = tables[0]
+    decoded: list[tuple[dict[str, Any], str, str]] = []
+    for item in constraints:
+        if not isinstance(item, dict):
+            return None
+        column = item.get("column")
+        operator = item.get("operator")
+        if not isinstance(column, str) or operator not in {"eq", "in_single"}:
+            return None
+        if str(item.get("table") or "").casefold() != table.casefold():
+            return None
+        encoding = _season_encoding(schema, table, column)
+        if encoding not in {"canonical_label", "end_year_numeric", "nba_season_id_start_year"}:
+            return None
+        label = decode_season_value(encoding, item.get("literal"))
+        if label is None:
+            return None
+        decoded.append((item, encoding, label))
+    labels = {label for _item, _encoding, label in decoded}
+    if len(labels) != 1:
+        return None
+    first, encoding, label = decoded[0]
+    certified = {
+        "season_label": label,
+        "basis": "enforced_sql_filter",
+        "table": table,
+        "column": str(first["column"]),
+        "encoding": encoding,
+        "operator": str(first["operator"]),
+    }
+    if len(decoded) > 1:
+        certified["constraint_count"] = len(decoded)
+    return certified
+
 @tool("sql_exec", description="Run one agent-written read-only analytical query over the warehouse.\n\nSingle SELECT or WITH over the declared silver tables — writes, stacked statements and undeclared tables are refused before execution. DESCRIBE <table>, SHOW COLUMNS, SHOW TABLES and information_schema queries answer from the schema catalog with column types, units and season notes. Results cap at 200 rows, 30s timeout; a valid 0-row query returns ok=True, rows=[], row_count=0, meta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1). Name the primary numeric column for what it measures (a percentage answers as TS_PCT, a count as `n`) — the aliased column is what a citation binds to.\n\nColumn casing: silver_hist_* tables are lowercase snake_case; the rest follow raw feed casing (silver_salaries PLAYER_NAME/TEAM, silver_lineups GROUP_ID/TEAM_ABBREVIATION, silver_boxscores camelCase teamTricode/firstName/familyName, minutes 'MM:SS' text). Invented or wrong-case columns are the most common first-query failure — when unsure run DESCRIBE <table> instead of guessing. Named traps: silver_hist_player_seasons carries season (int end-year) + _season (label), no season_type column; silver_hist_shots records makes in shot_result ('Made'/'Missed') — no shot_made_flag exists — seasons in season_type_id int (2 regular, 4 playoffs); silver_hist_possessions keys teams by offense_team_id/defense_team_id, players as ids in off_player_1..5, count_as_possession text 'true'; silver_lineups multiplexes groupings in GROUP_SET — always filter it.\n\nHot table shapes — query directly instead of probing:\nsilver_hist_lineups (lowercase): season int end-year + season_type, group_set (required filter), group_id/group_name, team_abbreviation, gp, min, off_rating/def_rating/net_rating, efg_pct, ts_pct, pace, pie, ast_pct, reb_pct, fgm/fga/fg_pct family, per-stat _rank columns.\nsilver_boxscores (camelCase): GAME_ID, PLAYER_ID, teamTricode, firstName/familyName, minutes 'MM:SS' text, fieldGoalsMade/fieldGoalsAttempted/fieldGoalsPercentage, threePointers*, freeThrows*, reboundsOffensive/reboundsDefensive/reboundsTotal, assists, remaining counting stats.\nsilver_hist_shots (lowercase): game_id, season int, period, clock, person_id, player_name, action_type, sub_type, shot_result, shot_value, shot_distance, x_legacy/y_legacy, season_type_id (2 regular, 4 playoffs).\nsilver_hist_gamelogs (lowercase): season int + season_type, game_id, game_date, matchup, wl, min, fgm/fga/fg_pct, fg3m/fg3a/fg3_pct, ftm/fta/ft_pct, oreb/dreb/reb, ast, stl, blk, tov, pf, pts, plus_minus.\nsilver_hist_possessions (lowercase): game_id, period, offense_team_id/defense_team_id, points, start/end_seconds_remaining, count_as_possession text 'true', off_player_1..5 / def_player_1..5 ids, fg2m/fg2a, fg3m/fg3a, ftm/fta, oreb/dreb/tov.\n\nEvery ok result carries meta.basis and meta.profile. For contributor counts of an expression such as AVG, or distinct-value counts, add COUNT(metric) or COUNT(DISTINCT x) columns to the query.")
 async def sql_exec(sql: str) -> dict[str, Any]:
     query = (sql or "").strip()
@@ -523,9 +594,11 @@ async def sql_exec(sql: str) -> dict[str, Any]:
     rewritten_query, like_casts = _rewrite_like_on_numeric(query)
     rewritten_query, season_flips = _rewrite_season_comparisons(rewritten_query)
     rewritten_query, mmss_casts = _rewrite_mmss_casts(rewritten_query)
-    out = await rerun_sql(rewritten_query)
+    execution_query = rewritten_query
+    out = await rerun_sql(execution_query)
     if not out.get("ok") and rewritten_query != query:
-        out = await rerun_sql(query)
+        execution_query = query
+        out = await rerun_sql(execution_query)
         like_casts = []
         season_flips = []
         mmss_casts = []
@@ -554,12 +627,16 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"sql_exec: query returned 0 rows, so no answer can be published; sql: {query[:500]}",
         )
     tables = out["tables"]
+    executed_sql = out.get("sql")
+    if not isinstance(executed_sql, str) or not executed_sql.strip():
+        executed_sql = execution_query
     meta: dict[str, Any] = {
         "source": SOURCE,
         "dataset": "warehouse",
         **warehouse_identity_meta(),
         "sql": query[:500],
         "tables": tables,
+        "scope": scope_evidence_meta(executed_sql),
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
@@ -620,4 +697,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
                 schema_tables[name] = columns[name]
             elif name.lower() in columns:
                 schema_tables[name] = columns[name.lower()]
-    return annotate_result(result, annotate_schema({"tables": schema_tables}))
+    annotated_schema = annotate_schema({"tables": schema_tables})
+    annotated = annotate_result(result, annotated_schema)
+    uniform = _certify_uniform_season(meta["scope"], annotated_schema, tables)
+    if uniform is not None:
+        annotated["meta"]["scope"]["uniform_season"] = uniform
+    return annotated

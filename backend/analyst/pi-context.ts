@@ -81,7 +81,7 @@ export function uvarcCircuitOpen(now: number): boolean {
 
 function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${lane} stream stall timeout: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -119,6 +119,8 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
             }
             catch (error) {
                 console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
+                if (lane === "uvarc")
+                    recordUvarcStall(Date.now());
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
@@ -433,15 +435,17 @@ export async function resolvedRuntime(input: unknown) {
     return { runtime, model };
 }
 
-export function priorSourceTool(records: SourceRecord[]) {
-    const catalogue = new Map(records.map(record => [record.ref, record]));
+export function priorSourceTool(records: SourceRecord[] | (() => readonly SourceRecord[])) {
+    const catalogue = Array.isArray(records) ? new Map(records.map(record => [record.ref, record])) : undefined;
     return defineTool({
         name: "read_source", label: "Read prior source",
-        description: "Read a prior source by ref from this conversation. Returns {ref, tool, result, evidence, isError}. evidence is a compact source card; result keeps full rows. Filter result before returning from codemode; retain ref.",
+        description: "Read a source by ref — any prior-conversation or current-run result, including rows elided from compacted transcript entries. Returns {ref, tool, result, evidence, isError}. evidence is a compact source card; result keeps full rows. Filter result before returning from codemode; retain ref.",
         outputSchema: sourceOutputSchema,
         parameters: Type.Object({ ref: Type.String() }, { additionalProperties: false }),
         async execute(_callId, { ref }) {
-            const record = catalogue.get(ref);
+            const record = catalogue
+                ? catalogue.get(ref)
+                : (records as () => readonly SourceRecord[])().find(entry => entry.ref === ref);
             if (!record)
                 throw new Error("Unknown conversation source ref");
             return sourceResult(record);

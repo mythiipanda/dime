@@ -90,19 +90,22 @@ test("command palette folds diacritics, orders deterministic results, and naviga
     const keydown = async (key: string, init: KeyboardEventInit = {}) => {
       await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true, ...init })));
     };
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-0");
+    const options = () => [...dom.window.document.querySelectorAll("[role=option]")];
+    const activeIndex = () => options().findIndex(option => option.id === input.getAttribute("aria-activedescendant"));
+    assert.equal(activeIndex(), 0);
     await keydown("n", { ctrlKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.equal(activeIndex(), 1);
     await keydown("n", { ctrlKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-2");
+    assert.equal(activeIndex(), 2);
     await keydown("p", { ctrlKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.equal(activeIndex(), 1);
     await keydown("N", { ctrlKey: true, shiftKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.equal(activeIndex(), 1);
     await keydown("p", { ctrlKey: true, altKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.equal(activeIndex(), 1);
     await keydown("n", { ctrlKey: true, metaKey: true });
-    assert.equal(input.getAttribute("aria-activedescendant"), "dime-palette-1");
+    assert.equal(activeIndex(), 1);
+    assert.equal(dom.window.document.activeElement, input);
     assert.match(dom.window.document.body.textContent!, /Ctrl\+N\/P/);
   } finally {
     await act(async () => root.unmount());
@@ -132,6 +135,88 @@ test("command palette lists recent notebooks and keyboard-selects the deep link"
       input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     assert.equal(opened, "nb-1");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("command palette searches notebooks server-side and keyboard-selects a hit", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
+  installInputPolyfill(dom);
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
+  const previous = globalThis.fetch;
+  const requested: string[] = [];
+  globalThis.fetch = async input => {
+    const url = String(input);
+    requested.push(url);
+    assert.match(url, /api\/objects\?kind=notebook&search=cap/);
+    return Response.json({ objects: [{ object_id: "nb-server-1", kind: "notebook", title: "Cap ledger audit", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z", archived: false }] });
+  };
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  let opened: string | null = null;
+  try {
+    await act(async () => root.render(<DimeCommandPalette open entries={[]} onClose={() => {}} notebooks={[]} onOpenNotebook={id => { opened = id; }} />));
+    const input = dom.window.document.querySelector("input")!;
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "cap");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "p", bubbles: true }));
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 220)));
+    assert.ok(requested.length >= 1, "server search fired");
+    assert.match(dom.window.document.body.textContent!, /Cap ledger audit/);
+    assert.match(dom.window.document.body.textContent!, /Notebooks/);
+    await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    assert.equal(opened, "nb-server-1");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    dom.window.close();
+  }
+});
+
+test("command palette preserves Home, End, Escape and the empty state through the primitive", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat", pretendToBeVisual: true });
+  installInputPolyfill(dom);
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), MutationObserver: dom.window.MutationObserver, Event: dom.window.Event, CustomEvent: dom.window.CustomEvent, KeyboardEvent: dom.window.KeyboardEvent, MouseEvent: dom.window.MouseEvent, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  let closed = false;
+  try {
+    await act(async () => root.render(<DimeCommandPalette open entries={[
+      { id: "one", label: "Cap", kind: "view", group: "Views", run: () => {} },
+      { id: "two", label: "Cap Sheet", kind: "view", group: "Views", run: () => {} },
+      { id: "three", label: "Roster math", kind: "view", group: "Views", run: () => {} },
+    ]} onClose={() => { closed = true; }} />));
+    const input = dom.window.document.querySelector("input")!;
+    const options = () => [...dom.window.document.querySelectorAll("[role=option]")];
+    const activeIndex = () => options().findIndex(option => option.id === input.getAttribute("aria-activedescendant"));
+    const keydown = async (key: string) => {
+      await act(async () => input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true })));
+    };
+    input.focus();
+    await keydown("End");
+    assert.equal(activeIndex(), 2);
+    await keydown("Home");
+    assert.equal(activeIndex(), 0);
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(input, "zzzz");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "z", bubbles: true }));
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 30)));
+    assert.match(dom.window.document.body.textContent!, /No matches/);
+    await keydown("Escape");
+    assert.equal(closed, true);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

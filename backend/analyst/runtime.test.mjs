@@ -81,7 +81,7 @@ async function fixture(name, code, tools) {
   });
   const session = await createAnalystSession({ cwd, agentDir, model: runtime.getModel("fixture", "fixture"), modelRuntime: runtime, tools,
     settings: { retry: { enabled: false }, compaction: { enabled: false } } });
-  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
+  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
   assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...tools.map(t => t.name), "load_skill"]));
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
   assert(session.systemPrompt.includes("that table is the authoritative source"));
@@ -101,6 +101,18 @@ function tool(name, execute) {
     parameters: { type: "object", properties: {}, additionalProperties: false }, execute };
 }
 const textResult = value => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+test("compile_report and compile_notebook are active direct tools in analyst sessions", async () => {
+  const { session } = await fixture("compile-direct", "return null;", [
+    tool("compile_report", async () => textResult({ ok: true })),
+    tool("compile_notebook", async () => textResult({ ok: true })),
+  ]);
+  try {
+    const active = session.getActiveToolNames();
+    assert(active.includes("compile_report"));
+    assert(active.includes("compile_notebook"));
+  } finally { session.dispose(); }
+});
 
 test("real SDK codemode calls two tools concurrently, filters model input and retains raw references", async () => {
   const raw = new Map();
@@ -270,6 +282,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_risers",
       "get_team_four_factors",
       "get_streaks",
+      "get_rarity_events",
       "get_playtype_profile",
       "get_defensive_matchups",
       "get_head_to_head",
@@ -402,7 +415,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 120);
+    assert.equal(bridge.tools.length, 121);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -1299,6 +1312,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_risers: { season: "2023-24", weeks: 4 },
       get_team_four_factors: { team: "BOS", season: "2023-24" },
       get_streaks: { stat: "points" },
+      get_rarity_events: { min_points: 50, min_blocks: 5, start_date: "2023-01-01", end_date: "2023-12-31" },
       get_playtype_profile: { subject: "LeBron James" },
       get_defensive_matchups: { player: "LeBron James" },
       get_head_to_head: { player: "LeBron James", opponent: "BOS" },

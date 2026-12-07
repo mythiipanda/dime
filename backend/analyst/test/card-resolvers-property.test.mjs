@@ -189,3 +189,22 @@ test("prop: provenance resolution is deterministic", () => {
         assert.deepEqual(a, b, `seed ${seed}`);
     }
 });
+
+test("certified uniform season fills provenance only when meta.season is absent", () => {
+    const uniform = {
+        season_label: "2025-26",
+        basis: "enforced_sql_filter",
+        table: "silver_hist_player_seasons",
+        column: "season",
+        encoding: "end_year_numeric",
+        operator: "eq"
+    };
+    const meta = { scope: { uniform_season: uniform } };
+    const rec = makeRecord("r", { rows: [], meta });
+    assert.equal(resolveProvenance(rec, { meta }).season, "2025-26");
+    assert.equal(resolveProvenance(rec, { meta: { ...meta, season: "2024-25" } }).season, "2024-25");
+    const malformed = { ...uniform, basis: "model_intent" };
+    assert.equal(resolveProvenance(rec, { meta: { scope: { uniform_season: malformed } } }).season, undefined);
+    const unknownEncoding = { ...uniform, encoding: "unknown" };
+    assert.equal(resolveProvenance(rec, { meta: { scope: { uniform_season: unknownEncoding } } }).season, undefined);
+});

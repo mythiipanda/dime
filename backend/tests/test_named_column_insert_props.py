@@ -21,6 +21,8 @@ CONTRACT_TYPES = {
     "corrected_value": "BIGINT", "citation": "VARCHAR", "proof": "VARCHAR",
     "override_date": "VARCHAR", "override_version": "INTEGER",
     "applied_status": "VARCHAR", "PLAYER_KEY": "VARCHAR",
+    "_season": "VARCHAR", "_source": "VARCHAR", "_fetched_at": "VARCHAR",
+    "_entity": "VARCHAR",
 }
 ROOKIE_TYPES = {
     "player_name": "VARCHAR", "txn_date": "VARCHAR", "team": "VARCHAR",
@@ -126,11 +128,11 @@ def test_leaderboard_snapshot_insert_independent_of_physical_column_order(order)
     with tempfile.TemporaryDirectory() as td:
         db = Path(td) / "w.duckdb"
         con = duckdb.connect(str(db))
-        con.execute("CREATE TABLE silver_leaders_pts(PLAYER VARCHAR, TEAM VARCHAR, PTS INTEGER, RANK INTEGER, _season VARCHAR)")
+        con.execute("CREATE TABLE silver_leaders_pts(PLAYER_ID BIGINT, PLAYER VARCHAR, TEAM VARCHAR, PTS INTEGER, RANK INTEGER, _season VARCHAR)")
         con.execute(
             "INSERT INTO silver_leaders_pts VALUES "
-            "('Alpha Player', 'BOS', 100, 1, '2025-26'),"
-            "('Beta Player', 'DEN', 90, 2, '2025-26')")
+            "(101, 'Alpha Player', 'BOS', 100, 1, '2025-26'),"
+            "(102, 'Beta Player', 'DEN', 90, 2, '2025-26')")
         create_permuted(con, "leaderboard_snapshots", order, LEADERBOARD_TYPES)
         con.close()
         saved = use_store(db)

@@ -20,6 +20,7 @@ async function boot(thread: string, options: { modelAvailable?: boolean; runs?: 
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
+  SVGElement: dom.window.SVGElement,
     Element: dom.window.Element,
     Node: dom.window.Node,
     localStorage: sharedStorage,
@@ -49,17 +50,17 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
   try {
     await act(async () => first.root.render(<first.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Can Miami aggregate"));
+    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompts render in the empty state");
     const textarea = first.host.querySelector("textarea") as HTMLTextAreaElement;
     assert.ok(textarea, "composer renders");
-    sharedStorage!.setItem("dime.chat-draft:thread-a", "Can Miami aggregate salaries for Giannis under the apron?");
+    sharedStorage!.setItem("dime.chat-draft:thread-a", "How much cap space can the Nets create this summer?");
     await act(async () => first.root.unmount());
     const remount = await boot("thread-a");
     try {
       await act(async () => remount.root.render(<remount.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
       await flush();
-      assert.equal(remount.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Can Miami aggregate"), true, "draft persisted in storage");
+      assert.equal(remount.dom.window.localStorage.getItem("dime.chat-draft:thread-a")?.includes("Nets create this summer"), true, "draft persisted in storage");
     } finally {
       await act(async () => remount.root.unmount());
       remount.restore();
@@ -72,7 +73,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
       await flush();
       const textarea = second.host.querySelector("textarea") as HTMLTextAreaElement | null;
       assert.ok(textarea, "composer renders");
-      assert.ok(textarea.value.includes("Can Miami aggregate"), `draft restored after remount, got "${textarea.value}"`);
+      assert.ok(textarea.value.includes("Nets create this summer"), `draft restored after remount, got "${textarea.value}"`);
     } finally {
       await act(async () => second.root.unmount());
       second.restore();
@@ -83,7 +84,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
       await act(async () => other.root.render(<other.ChatView thread="thread-b" replay={null} onRunDone={() => {}} />));
       await flush();
       const textarea = other.host.querySelector("textarea") as HTMLTextAreaElement | null;
-      assert.ok(textarea && !textarea.value.includes("Can Miami aggregate"), "thread-switch does not leak the other thread's draft");
+      assert.ok(textarea && !textarea.value.includes("Nets create this summer"), "thread-switch does not leak the other thread's draft");
     } finally {
       await act(async () => other.root.unmount());
       other.restore();
@@ -123,21 +124,44 @@ test("history loading re-engages when the first-run allowance clears", async () 
   }
 });
 
-test("suggested prompts prefill instead of going dead when no model can submit", async () => {
+test("blocked composer and prompts communicate why when no model can submit", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-offline");
   const session = await boot("thread-offline", { modelAvailable: false });
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-offline" replay={null} onRunDone={() => {}} />));
     await flush(80);
-    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Can Miami aggregate"));
+    assert.match(session.host.textContent!, /until a model provider is connected/);
+    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
     assert.ok(suggestion, "suggested prompt renders");
-    assert.match(suggestion.textContent!, /Use question/);
-    await act(async () => suggestion.click());
-    await flush();
+    assert.equal((suggestion as HTMLButtonElement).disabled, true, "prompt is visibly disabled while no provider is connected");
+    assert.equal(suggestion.getAttribute("title"), "Connect a model provider to use example questions");
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
     assert.ok(textarea, "composer renders");
-    assert.ok(textarea.value.includes("Can Miami aggregate"), `prompt prefilled the composer, got "${textarea.value}"`);
+    assert.equal(textarea.disabled, true, "composer input is visibly disabled while blocked");
+    assert.equal(textarea.getAttribute("aria-describedby"), "provider-setup");
+    assert.equal(session.host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("suggested prompt click fills the draft and its arrow sends explicitly", async () => {
+  sharedStorage?.removeItem("dime.chat-draft:thread-explicit");
+  const session = await boot("thread-explicit");
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-explicit" replay={null} onRunDone={() => {}} />));
+    await flush(80);
+    const fill = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
+    assert.ok(fill, "suggested prompt renders");
+    await act(async () => fill.click());
+    await flush();
+    const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
+    assert.ok(textarea.value.includes("Nets create this summer"), `click fills the draft, got "${textarea.value}"`);
     assert.equal(session.dom.window.document.activeElement, textarea);
+    await act(async () => { Object.getOwnPropertyDescriptor(session.dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, ""); textarea.dispatchEvent(new session.dom.window.Event("input", { bubbles: true })); });
+    const send = [...session.host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Send this question" && !(button as HTMLButtonElement).disabled);
+    assert.ok(send, "each prompt row carries an explicit send control");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();
@@ -156,10 +180,10 @@ test("attached context stays inside the ordered composer stack in the empty stat
     });
     await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    const stack = session.host.querySelector(".chat-empty-main > .composer-stack");
+    const stack = session.host.querySelector(".chat-empty > .composer-stack");
     assert.ok(stack, "context and prompt bar share one direct flex item in the empty state");
     assert.deepEqual([...stack.children].map(child => child.className), ["composer-context", "prompt-bar"]);
-    assert.equal(session.host.querySelector(".chat-empty-main > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
+    assert.equal(session.host.querySelector(".chat-empty > .composer-context"), null, "context cannot leapfrog the ordered prompt stack");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();

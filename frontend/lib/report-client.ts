@@ -24,8 +24,6 @@ function validReportPayload(payload: unknown): ReportPayload | null {
   return shape as unknown as ReportPayload;
 }
 
-const mappingKey = (reportId: string) => `dime_report_draft:${reportId}`;
-
 
 
 export async function mintReport(title: string, payload: ReportPayload): Promise<{ object_id: string; read_token: string } | null> {
@@ -37,8 +35,8 @@ export async function mintReport(title: string, payload: ReportPayload): Promise
   }
 }
 
-export async function syncReport(objectId: string, payload: ReportPayload): Promise<boolean> {
-  return updateObject(objectId, { payload });
+export async function syncReport(objectId: string, payload: ReportPayload, title?: string): Promise<boolean> {
+  return updateObject(objectId, { payload, ...(title !== undefined ? { title } : {}) });
 }
 
 export async function loadReport(objectId: string): Promise<{ title: string; payload: ReportPayload } | null> {

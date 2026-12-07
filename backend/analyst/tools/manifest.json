@@ -71,6 +71,11 @@
     "min_points": "Minimum points filter.",
     "min_rebounds": "Minimum rebounds filter.",
     "min_assists": "Minimum assists filter.",
+    "min_steals": "Minimum steals filter.",
+    "min_blocks": "Minimum blocks filter.",
+    "min_threes": "Minimum made three-pointers filter.",
+    "min_plus_minus": "Minimum plus-minus filter; may be negative.",
+    "max_events": "Completeness guard; matching sets above this size error instead of truncating. Default: {d}.",
     "min_pra": "Minimum points+rebounds+assists combined filter.",
     "max_points": "Maximum points filter.",
     "max_rebounds": "Maximum rebounds filter.",
@@ -157,7 +162,8 @@
     "cash": "JSON array of cash movements: [{'from','to','amount'}]. Amounts must be positive integers, and both endpoints must be trade parties; the annual cash ledger is not tracked.",
     "tpe": "JSON array of declared traded-player-exception uses: [{'team','amount','kind','origin_season'|'origin_year','origin_date','expiry_date'}]. kind is optional: ordinary accepts the standard alias, and sign_and_trade accepts sign_and_trade_generated, snt and snt_generated. Use origin_season in consecutive-year YYYY-YY form or origin_year as the season-start year; they must agree if both are present. Optional origin_date/expiry_date are YYYY-MM-DD exact dates. origin_date uses the July-June league year, must agree with origin season/year when both are supplied, and derives a one-year expiry when expiry_date is omitted; expiry_date must be after origin_date. Present keys must be non-null; amount/origin_year are strict JSON integers (bool/float rejected). Amount-only legacy rows default to ordinary current-season uses and return legacy_defaults. Exact expiry deadlines remain usable through their dates and expire only afterward; weekend and federal-holiday deadlines roll to the following business day; season-only rows use approximate legacy season bins where current/prior origins are active, older expire and future entries are unavailable; each active row is a separate amount+$250k capacity bin (cushion $0 over first apron) and cannot combine with salary or another TPE for one acquisition.",
     "evaluation_date": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York.",
-    "tpes": "JSON array of traded-player-exception rows: [{'team','amount','kind','origin_year'}]; amount integer dollars, kind ordinary or sign_and_trade. Rows represent exceptions the user explicitly carries into the evaluation — never auto-derived league state."
+    "tpes": "JSON array of traded-player-exception rows: [{'team','amount','kind','origin_year'}]; amount integer dollars, kind ordinary or sign_and_trade. Rows represent exceptions the user explicitly carries into the evaluation — never auto-derived league state.",
+    "duration_ms": "Wall-clock duration of the run in milliseconds."
   },
   "tools": [
     {
@@ -582,6 +588,18 @@
       "schema_description": "Longest or currently-active streaks, ranked league-wide.",
       "params": {
         "mode": "'longest' all-time or 'active' currently running. Default: {d}."
+      }
+    },
+    {
+      "name": "get_rarity_events",
+      "namespace": "league",
+      "schema_description": "Exact enumeration of every player-game or player-season crossing a combination of stat thresholds inside a declared era.",
+      "guidelines": [
+        "Use for rarity, record, every-instance, since-year, threshold-combination, or season-average enumeration asks. Never answer those from a capped leaderboard or silently truncate; this tool either returns every matching row or errors above max_events. Do not use for exact-age or youngest-player claims because birthdates are absent from this warehouse."
+      ],
+      "params": {
+        "mode": "'game' for player-game events or 'season' for per-game season averages. Default: {d}.",
+        "season_type": "'regular-season', 'playoffs', or 'all'. Default: {d}."
       }
     },
     {

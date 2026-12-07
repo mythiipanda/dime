@@ -1,5 +1,5 @@
 import { BACKEND } from "./chat";
-import { mintObject, updateObject, pinShare, listObjects, shareLink, type ObjectMetadata } from "./objects-client";
+import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
 import type { SharedTradeLeg } from "./shared";
 
 export type ComparisonEntityType = "player" | "lineup" | "trade";

@@ -1,6 +1,6 @@
 ---
 name: visual-artifacts
-description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, shot_chart, compare, table, chart, memo) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
+description: Select grounded generative answer components from Dime's bounded catalog (player_card, team_card, scatter, timeline, shot_chart, compare, table, chart, memo) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
 
 # Dime Visual Artifacts & Multimodal Output Guide
 
@@ -13,10 +13,11 @@ Dime empowers analysts to generate rich, interactive visual artifacts directly r
 | **One Player at a Glance** | `player_card` | Select identity and up to six metrics from a single actual source row. The host supplies values and declared units; no invented statistics, team names or portraits. |
 | **One Team at a Glance** | `team_card` | Team name plus up to six headline metrics from one row; optional sections each resolve their own source row for roster, payroll vs cap/aprons, four factors, lineups, injuries or picks, with per-section provenance. |
 | **Two Continuous Variables** (e.g., TS% vs USG%, ORAPM vs DRAPM) | `scatter` | Quadrant divisions via `xMid` & `yMid`, readable point labels, `highlight`/`labelFew` flags for focal players, collision-aware density behavior, CSV copy. |
+| **Exact Dated Rarity/Record Events, Every-Instance Timelines** | `timeline` | Complete chronological event points with player labels, metric annotations, an explicit threshold/era footnote and CSV/table access to every row. |
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
 | **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
-| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, callouts and axis labels. |
+| **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, in-chart callouts and axis labels. On ordered game/month trends, set `rollingAverageWindow` on a series (typically 3 or 5) to overlay a trailing rolling average; gaps stay unsmoothed rather than interpolated. |
 | **Trade Legality Verdicts** (does-this-deal-work, matching math, apron consequences) | `trade_verdict` | Ref-only emission: `title` + the evaluation result's `ref`; the host resolves verdict, salary math, issues and TPE from the evaluator — never model-written. |
 | **Cap Scenario Positions** (can-they-afford, signing/trade cap impact, room-under-apron asks) | `cap_summary` | Ref-only emission: `title` + the scenario result's `ref`; the host resolves payroll movement, cap room, apron distances, roster counts and issues from the evaluator — never model-written. |
 | **Executive Briefings, GM/Owner Deliverables, Multi-Section Reports** | `memo` | Titled document with headed `sections`, per-section citation `anchors`, and markdown export. |
@@ -67,7 +68,7 @@ The inline spec and catalog artifacts coexist — you may emit BOTH: the inline 
 ## 2. Artifact Schema Specifications
 
 `submit_answer` checks artifacts before accepting them. Typed table, compare, chart,
-scatter and shot_chart payloads that reach schema validation are rejected with
+scatter, timeline and shot_chart payloads that reach schema validation are rejected with
 field-level errors when malformed; player_card and team_card are validated when
 source-resolved, and memo sections/anchors are checked. Kinds outside this catalog
 or without usable data are dropped and reported as warnings. Fix the artifact and
@@ -208,6 +209,32 @@ and states when labels are withheld; hover and the chart-data table carry the
 full set. Do not thin the underlying points just to make labels fit unless the
 question itself calls for a filtered cohort.
 
+### `timeline`
+Use for rarity/record and every-instance questions where date order is itself evidence. Carry **every matched instance**, never a chosen top-N; `get_rarity_events` errors above its completeness guard instead of truncating. State inclusive stat floors, season type and era boundary in the title or footnote. Do not use it as generic sequence decoration; use `chart` for sampled trajectories or continuous trends.
+
+```typescript
+{
+  kind: "timeline",
+  title: "Every 40+ point, 5+ block game since 2020",
+  xLabel: "Game date",
+  yLabel: "Points",
+  events: [
+    {
+      date: "2022-11-13",
+      label: "Player Name",
+      value: 59,
+      valueLabel: "59 pts · 7 blk",
+      detail: "TEAM vs OPP",
+      highlight: true
+    }
+  ],
+  footnote: "Regular season; inclusive floors; Jan 1, 2020 onward. Complete enumeration of N games.",
+  sources: [{ ref: "r1", columns: ["date", "player", "pts", "blk"] }]
+}
+```
+
+`date` must be a real ISO calendar date; `label` names the player; every event carries `value` or `valueLabel` as its metric annotation. `detail` can carry matchup or context. Use `highlight` sparingly for the record/maximum case. The renderer labels a bounded subset for readability but exposes every event in the event-data table; prose must enumerate the complete set when short or direct the reader to the complete table when long, without pretending a subset is exhaustive.
+
 ### `compare`
 ```typescript
 {
@@ -244,6 +271,8 @@ question itself calls for a filtered cohort.
 }
 ```
 
+When table rows name players or teams, carry the source entity id as its own column whenever the queried rows have one: `player_id`/`PLAYER_ID` beside `player`/`player_name`/`PLAYER`, and `team_id`/`TEAM_ID` beside team labels. The renderer uses those columns for headshots and team color dots, so do not drop them while reshaping tool rows or SQL results.
+
 A column declared with `sparkline: true` carries per-row trend arrays — 2 to 64
 finite numbers in chronological order — rendered as an inline 64x16 sparkline with
 the latest value beside it. Use it for rolling form or trend columns (last-N game
@@ -274,7 +303,7 @@ value on the bars/points, and `xLabel`/`yLabel` name the axes.
   xLabel: "Month",
   yLabel: "Catch & shoot eFG%",
   series: [
-    { name: "Franz Wagner", values: [0.512, 0.498, 0.451, 0.432, 0.418, 0.407, 0.396], tone: "accent" },
+    { name: "Franz Wagner", values: [0.512, 0.498, 0.451, 0.432, 0.418, 0.407, 0.396], tone: "accent", rollingAverageWindow: 3 },
     { name: "Team wings avg", values: [0.481, 0.479, 0.476, 0.474, 0.473, 0.471, 0.470], tone: "muted" }
   ],
   marks: [{ value: 0.466, label: "Wing floor (league median)" }],
@@ -358,7 +387,7 @@ where `ref` is the source reference of THIS run's `get_trade_check` or
 `get_trade_legality` result. The host resolves the verdict, per-team salary
 math, apron status, hard-cap consequences, TPE creation, issues and checks
 from the evaluator's actual output — never write outcomes, salaries, issues or
-a `legal` field yourself; the schema rejects them. If no evaluation ran, the
+a `legal` field yourself; the schema rejects them. The resolved artifact carries exact per-player salaries, dollar payrolls, cap/tax/apron lines, matching margins and the decisive violation or clearance margin, so the rendering does not depend on transcription. If no evaluation ran, the
 artifact cannot exist: do not emit one from memory, from sql_exec salary rows,
 or as a paraphrase of an earlier run — the submission is rejected and you must
 run the evaluation first.
@@ -444,6 +473,8 @@ Every quantitative claim and artifact must be anchored in queried evidence withi
 Pass `artifacts` beside `blocks` in `submit_answer({ blocks: [...], artifacts: [...] })`,
 not inside a prose block. Selectors validate traceability to actual rows/columns;
 they do not prove the prose, metric label, scope or basketball conclusion correct.
+
+Within one answer, one entity + metric + scope carries one exact value across every artifact. Reuse the value from the same source row instead of retranscribing or rounding it differently in a card, table, compare, scatter or chart. If two numbers legitimately differ because the season, career scope, denominator or metric definition differs, say that scope in the artifact title, label or footnote; otherwise the host rejects the submission as internally inconsistent.
 
 ---
 

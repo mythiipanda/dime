@@ -9,12 +9,14 @@ import { ArtifactBody, ProvenancePanel } from "@/components/site/harness/Artifac
 import { undeclaredProvenance } from "@/lib/stream/provenance";
 import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
+import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { ForkButton } from "@/components/dime/ForkButton";
 import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
-import { exactnessLabel, restrictionStatusLabel } from "@/lib/contract-labels";
+import { exactnessLabel } from "@/lib/contract-labels";
+import { sharedDate } from "@/lib/shared-date";
 
 function money(value: number | null | undefined): string {
   if (value == null) return "-";
@@ -22,13 +24,7 @@ function money(value: number | null | undefined): string {
   return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;
 }
 
-function sharedDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
-}
-
-export function SharedFrame({ children, label, fork, disclosure }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode }) {
+export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode; narrow?: boolean }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -40,7 +36,7 @@ export function SharedFrame({ children, label, fork, disclosure }: { children: R
         {disclosure}
       </header>
       <div>{children}</div>
-      <section className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline">
+      <section className={`mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] bg-surface px-5 py-4 shadow-hairline${narrow ? " mx-auto w-full max-w-[560px]" : ""}`}>
         {fork ? (
           <>
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
@@ -87,12 +83,12 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
     },
     unavailable: {
       title: `This ${noun} can't be loaded right now`,
-      body: "Dime is unreachable. This is usually temporary. Try again in a moment.",
+      body: "Dime is unreachable. Try again in a moment.",
     },
   };
   const { title, body } = copy[tone];
   return (
-    <SharedFrame label={`shared ${noun}`}>
+    <SharedFrame label={`shared ${noun}`} narrow>
       <section className="mx-auto mt-[18vh] max-w-[560px] rounded-[10px] bg-surface p-8 shadow-hairline">
         <h1 className="text-body font-bold text-ink">{title}</h1>
         <p className="mt-2 text-ui leading-[1.6] text-ink-2">{body}</p>
@@ -130,7 +126,7 @@ export function SharedScenarioView({
   return (
     <SharedFrame fork={{ readToken: token, kind: "cap_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {object.payload.team} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
@@ -350,7 +346,7 @@ export function SharedTradeView({
   return (
     <SharedFrame label="shared trade construction" fork={{ readToken: token, kind: "trade_scenario", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {legs.map((leg) => leg.from).join(" · ")} · {object.payload.season} · shared {sharedDate(object.updated_at)}
         </p>
@@ -486,7 +482,7 @@ function evidenceLine(table: TranscriptEntry["tables"][number]): string {
     table.tool ?? "source",
     meta.source ? `source ${meta.source}` : "",
     meta.season ? `season ${meta.season}` : "",
-    meta.fetched_at ? `fetched ${humanDate(String(meta.fetched_at))}` : "",
+    meta.fetched_at ? `updated ${humanDate(String(meta.fetched_at))}` : "",
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -502,7 +498,7 @@ export function SharedThreadView({
   return (
     <SharedFrame label="shared analysis thread">
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {ordered.length} {ordered.length === 1 ? "analysis" : "analyses"} · shared {sharedDate(object.updated_at)}
         </p>
@@ -523,7 +519,7 @@ export function SharedThreadView({
             {entry.tables.length > 0 && (
               <div className="mt-3 pt-2">
                 {entry.tables.map((table, j) => (
-                  <p key={j} className=" text-meta leading-[1.6] text-ink-3">{evidenceLine(table)}</p>
+                  <EvidenceFootnote key={j} text={evidenceLine(table)} className="text-meta leading-[1.6] text-ink-3" />
                 ))}
               </div>
             )}
@@ -557,7 +553,6 @@ export function SharedArtifactView({
   evidence,
   capturedAt,
   unavailable,
-  token,
 }: {
   object: SharedArtifactObject;
   artifact: Record<string, unknown> | null;
@@ -571,7 +566,7 @@ export function SharedArtifactView({
   return (
     <SharedFrame label="shared artifact">
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {capturedAt ? `captured ${sharedDate(capturedAt)}` : `shared ${sharedDate(object.updated_at)}`}
         </p>
@@ -592,8 +587,7 @@ export function SharedArtifactView({
             </section>
 
             <section className="rounded-[10px] bg-surface p-4 shadow-hairline">
-              <h2 className="text-ui font-bold text-ink">Provenance</h2>
-              <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} />
+              <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} source={resolvedArtifact.source} />
             </section>
 
             {evidence.length > 0 && (
@@ -700,6 +694,31 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
           ))}
         </ol>
       )}
+      {captured.kind === "table" && Array.isArray(captured.payload.columns) && Array.isArray(captured.payload.rows) && (
+        <div className="mt-2.5 overflow-x-auto rounded-[8px] border border-line">
+          <table className="w-full text-meta">
+            <thead>
+              <tr>
+                {(captured.payload.columns as unknown[]).map((column, i) => (
+                  <th key={i} className="border-b border-line bg-inset px-3 py-1.5 text-left font-bold text-ink-2">{String(column)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(captured.payload.rows as unknown[][]).slice(0, 25).map((row, ri) => (
+                <tr key={ri}>
+                  {(Array.isArray(row) ? row : [row]).map((value, ci) => (
+                    <td key={ci} className="border-b border-line px-3 py-1.5 tabular-nums text-ink last:border-b-0">{value === null || value === undefined ? "—" : String(value)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {(captured.payload.rows as unknown[][]).length > 25 && (
+            <p className="px-3 py-1.5 text-meta text-ink-3">{(captured.payload.rows as unknown[][]).length - 25} more rows captured</p>
+          )}
+        </div>
+      )}
       <p className="mt-2.5 text-meta leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
     </section>
   );
@@ -716,7 +735,7 @@ export function SharedReportView({
   return (
     <SharedFrame label="shared report" fork={{ readToken: token, kind: "report", payload: object.payload as unknown as Record<string, unknown> }} disclosure={captureDisclosure(object)}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
           {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
         </p>

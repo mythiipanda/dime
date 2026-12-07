@@ -3,7 +3,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import HealthCheck, given, settings, strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -11,19 +11,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from shared.contracts import normalize_name
 from shared.store.queries import with_player_key
 
-OBSERVED_MISMATCH_PAIRS = [
-    ("Paul McNeil, Jr.", "Paul McNeil Jr."),
-    ("Paul McNeil, Jr.", "Paul McNeil Jr"),
-    ("Patrick Ngongba II", "Patrick Ngongba"),
-    ("Jason Crowe Jr.", "Jason Crowe Jr"),
-    ("Jason Crowe Jr.", "Jason Crowe"),
+OBSERVED_MISMATCH_CASES = [
+    ("Paul McNeil, Jr.", "Paul McNeil Jr.", "paulmcneil"),
+    ("Paul McNeil, Jr.", "Paul McNeil Jr", "paulmcneil"),
+    ("Patrick Ngongba II", "Patrick Ngongba", "patrickngongba"),
+    ("Jason Crowe Jr.", "Jason Crowe Jr", "jasoncrowe"),
+    ("Jason Crowe Jr.", "Jason Crowe", "jasoncrowe"),
 ]
 
 
-@pytest.mark.parametrize("a,b", OBSERVED_MISMATCH_PAIRS)
-def test_observed_board_stats_mismatches_join(a, b):
-    assert normalize_name(a) == normalize_name(b)
-    assert normalize_name(a) != ""
+@pytest.mark.parametrize("a,b,expected", OBSERVED_MISMATCH_CASES)
+def test_observed_board_stats_mismatches_join(a, b, expected):
+    assert normalize_name(a) == expected
+    assert normalize_name(b) == expected
+
+
+UNICODE_AND_LONG_NAME_CASES = [
+    (
+        "Miloš Älvaro Jovanović",
+        "Milos Alvaro Jovanovic",
+        "milosalvarojovanovic",
+    ),
+    (
+        "P.J. Ångström-Ünïcode",
+        "PJ Angstrom Unicode",
+        "pjangstromunicode",
+    ),
+    (
+        "Áleksándër Maxímílíán Constantínópoulous Van der Bérg Xavíer Théodore Rémoncourt",
+        "Aleksander Maximilian Constantinopoulous Van der Berg Xavier Theodore Remoncourt",
+        "aleksandermaximilianconstantinopoulousvanderbergxaviertheodoreremoncourt",
+    ),
+]
+
+
+@pytest.mark.parametrize("a,b,expected", UNICODE_AND_LONG_NAME_CASES)
+def test_unicode_and_long_names_normalize_to_explicit_keys(a, b, expected):
+    assert normalize_name(a) == expected
+    assert normalize_name(b) == expected
 
 
 def test_distinct_names_do_not_collapse():
@@ -36,7 +61,7 @@ suffixes = st.sampled_from(["", " Jr.", " Jr", ", Jr.", " II", " III", " Sr.", "
 
 
 @given(base=names, suffix=suffixes, other_suffix=suffixes)
-@settings(max_examples=80)
+@settings(max_examples=80, suppress_health_check=[HealthCheck.too_slow])
 def test_suffix_decoration_invariant(base, suffix, other_suffix):
     base = base.strip()
     if not base or base.split()[-1].lower() in {"jr", "sr", "ii", "iii", "iv", "v"}:

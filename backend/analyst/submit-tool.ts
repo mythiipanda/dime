@@ -4,9 +4,11 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
 import { artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
+import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
+import { assertArtifactMetricCoherence } from "./artifact-coherence.js";
 
 
 const anchorSelectorSchema = Type.Object({
@@ -26,7 +28,13 @@ const answerBlockSchema = Type.Object({
 export const submitAnswerSchema = Type.Object({
     blocks: Type.Array(answerBlockSchema, { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
+}, { additionalProperties: false });
+
+export const storedAnswerSubmissionSchema = Type.Object({
+    ...submitAnswerSchema.properties,
+    host_notes: Type.Optional(Type.Array(Type.String()))
 }, { additionalProperties: false });
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
@@ -34,7 +42,8 @@ export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),
-    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 })))
+    omitted: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+    followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
 function validateAnchor(
@@ -191,7 +200,7 @@ function attachArtifactProvenance(
     return { ...artifact, provenance: mergeSourcesProvenance(entries) };
 }
 
-const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
 
 const MARKDOWN_TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
 const MARKDOWN_TABLE_NULL_CELLS = new Set(["", "-", "—", "–", "n/a", "null"]);
@@ -205,6 +214,31 @@ function splitMarkdownRow(line: string): string[] {
 function isMarkdownSeparator(line: string): boolean {
     const cells = splitMarkdownRow(line);
     return cells.length > 0 && cells.every(cell => /^:?-+:?$/.test(cell));
+}
+
+export function stripMarkdownTables(text: string): string {
+    const lines = text.split("\n");
+    const out: string[] = [];
+    let i = 0;
+    while (i < lines.length) {
+        if (MARKDOWN_TABLE_ROW_RE.test(lines[i]) && i + 1 < lines.length && isMarkdownSeparator(lines[i + 1])) {
+            i += 2;
+            while (i < lines.length && MARKDOWN_TABLE_ROW_RE.test(lines[i]) && !isMarkdownSeparator(lines[i]))
+                i += 1;
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
+            if (out.length > 0 && /^\s{0,3}#{1,6}\s/.test(out[out.length - 1]))
+                out.pop();
+            while (out.length > 0 && out[out.length - 1].trim() === "")
+                out.pop();
+            while (i < lines.length && lines[i].trim() === "")
+                i += 1;
+            continue;
+        }
+        out.push(lines[i]);
+        i += 1;
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
 function markdownCellValue(raw: string): string | number | null {
@@ -298,6 +332,8 @@ export function artifactRejectionReason(artifact: Record<string, unknown>): stri
             return !Array.isArray(artifact.series) ? `"chart" artifact has no series` : null;
         case "scatter":
             return !Array.isArray(artifact.points) ? `"scatter" artifact has no points` : null;
+        case "timeline":
+            return !Array.isArray(artifact.events) ? `"timeline" artifact has no events` : null;
         case "shot_chart":
             return !Array.isArray(artifact.zones) ? `"shot_chart" artifact has no zones` : null;
         case "memo":
@@ -361,6 +397,121 @@ function normalizeNarratedPayload(input: unknown): unknown | undefined {
     if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(block => typeof objectValue(block)?.text === "string"))
         return { blocks: parsed };
     return undefined;
+}
+
+const SCAFFOLD_HEADING_START = /(?:^|\n)[ \t]*#{1,6}[ \t]*\*{0,3}\s*(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BOLD_START = /\*{2,3}(?:uncovered[ \t]+sub-?questions?|omitted)\b/gi;
+const SCAFFOLD_BARE_LINE_START = /(?:^|\n)[ \t]*uncovered[ \t]+sub-?questions?\b/gi;
+const SECTION_BOUNDARY = /\n[ \t]*#{1,6}[ \t]|\n[ \t]*-{3,}[ \t]*(?=\n|$)/g;
+
+function scaffoldRanges(text: string): Array<[number, number]> {
+    const ranges: Array<[number, number]> = [];
+    const collect = (re: RegExp) => {
+        re.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = re.exec(text))) {
+            let start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+            const before = text.slice(0, start);
+            const ruleBefore = before.match(/\n[ \t]*-{3,}[ \t]*\n+$/);
+            if (ruleBefore)
+                start = before.length - ruleBefore[0].length + 1;
+            const lineEnd = text.indexOf("\n", start);
+            const lineStop = lineEnd === -1 ? text.length : lineEnd;
+            const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+            const linePrefix = text.slice(lineStart, start + match[0].length);
+            const isBullet = /^[ \t]*[-*][ \t]/.test(linePrefix) && !/^[ \t]*#{1,6}/.test(linePrefix);
+            let end: number;
+            if (isBullet) {
+                end = lineStop;
+            } else {
+                SECTION_BOUNDARY.lastIndex = start + match[0].length;
+                const boundary = SECTION_BOUNDARY.exec(text);
+                end = boundary ? boundary.index : text.length;
+            }
+            ranges.push([start, end]);
+            re.lastIndex = end;
+        }
+    };
+    collect(SCAFFOLD_HEADING_START);
+    collect(SCAFFOLD_BOLD_START);
+    collect(SCAFFOLD_BARE_LINE_START);
+    return ranges;
+}
+
+function stripSentenceAt(text: string, index: number): [number, number] {
+    let start = index;
+    while (start > 0 && !".!?\n".includes(text[start - 1]))
+        start -= 1;
+    while (start < index && /\s/.test(text[start]))
+        start += 1;
+    let end = index;
+    while (end < text.length && !".!?\n".includes(text[end]))
+        end += 1;
+    if (end < text.length && ".!?".includes(text[end]))
+        end += 1;
+    return [start, end];
+}
+
+const META_NARRATION_TRIGGERS = [
+    /\bsubmit_answer\b/g,
+    /`(?:omitted|artifacts|blocks)`/g,
+    /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
+    /\bi(?:\s+(?:need|want|have|must|should|will|am|can)\s+to|\s+will|'ll|(?:\s+am)?\s+going\s+to)?\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+    /\blet\s+me\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+];
+
+export function stripMachineryNarrationText(text: string): string {
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit\b|\bfinalize\b|\bwrap\s+up\b)/i.test(text))
+        return text;
+    const cuts: Array<[number, number]> = scaffoldRanges(text);
+    for (const trigger of META_NARRATION_TRIGGERS) {
+        trigger.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = trigger.exec(text)))
+            cuts.push(stripSentenceAt(text, match.index));
+    }
+    if (cuts.length === 0)
+        return text;
+    cuts.sort((a, b) => a[0] - b[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [start, end] of cuts) {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1])
+            last[1] = Math.max(last[1], end);
+        else
+            merged.push([start, end]);
+    }
+    let out = "";
+    let cursor = 0;
+    for (const [start, end] of merged) {
+        out += text.slice(cursor, start);
+        cursor = end;
+    }
+    out += text.slice(cursor);
+    return out
+        .replace(/([-*][ \t]+)\[[ xX]\][ \t]+/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/(?:\n[ \t]*-{3,}[ \t]*)+$/, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+export function stripMachineryNarration<S extends AnswerSubmission>(submission: S): { submission: S; strippedBlocks: number } {
+    let strippedBlocks = 0;
+    const blocks = submission.blocks
+        .map(block => {
+            const text = stripMachineryNarrationText(block.text);
+            if (text !== block.text && text.length < block.text.length)
+                strippedBlocks += 1;
+            return { ...block, text };
+        })
+        .filter(block => block.text.trim().length > 0);
+    if (blocks.length === 0)
+        return { submission, strippedBlocks: 0 };
+    if (blocks.length === submission.blocks.length && strippedBlocks === 0)
+        return { submission, strippedBlocks: 0 };
+    return { submission: { ...submission, blocks }, strippedBlocks };
 }
 
 export function stripToolCallMarkup(text: string): string {
@@ -442,10 +593,19 @@ export function validateAnswerSubmission(
     if (blocks.length === 0) {
         throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
     }
-    const blockAnchorRefs = blocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
+    const modelSuppliedTable = (input.artifacts ?? []).some(artifact => objectValue(artifact)?.kind === "table");
+    const strippedBlocks = modelSuppliedTable
+        ? blocks.flatMap(block => {
+            const text = stripMarkdownTables(block.text);
+            return text.trim() ? [{ ...block, text }] : [];
+        })
+        : blocks;
+    const finalBlocks = strippedBlocks.length > 0 ? strippedBlocks : blocks;
+    const artifactOrderingContext = finalBlocks[0]?.text ?? "";
+    const blockAnchorRefs = finalBlocks.flatMap(block => (block.anchors ?? []).map(anchor => String(objectValue(anchor)?.ref ?? "")).filter(ref => ref.length > 0));
     const submitted = input.artifacts ? structuredClone(input.artifacts) : [];
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
-        for (const block of blocks)
+        for (const block of finalBlocks)
             submitted.push(...markdownTableArtifacts(block.text));
     const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
         const reason = artifactRejectionReason(artifact);
@@ -471,13 +631,19 @@ export function validateAnswerSubmission(
             }
             return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
         }
-        return [attachArtifactProvenance(validateAnswerArtifact(artifact, index), getSource, availableRefs, blockAnchorRefs)];
+        const validated = validateAnswerArtifact(artifact, index);
+        const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
+        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
     }) : undefined;
+    if (artifacts && artifacts.length > 0)
+        assertArtifactMetricCoherence(artifacts);
     const omitted = input.omitted?.map(item => String(item));
+    const followups = input.followups?.map(item => String(item)).filter(item => item.trim() !== "");
     return {
-        blocks,
+        blocks: finalBlocks,
         ...(artifacts !== undefined ? { artifacts } : {}),
-        ...(omitted !== undefined ? { omitted } : {})
+        ...(omitted !== undefined ? { omitted } : {}),
+        ...(followups !== undefined && followups.length > 0 ? { followups } : {})
     };
 }
 
@@ -511,7 +677,7 @@ export function createSubmitAnswerTool(
     return defineTool({
         name: "submit_answer",
         label: "Submit answer",
-        description: "Submit final prose blocks plus the visual artifacts the ask's shape calls for. Ranked lists, leaderboards, top-N boards, rosters and multi-row results carry a 'table'; head-to-head asks a 'compare'; trends and season paths a 'chart'; court-location asks a 'shot_chart' \u2014 even when the ask names no artifact kind. The reader sees only what the submission holds: write the complete user-facing answer verbatim into block text; never describe or announce the submission or point to answer text outside it. Kinds: table, compare, chart, shot_chart, scatter, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal shapes \u2014 table {kind,title,columns:[{key,label}],rows:[[cell,...] matching columns]}; compare {kind,title,aName,bName,rows:[{label,a,b}]}; chart {kind,title,series:[{name,values:[number|null,...]}],xLabels?} \u2014 values align to xLabels by index; scatter {kind,title,xLabel,yLabel,points:[{label,x,y}]}; shot_chart {kind,title,zones:[{x,y,att,pct}]} pct 0-1; memo {kind,title,sections:[{heading,body}]} \u2014 sections may carry anchors. Multi-section deliverables (scouting reports, team or season reviews, executive briefings) compose as one memo artifact: 4-7 sections, each body 40-80 words of tight prose, no section longer. Block text for those stays a 1-2 sentence summary pointing at the memo \u2014 the memo sections carry the substance, so the longhand report never goes into blocks. Extra keys rejected; only listed fields plus optional footnote. player_card/team_card: ref/row/nameColumn + metrics [{column,label}], optional sections [{label,ref,row,metrics,fields}] each from its own source row \u2014 host resolves values, units, provenance. trade_verdict exactly {kind,title,ref} of this run's get_trade_check/get_trade_legality result; cap_summary exactly {kind,title,ref} of this run's get_cap_scenario result \u2014 host resolves all figures from the evaluator; never write outcomes, salaries, payrolls or apron flags yourself, and never emit one when no such evaluation ran this run. table/compare/chart/shot_chart/scatter/memo may carry sources: [{ref,rows?,columns?}] validated like anchors with merged provenance \u2014 include whenever figures come from tool results. Unknown kinds or unusable data are dropped with warnings. Every requested figure must appear verbatim \u2014 exact computed values, never rounded-away; prose-only numbers outside blocks do not count. A block that merely announces ('Submitted.', 'Done') discards the analysis \u2014 put computed values in blocks even when not every check passed. On partial submission pass omitted: string[] naming unmet sub-questions. Validates selector traceability, not semantic correctness.",
+        description: "Submit final prose blocks plus the visual artifacts the ask's shape calls for. Ranked lists, leaderboards, top-N boards, rosters and multi-row results carry a 'table'; head-to-head asks a 'compare'; trends and season paths a 'chart'; dated record/rarity enumerations a 'timeline', court-location asks a 'shot_chart' \u2014 even when the ask names no artifact kind. The reader sees only what the submission holds: write the complete user-facing answer verbatim into block text; never describe or announce the submission or point to answer text outside it. Kinds: table, compare, chart, shot_chart, scatter, timeline, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal shapes \u2014 table {kind,title,columns:[{key,label}],rows:[[cell,...] matching columns]}; compare {kind,title,aName,bName,rows:[{label,a,b}]}; chart {kind,title,series:[{name,values:[number|null,...]}],xLabels?} \u2014 values align to xLabels by index; scatter {kind,title,xLabel,yLabel,points:[{label,x,y}]}; timeline {kind,title,events:[{date,label,value?,valueLabel?,detail?}]}; shot_chart {kind,title,zones:[{x,y,att,pct}]} pct 0-1; memo {kind,title,sections:[{heading,body}]} \u2014 sections may carry anchors. Multi-section deliverables (scouting reports, team or season reviews, executive briefings) compose as one memo artifact: 4-7 sections, each body 40-80 words of tight prose, no section longer. Block text for those stays a 1-2 sentence summary pointing at the memo \u2014 the memo sections carry the substance, so the longhand report never goes into blocks. Extra keys rejected; only listed fields plus optional footnote. player_card/team_card: ref/row/nameColumn + metrics [{column,label}], optional sections [{label,ref,row,metrics,fields}] each from its own source row \u2014 host resolves values, units, provenance. trade_verdict exactly {kind,title,ref} of this run's get_trade_check/get_trade_legality result; cap_summary exactly {kind,title,ref} of this run's get_cap_scenario result \u2014 host resolves all figures from the evaluator; never write outcomes, salaries, payrolls or apron flags yourself, and never emit one when no such evaluation ran this run. table/compare/chart/shot_chart/scatter/timeline/memo may carry sources: [{ref,rows?,columns?}] validated like anchors with merged provenance \u2014 include whenever figures come from tool results. Unknown kinds or unusable data are dropped with warnings. Every requested figure must appear verbatim \u2014 exact computed values, never rounded-away; prose-only numbers outside blocks do not count. A block that merely announces ('Submitted.', 'Done') discards the analysis \u2014 put computed values in blocks even when not every check passed. On partial submission pass omitted: string[] naming unmet sub-questions. Validates selector traceability, not semantic correctness.",
         parameters: submitAnswerInputSchema,
         async execute(_callId, args) {
             const sources = getContextSources();

@@ -1,4 +1,5 @@
 import type { DimeArtifact, DimeProvenance } from "./dime-stream";
+import { sharedDate } from "./shared-date";
 
 export interface ExportBlock {
   heading: string;
@@ -14,10 +15,7 @@ export interface ExportDocument {
   blocks: ExportBlock[];
 }
 
-export type ReportBlock = ExportBlock;
-export type BoardReport = ExportDocument;
-
-export const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const day = sharedDate;
 export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-";
 
 export function provenanceLines(provenance: DimeProvenance | undefined): string[] {
@@ -62,6 +60,11 @@ export function artifactBlocks(artifact: DimeArtifact): ExportBlock[] {
   }
   if (artifact.kind === "shot_chart") {
     const lines = artifact.zones.map(zone => `${zone.label ?? `(${zone.x}, ${zone.y})`}: ${zone.att} attempts, ${num(zone.pct)}%${zone.makes !== undefined ? `, ${zone.makes} makes` : ""}${zone.delta !== undefined ? `, ${zone.delta > 0 ? "+" : ""}${num(zone.delta)} pts vs league` : ""}`);
+    if (artifact.footnote) lines.push(artifact.footnote);
+    return [{ heading: artifact.title, lines }];
+  }
+  if (artifact.kind === "timeline") {
+    const lines = artifact.events.map(event => `${event.date}: ${event.label}${event.valueLabel ? `, ${event.valueLabel}` : event.value !== undefined ? `, ${num(event.value)}` : ""}${event.detail ? `, ${event.detail}` : ""}`);
     if (artifact.footnote) lines.push(artifact.footnote);
     return [{ heading: artifact.title, lines }];
   }

@@ -1,0 +1,173 @@
+"use client";
+
+import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@ui-sdk/react/combobox";
+import { apiPath } from "@/lib/api";
+import { BACKEND } from "@/lib/chat";
+import { EASE_OUT, SPRING_LAYOUT, SPRING_MORPH } from "@/lib/ease";
+import { useTouchCapable } from "@/lib/hooks/use-touch-capable";
+import { cn } from "@/lib/utils";
+
+export type ResolvedPlayer = { id: number; full_name: string; is_active?: boolean };
+
+export default function PlayerSearch({ id, label, onPick, disabled, wide, placeholder }: {
+  id: string;
+  label?: string;
+  onPick: (player: ResolvedPlayer) => void;
+  disabled?: boolean;
+  wide?: boolean;
+  placeholder?: string;
+}) {
+  const [results, setResults] = useState<ResolvedPlayer[]>([]);
+  const resultsRef = useRef<ResolvedPlayer[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reduce = useReducedMotion() ?? false;
+  const canTouch = useTouchCapable();
+  const activeLayoutId = useId();
+  const triggerRef = useRef<HTMLDivElement | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const search = (value: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    if (value.trim().length < 2) { resultsRef.current = []; setResults([]); return; }
+    timer.current = setTimeout(() => {
+      fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
+        .then(response => response.json())
+        .then(payload => {
+          const rows = (payload?.rows?.players ?? []).slice(0, 8) as ResolvedPlayer[];
+          resultsRef.current = rows;
+          setResults(rows);
+        })
+        .catch(() => { resultsRef.current = []; setResults([]); });
+    }, 250);
+  };
+  const pick = (value: string | null) => {
+    if (value === null) return;
+    const player = resultsRef.current.find(candidate => String(candidate.id) === value);
+    if (player) onPick(player);
+  };
+  return (
+    <div className={`grid gap-1 ${wide ? "w-full" : ""}`}>
+      {label ? <label htmlFor={id} className="text-meta font-bold text-ink">{label}</label> : null}
+      <Combobox
+        value={null}
+        onValueChange={pick}
+        onQueryChange={(query, details) => {
+          if (details.reason === "input-change" && !details.composing) search(query);
+          else if (!query.trim()) { resultsRef.current = []; setResults([]); }
+        }}
+        filter={false}
+        autoHighlight="always"
+        disabled={disabled}
+      >
+        <div
+          ref={element => { triggerRef.current = element; setAnchorEl(element); }}
+          onPointerDown={event => {
+            if (disabled || event.target instanceof HTMLInputElement) return;
+            event.preventDefault();
+            triggerRef.current?.querySelector("input")?.focus({ preventScroll: true });
+          }}
+          className={cn(
+            "relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-full border border-line bg-transparent px-4 text-sm text-ink transition-[border-color] hover:border-(--color-line-strong)",
+            "focus-within:ring-2 focus-within:ring-ink/20",
+            "rounded-2xl border-line bg-field shadow-inset-field",
+            disabled && "pointer-events-none opacity-50",
+          )}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <Search aria-hidden className="size-4 shrink-0 text-ink-2" />
+            <ComboboxInput
+              id={id}
+              aria-label={label ?? "Search players"}
+              placeholder={placeholder ?? "Search a player…"}
+              className={cn(
+                "h-10 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-2 disabled:cursor-not-allowed",
+                "text-[length:var(--combobox-input-size,--theme(--text-sm,inherit))]/[--theme(--text-sm--line-height,inherit)]",
+                "any-pointer-coarse:[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
+                canTouch && "[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
+              )}
+            />
+          </span>
+          <span aria-hidden className="shrink-0 text-ink-2">
+            <ChevronsUpDown className="size-4" />
+          </span>
+        </div>
+        <ComboboxContent
+          sideOffset={6}
+          anchor={anchorEl}
+          keepMounted
+          className="z-[9999] w-(--anchor-width) overflow-hidden rounded-2xl border border-line bg-surface text-ink outline-none will-change-[clip-path,transform]"
+          render={(props, state) => (
+            <motion.div
+              {...props}
+              initial={false}
+              animate={{
+                clipPath: state.open ? "inset(0% 0% 0% 0% round 16px)" : "inset(0% 0% 100% 0% round 16px)",
+                opacity: state.open ? 1 : 0,
+              }}
+              transition={reduce ? { duration: 0 } : SPRING_MORPH}
+            />
+          )}
+        >
+          <ComboboxList
+            aria-label={label ?? "Search players"}
+            className="relative isolate max-h-64 overflow-y-auto overscroll-contain p-2 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
+          >
+            {results.map(player => (
+              <ComboboxItem
+                key={player.id}
+                value={String(player.id)}
+                label={player.full_name}
+                render={<button type="button" />}
+                className={state => cn(
+                  "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm outline-none transition-colors duration-150",
+                  state.highlighted ? "text-ink" : "text-ink-2",
+                  "disabled:pointer-events-none disabled:opacity-45",
+                )}
+              >
+                {state => (
+                  <>
+                    {state.highlighted ? (
+                      <motion.span
+                        aria-hidden
+                        layoutId={activeLayoutId}
+                        className="absolute inset-0 -z-10 rounded-lg bg-inset"
+                        transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                      />
+                    ) : null}
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <span className="truncate">{player.full_name}</span>
+                      {player.is_active === false && <span className="shrink-0 text-meta text-ink-2">retired</span>}
+                    </span>
+                    <motion.span
+                      aria-hidden
+                      initial={false}
+                      animate={{
+                        opacity: state.selected ? 1 : 0,
+                        transform: state.selected ? "scale(1)" : "scale(0.82)",
+                      }}
+                      transition={reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }}
+                      className="grid size-5 shrink-0 place-items-center text-ink"
+                    >
+                      <Check className="size-4" />
+                    </motion.span>
+                  </>
+                )}
+              </ComboboxItem>
+            ))}
+            <ComboboxEmpty className="px-3 py-8 text-center text-sm text-ink-2">No players found.</ComboboxEmpty>
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </div>
+  );
+}

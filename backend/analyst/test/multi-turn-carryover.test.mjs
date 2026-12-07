@@ -74,3 +74,13 @@ test("read_source output schema keeps the artifact reference chain intact across
     const stats = await tool.execute("c2", { ref: "turn1-stats" });
     assert.equal(stats.structuredContent.result.season, "2025-26");
 });
+
+test("read_source with a live catalogue hydrates refs added after tool creation", async () => {
+    const records = [makeRecord("prior-1", { rows: [{ a: 1 }] })];
+    const tool = priorSourceTool(() => records);
+    await assert.rejects(tool.execute("c1", { ref: "run-1" }), /Unknown conversation source ref/);
+    records.push(makeRecord("run-1", { rows: [{ player: "Wembanyama", pts: 41 }] }));
+    const out = await tool.execute("c2", { ref: "run-1" });
+    assert.equal(out.structuredContent.ref, "run-1");
+    assert.deepEqual(out.structuredContent.result.rows, [{ player: "Wembanyama", pts: 41 }]);
+});

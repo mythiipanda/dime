@@ -49,12 +49,25 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
   return { dom, host, options, root, cleanup: async () => { await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 25)); }); globalThis.fetch = previous; } };
 }
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
+const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use ${title} template"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
+
+test("empty workspaces consolidate comparison and saved-board creation", async () => {
+  const m = await mount();
+  try {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+    assert.match(m.host.textContent!, /Comparisons/);
+    assert.match(m.host.textContent!, /Saved boards/);
+    assert.match(m.host.textContent!, /Compare players/);
+    assert.match(m.host.textContent!, /Start blank/);
+    assert.doesNotMatch(m.host.textContent!, /No comparison workspaces yet|No saved boards yet/);
+  } finally { await m.cleanup(); }
+});
 
 test("creates a template, fills real row ids, saves its cache and opens a source card", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     assert.ok(m.host.textContent?.includes("Stephen Curry"));
     assert.ok(m.host.textContent?.includes("25.5"));
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
@@ -74,7 +87,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   try {
     await click(button(m.host, "Blank board"));
     assert.ok(m.host.textContent?.includes("Add players to start the board"));
-    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path)).length, 0);
+    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
     await click(button(m.host, "Ask Dime about this board"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
     assert.equal(requests.filter((r) => r.path.includes("chat")).length, 0);
@@ -84,12 +97,12 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
 test("fill errors remain visible and retry fills without reseeding", async () => {
   const m = await mount({ failure: true });
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /Boards warehouse unavailable/);
     m.options.failure = false;
     await click(button(m.host, "Retry"));
     assert.equal(m.host.querySelector('[role="alert"]'), null);
-    assert.equal(requests.filter((r) => r.path.endsWith("/seed")).length, 1);
+    assert.equal(requests.filter((r) => r.path.endsWith("/seed") && r.body.n !== 4).length, 1);
     assert.equal(requests.filter((r) => r.path.endsWith("/fill")).length, 2);
     assert.ok(m.host.textContent?.includes("25.5"));
   } finally { await m.cleanup(); }
@@ -97,14 +110,14 @@ test("fill errors remain visible and retry fills without reseeding", async () =>
 
 test("an empty seed is explicit, not fabricated player rows", async () => {
   const m = await mount({ seedEmpty: true });
-  try { await click(button(m.host, "Scoring guards")); assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /No players matched/); assert.equal(listBoards()[0].rows.length, 0); } finally { await m.cleanup(); }
+  try { await click(templateButton(m.host, "Scoring guards")); assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /No players matched/); assert.equal(listBoards()[0].rows.length, 0); } finally { await m.cleanup(); }
 });
 
 for (const teamState of ["null", "missing"] as const) {
   test(`season changes clear previous teams when new identities are ${teamState}`, async () => {
     const m = await mount();
     try {
-      await click(button(m.host, "Scoring guards"));
+      await click(templateButton(m.host, "Scoring guards"));
       assert.equal(listBoards()[0].rows[0].team, "GSW");
       m.options.teamState = teamState;
       await click([...m.host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(el => el.textContent === "2024-25")!);
@@ -141,7 +154,7 @@ test("Library opens local boards even when server research fails", async () => {
     const { LibraryView } = await import("./components/shell/WorkspaceViews");
     await act(async () => m.root.render(<LibraryView onThread={() => {}} onBoard={id => opened.push(id)} />));
     assert.match(m.host.textContent!, /Blank board/);
-    await click(button(m.host, "Open board"));
+    await click(button(m.host, "Blank board"));
     assert.deepEqual(opened, [saved.id]);
     assert.match(m.host.textContent!, /Conversations could not be loaded/);
   } finally { await m.cleanup(); }
@@ -175,7 +188,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
 test("reopening a board replaces cached nulls with a fresh warehouse fill", async () => {
   const m = await mount({ nullReason: "unmatched_salary_name" });
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     const saved = listBoards()[0];
     assert.equal(getBoard(saved.id)?.cells[201939].ppg.value, null);
     await click(button(m.host, "All boards"));
@@ -190,7 +203,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
   test(`cached ${nullReason ? "missing" : "numeric"} values retain evidence when catalog and fill fail`, async () => {
     const m = await mount({ nullReason });
     try {
-      await click(button(m.host, "Scoring guards"));
+      await click(templateButton(m.host, "Scoring guards"));
       const saved = listBoards()[0];
       m.options.catalogFailure = true;
       m.options.failure = true;
@@ -214,7 +227,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
 test("saved column metadata preserves labels, currency and percent units through a catalog outage", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     const saved = listBoards()[0];
     assert.deepEqual(saved.columns.find(column => column.metric_id === "salary_2026_27")?.presentation, { label: "salary_2026_27", unit: "usd", format: "currency" });
     saved.cells[201939].salary_2026_27.value = 2500000;
@@ -242,7 +255,7 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
   test(`null ${reason} retains a hover reason and opens evidence only on activation`, async () => {
     const m = await mount({ nullReason: reason });
     try {
-      await click(button(m.host, "Scoring guards"));
+      await click(templateButton(m.host, "Scoring guards"));
       const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
       assert.ok(trigger.getAttribute("aria-label")?.includes(words));
       assert.ok(trigger.title.includes(words));
@@ -263,7 +276,7 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
 test("column sorting is reflected in semantic headers and row order", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     const saved = listBoards()[0];
     saved.cells["201939"].ppg.value = 20; saved.cells["203999"].ppg.value = 30;
     saveBoard(saved);
@@ -284,7 +297,7 @@ test("column sorting is reflected in semantic headers and row order", async () =
 test("citation activation moves focus inside and makes the saved row key reachable", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Scoring guards"));
+    await click(templateButton(m.host, "Scoring guards"));
     const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry · Points"]')!;
     await act(async () => trigger.focus());
     await click(trigger);

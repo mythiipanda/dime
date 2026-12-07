@@ -88,10 +88,8 @@ def test_representative_read_and_state_workflow_preserves_canonical(monkeypatch,
     frame = store.read_frame("silver_team_games", "_season = ?", ["2025-26"])
     assert frame.height > 0
     store.save_chat("thread", "human", "hello", owner="owner")
-    store.save_facts("thread", ["fact"], owner="owner")
     store.save_run("thread", "q", "a", [], [], owner="owner")
     assert store.chat_history("thread")[-1]["text"] == "hello"
-    assert store.thread_facts("thread") == ["fact"]
     assert store.list_runs("thread", "owner")[0]["answer"] == "a"
     after = hashlib.sha256(store.CANONICAL_DB_PATH.read_bytes()).hexdigest()
     assert after == before

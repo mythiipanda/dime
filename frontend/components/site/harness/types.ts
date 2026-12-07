@@ -15,7 +15,7 @@ export type ViewKey =
 type AssistantFailure = { kind: string; message: string };
 
 export type ChatMsg =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; superseded?: boolean }
   | {
       role: "assistant";
       text: string;
@@ -23,9 +23,12 @@ export type ChatMsg =
       suggestions: string[];
       carry: VerificationCarry | null;
       failure: AssistantFailure | null;
+      inFlight?: boolean;
       stopped?: boolean;
+      superseded?: boolean;
       thinking?: ThinkingRow[];
       tools?: ToolState[];
+      durationMs?: number;
     };
 
 export type LiveRun = StreamSnapshot & { id: number; startedAt: number };
@@ -54,5 +57,6 @@ export function assistantMessageFromSnapshot(
     thinking: snap.thinking ?? [],
     tools: snap.tools ?? [],
     ...(stopped ? { stopped } : {}),
+    ...(snap.durationMs !== undefined ? { durationMs: snap.durationMs } : {}),
   };
 }

@@ -673,6 +673,8 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
     const region = mounted.host.querySelector('[role="region"][aria-label="Cap sheet season grid"]');
     assert.ok(region, "the overflowing cap grid is a named region");
     assert.equal((region as HTMLElement).tabIndex, 0, "the region is keyboard-focusable for horizontal scrolling");
+    assert.equal(region?.getAttribute("aria-describedby"), "cap-grid-scroll-hint");
+    assert.ok(mounted.host.querySelector("#cap-grid-scroll-hint"), "the mobile horizontal-scroll cue is present");
   } finally {
     await mounted.cleanup();
   }
@@ -875,6 +877,25 @@ test("option toggle naming follows the action activation performs", async () => 
     assert.match(toggleFor().getAttribute("aria-label") ?? "", /clear the decline from the scenario/);
     assert.match(toggleFor().getAttribute("title") ?? "", /clear the decline from the scenario/);
     assert.ok(!/exercised/.test(toggleFor().getAttribute("aria-label") ?? ""), "clearing is never described as exercising");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("signing form labels the inputs and the primary action ignores an empty submission", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
+    const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
+    const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
+    assert.ok(nameInput);
+    assert.ok(amountInput);
+    assert.ok(button);
+    assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
+    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary · \$M\/yr/);
+    assert.equal(button.disabled, false);
+    await click(button);
+    assert.match(mounted.host.textContent ?? "", /No moves yet/, "an empty submission adds no signing move");
   } finally {
     await mounted.cleanup();
   }

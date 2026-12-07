@@ -1,18 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Command, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Command, Copy, Moon, RotateCcw, Search, Sun } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "@/components/ds/OverflowMenu";
 import { Panel, PageHeader, Surface } from "@/components/ds/Panel";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { StatusPill } from "@/components/ds/StatusPill";
+import { SyncStatus } from "@/components/ds/SyncStatus";
 import { Form, FormField, TextField } from "@/components/ds/TextField";
 import { RecordsTable } from "@/components/ds/RecordsTable";
+import { DataBar, DataBarComparison } from "@/components/ds/DataBar";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
 import { generativeFixtures } from "@/lib/generative-fixture";
-import { EvidenceTrace } from "@/components/ds/EvidenceTrace";
+import { ToolChips } from "@/components/ds/ToolChips";
+import { MessageAction, MessageActions } from "@/components/ds/MessageActions";
+import { PromptBar } from "@/components/ds/PromptBar";
 
 const foundations = [
   { name: "Canvas", token: "canvas", className: "bg-canvas" },
@@ -35,6 +40,8 @@ export default function DesignSystemPage() {
   const [palette, setPalette] = useState(false);
   const [name, setName] = useState("");
   const [evidenceState, setEvidenceState] = useState("With records");
+  const [prompt, setPrompt] = useState("");
+  const [composerFiles, setComposerFiles] = useState<import("@/lib/attachments").ComposerAttachment[]>([{ id: "fixture-att", name: "opposing-scout.csv", content: "name,pts,reb\nExample player,24,7", truncated: false }]);
   const [state, setState] = useState<"idle" | "error" | "saving" | "saved">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -94,7 +101,7 @@ export default function DesignSystemPage() {
       <section id="controls" tabIndex={-1} aria-label="Controls" className="system-section mb-12">
         <PageHeader eyebrow="02 / Controls" title="Familiar by design." description="Library primitives own keyboard behavior and focus. Dime supplies the tokens, the density, and the basketball context." />
         <div className="grid gap-5 md:grid-cols-2">
-          <Panel title="Actions" description="One primary action per task. Quiet controls for everything else."><div className="flex flex-wrap gap-3"><Button variant="primary" onClick={() => setPalette(true)}>Primary action</Button><Button onClick={() => setPalette(true)}>Secondary</Button><Button variant="quiet" onClick={() => setPalette(true)}>Quiet</Button><Button variant="accent" onClick={() => setPalette(true)}>Accent</Button></div><div className="mt-5 flex flex-wrap items-center gap-3"><Button disabled>Unavailable</Button><Button loading>Save research</Button><Button size="icon" aria-label="Search commands" onClick={() => setPalette(true)}><Search size={15} /></Button></div><p className="mt-5 text-meta leading-relaxed text-ink-3">Pending actions keep their name, width, and focus. Repeated activation is blocked.</p></Panel>
+          <Panel title="Actions" description="One primary action per task. Quiet controls for everything else."><div className="flex flex-wrap gap-3"><Button variant="primary" onClick={() => setPalette(true)}>Primary action</Button><Button onClick={() => setPalette(true)}>Secondary</Button><Button variant="quiet" onClick={() => setPalette(true)}>Quiet</Button><Button variant="accent" onClick={() => setPalette(true)}>Accent</Button></div><div className="mt-5 flex flex-wrap items-center gap-3"><Button disabled>Unavailable</Button><Button loading>Save research</Button><Button size="icon" aria-label="Search commands" onClick={() => setPalette(true)}><Search size={15} /></Button></div><div className="mt-5 flex flex-wrap items-center gap-3"><OverflowMenu label="Example overflow actions"><OverflowMenuItem onSelect={() => {}}>Share</OverflowMenuItem><OverflowMenuItem onSelect={() => {}}>Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => {}}>Duplicate</OverflowMenuItem><OverflowMenuSeparator /><OverflowMenuItem destructive onSelect={() => {}}>Delete</OverflowMenuItem></OverflowMenu><span className="text-meta text-ink-3">Overflow holds secondary verbs — export, share, report, duplicate. Destructive actions sit last, separated, in red.</span></div><p className="mt-5 text-meta leading-relaxed text-ink-3">Pending actions keep their name, width, and focus. Repeated activation is blocked.</p></Panel>
           <Panel title="A complete field" description="Try an empty or short name, then a valid one."><Form noValidate onSubmit={event => {
             event.preventDefault();
             if (state === "saving") return;
@@ -102,6 +109,8 @@ export default function DesignSystemPage() {
             setState("saving");
             timer.current = setTimeout(() => setState("saved"), 700);
           }}><FormField name="research-name" label={<>Research name <span className="font-normal text-ink-3">(required)</span></>} description="Local example only. Nothing is sent or saved to your account." error={state === "error" ? "Use at least 3 characters for the research name." : undefined}><TextField id="research-name" required value={name} onChange={event => { setName(event.target.value); setState("idle"); }} readOnly={state === "saving"} placeholder="e.g. Rotation fits" /></FormField><div className="mt-5 flex flex-wrap items-center gap-3"><Button type="submit" variant="primary" loading={state === "saving"}>Save example</Button><span role="status" className="text-meta text-green">{state === "saved" && <span className="inline-flex items-center gap-1"><Check size={13} aria-hidden="true" /> Example saved locally</span>}</span></div></Form></Panel>
+          <Panel title="Composer" description="Component reference with a fixture model. Nothing is sent to a provider." className="md:col-span-2"><PromptBar value={prompt} onChange={setPrompt} onSend={() => setPrompt("")} onStop={() => {}} busy={false} models={[{ id: "fixture:gemini-4-hydrogen", label: "Example deep model", engine: "fixture", available: true, default: true }, { id: "fixture:nemotron-3.5-lightning-30b-a3b", label: "Example fast model", engine: "fixture", available: true }, { id: "fixture:other", label: "Example unavailable model", engine: "fixture", available: false }]} model="fixture:gemini-4-hydrogen" onModelChange={() => {}} onRetry={() => {}} starters={[{ text: "Which five-man units have the best net rating on the Hornets?", detail: "Fixture starter" }]} attachments={composerFiles} onAttachmentsChange={setComposerFiles} /></Panel>
+          <Panel title="Composer, blocked" description="No provider is connected: the input and send stay disabled, and the panel says why and what to do." className="md:col-span-2"><PromptBar value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} busy={false} models={[]} model={null} onModelChange={() => {}} onRetry={() => {}} /></Panel>
         </div>
       </section>
       <section id="evidence" tabIndex={-1} aria-label="Evidence" className="system-section mb-12">
@@ -112,26 +121,50 @@ export default function DesignSystemPage() {
           <RecordsTable title="Illustrative player records" rows={evidenceState === "With records" ? researchRows : []} source="Design fixture · no live warehouse query · minutes / points per 36 / contract years" />
           <p role="status" className="text-meta text-ink-2">{evidenceState === "With records" ? "3 illustrative records. Source and units stay attached to the table." : "No matching records. The table keeps its title, source, and next step."}</p>
         </Surface>
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <Panel title="Proportional data bars" description="Square, flat marks on explicit domains. Zero stays empty, nonzero traces get a clean 2px minimum, signed values diverge from a visible zero line, and showScale pins quiet endpoint labels to the bar's own geometry.">
+            <div className="space-y-5">
+              <div><p className="mb-2 flex items-baseline justify-between gap-3 text-meta text-ink-3"><span>Dense table, right anchored, scale endpoints on the bar</span></p><DataBar value={18.4} domain={[0, 40]} anchor="right" label="18.4" showScale /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Zero and missing never draw fragments</p><div className="grid gap-2"><DataBar value={0} domain={[0, 40]} label="0.0" /><DataBar value={null} domain={[0, 40]} label="-" /></div></div>
+              <div><p className="mb-2 text-meta text-ink-3">Signed scale, zero-aware endpoints and baseline</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" showScale baseline format={(v) => (v > 0 ? "+" : "") + v.toFixed(0)} /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Emphasis row with an inside label</p><DataBar value={24.6} domain={[0, 40]} size="emphasis" tone="accent" label="24.6 PTS" labelPosition="inside" /></div>
+            </div>
+          </Panel>
+          <Panel title="Comparison scale" description="Two series share one explicit domain. Accent and ink, or accent and a team color, keep the lanes distinct without inventing a palette.">
+            <div className="space-y-5">
+              <DataBarComparison domain={[0, 40]} series={[
+                { label: "Wing A", value: 24.6, valueLabel: "24.6", tone: "accent" },
+                { label: "Wing B", value: 23.5, valueLabel: "23.5", tone: "ink" },
+              ]} />
+              <DataBarComparison domain={[-30, 30]} signed series={[
+                { label: "DEN", value: 6.8, valueLabel: "+6.8", tone: "accent" },
+                { label: "BOS", value: -4.2, valueLabel: "-4.2", team: "BOS" },
+              ]} />
+              <p className="text-meta leading-relaxed text-ink-3">Illustrative values. The domain is part of the contract, never inferred from the pair being compared.</p>
+            </div>
+          </Panel>
+        </div>
       </section>
       <section id="generative" tabIndex={-1} aria-label="Generative" className="system-section mb-12">
         <PageHeader eyebrow="04 / Generative answers" title="The right shape for the answer." description="A bounded component catalog, not arbitrary generated code. Player snapshots, interactive charts and sortable tables stay inside the conversation, with raw values and source inspection." />
         <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures · no live data</StatusPill><StreamArtifacts artifacts={generativeFixtures} /></div>
         <div className="mt-8 grid max-w-[760px] gap-5 md:grid-cols-2">
-          <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><EvidenceTrace busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
+          <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><ToolChips busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
             { key: "ds-1", name: "get_leaders", label: "Fetching league statistical leaders", status: "ok", rows: 48, ms: 210 },
             { key: "ds-2", name: "sql_exec", label: "Queried warehouse", status: "ok", rows: 12, ms: 88 },
             { key: "ds-3", name: "get_shot_zones", label: "Analyzing shot distribution zones", status: "running" },
           ]} /></Panel>
-          <Panel title="The evidence, when it settles" description="The trace stays with the answer. Red is reserved for failures."><EvidenceTrace busy={false} thinking={[]} tools={[
+          <Panel title="The evidence, when it settles" description="The trace stays with the answer. Red is reserved for failures."><ToolChips busy={false} thinking={[]} tools={[
             { key: "ds-4", name: "get_leaders", label: "Fetched league statistical leaders", status: "ok", rows: 48, ms: 210 },
             { key: "ds-5", name: "sql_exec", label: "Queried warehouse", status: "ok", rows: 12, ms: 88 },
             { key: "ds-6", name: "web_search", label: "Searched the web", status: "fail", error: "Fixture failure state" },
           ]} /></Panel>
+          <Panel title="Turn actions" description="Secondary verbs reveal on hover or focus, never as permanent chrome. Hover or tab into the example."><div className="assistant-turn mb-0"><p className="text-meta leading-relaxed text-ink-2">An illustrative answer paragraph stands in for a finished turn.</p><div className="mt-2 flex justify-end"><MessageActions><MessageAction label="Retry this answer" onClick={() => {}}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction><MessageAction label="Copy answer" onClick={() => {}}><Copy width={13} height={13} aria-hidden="true" /></MessageAction></MessageActions></div></div></Panel>
         </div>
       </section>
       <section id="states" tabIndex={-1} aria-label="States" className="system-section">
         <PageHeader eyebrow="04 / States" title="Always say what happened." description="A color is not an explanation. Every status has a label, every error keeps your input, and every empty state points to a useful next step." />
-        <Surface><div className="flex flex-wrap gap-3"><StatusPill tone="neutral">Queued</StatusPill><StatusPill tone="accent">Researching</StatusPill><StatusPill tone="green">Ready to review</StatusPill><StatusPill tone="orange">Needs attention</StatusPill><StatusPill tone="red">Could not load</StatusPill></div><div className="mt-6"><SegmentedControl options={["All research", "Conversations", "Projects"]} value={filter} onChange={setFilter} label="Example research filter" /><p role="status" className="mt-2 text-meta text-ink-3">Selected: {filter}. Illustrative filter only.</p></div><div className="mt-7 grid gap-5 pt-6 sm:grid-cols-2"><div><label htmlFor="disabled-field" className="mb-2 block text-meta font-bold">Unavailable field</label><TextField id="disabled-field" disabled value="Not available for this example" /></div><div><label htmlFor="long-field" className="mb-2 block text-meta font-bold">Long text</label><TextField id="long-field" readOnly defaultValue="A long research title stays inside its container without breaking the layout" /></div></div></Surface>
+        <Surface><div className="flex flex-wrap gap-3"><StatusPill tone="neutral">Queued</StatusPill><StatusPill tone="accent">Researching</StatusPill><StatusPill tone="green">Ready to review</StatusPill><StatusPill tone="orange">Needs attention</StatusPill><StatusPill tone="red">Could not load</StatusPill></div><div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2"><SyncStatus state="synced" /><SyncStatus state="syncing" /><SyncStatus state="session-only" /><SyncStatus state="save-failed" /></div><div className="mt-6"><SegmentedControl options={["All research", "Conversations", "Projects"]} value={filter} onChange={setFilter} label="Example research filter" /><p role="status" className="mt-2 text-meta text-ink-3">Selected: {filter}. Illustrative filter only.</p></div><div className="mt-7 grid gap-5 pt-6 sm:grid-cols-2"><div><label htmlFor="disabled-field" className="mb-2 block text-meta font-bold">Unavailable field</label><TextField id="disabled-field" disabled value="Not available for this example" /></div><div><label htmlFor="long-field" className="mb-2 block text-meta font-bold">Long text</label><TextField id="long-field" readOnly defaultValue="A long research title stays inside its container without breaking the layout" /></div></div></Surface>
       </section>
       <footer className="mt-12 flex flex-wrap justify-between gap-4 pt-5 text-meta text-ink-3"><p>Shared foundations for every Dime workspace.</p><div className="flex flex-wrap gap-4"><a href="https://beautifului.dev/harness" className="system-link">Beautiful UI</a><a href="https://ui.shadcn.com/docs/components/radix" className="system-link">shadcn/ui · Radix</a><a href="https://design.how/directory/ui-libraries" className="system-link">design.how</a></div></footer>
     </div>

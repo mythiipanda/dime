@@ -1,0 +1,44 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useControllable } from "./use-controllable";
+
+export function useStatusOpen<Status>({
+  status,
+  initialStatus = status,
+  decide,
+  open,
+  defaultOpen,
+  onOpenChange,
+}: {
+  status: Status;
+
+  initialStatus?: Status;
+  decide: (previous: Status, next: Status) => boolean | undefined;
+  open?: boolean;
+  defaultOpen: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [currentOpen, setOpen, setInternal] = useControllable(open, defaultOpen, onOpenChange);
+  const [seenStatus, setSeenStatus] = useState(initialStatus);
+  const [request, setRequest] = useState<{ open: boolean; from: boolean } | null>(null);
+
+  if (status !== seenStatus) {
+    setSeenStatus(status);
+    const wanted = decide(seenStatus, status);
+    if (wanted !== undefined) {
+      if (open === undefined) setInternal(wanted);
+      setRequest({ open: wanted, from: currentOpen });
+    }
+  }
+
+  const notify = useRef(onOpenChange);
+  useLayoutEffect(() => {
+    notify.current = onOpenChange;
+  });
+  useEffect(() => {
+    if (request && request.open !== request.from) notify.current?.(request.open);
+  }, [request]);
+
+  return [currentOpen, setOpen] as const;
+}

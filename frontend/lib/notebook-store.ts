@@ -1,10 +1,16 @@
-import { fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, updateObject, type ObjectMetadata } from "./objects-client";
+import { fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, updateObject, type ObjectMetadata } from "./objects-client";
 import { fitNotebookPayload, notebookFromPayload, type Notebook } from "./notebooks";
 
 export type StoredNotebookRef = ObjectMetadata;
 
 export async function listStoredNotebooks(): Promise<StoredNotebookRef[]> {
   const { objects, error } = await listObjectsDetailed("notebook");
+  if (error) throw new Error("Saved notebooks could not be loaded.");
+  return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+}
+
+export async function searchStoredNotebooks(search: string, limit = 8): Promise<StoredNotebookRef[]> {
+  const { objects, error } = await listObjectsDetailed("notebook", { search, limit });
   if (error) throw new Error("Saved notebooks could not be loaded.");
   return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
@@ -50,6 +56,19 @@ export async function shareStoredNotebook(notebook: Notebook): Promise<string> {
     await navigator.clipboard.writeText(link);
   } catch {
     throw new Error(`Share link created. Copy it manually: ${link}`);
+  }
+  return link;
+}
+
+export async function rotateStoredNotebookShare(notebook: Notebook): Promise<string> {
+  const pinned = await pinShare(notebook.id);
+  const token = await rotateObjectShare(notebook.id);
+  if (!pinned || !token) throw new Error("The share link could not be rotated.");
+  const link = `${window.location.origin}/s/${token}`;
+  try {
+    await navigator.clipboard.writeText(link);
+  } catch {
+    throw new Error(`Link rotated. Copy it manually: ${link}`);
   }
   return link;
 }

@@ -6,6 +6,7 @@ import { BoardsTable } from "@/components/BoardsTable";
 import { SharedFrame } from "./SharedScenarioView";
 import { ArtifactBody } from "@/components/site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
+import { sharedDate } from "@/lib/shared-date";
 
 const PIN_KIND_LABEL: Record<string, string> = {
   cap_scenario: "cap scenario",
@@ -110,17 +111,11 @@ function BoardPinsSection({ pins }: { pins: SharedBoardPin[] }) {
   );
 }
 
-function sharedDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
-}
-
 export function SharedBoardView({ object, board, metrics, pins = [] }: { object: SharedBoardObject; board: Board | null; metrics: BoardMetric[]; pins?: SharedBoardPin[] }) {
   return (
     <SharedFrame label="shared board">
       <section className="mt-8">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1.5 text-ui text-ink-3">
           {object.payload.rows.length} players · {object.payload.columns.length} metrics · {object.payload.season} season · live-evaluated from the warehouse · last edited {sharedDate(object.updated_at)}
         </p>
@@ -146,7 +141,7 @@ export function SharedBoardView({ object, board, metrics, pins = [] }: { object:
           <div className="mt-6 rounded-[10px] bg-surface p-6 shadow-hairline">
             <h2 className="text-body font-bold text-ink">This board can't be evaluated right now</h2>
             <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">
-              The shared board is intact, but the warehouse evaluation didn't complete. This is usually temporary. Reload in a moment.
+              The shared board is intact, but warehouse evaluation didn't complete. Reload in a moment.
             </p>
           </div>
         )}

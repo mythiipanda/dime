@@ -9,14 +9,46 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import type { DraftBoardRow } from "@/lib/draft-board";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
+import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
+import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 
-const money = (v: number | null | undefined) => v == null ? "-" : `$${(v / 1_000_000).toFixed(1)}M`;
+import { moneyMillions } from "@/lib/money";
+
+
+function barDomain(values: (number | null | undefined)[]): DataBarDomain {
+  const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const lo = Math.min(0, ...nums);
+  const hi = Math.max(0, ...nums);
+  return hi > lo ? [lo, hi] : [0, 1];
+}
+
+function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center justify-end gap-2.5">
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
+      <span className="tabular-nums">{children}</span>
+    </span>
+  );
+}
+
+function CapStat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</div>
+      <div className={`mt-0.5 text-ui font-bold tabular-nums ${negative ? "text-red" : "text-ink"}`}>{value}</div>
+    </div>
+  );
+}
+
+const money = moneyMillions;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
+const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 
 type Provenance = { table?: string; as_of?: string | null };
@@ -24,9 +56,10 @@ type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
 import { faTypeLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
+import { TeamDot } from "../TeamDot";
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
-type RoomRow = { team: string; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
+type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
 type Gap = { factor: string; label: string; value: number; rank: number; of: number };
 type Target = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null; ppg: number | null; rpg: number | null; apg: number | null; spg: number | null; bpg: number | null; fg3_pct: number | null; gp: number | null };
 
@@ -38,10 +71,73 @@ type Draft = {
   blocks: {
     board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: DraftBoardRow[]; available_seasons?: string[]; coverage?: { rows?: number; stats_matched?: number; stats_missing?: number } }>;
     free_agents: Block<{ rows: AgentRow[] }>;
-    cap_room: Block<{ rows: RoomRow[] }>;
-    fit: Block<{ team: string; gaps: Gap[]; cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
+    cap_room: Block<{ rows: RoomRow[]; cap_season?: string | null }>;
+    fit: Block<{ team: string; cap_season?: string | null; gaps: Gap[]; cap: { cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
   };
 };
+
+const prospectBoardTierCss = `
+.draft-board-tiers div[aria-label$="prospect board"] {
+  max-height: none;
+  overflow: visible;
+}
+.draft-board-tiers table[aria-label$="prospect board"] tbody tr td {
+  border-top: 1px solid var(--line-soft);
+}
+.draft-board-tiers table[aria-label$="prospect board"] tbody tr:first-child td {
+  border-top: 0;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1),
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11),
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) {
+  position: relative;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+  background-color: color-mix(in srgb, var(--ink-3) 5%, var(--surface));
+  padding-top: 27px;
+  padding-bottom: 8px;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
+  border-top: 0;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
+  border-top: 2px solid var(--line-strong);
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  padding-inline: 12px;
+  overflow: hidden;
+  font-size: var(--type-meta);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 15px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+  color: var(--ink-3);
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before {
+  content: "Tier 1 · ranks 1-10";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before {
+  content: "Tier 2 · ranks 11-20";
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
+  content: "Tier 3 · ranks 21-30";
+}
+`;
 
 const artifact = (title: string, columns: string[], rows: (string | number)[][], provenance?: Provenance): DimeArtifact => ({
   kind: "table",
@@ -53,15 +149,13 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
 
 function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
-    <section className={`flex min-w-0 flex-col ${wide ? "sm:col-span-2" : ""}`}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-body font-bold text-ink">{title}</h2>
-        <div className="flex items-center gap-2">
-          <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
-          {pin && <PinButton artifact={pin} />}
-        </div>
+    <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${wide ? "sm:col-span-2" : ""}`}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h2>
+        {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
+      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="mt-3 border-t border-line/70" />
     </section>
   );
 }
@@ -112,15 +206,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   }, [team, draftClass, attempt]);
 
   const blocks = data?.blocks;
-  const boardRows = blocks?.board.rows ?? [];
-  const agentRows = blocks?.free_agents.rows ?? [];
-  const roomRows = blocks?.cap_room.rows ?? [];
+  const boardRows = blocks?.board?.rows ?? [];
+  const agentRows = blocks?.free_agents?.rows ?? [];
+  const roomRows = blocks?.cap_room?.rows ?? [];
   const fit = blocks?.fit;
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
-  const boardKind = blocks?.board.board;
+  const boardKind = blocks?.board?.board;
   const boardIsMock = boardKind === "mock_draft";
-  const boardOrderSemantics = blocks?.board.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
+  const boardOrderSemantics = blocks?.board?.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
   const boardTitle = boardIsMock ? "Mock draft" : boardKind === "big_board" ? "Big board" : "Prospect board";
   const boardOrderLabel = boardOrderSemantics === "pick" ? "Pick" : boardOrderSemantics === "rank" ? "Rank" : "Order";
   const boardPopulation = boardIsMock ? "Mock-draft population" : boardKind === "big_board" ? "Big-board population" : "Board population identity unavailable";
@@ -131,24 +225,30 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       : "order semantics are unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
+  const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
+  const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
+  const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
+  const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
+  const roomDomain = barDomain(roomRows.map(row => row.projected_room));
+  const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
 
   const boardPin = () => artifact(
-    `${boardTitle} ${blocks?.board.season ?? ""}`,
+    `${boardTitle} ${blocks?.board?.season ?? ""}`,
     [boardOrderLabel.toLowerCase(), "player", "pos", "school", "gp", "pts", "reb", "ast", "ts%", "usg"],
     boardRows.map((row: DraftBoardRow) => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
-    blocks?.board.provenance);
+    blocks?.board?.provenance);
 
   const agentsPin = () => artifact(
     "2027 free agents",
     ["player", "team", "type", "prior salary", "cap hold"],
     agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]),
-    blocks?.free_agents.provenance);
+    blocks?.free_agents?.provenance);
 
   const roomPin = () => artifact(
-    "2027 cap room",
+    capRoomTitle,
     ["team", "committed", "options", "fa holds", "roster charges", "projected room"],
     roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]),
-    blocks?.cap_room.provenance);
+    blocks?.cap_room?.provenance);
 
   const fitPin = () => artifact(
     `${shownTeam} fit targets`,
@@ -160,24 +260,24 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     const report: ReportBlock[] = [];
     report.push({
       heading: boardTitle,
-      meta: [`season ${blocks?.board.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
+      meta: [`season ${blocks?.board?.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
       table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
-      lines: [boardSemantics, `${provenanceLine(blocks?.board.provenance?.table, blocks?.board.provenance?.as_of)}`],
+      lines: [boardSemantics, `${provenanceLine(blocks?.board?.provenance?.table, blocks?.board?.provenance?.as_of)}`],
     });
     report.push({
       heading: "2027 free agents",
       table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]) },
-      lines: [`${provenanceLine(blocks?.free_agents.provenance?.table, blocks?.free_agents.provenance?.as_of)}`],
+      lines: [`${provenanceLine(blocks?.free_agents?.provenance?.table, blocks?.free_agents?.provenance?.as_of)}`],
     });
     report.push({
-      heading: "2027 cap room",
+      heading: capRoomTitle,
       table: { columns: ["Team", "Committed", "Options", "FA holds", "Charges", "Projected room"], rows: roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]) },
-      lines: [`${provenanceLine(blocks?.cap_room.provenance?.table, blocks?.cap_room.provenance?.as_of)}`],
+      lines: [`${provenanceLine(blocks?.cap_room?.provenance?.table, blocks?.cap_room?.provenance?.as_of)}`],
     });
     if (fit) {
       const lines: string[] = [];
       if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label} #${gap.rank}/${gap.of}`).join(" · ")}`);
-      if (fit.cap) lines.push(`Projected room: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
+      if (fit.cap) lines.push(`Projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
@@ -213,24 +313,24 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   return (
     <div className="workspace-page">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-body font-bold">Draft & free agency</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="ds-page-title">Draft & free agency</h1>
+        <span className="flex h-8 items-center gap-1.5 rounded-lg bg-surface pl-2.5 shadow-btn">
+          <TeamDot team={team} />
+          <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
+          <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-full rounded-r-lg bg-transparent pr-2 text-meta font-bold text-ink">
+            {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
+          </select>
+        </span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+          {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+          {data && (
+            <OverflowMenu label="Export report actions">
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+            </OverflowMenu>
+          )}
         </div>
-        {data && (
-          <div className="flex flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="secondary" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(false)}>Report (.md)</Button>
-            <Button size="sm" variant="secondary" disabled={exporting} onClick={() => exportReport(true)}>Report (PDF)</Button>
-          </div>
-        )}
-      </div>
-
-      <div className="mb-5 flex items-center gap-2">
-        <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-        <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2.5 text-meta text-ink">
-          {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-        </select>
       </div>
 
       {loading && !blocks && (
@@ -241,53 +341,77 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Skeleton className="h-[280px] rounded-xl" />
         </div>
       )}
-      <div aria-live="polite" className="min-h-[18px] text-meta">
-        {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-        {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
-      </div>
+      {((loading && blocks) || (error && blocks && !loading)) && (
+        <div aria-live="polite" className="mb-2 text-meta">
+          {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        </div>
+      )}
       {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
 
       {blocks && (
-        <div className="grid items-start gap-x-12 gap-y-10 sm:grid-cols-2">
-          <Section title={`${boardTitle}${blocks.board.season ? ` · ${blocks.board.season}` : ""}`} cite={blocks.board.provenance} pin={blocks.board.ok ? boardPin() : undefined} wide>
-            <DraftBoardPanel
-              rows={blocks.board.rows}
-              season={blocks.board.season ?? draftClass}
-              availableSeasons={blocks.board.available_seasons ?? []}
-              coverage={blocks.board.coverage}
-              boardKind={blocks.board.board}
-              orderSemantics={blocks.board.order_semantics}
-              error={blocks.board.error}
-              onSeasonChange={setDraftClass}
-            />
+        <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} wide>
+            <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
+              <style>{prospectBoardTierCss}</style>
+              <DraftBoardPanel
+                rows={blocks.board?.rows}
+                season={blocks.board?.season ?? draftClass}
+                availableSeasons={blocks.board?.available_seasons ?? []}
+                coverage={blocks.board?.coverage}
+                boardKind={blocks.board?.board}
+                orderSemantics={blocks.board?.order_semantics}
+                error={blocks.board?.error}
+                onSeasonChange={setDraftClass}
+              />
+            </div>
           </Section>
 
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="space-y-4">
-                {Boolean(fit?.gaps.length) && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-meta text-ink-3">Roster gaps</span>
-                    {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+              <div className="space-y-3">
+                {(Boolean(fit?.gaps.length) || fit?.cap) && (
+                  <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-line pb-3">
+                    {fit?.cap && (
+                      <>
+                        <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} negative={fit.cap.projected_room != null && fit.cap.projected_room < 0} />
+                        <CapStat label="Committed" value={money(fit.cap.committed)} />
+                        {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
+                        {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
+                      </>
+                    )}
+                    {Boolean(fit?.gaps.length) && (
+                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Roster gaps</span>
+                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                      </div>
+                    )}
                   </div>
                 )}
-                {fit?.cap && <p className="text-meta text-ink-2">{money(fit.cap.projected_room)} projected room · {money(fit.cap.committed)} committed{fit.cap.option_salary ? ` · ${money(fit.cap.option_salary)} options` : ""}</p>}
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full text-left text-meta">
                       <thead className=" text-meta text-ink-3">
-                        <tr>{["Player", "Team", "Type", "Prior", "PPG", "RPG", "APG"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                        <tr>{[
+                          { label: "Player" },
+                          { label: "Team" },
+                          { label: "Type" },
+                          { label: "Prior", numeric: true },
+                          { label: "PPG", numeric: true },
+                          { label: "RPG", numeric: true },
+                          { label: "APG", numeric: true },
+                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
-                          <tr key={row.name}>
-                            <td className="py-2 pr-3 text-ink">{row.name}</td>
-                            <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                            <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.ppg ?? "-"}</td>
-                            <td className="py-2 pr-3 tabular-nums">{row.rpg ?? "-"}</td>
-                            <td className="py-2 text-right tabular-nums">{row.apg ?? "-"}</td>
+                          <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
+                            <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                            <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
@@ -299,21 +423,27 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             )}
           </Section>
 
-          <Section title="2027 free agents" cite={blocks.free_agents.provenance} pin={blocks.free_agents.ok ? agentsPin() : undefined}>
+          <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Player", "Team", "Type", "Prior salary", "Cap hold"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Player" },
+                      { label: "Team" },
+                      { label: "Type" },
+                      { label: "Prior salary", numeric: true },
+                      { label: "Cap hold", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {agentRows.map(row => (
-                      <tr key={`${row.name}-${row.team}`}>
-                        <td className="py-2 pr-3 text-ink">{row.name}</td>
-                        <td className="py-2 pr-3 text-ink-2">{row.team}</td>
-                        <td className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.cap_hold)}</td>
+                      <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
                     ))}
                   </tbody>
@@ -322,22 +452,29 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             ) : <BlockError block={blocks.free_agents} empty="No free agent rows." />}
           </Section>
 
-          <Section title="2027 cap room" cite={blocks.cap_room.provenance} pin={blocks.cap_room.ok ? roomPin() : undefined}>
+          <Section title={capRoomTitle} cite={blocks.cap_room?.provenance} pin={blocks.cap_room?.ok ? roomPin() : undefined}>
             {roomRows.length ? (
-              <div role="region" aria-label="2027 cap room" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+              <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                 <table className="w-full text-left text-meta">
                   <thead className=" text-meta text-ink-3">
-                    <tr>{["Team", "Committed", "Options", "Holds", "Charges", "Room"].map(label => <th key={label} className="pb-2 pr-3 font-normal last:text-right">{label}</th>)}</tr>
+                    <tr>{[
+                      { label: "Team" },
+                      { label: "Committed", numeric: true },
+                      { label: "Options", numeric: true },
+                      { label: "Holds", numeric: true },
+                      { label: "Charges", numeric: true },
+                      { label: "Room", numeric: true },
+                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
                   </thead>
                   <tbody className="">
                     {roomRows.map(row => (
-                      <tr key={row.team} className={row.team === shownTeam ? "bg-inset" : ""}>
-                        <td className="py-2 pr-3 text-meta text-ink">{row.team}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.committed)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</td>
-                        <td className="py-2 text-right tabular-nums">{money(row.projected_room)}</td>
+                      <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
+                        <EvidenceTd className="py-2 pr-3 text-meta font-medium text-ink"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
+                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</EvidenceTd>
+                        <EvidenceTd numeric className={`py-2 pr-3 ${row.projected_room != null && row.projected_room < 0 ? "text-red" : ""}`}><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
                       </tr>
                     ))}
                   </tbody>

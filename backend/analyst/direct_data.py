@@ -48,9 +48,9 @@ def product_save_chat(thread: str, role: str, content: str, owner: str) -> dict:
     return {"ok": True}
 
 @tool(description='Append an existing product run row to the state database.')
-def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str) -> dict:
+def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str, duration_ms: int = 0) -> dict:
     from shared import store
-    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id)
+    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id, duration_ms=duration_ms)
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
@@ -338,6 +338,35 @@ def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
     return base
 
 
+def _drop_dead_money_only_rows(con, records: list[dict], abbr: str) -> list[dict]:
+    from shared.contracts import canonical_team_abbr, normalize_name, normalized_row_kind, row_kind_column
+    try:
+        tables = {row[0] for row in con.execute('SHOW TABLES').fetchall()}
+        if 'silver_salaries' not in tables:
+            return records
+        scols = [r[1] for r in con.execute('PRAGMA table_info(silver_salaries)').fetchall()]
+        kind_column = row_kind_column(scols)
+        if not kind_column:
+            return records
+        rows = [dict(zip(scols, values)) for values in
+                con.execute('SELECT * FROM silver_salaries').fetchall()]
+        if rows and '_season' in scols:
+            latest = max(str(row.get('_season') or '') for row in rows)
+            rows = [row for row in rows if str(row.get('_season') or '') == latest]
+        live_keys = set()
+        dead_keys = set()
+        for row in rows:
+            key = (normalize_name(row.get('PLAYER_NAME')), canonical_team_abbr(row.get('TEAM')))
+            if normalized_row_kind(row.get(kind_column)) == 'dead_money':
+                dead_keys.add(key)
+            else:
+                live_keys.add(key)
+    except Exception:
+        return records
+    return [r for r in records
+            if (normalize_name(r.get('PLAYER_NAME')), abbr) not in dead_keys - live_keys]
+
+
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
 
 def product_trade_assets(team: str, season: str = '2026-27') -> dict:
@@ -354,6 +383,7 @@ def product_trade_assets(team: str, season: str = '2026-27') -> dict:
         records = [r for r in salary_records(con, salary_season=season, include_fallback=True)
                    if canonical_team_abbr(r.get('TEAM')) == abbr
                    and isinstance(r.get('salary'), (int, float))]
+        records = _drop_dead_money_only_rows(con, records, abbr)
         records.sort(key=lambda r: -(r['salary'] or 0))
         players = [{'name': str(r.get('PLAYER_NAME') or ''), 'salary': round(float(r['salary']) / 1_000_000, 1)}
                    for r in records if r.get('PLAYER_NAME')]
@@ -1235,18 +1265,55 @@ def _draft_free_agents(con, tables: set, payload=None) -> dict:
             "cap_hold_derivation": (payload or {}).get("meta") or {},
             **({"error": "no free agent rows"} if not agents else {})}
 
-def _draft_cap_room_rows(con, team: str = "") -> list[dict]:
-    have = {r[1] for r in con.execute("PRAGMA table_info(silver_cap_room)").fetchall()}
-    wanted = ["TEAM", "COMMITTED_SALARY", "PENDING_OPTION_SALARY", "FA_HOLDS_EST",
+def _draft_cap_projection(con, tables: set) -> dict:
+    if "silver_free_agents" not in tables:
+        return {"cap_season": None, "error": "cap projection season unavailable: silver_free_agents not in warehouse"}
+    try:
+        row = con.execute("SELECT MAX(FA_YEAR) FROM silver_free_agents").fetchone()
+    except Exception:
+        return {"cap_season": None, "error": "cap projection season unavailable: FA_YEAR unreadable"}
+    from shared.tools.league._helpers import _cap_season_for_fa_year
+    cap_season = _cap_season_for_fa_year(row[0] if row else None)
+    if cap_season is None:
+        return {"cap_season": None, "error": "cap projection season unavailable: no valid FA_YEAR rows"}
+    return {"cap_season": cap_season, "error": None}
+
+
+def _draft_cap_room_columns(con) -> set:
+    return {r[1] for r in con.execute("PRAGMA table_info(silver_cap_room)").fetchall()}
+
+
+def _draft_cap_room_error(con, rows: list[dict], projection: dict, team: str = "") -> str | None:
+    if projection.get("error"):
+        return str(projection["error"])
+    have = _draft_cap_room_columns(con)
+    cap_season = projection.get("cap_season")
+    if "CAP_SEASON" not in have:
+        return "cap room unavailable: silver_cap_room missing CAP_SEASON"
+    if team and "TEAM" not in have:
+        return "cap room unavailable: silver_cap_room missing TEAM"
+    if rows:
+        return None
+    if team:
+        return f"no cap room row for {team} in cap season {cap_season}"
+    return f"no cap room rows for cap season {cap_season}"
+
+
+def _draft_cap_room_rows(con, team: str = "", cap_season: str | None = None) -> list[dict]:
+    have = _draft_cap_room_columns(con)
+    if not cap_season or "CAP_SEASON" not in have or (team and "TEAM" not in have):
+        return []
+    wanted = ["CAP_SEASON", "TEAM", "COMMITTED_SALARY", "PENDING_OPTION_SALARY", "FA_HOLDS_EST",
               "INCOMPLETE_ROSTER_CHARGES", "PROJECTED_ROOM", "PROJECTED_CAP",
               "PLAYERS_UNDER_CONTRACT", "ROSTER_CHARGE_MINIMUM"]
     pick = [c for c in wanted if c in have]
-    sql = "SELECT " + ", ".join(pick) + " FROM silver_cap_room"
-    params = []
+    where = ["CAP_SEASON = ?"]
+    params = [cap_season]
     if team:
-        sql += " WHERE TEAM = ?"
+        where.append("TEAM = ?")
         params.append(team)
-    elif "PROJECTED_ROOM" in pick:
+    sql = "SELECT " + ", ".join(pick) + " FROM silver_cap_room WHERE " + " AND ".join(where)
+    if not team and "PROJECTED_ROOM" in pick:
         sql += " ORDER BY PROJECTED_ROOM DESC"
     rows = con.execute(sql, params).fetchall()
     return [dict(zip(pick, row)) for row in rows]
@@ -1264,11 +1331,13 @@ def _corrected_room_values(row: dict, derived: dict, has_derived: bool) -> tuple
     return charges, room
 
 
-def _draft_cap_room(con, tables: set, payload=None) -> dict:
+def _draft_cap_room(con, tables: set, payload=None, cap_projection=None) -> dict:
     if "silver_cap_room" not in tables:
         return {"ok": False, "error": "silver_cap_room not in warehouse",
                 "provenance": {"table": "silver_cap_room", "as_of": None}}
-    rows = _draft_cap_room_rows(con)
+    projection = cap_projection if cap_projection is not None else _draft_cap_projection(con, tables)
+    cap_season = projection.get("cap_season")
+    rows = _draft_cap_room_rows(con, cap_season=cap_season)
     payload = payload if payload is not None else _draft_hold_payload(con)
     hold_totals = _draft_holds_by_team(payload)
     has_derived = bool((payload or {}).get("rows"))
@@ -1278,7 +1347,8 @@ def _draft_cap_room(con, tables: set, payload=None) -> dict:
         derived = hold_totals.get(team.upper(), {})
         roster_charges, projected_room = _corrected_room_values(row, derived, has_derived)
         legacy_holds = int(row.get("FA_HOLDS_EST") or 0)
-        room.append({"team": team, "committed": row.get("COMMITTED_SALARY"),
+        room.append({"team": team, "cap_season": row.get("CAP_SEASON"),
+                     "committed": row.get("COMMITTED_SALARY"),
                      "option_salary": row.get("PENDING_OPTION_SALARY"),
                      "fa_holds": derived.get("active", legacy_holds),
                      "fa_holds_potential": derived.get("total", legacy_holds),
@@ -1290,9 +1360,10 @@ def _draft_cap_room(con, tables: set, payload=None) -> dict:
                      "legacy_projected_room": row.get("PROJECTED_ROOM"),
                      "projected_room_semantics": "before_active_cap_holds"})
     room.sort(key=lambda row: int(row["projected_room"]), reverse=True)
-    return {"ok": bool(room), "rows": room,
+    error = _draft_cap_room_error(con, rows, projection)
+    return {"ok": bool(room), "cap_season": cap_season, "rows": room,
             "provenance": {"table": "silver_cap_room", "as_of": _draft_as_of(con, "silver_cap_room")},
-            **({"error": "no cap room rows"} if not room else {})}
+            **({"error": error} if error else {})}
 
 _DRAFT_GAP_FACTORS = [
     ("off_rating", "Offense", "OFF_RATING", True),
@@ -1306,7 +1377,7 @@ _DRAFT_GAP_STAT = {
     "shooting": "s.FG3_PCT", "ball_security": "s.APG",
 }
 
-def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
+def _draft_fit(con, tables: set, abbr: str, hold_payload=None, cap_projection=None) -> dict:
     errors = []
     gaps = []
     ratings_as_of = None
@@ -1333,8 +1404,11 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
     else:
         errors.append("silver_team_ratings not in warehouse")
     cap = None
+    cap_season = None
     if "silver_cap_room" in tables:
-        rows = _draft_cap_room_rows(con, abbr)
+        projection = cap_projection if cap_projection is not None else _draft_cap_projection(con, tables)
+        cap_season = projection.get("cap_season")
+        rows = _draft_cap_room_rows(con, abbr, cap_season)
         crow = rows[0] if rows else None
         if crow:
             hold_totals = _draft_holds_by_team(hold_payload)
@@ -1342,7 +1416,8 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
             roster_charges, projected_room = _corrected_room_values(
                 crow, derived, bool((hold_payload or {}).get("rows")))
             legacy_holds = int(crow.get("FA_HOLDS_EST") or 0)
-            cap = {"committed": crow.get("COMMITTED_SALARY"),
+            cap = {"cap_season": crow.get("CAP_SEASON"),
+                   "committed": crow.get("COMMITTED_SALARY"),
                    "option_salary": crow.get("PENDING_OPTION_SALARY"),
                    "fa_holds": derived.get("active", legacy_holds),
                    "fa_holds_potential": derived.get("total", legacy_holds),
@@ -1353,7 +1428,8 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
                    "legacy_projected_room": crow.get("PROJECTED_ROOM"),
                    "projected_room_semantics": "before_active_cap_holds"}
         else:
-            errors.append("no cap room row")
+            errors.append(_draft_cap_room_error(con, rows, projection, abbr)
+                          or "cap room unavailable")
     else:
         errors.append("silver_cap_room not in warehouse")
     targets = []
@@ -1388,7 +1464,8 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None) -> dict:
         errors.append("silver_player_season not in warehouse")
     tables_used = [t for t in ("silver_team_ratings", "silver_cap_room", "silver_free_agents", "silver_player_season") if t in tables]
     ok = bool(gaps or cap or targets)
-    return {"ok": ok, "team": abbr, "gaps": gaps, "cap": cap, "targets": targets,
+    return {"ok": ok, "team": abbr, "cap_season": cap_season, "gaps": gaps,
+            "cap": cap, "targets": targets,
             "errors": errors, "provenance": {"table": " + ".join(tables_used), "as_of": ratings_as_of},
             **({} if ok else {"error": "; ".join(errors)})}
 
@@ -1443,12 +1520,14 @@ def product_draft(team: str, season: str = '') -> dict:
     try:
         tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
         hold_payload = _draft_hold_payload(con) if "silver_free_agents" in tables else None
+        cap_projection = _draft_cap_projection(con, tables) if "silver_cap_room" in tables else None
         blocks = {
             "board": _draft_board(con, tables, str(season or '').strip()),
             "free_agents": _draft_free_agents(con, tables, hold_payload),
-            "cap_room": _draft_cap_room(con, tables, hold_payload),
-            "fit": _draft_fit(con, tables, abbr, hold_payload) if abbr else {"ok": False, "error": "team needed",
-                "gaps": [], "cap": None, "targets": [], "errors": ["team needed"],
+            "cap_room": _draft_cap_room(con, tables, hold_payload, cap_projection),
+            "fit": _draft_fit(con, tables, abbr, hold_payload, cap_projection) if abbr else {"ok": False, "error": "team needed",
+                "cap_season": (cap_projection or {}).get("cap_season"), "gaps": [], "cap": None,
+                "targets": [], "errors": ["team needed"],
                 "provenance": {"table": "", "as_of": None}},
         }
         return {"ok": True, "team": abbr, "season": str(season or ''), "blocks": blocks}

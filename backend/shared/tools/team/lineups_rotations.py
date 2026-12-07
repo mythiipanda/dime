@@ -1,3 +1,4 @@
+import asyncio
 import math
 import sys
 from typing import Any
@@ -308,16 +309,19 @@ def get_lineups(team_id: str | int, season: str | None = None, season_type: Seas
         team_id = pkg.coerce_team_id(team_id)
     except (pkg.InvalidSeasonError, ValueError) as exc:
         return {"tool": "get_lineups", "ok": False, "error": str(exc)[:240]}
+    from ..lineup import _ALL_ROWS, _dedupe_lineup_rows
+
     rows, meta = pkg._warehouse_or_live(
         "silver_lineups", "_season = ? AND _entity = ?",
         [season, f"team:{team_id}"],
         lambda: pkg.nba_stats.lineups(team_id, season), season,
-        entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS,
+        entity=f"team:{team_id}", ttl_s=pkg.TTL_PBPSTATS, limit=_ALL_ROWS,
     )
+    rows = _dedupe_lineup_rows(rows)
     if not rows or (season_type, measure_type, per_mode) != ('regular-season', 'base', 'totals') or pkg._lineup_ratings_missing(rows):
         hist_rows = pkg._hist_lineup_rows(team_id, season, season_type, measure_type, per_mode)
         if hist_rows:
-            rows = hist_rows
+            rows = _dedupe_lineup_rows(hist_rows)
             meta = {**meta, "source": "warehouse",
                     "coverage": "historical_lineups"}
     rating_meta = {}
@@ -330,7 +334,10 @@ def get_lineups(team_id: str | int, season: str | None = None, season_type: Seas
         r["EST_POSS"] = est
         if tier == "small":
             r["SAMPLE"] = "small: under ~100 possessions"
-    rows = sorted(rows, key=lambda r: float(r.get("MIN") or 0), reverse=True)
+    rows = sorted(rows, key=lambda r: (
+        -float(r.get("MIN") or 0),
+        str(r.get("GROUP_ID") or r.get("GROUP_NAME") or ""),
+    ))
     comp = None
     if season_type == 'regular-season':
         try:
@@ -631,23 +638,6 @@ def _rotation_onoff_value(
     return None, None, None, True
 
 
-def _fetch_rotation_onoff(
-    season: str, pid: object,
-) -> tuple[float | None, float | None, float | None, bool]:
-    season = _pkg().resolve_season(season)
-    from ... import store as _store
-
-    try:
-        cached = _store._read_df(
-            'SELECT Stat, "On", "Off", "On-Off" FROM silver_on_off'
-            " WHERE _season = ? AND _entity = ?",
-            [season, f"player:{pid}"],
-        )
-    except Exception:
-        return None, None, None, False
-    return _rotation_onoff_value(cached)
-
-
 def _fetch_rotation_onoff_batch(
     season: str, pids: list[object],
 ) -> dict[str, tuple[float | None, float | None, float | None, bool]]:
@@ -695,18 +685,19 @@ async def _fetch_rotation_units(
     team: str | int, season: str, min_possessions: int,
 ) -> list[dict[str, Any]]:
     season = _pkg().resolve_season(season)
-    from ..lineup import get_lineup_stats
+    from ..lineup import _lineup_stats_with_eligible_units
 
-    res = await get_lineup_stats.ainvoke({
-        "team": team,
-        "season": season,
-        "min_possessions": min_possessions,
-        "include_small": False,
-        "limit": 25,
-    })
+    res, units = await asyncio.to_thread(
+        lambda: _lineup_stats_with_eligible_units(
+            team=team,
+            season=season,
+            min_possessions=min_possessions,
+            include_small=False,
+        )
+    )
     if not isinstance(res, dict) or not res.get("ok"):
         return []
-    return res.get("rows") or []
+    return list(units or [])
 
 
 @tool(description='Rotation and closing-unit check from warehouse five-man units, minutes, and cached on/off.')

@@ -42,8 +42,24 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
+async function regrantOwnerToken(objectId: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/regrant`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.owner_token) return null;
+    retainOwnerToken(objectId, body.owner_token);
+    return body.owner_token as string;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchOwnedObject(objectId: string): Promise<OwnedObjectDetails | null> {
-  const token = ownerTokenFor(objectId);
+  const token = ownerTokenFor(objectId) ?? await regrantOwnerToken(objectId);
   if (!token) return null;
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
@@ -86,6 +102,7 @@ export async function updateObjectDetailed(objectId: string, patch: { title?: st
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
       method: "PATCH",
+      keepalive: true,
       headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
       body: JSON.stringify(patch),
     });
@@ -132,9 +149,13 @@ export interface ObjectMetadata {
   root_id?: string | null;
 }
 
-export async function listObjectsDetailed(kind?: string): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
+export async function listObjectsDetailed(kind?: string, options: { search?: string; limit?: number } = {}): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
   try {
-    const suffix = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+    const params = new URLSearchParams();
+    if (kind) params.set("kind", kind);
+    if (options.search) params.set("search", options.search.slice(0, 256));
+    if (options.limit) params.set("limit", String(Math.max(1, Math.min(500, Math.floor(options.limit)))));
+    const suffix = params.size ? `?${params.toString()}` : "";
     const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
       headers: { "x-dime-owner": getClientId() },
     });
@@ -170,4 +191,22 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
 
 export function shareLink(readToken: string): string {
   return `${window.location.origin}/s/${readToken}`;
+}
+
+export async function rotateObjectShare(objectId: string): Promise<string | null> {
+  const token = ownerTokenFor(objectId);
+  if (!token) return null;
+  try {
+    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/rotate-share`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
+      body: "{}",
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || typeof body?.read_token !== "string") return null;
+    retainReadToken(objectId, body.read_token);
+    return body.read_token;
+  } catch {
+    return null;
+  }
 }

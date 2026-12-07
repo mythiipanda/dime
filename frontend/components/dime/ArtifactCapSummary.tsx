@@ -40,7 +40,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
   ].filter(Boolean) as string[];
   const delta = artifact.delta ?? artifact.payrollAfter - artifact.payrollBefore;
   return (
-    <div className="p-4">
+    <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h4 className="break-words text-body font-bold tracking-tight text-ink">
           {artifact.team}{artifact.season ? ` · ${artifact.season}` : ""}
@@ -61,7 +61,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
             <>
               <ArrowRight size={13} aria-hidden="true" className="self-center text-ink-3" />
               <span className="text-body font-bold text-ink">{money(artifact.payrollAfter)}</span>
-              <span className={`text-ui ${delta > 0 ? "text-red" : delta < 0 ? "text-green" : "text-ink-3"}`}>{signedMoney(delta)}</span>
+              <span className={`text-ui ${delta !== 0 ? "font-medium text-ink" : "text-ink-3"}`}>{signedMoney(delta)}</span>
             </>
           )}
         </p>
@@ -88,7 +88,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
             <li key={index} className="flex flex-wrap items-baseline gap-x-2 text-ui">
               <span className="min-w-0 flex-1 break-words text-ink">{step.detail}</span>
               {step.delta !== undefined && step.delta !== 0 && (
-                <span className={`shrink-0 tabular-nums text-meta ${step.delta > 0 ? "text-red" : "text-green"}`}>{signedMoney(step.delta)}</span>
+                <span className="shrink-0 tabular-nums text-meta font-medium text-ink">{signedMoney(step.delta)}</span>
               )}
               {step.payroll !== undefined && (
                 <span className="shrink-0 tabular-nums text-meta text-ink-3">{money(step.payroll)}</span>

@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { BACKEND } from "@/lib/chat";
+import { apiPath } from "@/lib/api";
+import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -11,8 +16,12 @@ import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
+import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { useScrollEdges } from "@/components/ds/ScrollRegion";
+import { playerInitials } from "@/lib/player-initials";
 
-const TEAMS = ["ATL", "BOS", "BKN", "CHA", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU", "IND", "LAC", "LAL", "MEM", "MIA", "MIL", "MIN", "NOP", "NYK", "OKC", "ORL", "PHI", "PHX", "POR", "SAC", "SAS", "TOR", "UTA", "WAS"];
+const TEAMS = NBA_TEAM_ABBRS;
 
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
@@ -38,30 +47,89 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
-function cellTone(value: number, cap: number): string {
-  if (value > cap) return "text-red";
-  return "text-ink";
+function PlayerIdentity({ name, team, playerIds }: { name: string; team: string; playerIds: Record<string, number> }) {
+  const headshot = playerHeadshotUrl(playerIds[name.trim().toLowerCase()]);
+  const color = teamColor(team);
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span
+        className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-surface-2"
+        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
+        aria-hidden="true"
+      >
+        <span className="text-[9px] font-bold tracking-[0.02em] text-ink-2">{playerInitials(name)}</span>
+        {headshot ? (
+          <img
+            src={headshot}
+            alt=""
+            loading="lazy"
+            width={27}
+            height={20}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = "none";
+            }}
+          />
+        ) : null}
+      </span>
+      <span className="min-w-0 truncate">{name}</span>
+    </span>
+  );
 }
 
-function SeasonSummary({ block }: { block: ProjectionSeason }) {
+function capPosition(cap: number, domain: DataBarDomain): number {
+  if (!(domain[1] > domain[0])) return 0;
+  return Math.min(100, Math.max(0, ((cap - domain[0]) / (domain[1] - domain[0])) * 100));
+}
+
+function SeasonSummary({ block, domain, team }: { block: ProjectionSeason; domain: DataBarDomain; team: string }) {
   const over = (block.cap_room ?? 0) < 0;
   const beyondCoverage = block.lines == null;
+  if (beyondCoverage) {
+    return (
+      <div className="flex flex-col justify-center rounded-[10px] border border-dashed border-line/70 px-3 py-2" title={block.coverage_disclosure}>
+        <p className="text-meta font-bold uppercase tracking-wide text-ink-3">{block.season} · beyond coverage</p>
+        <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink-3">{formatMoney(block.pay_after)}</p>
+        <p className="mt-0.5 text-meta text-ink-3">Line math unavailable beyond projection coverage</p>
+      </div>
+    );
+  }
   return (
-    <div className="rounded-[10px] bg-surface p-3 shadow-hairline">
-      <p className=" text-meta text-ink-3">
+    <div className="rounded-[10px] bg-surface px-3 py-2.5 shadow-hairline">
+      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
         {block.season}
-        {beyondCoverage ? " · beyond coverage" : block.lines_projected ? " · projected" : ""}
+        {block.lines_projected ? " · projected" : ""}
       </p>
-      <p className="mt-1 text-body font-bold text-ink">{formatMoney(block.pay_after)}</p>
-      {beyondCoverage ? (
-        <p className="mt-0.5 text-meta font-bold text-ink-3" title={block.coverage_disclosure}>
-          Line math unavailable beyond projection coverage
-        </p>
-      ) : (
-        <p className={`mt-0.5 text-meta font-bold ${over ? "text-red" : "text-ink-2"}`}>{over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}</p>
+      <p className="mt-1 text-[17px] font-bold tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+      <p className={`mt-0.5 whitespace-nowrap text-meta font-semibold tabular-nums ${over ? "text-red" : "text-ink-2"}`}>
+        {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
+      </p>
+      <DataBar
+        value={block.pay_after}
+        domain={domain}
+        tone="team"
+        team={team}
+        size="dense"
+        className="mt-1.5"
+        labelPosition="hidden"
+        markers={block.lines ? [{ value: block.lines.cap }] : []}
+        ariaLabel={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(block.lines?.cap ?? 0)} salary cap`}
+      />
+      {block.lines && (
+        <>
+          <DataBarScale domain={domain} format={formatMoney} markers={[{ value: block.lines.cap }]} className="mt-0.5" />
+          <span aria-hidden className="relative mt-1 block h-[11px] whitespace-nowrap text-meta tabular-nums leading-none">
+            <span
+              className={`absolute font-bold text-ink-2 ${capPosition(block.lines.cap, domain) > 78 ? "-translate-x-full" : capPosition(block.lines.cap, domain) < 14 ? "" : "-translate-x-1/2"}`}
+              style={{ left: `${capPosition(block.lines.cap, domain)}%` }}
+            >
+              cap {formatMoney(block.lines.cap)}
+            </span>
+          </span>
+        </>
       )}
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        {block.hard_cap && <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-meta font-bold text-[var(--accent)]">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+      <div className="mt-1 flex flex-wrap gap-1">
+        {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
           <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
             {exceptionLabel(ex)}
@@ -117,7 +185,10 @@ export default function PlannerView() {
   const [extendYears, setExtendYears] = useState("1");
   const [syncFailed, setSyncFailed] = useState(false);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
+  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" }>({ phase: "idle" });
+  const payrollScrollRef = useRef<HTMLDivElement>(null);
+  const payrollEdges = useScrollEdges(payrollScrollRef, [projection, loading]);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;
@@ -163,6 +234,24 @@ export default function PlannerView() {
       cancelled = true;
     };
   }, [team, project, attempt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`${BACKEND}${apiPath(`/cap/sheet?team=${encodeURIComponent(team)}&season=${BASE_SEASON}`)}`)
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as CapSheetResponse | null;
+        if (cancelled || !body || body.ok === false || !Array.isArray(body.players)) return;
+        const ids: Record<string, number> = {};
+        for (const player of body.players) {
+          if (player.player_id != null) ids[player.player.trim().toLowerCase()] = player.player_id;
+        }
+        setPlayerIds(ids);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [team]);
 
   const applyMoves = useCallback(
     (next: ScenarioMove[]) => {
@@ -214,16 +303,34 @@ export default function PlannerView() {
     const seasons = projection.seasons;
     const names = new Map<string, string>();
     for (const block of seasons) for (const row of block.players) if (!names.has(row.player)) names.set(row.player, row.player);
-    const rows = [...names.keys()].sort().map((player) => ({
-      player,
-      cells: seasons.map((block) => {
-        const hit = block.players.find((p) => p.player === player);
-        return hit ? { salary: hit.salary, option: hit.option } : null;
-      }),
-    }));
+    const rows = [...names.keys()]
+      .map((player) => ({
+        player,
+        cells: seasons.map((block) => {
+          const hit = block.players.find((p) => p.player === player);
+          return hit ? { salary: hit.salary, option: hit.option } : null;
+        }),
+      }))
+      .sort((a, b) => {
+        const aFirst = a.cells[0]?.salary ?? 0;
+        const bFirst = b.cells[0]?.salary ?? 0;
+        if (aFirst !== bFirst) return bFirst - aFirst;
+        const aMax = Math.max(0, ...a.cells.map((cell) => cell?.salary ?? 0));
+        const bMax = Math.max(0, ...b.cells.map((cell) => cell?.salary ?? 0));
+        if (aMax !== bMax) return bMax - aMax;
+        return a.player.localeCompare(b.player);
+      });
     return { seasons, rows };
   }, [projection]);
 
+  const payrollScaleMax = projection
+    ? Math.max(
+        1,
+        ...projection.seasons.map((season) => season.pay_after),
+        ...projection.seasons.flatMap((season) => season.lines ? [season.lines.apron2] : []),
+      )
+    : 1;
+  const payrollScaleDomain = [0, payrollScaleMax] as const;
   const editing = hydratedTeam === team;
   const signingAmount = Number(signAmount) * 1_000_000;
   const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
@@ -262,11 +369,11 @@ export default function PlannerView() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className="mx-auto max-w-5xl px-6 py-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-bold tracking-tight text-ink">Cap planner</h1>
-          <p className="mt-1 text-ui text-ink-3">Multi-year projection of the working scenario. Every number derives server-side from warehouse contract schedules.</p>
+        <div className="flex items-center gap-2.5">
+          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner · {team}</h1>
         </div>
         <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-ui text-ink">
           {TEAMS.map((t) => (
@@ -308,7 +415,10 @@ export default function PlannerView() {
       {projection && grid && !loading && (
         <>
           {moves.length === 0 && (
-            <p className="mt-6 rounded-[10px] bg-surface px-4 py-2.5 text-ui text-ink-2 shadow-hairline">Baseline projection. No scenario moves yet. Add moves here or in the cap sheet; they write through to the shared draft.</p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-meta font-bold text-ink-2 shadow-hairline">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} />
+              Baseline projection · no scenario moves yet
+            </p>
           )}
 
           {syncFailed && (
@@ -327,79 +437,66 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {projection.seasons.map((block) => (
-              <SeasonSummary key={block.season} block={block} />
+              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} team={team} />
             ))}
           </div>
 
-          <div role="region" aria-label="Cap planner payroll projection" tabIndex={0} className="mt-6 overflow-x-auto rounded-[10px] bg-surface shadow-hairline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            <table className="w-full border-collapse text-ui">
-              <thead>
-                <tr className=" text-left">
-                  <th className="px-4 py-2.5 text-meta font-bold tracking-wide text-ink-3">Player</th>
-                  {grid.seasons.map((block) => (
-                    <th key={block.season} className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">
-                      {block.season}
-                    </th>
-                  ))}
-                  {editing && <th className="px-3 py-2.5 text-right text-meta font-bold tracking-wide text-ink-3">Actions</th>}
-                </tr>
-              </thead>
+          <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
+            <div
+              ref={payrollScrollRef}
+              role="region"
+              aria-label="Cap planner payroll projection"
+              tabIndex={0}
+              className="max-h-[min(560px,64vh)] overflow-auto rounded-[10px] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            >
+              <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
+                <thead>
+                  <tr className=" text-left">
+                    <th className="sticky top-0 z-10 w-[220px] border-b border-line/70 bg-surface px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
+                    {grid.seasons.map((block) => (
+                      <th key={block.season} className="sticky top-0 z-10 border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                        {block.season}
+                      </th>
+                    ))}
+                    {editing && <th className="sticky top-0 z-10 w-10 border-b border-line/70 bg-surface px-2 py-2" aria-label="Row actions" />}
+                  </tr>
+                </thead>
               <tbody>
                 {grid.rows.map((row) => (
-                  <tr key={row.player} className="group last:border-0">
-                    <td className="px-4 py-2 font-bold text-ink">{row.player}</td>
+                  <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
+                    <td className="px-4 py-1.5 font-bold text-ink">
+                      <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
+                    </td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`px-3 py-2 text-right tabular-nums ${cell ? cellTone(cell.salary, grid.seasons[i].lines?.cap ?? Number.POSITIVE_INFINITY) : "text-ink-3"}`}>
-                        {cell ? formatMoney(cell.salary) : "-"}
-                        {cell?.option && <span className="ml-1 text-meta text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                      <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+                        <span className={cell ? "font-semibold" : ""}>
+                          {cell ? formatMoney(cell.salary) : "-"}
+                          {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
+                        </span>
                       </td>
                     ))}
                     {editing && (
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        <button type="button" className={actionButton} onClick={() => addMove({ kind: "waive", player: row.player })}>
-                          Waive
-                        </button>
-                        <button
-                          type="button"
-                          className={actionButton}
-                          onClick={() =>
-                            addMove({
-                              kind: "waive",
-                              player: row.player,
-                              stretch: true,
-                            })
-                          }
-                        >
-                          Stretch
-                        </button>
-                        {row.cells[0]?.option && (
-                          <button
-                            type="button"
-                            className={actionButton}
-                            onClick={() =>
-                              addMove({
-                                kind: "option_decision",
-                                player: row.player,
-                                exercise: false,
-                              })
-                            }
-                          >
-                            Decline option
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className={actionButton}
-                          onClick={() => {
-                            setExtendTarget(extendTarget === row.player ? null : row.player);
-                            setExtendAmount("");
-                            setExtendYears("1");
-                          }}
-                        >
-                          Extend
-                        </button>
+                      <td className="px-2 py-1 text-right">
+                        <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                          <OverflowMenu label={`Actions for ${row.player}`}>
+                            <OverflowMenuItem onSelect={() => addMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
+                            <OverflowMenuItem onSelect={() => addMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
+                            {row.cells[0]?.option && (
+                              <OverflowMenuItem onSelect={() => addMove({ kind: "option_decision", player: row.player, exercise: false })}>Decline option</OverflowMenuItem>
+                            )}
+                            <OverflowMenuItem
+                              onSelect={() => {
+                                setExtendTarget(extendTarget === row.player ? null : row.player);
+                                setExtendAmount("");
+                                setExtendYears("1");
+                              }}
+                            >
+                              Extend
+                            </OverflowMenuItem>
+                          </OverflowMenu>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -407,7 +504,7 @@ export default function PlannerView() {
                 {grid.rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-ink-3">
-                      No contract data in the warehouse for {team}; the grid is honestly empty rather than zero-filled.
+                      No contract data in the warehouse for {team}.
                     </td>
                   </tr>
                 )}
@@ -423,12 +520,25 @@ export default function PlannerView() {
                   {editing && <td />}
                 </tr>
               </tfoot>
-            </table>
+              </table>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 top-0 z-20 h-7 bg-gradient-to-b from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.up ? "opacity-100" : "opacity-0"}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-9 bg-gradient-to-t from-surface via-surface/80 to-transparent transition-opacity duration-200 ${payrollEdges.down ? "opacity-100" : "opacity-0"}`}
+            />
           </div>
 
           {extendTarget && (
             <div className="mt-4 flex flex-wrap items-end gap-2 rounded-[10px] bg-surface p-4 shadow-hairline">
-              <p className="w-full text-ui font-bold text-ink">Extend {extendTarget}</p>
+              <p className="w-full text-ui font-bold text-ink">
+                <span className="inline-flex items-center gap-2">
+                  Extend <PlayerIdentity name={extendTarget} team={team} playerIds={playerIds} />
+                </span>
+              </p>
               <label className="text-meta text-ink-3">
                 First-year salary ($M)
                 <input
@@ -449,7 +559,6 @@ export default function PlannerView() {
               <button type="button" onClick={() => setExtendTarget(null)} className="rounded-[6px] px-3 py-1.5 text-meta font-bold text-ink-3 hover:text-ink">
                 Cancel
               </button>
-              <p className="w-full text-meta leading-[1.5] text-ink-3">Flat structure, starts the season after the contract&apos;s last year; labeled unvalidated against exact CBA extension rules.</p>
             </div>
           )}
 
@@ -498,7 +607,6 @@ export default function PlannerView() {
               <div className="mt-2 space-y-1.5">
                 <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={applyMoves} reorderable={editing} numbered />
               </div>
-              <p className="mt-2 text-meta leading-[1.5] text-ink-3">Order matters: a signing that fits after a trade may be flagged before it. Moves write through to the shared cap-sheet draft.</p>
               {editing && (share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
                 <button type="button" className="mt-3 h-7 rounded-[7px] border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
                   {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
@@ -527,9 +635,6 @@ export default function PlannerView() {
 
           <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">Exceptions</h2>
-            <p className="mt-1 text-meta leading-[1.5] text-ink-3">
-              Usage reflects scenario moves only; league-wide exception consumption isn&apos;t derivable from seeded transactions. Non-taxpayer MLE and BAE usage hard-cap at the first apron; taxpayer MLE hard-caps at the second.
-            </p>
             <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full border-collapse text-ui">
                 <thead>
@@ -558,7 +663,7 @@ export default function PlannerView() {
                           <td key={block.season} className="px-3 py-2 text-right">
                             <span className={`tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
                             {row.used > 0 && <span className="ml-1 text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
-                            {row.hard_caps && <span className="ml-1 rounded bg-[var(--accent)]/10 px-1 py-0.5 text-meta font-bold text-[var(--accent)]">hard-caps</span>}
+                            {row.hard_caps && <span className="ml-1 rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
                             {row.exceeds != null && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
                             {row.unavailable && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
                           </td>
@@ -574,7 +679,6 @@ export default function PlannerView() {
           {editing && projection.seasons.some((block) => (block.cap_hold_details ?? []).length > 0) && (
             <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Cap holds</h2>
-              <p className="mt-1 text-meta leading-[1.5] text-ink-3">Expired contracts with retained rights count against the cap until renounced or re-signed. Renouncing frees the room but forfeits the rights.</p>
               <div className="mt-2 space-y-2">
                 {projection.seasons
                   .filter((block) => (block.cap_hold_details ?? []).length > 0)
@@ -588,26 +692,29 @@ export default function PlannerView() {
                       </p>
                       <ul className="mt-1 space-y-1">
                         {(block.cap_hold_details ?? []).map((hold, i) => (
-                          <li key={i} className="flex items-center justify-between gap-3 text-ui">
-                            <span className="text-ink-2">
-                              {hold.player} <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
+                          <li key={i} className="group flex items-center justify-between gap-3 text-ui">
+                            <span className="flex items-center gap-2 text-ink-2">
+                              <PlayerIdentity name={hold.player} team={team} playerIds={playerIds} />
+                              <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
                             </span>
                             <span className="flex items-center gap-2">
                               <span className="tabular-nums text-ink">{hold.amount != null ? formatMoney(hold.amount) : "unpriced"}</span>
                               {hold.amount != null && (
-                                <button
-                                  type="button"
-                                  className={actionButton}
-                                  onClick={() =>
-                                    addMove({
-                                      kind: "renounce",
-                                      player: hold.player,
-                                      season: block.season,
-                                    })
-                                  }
-                                >
-                                  renounce
-                                </button>
+                                <span className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    className={actionButton}
+                                    onClick={() =>
+                                      addMove({
+                                        kind: "renounce",
+                                        player: hold.player,
+                                        season: block.season,
+                                      })
+                                    }
+                                  >
+                                    renounce
+                                  </button>
+                                </span>
                               )}
                             </span>
                           </li>

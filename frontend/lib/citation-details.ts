@@ -13,6 +13,7 @@ export function citationDetails(source: PiSource, anchor: AnchorSelector, prefix
     season: text(meta.season, provenance.season, data.season, row?._season) || "Not recorded",
     origin: text(meta.source, provenance.origin, source.tool) || "Dime evidence",
     query: text(data.sql, meta.sql, meta.query, provenance.sql),
+    args: source.args,
     count: source.rows.length,
     rows: resolved ? [Object.fromEntries(anchor.columns.map(column => [source.units[column] ? `${column} (${source.units[column]})` : column, row[column]]))] : [],
     target: resolved ? `${prefix}source-${anchor.ref}-row-${anchor.row}` : null,

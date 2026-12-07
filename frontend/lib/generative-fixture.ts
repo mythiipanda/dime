@@ -1,4 +1,4 @@
-import type { DimeArtifact, PlayerCardArtifactPayload } from "./dime-stream";
+import type { CapSummaryArtifactPayload, DimeArtifact, PlayerCardArtifactPayload, TradeVerdictArtifactPayload } from "./dime-stream";
 
 export const playerCardFixture: PlayerCardArtifactPayload = {
   kind: "player_card", title: "Illustrative player snapshot", playerName: "Alex Example", team: "Fixture City",
@@ -14,12 +14,26 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
   ],
 };
 
+export const tradeVerdictFixture: TradeVerdictArtifactPayload = { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
+  issues: ["DAL cannot use expanded salary matching because post-trade payroll proxy ($199,400,000) would exceed the first apron ($198,000,000) in this fictional construction"],
+  capLines: { cap: 150000000, tax: 172000000, apron1: 198000000, apron2: 210000000, source: "fictional cap lines", projected: true, season: "2026-27" },
+  decisiveMargin: { team: "DAL", rule: "first apron hard cap", payrollAfter: 199400000, line: 198000000, margin: -1400000, causes: ["expanded salary matching"] },
+  teams: [
+    { team: "DAL", playersOut: ["Alex Example"], playersIn: ["Blake Example"], playersOutDetail: [{ player: "Alex Example", salary: 24600000 }], playersInDetail: [{ player: "Blake Example", salary: 31200000 }], outgoing: 24600000, incoming: 31200000, payrollBefore: 192800000, payrollAfter: 199400000, allowedIncoming: 33696000, matchingMargin: 2496000, matchRule: "outgoing salary plus $9.096M (below the first apron)", hardCap: "first apron", overApron1: true, hardCapLines: [{ apron: "first apron", amount: 198000000, room: -1400000, violated: true, causes: ["expanded salary matching"] }] },
+    { team: "NYK", playersOut: ["Blake Example"], playersIn: ["Alex Example"], playersOutDetail: [{ player: "Blake Example", salary: 31200000 }], playersInDetail: [{ player: "Alex Example", salary: 24600000 }], outgoing: 31200000, incoming: 24600000, payrollBefore: 156800000, payrollAfter: 150200000, allowedIncoming: 40296000, matchingMargin: 15696000, matchRule: "standard TPE matching: 100% of outgoing salary plus applicable cushion" },
+  ],
+  construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }, { from: "NYK", to: "DAL", players: ["Blake Example"] }] } };
+
+export const capSummaryFixture: CapSummaryArtifactPayload = { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
+  payrollBefore: 168200000, payrollAfter: 174900000, delta: 6700000, capRoom: -12100000, roomApron1: 6400000,
+  construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6700000 }] } };
+
 export const generativeFixtures: DimeArtifact[] = [
   playerCardFixture,
-  { kind: "chart", title: "Illustrative scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb"], series: [
-    { name: "Alex Example", values: [22.4, 24.1, null, 25.6, 24.6], tone: "accent" },
-    { name: "Blake Example", values: [20.1, 21.8, 23.2, 22.8, 23.5], tone: "muted" },
-  ], footnote: "Fictional values. December is missing, not zero." },
+  { kind: "chart", title: "Illustrative scoring trend", unit: "points/game", xLabels: ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"], series: [
+    { name: "Alex Example", values: [22.4, 24.1, null, 25.6, 27.2, 24.6, 25.1, 26.0], tone: "accent", rollingAverageWindow: 3 },
+    { name: "Blake Example", values: [20.1, 21.8, 23.2, 22.8, 23.5, 22.9, 23.1, 23.7], tone: "muted" },
+  ], annotations: [{ index: 4, text: "Season high after the absence" }], footnote: "Fictional values. Game 3 is missing, not zero; the rolling average waits for three complete games." },
   { kind: "chart", title: "Illustrative cap-space leaderboard", subtitle: "Practical space vs the fictional max slot · fixture", variant: "bar", unit: "$M",
     xLabels: ["Fixture A", "Fixture B", "Fixture C", "Fixture D", "Fixture E", "Fixture F"],
     xLabel: "Practical cap space",
@@ -47,15 +61,29 @@ export const generativeFixtures: DimeArtifact[] = [
     { label: "Gray Example", x: 24.8, y: 59.3 }, { label: "Harper Example", x: 23.6, y: 57.2 },
     { label: "Indigo Example", x: 21.7, y: 61.5 }, { label: "Jules Example", x: 18.8, y: 56.4 },
     { label: "Kai Example", x: 17.6, y: 58.8 }, { label: "Logan Example", x: 16.9, y: 54.7 },
-  ], footnote: "Fictional values. Above-right is high usage and high efficiency. n=12 qualified players." },
+    { label: "Micah Example", x: 28.6, y: 62.4 }, { label: "Noel Example", x: 25.4, y: 61.1 },
+    { label: "Owen Example", x: 30.4, y: 55.8 }, { label: "Parker Example", x: 20.6, y: 59.8 },
+    { label: "Quinn Example", x: 18.2, y: 62.0 }, { label: "Reese Example", x: 24.2, y: 54.9 },
+    { label: "Sawyer Example", x: 27.1, y: 60.7 }, { label: "Taylor Example", x: 15.9, y: 57.9 },
+  ], footnote: "Fictional values. Above-right is high usage and high efficiency. n=20 qualified players." },
+  { kind: "timeline", title: "Fictional 40+ point, 5+ block games since 2020", xLabel: "Game date", yLabel: "Points", events: [
+    { date: "2021-01-22", label: "Fictional Player A", value: 44, valueLabel: "44 pts · 5 blk", detail: "Fictional Team vs Fictional Opponent" },
+    { date: "2022-11-13", label: "Fictional Player B", value: 59, valueLabel: "59 pts · 7 blk", detail: "Fictional Team vs Fictional Opponent", highlight: true },
+    { date: "2024-01-26", label: "Fictional Player C", value: 41, valueLabel: "41 pts · 6 blk", detail: "Fictional Team vs Fictional Opponent" },
+    { date: "2025-03-08", label: "Fictional Player D", value: 46, valueLabel: "46 pts · 5 blk", detail: "Fictional Team vs Fictional Opponent" }
+  ], footnote: "Fictional example data: every game with 40+ points and 5+ blocks, regular season, Jan 1, 2020 onward." },
   { kind: "shot_chart", title: "Illustrative shot profile", zones: [
-    { x: 0, y: 0, att: 120, makes: 79, pct: 65.8, label: "Rim", delta: 3.1 },
-    { x: -160, y: 60, att: 44, makes: 18, pct: 40.9, label: "Left mid", delta: -1.2 },
-    { x: 160, y: 60, att: 38, makes: 15, pct: 39.5, label: "Right mid", delta: -2.6 },
-    { x: -220, y: 230, att: 61, makes: 26, pct: 42.6, label: "Left three", delta: 4.4 },
-    { x: 220, y: 230, att: 57, makes: 20, pct: 35.1, label: "Right three", delta: -3.1 },
-    { x: 0, y: 300, att: 34, makes: 12, pct: 35.3, label: "Top three", delta: -2.0 },
-  ], footnote: "Fictional zone data. Color marks zone fg% vs league average." },
+    { x: 0, y: 1.8, att: 120, makes: 79, pct: 65.8, zone: "rim", label: "rim-C", league_pct: 62.7, delta: 3.1 },
+    { x: -4.2, y: 7.4, att: 44, makes: 18, pct: 40.9, zone: "short_mid", label: "short_mid-L", league_pct: 42.1, delta: -1.2 },
+    { x: 4.4, y: 7.1, att: 38, makes: 15, pct: 39.5, zone: "short_mid", label: "short_mid-R", league_pct: 42.1, delta: -2.6 },
+    { x: -13.2, y: 14.6, att: 36, makes: 16, pct: 44.4, zone: "long_mid", label: "long_mid-L", league_pct: 41.8, delta: 2.6 },
+    { x: 13.6, y: 14.2, att: 32, makes: 12, pct: 37.5, zone: "long_mid", label: "long_mid-R", league_pct: 41.8, delta: -4.3 },
+    { x: -22.1, y: 5.2, att: 61, makes: 26, pct: 42.6, zone: "corner_3", label: "corner_3-L", league_pct: 38.2, delta: 4.4 },
+    { x: 22.0, y: 5.4, att: 57, makes: 20, pct: 35.1, zone: "corner_3", label: "corner_3-R", league_pct: 38.2, delta: -3.1 },
+    { x: -16.4, y: 20.8, att: 54, makes: 21, pct: 38.9, zone: "atb_3", label: "atb_3-L", league_pct: 35.8, delta: 3.1 },
+    { x: 16.8, y: 20.4, att: 49, makes: 16, pct: 32.7, zone: "atb_3", label: "atb_3-R", league_pct: 35.8, delta: -3.1 },
+    { x: 0, y: 27.3, att: 34, makes: 12, pct: 35.3, zone: "atb_3", label: "atb_3-C", league_pct: 35.8, delta: -0.5 },
+  ], footnote: "Fictional zone data. Color marks zone FG% vs the same-region league average." },
   { kind: "team_card", title: "Illustrative team snapshot", teamName: "Fixture City", sourceRef: "design-team-fixture", sourceRow: 0, nameColumn: "team",
     provenance: { origin: "undeclared", capability: "Design fixture · no live query", season: "Illustrative season", liveSources: [] },
     metrics: [
@@ -81,7 +109,10 @@ export const generativeFixtures: DimeArtifact[] = [
       { heading: "Watchouts", body: "Midrange attempts are down but efficiency there lags both corners." },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
+  tradeVerdictFixture,
+  capSummaryFixture,
   { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
 ];
 
 export const generativeEvents: [string, unknown][] = [
@@ -151,17 +182,10 @@ const generativeTurn4Events: [string, unknown][] = [
   ["token", { ms: 90, text: "## Workbench handoff fixture\n\n" }],
   ["token", { ms: 90, text: "Fictional trade evaluation with an embedded construction. No provider or warehouse call was made.\n" }],
   ["custom_data", { artifacts: [
-    { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
-      issues: ["NYK receives $24.1M more than allowed in this fictional construction"],
-      teams: [
-        { team: "DAL", playersOut: ["Alex Example"], playersIn: [], outgoing: 24.6, incoming: 0, payrollAfter: 168.2 },
-        { team: "NYK", playersOut: [], playersIn: ["Alex Example"], outgoing: 0, incoming: 24.6, payrollAfter: 181.4, matchingFailed: true },
-      ],
-      construction: { season: "2026-27", legs: [{ from: "DAL", to: "NYK", players: ["Alex Example"] }] } },
-    { kind: "cap_summary", title: "Illustrative cap scenario", team: "BOS", season: "2026-27", sourceRef: "design-capscenario-fixture",
-      payrollBefore: 168.2, payrollAfter: 174.9, delta: 6.7, capRoom: -12.1, roomApron1: 6.4,
-      construction: { team: "BOS", season: "2026-27", moves: [{ kind: "signing", label: "Fixture signing", amount: 6.7 }] } },
+    tradeVerdictFixture,
+    capSummaryFixture,
     { kind: "report_link", title: "Illustrative compiled report", object_id: "fixture-report-object" },
+  { kind: "notebook_link", title: "Illustrative reproducible notebook", object_id: "fixture-notebook-object" },
   ] }],
   ["final_answer", { text: "## Workbench handoff fixture\n\nFictional trade evaluation with an embedded construction. No provider or warehouse call was made.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
   ["graph_end", {}],

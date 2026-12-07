@@ -1,5 +1,3 @@
-import duckdb
-
 TS_ABS_TOL = 0.002
 EFG_ABS_TOL = 0.002
 PPG_ABS_TOL = 0.06
@@ -103,16 +101,3 @@ def check_minutes_resolution(con):
     return (total or 0), (fractional or 0)
 
 
-def check_derived_invariants(warehouse):
-    con = duckdb.connect(str(warehouse), read_only=True)
-    try:
-        findings = {}
-        for name, fn in (("ts_pct", check_ts_pct), ("efg_pct", check_efg_pct),
-                         ("per_game_rates", check_per_game_rates), ("usage_pct", check_usage_pct)):
-            bad, n = fn(con)
-            findings[name] = {"violations": len(bad), "checked": n, "examples": bad[:5]}
-        total, fractional = check_minutes_resolution(con)
-        findings["minutes_resolution"] = {"rows": total, "fractional_rows": fractional}
-        return findings
-    finally:
-        con.close()

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const STEER_VOCABULARY = /\bSTOP\b|submit_answer|run_python|your next action|re-issuing|recovery_hint|do not send|pivot to/i;
 
 test("guard interception error copy carries no instruction-to-model vocabulary", async () => {
-  const src = readFileSync(new URL("../pi-execution.ts", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../pi-runtime-policy.ts", import.meta.url), "utf8");
   const helperMatch = src.match(/function userGuardError[\s\S]*?\n}/);
   assert.ok(helperMatch, "userGuardError helper exists");
   const copies = [...helperMatch[0].matchAll(/case "[^"]+": return "([^"]+)";/g)].map(m => m[1]);

@@ -10,7 +10,8 @@ import { Button } from "./components/ds/Button";
 import { SegmentedControl } from "./components/ds/SegmentedControl";
 import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
-import { planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
+import { niceAxisTicks, planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
+import ArtifactChart, { planHorizontalBarValueLabel } from "./components/dime/ArtifactChart";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -58,6 +59,26 @@ test("dialogs keep their bounded scroll area inside the Radix scroll-lock shard"
   assert.doesNotMatch(palette, /className="overflow-hidden"/);
 });
 
+test("chat layout keeps horizontal containment so only vertical scrolling exists", () => {
+  const dime = readFileSync(new URL("./app/dime.css", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const match = dime.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]+)\\}"));
+    assert.ok(match, `missing rule for ${selector}`);
+    return match[1];
+  };
+  assert.match(rule(".user-turn"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".user-turn-wrap"), /min-width:\s*0/);
+  assert.match(rule(".assistant-turn"), /min-width:\s*0/);
+  assert.match(rule(".chat-split"), /min-width:\s*0/);
+  assert.match(rule(".chat-main"), /min-width:\s*0/);
+  assert.match(rule(".chat-view"), /min-width:\s*0/);
+  assert.match(rule(".followup-pill"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".artifact-rail"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-overlay"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-item-body"), /min-width:\s*0/);
+  assert.match(rule(".answer-markdown"), /overflow-wrap:\s*anywhere/);
+});
+
 test("non-modal dialogs render independently of the optional overlay and close", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
@@ -102,6 +123,10 @@ test("evidence tables distinguish zero from missing values and keep numeric alig
   assert.equal(region.getAttribute("tabindex"), "0");
   assert.equal(region.querySelector("caption")!.textContent, "Player evidence");
   assert.equal(region.querySelectorAll('th[scope="col"]').length, 2);
+  const headings = region.querySelectorAll('th[scope="col"]');
+  assert.match(headings[0].className, /text-left/);
+  assert.match(headings[1].className, /text-right/);
+  assert.match(headings[1].className, /tabular-nums/);
   assert.equal(region.querySelector("td.is-numeric")!.textContent, "0");
   assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "-");
   assert.match(dom.window.document.body.textContent!, /2 records/);
@@ -304,6 +329,56 @@ test("scatter labels sparse points and honestly limits dense clouds", () => {
   assert.ok(densePlacements.size > 0, "dense scatter plots still label orienting extreme points");
 });
 
+test("scatter axis ticks stay inside fitted domains while using round steps", () => {
+  assert.deepEqual(niceAxisTicks(15.756, 32.344, 4), [20, 25, 30]);
+  assert.deepEqual(niceAxisTicks(0.416, 0.648, 4), [0.5, 0.6]);
+  assert.deepEqual(niceAxisTicks(-32.344, -15.756, 4), [-30, -25, -20]);
+  const source = readFileSync(new URL("./components/dime/ArtifactScatter.tsx", import.meta.url), "utf8");
+  assert.ok(source.includes("domain={[domain.minX, domain.maxX]}"), "x domain stays fitted to the padded data extent");
+  assert.ok(source.includes("domain={[domain.minY, domain.maxY]}"), "y domain stays fitted to the padded data extent");
+});
+
+test("bar value labels move inside before crossing a reference line", () => {
+  const clear = planHorizontalBarValueLabel({ barX: 0, barWidth: 40, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [90] });
+  assert.deepEqual(clear, { x: 46, anchor: "start", inside: false });
+  const collision = planHorizontalBarValueLabel({ barX: 0, barWidth: 60, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [82] });
+  assert.deepEqual(collision, { x: 53, anchor: "end", inside: true });
+  const shortBar = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 120, labelWidth: 24, obstacleXs: [35] });
+  assert.deepEqual(shortBar, { x: 39, anchor: "start", inside: false });
+  const trapped = planHorizontalBarValueLabel({ barX: 0, barWidth: 20, plotX: 0, plotWidth: 60, labelWidth: 24, obstacleXs: [45], marginAllowance: 0 });
+  assert.equal(trapped.inside, false);
+  assert.equal(trapped.anchor, "end");
+  assert.ok(trapped.x < 45, "the last-resort label still ends before the reference line");
+});
+
+test("bar value labels use real plot bounds instead of the full Recharts parent view box", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
+  const originalGetBoundingClientRect = dom.window.HTMLElement.prototype.getBoundingClientRect;
+  Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, top: 0, left: 0, right: 320, bottom: 220, width: 320, height: 220, toJSON: () => ({}) }),
+  });
+  Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 320 });
+  Object.defineProperty(dom.window.HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 220 });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ArtifactChart title="Label regression" variant="bar" labelValues xLabels={["Near edge", "Near reference"]} marks={[{ value: 90, label: "Reference" }]} series={[{ name: "Illustrative space", values: [99.123456, 80.123456], tone: "accent" }]} />));
+    const label = [...host.querySelectorAll("text")].find(node => node.textContent === "99.123456");
+    assert.ok(label, "the exact bar value label renders");
+    assert.equal(label.getAttribute("text-anchor"), "end");
+    assert.ok(Number.isFinite(Number(label.getAttribute("x"))), "the label has a finite x position");
+    const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
+    assert.ok(source.includes("usePlotArea()"), "label positions derive from the real plot area, not the parent view box");
+    assert.ok(source.includes("planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth"), "the label planner receives real plot bounds and the bar geometry");
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalGetBoundingClientRect });
+    dom.window.close();
+  }
+});
+
 test("currency-shorthand units compose inline with the number, not as a detached caption", () => {
   const format = readFileSync(new URL("./lib/metric-format.ts", import.meta.url), "utf8");
   assert.ok(format.includes('unit.startsWith("$")'), "shorthand currency units compose inline ($172M not 172 + $M beneath)");
@@ -344,4 +419,16 @@ test("the shell exposes a skip-to-content link as the first focusable stop", () 
   const hidden = css.match(/\.skip-to-content\s*\{([^}]+)\}/)![1];
   assert.match(hidden, /left:\s*-9999px/);
   assert.match(css, /\.skip-to-content:focus-visible\s*\{[^}]*left:\s*\d/);
+});
+
+test("font tokens use the installed families consistently", () => {
+  const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
+  const layout = readFileSync(new URL("./app/layout.tsx", import.meta.url), "utf8");
+  for (const family of ["plus-jakarta-sans", "inter", "jetbrains-mono"]) {
+    assert.match(layout, new RegExp(`@fontsource-variable/${family}`));
+  }
+  assert.match(globals, /--font-head:\s*"Plus Jakarta Sans Variable"/);
+  assert.match(globals, /--font-ui:\s*"Inter Variable"/);
+  assert.match(globals, /--font-mono:\s*"JetBrains Mono Variable"/);
+  assert.doesNotMatch(globals, /IBM Plex Sans/);
 });

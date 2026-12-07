@@ -17,7 +17,7 @@ export default function ArtifactCompare({
   bName: string;
 }) {
   return (
-    <div className="px-4 py-1">
+    <div className="px-3 py-1">
       <div className="">
         {rows.map((r) => {
           const max = Math.max(r.a, r.b) || 1;
@@ -33,7 +33,7 @@ export default function ArtifactCompare({
                 </span>
               </div>
               {r.a < 0 || r.b < 0 ? (
-                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
                   {(() => {
                     const lo = Math.min(0, r.a, r.b);
                     const hi = Math.max(0, r.a, r.b);
@@ -61,7 +61,7 @@ export default function ArtifactCompare({
                   })()}
                 </div>
               ) : (
-                <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
                   {[
                     { v: r.a, tone: "bg-ink", player: "a" as const },
                     { v: r.b, tone: "bg-ink-3", player: "b" as const },

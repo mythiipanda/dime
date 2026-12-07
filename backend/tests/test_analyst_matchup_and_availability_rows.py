@@ -264,7 +264,7 @@ STREAKS = {
     "arguments": {"stat": "points"},
     "description": "Longest or currently-active streaks, ranked league-wide.",
     "default_columns": ["holder", "streak", "start_date", "end_date", "active"],
-    "emitted_columns": ["holder", "holder_id", "streak", "start_date", "end_date", "active"],
+    "emitted_columns": ["holder", "holder_id", "streak", "start_date", "end_date", "active", "player", "player_id"],
     "streak_rows": [
         {"holder": "LeBron James", "holder_id": 2544, "streak": 12,
          "start_date": "2026-01-02", "end_date": "2026-01-20", "active": True},
@@ -1271,7 +1271,7 @@ def test_registry_matches_the_typescript_tool_names(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 120
+    assert len(declared) == 121
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for spec in SECTIONED:

@@ -1,4 +1,5 @@
 import { SharedFrame } from "./SharedScenarioView";
+import { sharedDate } from "@/lib/shared-date";
 
 export interface SharedRankedBoardObject {
   kind: string;
@@ -13,11 +14,6 @@ export interface SharedRankedBoardObject {
   pinned?: boolean;
   pinned_at?: string;
   newer_exists?: boolean;
-}
-
-function sharedDate(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function SharedRankedBoardView({ object, token }: { object: SharedRankedBoardObject; token: string }) {
@@ -35,7 +31,7 @@ export function SharedRankedBoardView({ object, token }: { object: SharedRankedB
   return (
     <SharedFrame label={`shared ${populationLabel}`} fork={{ readToken: token, kind: "ranked_board", payload: object.payload as unknown as Record<string, unknown> }}>
       <div className="mt-6">
-        <h1 className="text-title font-bold tracking-tight text-ink">{object.title}</h1>
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">{payload.season} · shared {sharedDate(object.updated_at)}</p>
       </div>
       <ol className="mt-6">

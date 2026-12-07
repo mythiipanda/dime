@@ -1,7 +1,7 @@
 import type { DimeArtifact, TableArtifactPayload, ChartSeriesPayload } from "./dime-stream";
 import type { MemoArtifactPayload } from "./stream/types";
 
-export type NotebookCellKind = "sql" | "ask";
+export type NotebookCellKind = "sql" | "ask" | "markdown";
 type NotebookCellRow = (string | number | boolean | null)[];
 export type NotebookErrorKind = "read_only" | "validation" | "execution" | "cancelled" | "unavailable";
 export interface NotebookCellResult {
@@ -44,6 +44,7 @@ const date = (value: unknown) => text(value) && Number.isFinite(Date.parse(value
 const cellValue = (value: unknown) => value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
 
 function validResult(value: unknown, kind: NotebookCellKind): value is NotebookCellResult {
+  if (kind === "markdown") return false;
   if (!object(value)) return false;
   if (value.ms !== undefined && !(typeof value.ms === "number" && Number.isFinite(value.ms))) return false;
   for (const key of ["capped", "bytes_capped"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
@@ -61,7 +62,7 @@ function validResult(value: unknown, kind: NotebookCellKind): value is NotebookC
 }
 
 export function validCell(value: unknown): value is NotebookCell {
-  if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask") || !text(value.source) || value.source.length > 8000) return false;
+  if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask" && value.kind !== "markdown") || !text(value.source) || value.source.length > 8000) return false;
   if (value.error !== undefined && !text(value.error)) return false;
   if (value.error_kind !== undefined && !["read_only", "validation", "execution", "cancelled", "unavailable"].includes(String(value.error_kind))) return false;
   if (value.error_line !== undefined && !(typeof value.error_line === "number" && Number.isInteger(value.error_line) && value.error_line >= 1)) return false;
@@ -154,8 +155,18 @@ export function moveCell(notebook: Notebook, from: number, to: number): Notebook
   cells.splice(to, 0, cells.splice(from, 1)[0]);
   return { ...notebook, cells };
 }
+export function markdownCellDisplay(source: string, title: string): string {
+  const normalized = title.trim().toLowerCase();
+  if (!normalized) return source;
+  const match = source.match(/^\s*#\s+(.+?)\s*#*\s*(\n|$)/);
+  if (match && match[1].trim().toLowerCase() === normalized) {
+    return source.slice(match[0].length);
+  }
+  return source;
+}
+
 export function cellLabel(index: number, kind: NotebookCellKind): string {
-  return `Cell ${index + 1} · ${kind === "sql" ? "SQL" : "Ask"}`;
+  return `Cell ${index + 1} · ${kind === "sql" ? "SQL" : kind === "markdown" ? "Note" : "Ask"}`;
 }
 
 function sqlResultTable(result: NotebookCellResult, limit: number): NotebookCellRow[] {
@@ -171,6 +182,8 @@ export function notebookContext(notebook: Notebook, beforeCellId: string): strin
       const rows = result ? sqlResultTable(result, MAX_CONTEXT_ROWS) : [];
       const more = result?.rows && result.rows.length > rows.length ? ` (${result.rows.length - rows.length} more rows)` : "";
       blocks.push(`${label}\nSQL:\n${cell.source}\nResult: ${result ? `${result.total_rows ?? (result.rows ?? []).length} rows, ${result.ms ?? "?"}ms${result.capped ? ", truncated" : ""}${more}\n${(result.columns ?? []).join(" | ")}\n${rows.map(row => row.map(v => v === null ? "NULL" : String(v)).join(" | ")).join("\n")}` : `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
+    } else if (cell.kind === "markdown") {
+      blocks.push(`${label}\nNote: ${cell.source}`);
     } else {
       blocks.push(`${label}\nQuestion: ${cell.source}\nAnswer: ${cell.result?.answer ?? `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
     }
@@ -188,7 +201,21 @@ export function askCellPrompt(notebook: Notebook, cell: NotebookCell): string {
 export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesPayload[]; xLabels: string[] } | null {
   const columns = result.columns ?? [], rows = result.rows ?? [];
   if (!columns.length || !rows.length) return null;
-  const numeric = columns.map((name, i) => ({ name, i, numeric: rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric).slice(0, 4);
+  const meanAbs = (index: number) => {
+    const values = rows.map(row => row[index]).filter(value => typeof value === "number") as number[];
+    return values.length ? values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length : 0;
+  };
+  const idish = (name: string) => /(^|_)(player_?id|team_?id|game_?id|person_?id|id)$/i.test(name.trim());
+  const allNumeric = columns.map((name, i) => ({ name, i, numeric: !idish(name) && rows.some(row => typeof row[i] === "number") })).filter(col => col.numeric);
+  if (!allNumeric.length) return null;
+  const reference = meanAbs(allNumeric[0].i);
+  const numeric = allNumeric.filter((col, index) => {
+    if (index === 0) return true;
+    const magnitude = meanAbs(col.i);
+    if (!reference || !magnitude) return !reference && !magnitude;
+    const ratio = magnitude / reference;
+    return ratio >= 0.1 && ratio <= 10;
+  }).slice(0, 4);
   if (!numeric.length) return null;
   const labelIndex = columns.findIndex((name, i) => !numeric.some(col => col.i === i) && rows.some(row => typeof row[i] === "string"));
   const xLabels = rows.slice(0, 40).map((row, i) => labelIndex >= 0 && typeof row[labelIndex] === "string" ? String(row[labelIndex]) : `Row ${i + 1}`);
@@ -244,6 +271,8 @@ export function notebookMarkdown(notebook: Notebook): string {
       } else {
         lines.push(`Not run${cell.error ? `: ${cell.error}` : "."}`);
       }
+    } else if (cell.kind === "markdown") {
+      lines.push(cell.source, "");
     } else {
       lines.push(`**Question:** ${cell.source}`, "");
       lines.push(cell.result?.answer ?? `Not run${cell.error ? `: ${cell.error}` : "."}`, "", `Source: Dime answer · ran ${day(cell.ran_at)}`);
