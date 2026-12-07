@@ -9,7 +9,7 @@ import { columnPercentiles, metricPresentation, type Board, type BoardCell, type
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 
 function BestAnnotation() {
-  return <span className="inline-flex items-center gap-1 text-meta font-semibold leading-none text-accent-ink"><span aria-hidden="true" className="size-1.5 rotate-45 bg-accent" />Best</span>;
+  return <span className="inline-flex items-center leading-none"><span aria-hidden="true" className="inline-block size-1.5 rotate-45 bg-accent" /><span className="sr-only">Best on this board</span></span>;
 }
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
@@ -75,12 +75,12 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
     <table className="w-full min-w-[1064px] table-fixed border-collapse text-left text-meta" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-56 min-w-56 max-w-56 border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3">Player</EvidenceTh>
+      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 min-w-64 border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3">Player</EvidenceTh>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col min-w-36 border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
+          return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col w-32 border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-center justify-end gap-0.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
