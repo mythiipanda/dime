@@ -479,14 +479,14 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const inlineStat = "font-medium tabular-nums text-ink";
               return (
                 <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={34} />
+                <div className="flex flex-wrap items-start gap-3">
+                  <Headshot id={resolvedPlayerId ?? career?.meta?.player_id} size={52} />
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-ink">
-                      <span className="flex items-center gap-1.5 truncate font-head text-ui font-bold leading-tight tracking-tight">
-                        {career?.meta?.player ?? player}
-                        <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
-                      </span>
+                    <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
+                      <span className="truncate">{career?.meta?.player ?? player}</span>
+                      <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                    </p>
+                    <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                       <span className="text-meta text-ink-3">{arc.length} seasons · {arc[0]?.season} → {arc[arc.length - 1]?.season}</span>
                       {peakPts?.pts != null && (
                         <span className="text-meta text-ink-3">peak pts <span className={inlineStat}>{fmt(peakPts.pts)}</span> <span>{peakPts.season}</span></span>
@@ -542,13 +542,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       }
                     }}
                   >
-                    <Search size={13} className="pointer-events-none absolute left-3 text-ink-3" aria-hidden="true" />
+                    <Search size={12} className="pointer-events-none absolute left-2.5 text-ink-3" aria-hidden="true" />
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="search players"
                       aria-label="search players"
-                      className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-meta text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                      className="h-7 w-[128px] rounded-full border border-line/60 bg-transparent pl-7 pr-2.5 text-meta text-ink-2 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
                     />
                   </form>
                 </div>
