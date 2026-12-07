@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 
@@ -8,9 +9,10 @@ def git(*args):
 
 def main():
     try:
-        base = git("merge-base", "origin/dev", "HEAD")
+        base_ref = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "dev")
+        base = git("merge-base", base_ref, "HEAD")
     except subprocess.CalledProcessError:
-        print("pr hygiene skipped: origin/dev is unavailable in this checkout")
+        print("pr hygiene skipped: the PR base ref is unavailable in this checkout")
         return 0
     diff = subprocess.check_output(["git", "diff", "--name-status", base, "HEAD"], text=True)
     failures = []
@@ -19,15 +21,15 @@ def main():
         if len(parts) < 2 or parts[0] != "D":
             continue
         path = parts[-1]
-        exists = subprocess.run(["git", "cat-file", "-e", f"origin/dev:{path}"]).returncode == 0
+        exists = subprocess.run(["git", "cat-file", "-e", f"{base_ref}:{path}"]).returncode == 0
         if not exists:
-            failures.append(f"{path}: this PR deletes a path already absent on origin/dev; close or rebase the stale cleanup instead of repeating merged work")
+            failures.append(f"{path}: this PR deletes a path already absent on {base_ref}; close or rebase the stale cleanup instead of repeating merged work")
     if failures:
         print("pr hygiene failed:")
         for failure in failures:
             print(" -", failure)
         return 1
-    print("pr hygiene passed: no repeated deletions of paths already absent on dev")
+    print(f"pr hygiene passed: no repeated deletions of paths already absent on {base_ref}")
     return 0
 
 

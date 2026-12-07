@@ -17,6 +17,7 @@ def test_flaky_host_eventually_passes(monkeypatch):
         return None
 
     monkeypatch.setattr("urllib.request.urlopen", flaky)
+    monkeypatch.setattr("time.sleep", lambda s: None)
     assert rw.preflight_upstream_hosts(["flaky.example"], timeout_s=0.01) == []
     assert calls["n"] == 3
 

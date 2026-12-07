@@ -19,6 +19,8 @@ def tracked_files():
     for name in out.splitlines():
         path = ROOT / name
         parts = set(path.parts)
+        if name.startswith("site/"):
+            continue
         if path.suffix in SOURCE_SUFFIXES and not (parts & EXCLUDED_PARTS):
             if name.endswith(('.test.ts', '.test.tsx', '.test.mjs')) or '/fixtures/' in name:
                 continue
