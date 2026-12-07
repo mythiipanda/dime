@@ -1,6 +1,6 @@
 import type { DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
@@ -69,13 +69,26 @@ export function RosterAssets({
             No salary records for {TRADE_SEASON}.
           </div>
         )}
+        {roster?.state === "ready" && roster.players.length > 0 && sharedMaxSalary > 0 && (
+          <div className="flex justify-end border-b border-line-soft px-3 pt-1.5 pb-1">
+            <span className="flex items-center gap-2">
+              <DataBarScale
+                domain={[0, sharedMaxSalary]}
+                format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
+                className="w-36"
+              />
+              <span className="w-14 shrink-0" aria-hidden="true" />
+              <span className="size-4 shrink-0" aria-hidden="true" />
+            </span>
+          </div>
+        )}
         {roster?.state === "ready" &&
           roster.players.map((player) => {
             const picked = pkg.players.includes(player.name);
             return (
               <button
                 key={player.name}
-                className={`${playerButton} relative ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
+                className={`${playerButton} group relative ${picked ? "bg-accent-tint text-ink" : "text-ink"}`}
                 aria-pressed={picked}
                 title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
                 draggable
@@ -96,14 +109,14 @@ export function RosterAssets({
                   <span className="truncate font-medium">{player.name}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <DataBar value={Math.sqrt(player.salary)} domain={[0, Math.sqrt(sharedMaxSalary)]} anchor="right" tone="team" team={abbr} className="w-24" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
-                  <span className="text-meta tabular-nums text-ink-2">
+                  <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="right" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
+                  <span className="w-14 text-right text-meta tabular-nums text-ink-2">
                     {money(player.salary)}
                   </span>
                   {picked ? (
                     <Check aria-hidden="true" className="size-4 text-accent-ink" />
                   ) : (
-                    <Plus aria-hidden="true" className="size-4 text-ink-2" />
+                    <Plus aria-hidden="true" className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                   )}
                 </span>
               </button>
