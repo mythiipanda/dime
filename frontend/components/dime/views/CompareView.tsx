@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, DataBarScale, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -242,7 +242,10 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <DataBarScale domain={domain} signed={signed} format={format} />
+      <span aria-hidden="true" className="flex justify-between pt-1 text-meta tabular-nums leading-none text-ink-3">
+        <span>{format(domain[0])}</span>
+        <span>{format(domain[1])}</span>
+      </span>
       <span aria-hidden="true" />
     </div>
   );
