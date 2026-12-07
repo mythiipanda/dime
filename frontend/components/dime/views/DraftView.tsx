@@ -214,7 +214,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         if (!value.ok) setError(value.error ?? "Could not load the draft workspace");
         else setData(value);
       })
-      .catch(() => { if (active) setError("Could not reach the backend"); })
+      .catch(() => { if (active) setError("Could not load the draft workspace"); })
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };

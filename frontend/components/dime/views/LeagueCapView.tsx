@@ -192,7 +192,7 @@ export default function LeagueCapView() {
   };
   if (loading) return <LeagueCapLoading />;
   if (error || !data) return <div className="border border-line bg-surface p-4">
-    <DataState tone="error" label="League cap explorer unavailable" detail={error || "No response returned."} />
+    <DataState tone="error" label="League cap explorer unavailable" detail={error || "No data was returned."} />
     <Button variant="secondary" onClick={() => void load()}>Retry</Button>
   </div>;
   return <div className="grid grid-cols-1 gap-5">
