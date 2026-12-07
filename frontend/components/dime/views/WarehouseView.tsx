@@ -7,6 +7,7 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
+import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -443,8 +444,8 @@ export default function WarehouseView() {
                   if (raw != null && numeric && typeof raw === "number" && isIdColumn(column.name)) content = <span className="font-mono text-ink-3">{String(raw)}</span>;
                   if (raw != null && !numeric && sampleShape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) content = <TeamCell value={raw} />;
                   if (raw != null && !numeric && column.name === sampleShape.playerNameCol && typeof raw === "string") content = <PlayerCell id={sampleShape.playerIdCol ? row[sampleShape.playerIdCol] : null} name={raw} />;
-                  const fillPct = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.min(100, (Math.abs(raw) / max) * 100) : 0;
-                  return <td key={column.name} className={`relative max-w-64 truncate whitespace-nowrap border-b border-line px-1.5 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{fillPct > 0 ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 border-l border-line bg-ink/8" style={{ width: `${fillPct}%` }} /> : null}<span className="relative">{content}</span></td>;
+                  const barValue = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.abs(raw) : null;
+                  return <td key={column.name} className={`relative max-w-64 truncate whitespace-nowrap border-b border-line px-1.5 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"} ${columnIndex === 0 ? "sticky left-0 z-10 min-w-44 bg-page shadow-[inset_-1px_0_0_var(--line)]" : ""}`} title={fmtCell(raw)}>{barValue != null ? <DataBar value={barValue} domain={[0, max]} anchor="right" labelPosition="hidden" className="pointer-events-none absolute inset-x-1.5 bottom-0" trackClassName="h-0.5" barClassName="bg-ink/40" /> : null}<span className="relative">{content}</span></td>;
                 })}</tr>)}</tbody>
               </table>
             </TableScrollRegion> : <DataState tone="absent" label="No rows match this selection" />}
