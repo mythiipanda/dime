@@ -231,8 +231,8 @@ function FormStrip({ form }: { form: ("W" | "L")[] }) {
       {form.map((r, i) => (
         <span
           key={i}
-          className={`flex size-5 items-center justify-center rounded-[5px] text-meta ${
-            r === "W" ? "bg-green-tint font-bold text-green" : "bg-field font-normal text-ink-3"
+          className={`flex size-5 items-center justify-center rounded-[5px] text-meta font-bold ${
+            r === "W" ? "bg-green-tint text-green" : "bg-red-tint text-red"
           }`}
         >
           {r}
@@ -297,7 +297,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
                 return (
                   <li key={i} className="flex items-start gap-2 text-ui leading-[1.5]">
                     {status && (
-                      <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-[52px] shrink-0 justify-center px-0 text-meta">
+                      <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-auto min-w-[52px] shrink-0 justify-center whitespace-nowrap px-1.5 text-meta">
                         {status.label}
                       </StatusPill>
                     )}
