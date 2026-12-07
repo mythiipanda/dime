@@ -22,7 +22,7 @@ const PILLARS = [
     id: "notebooks",
     title: "Live notebooks",
     description:
-      "Rerun SQL beside your notes. Here, 2023–24 scoring leaders come straight from the local warehouse.",
+      "Rerun SQL beside your notes. Here, 2023–24 scoring leaders come straight from your local data.",
     src: "/media/crop-notebooks.png",
     mobileSrc: "/media/crop-notebooks-mobile.png",
     alt: "Dime notebook with executed SQL and 2023–24 scoring leaders, led by Luka Dončić at 33.9 points per game",
@@ -42,10 +42,10 @@ const PILLARS = [
     id: "warehouse",
     title: "Local warehouse",
     description:
-      "Inspect the tables, schemas, and source rows on your machine. No external database required.",
+      "Open the tables behind any answer and check the source rows yourself. Everything stays on your machine.",
     src: "/clips/warehouse-zoom-poster.webp",
     mobileSrc: "/clips/warehouse-zoom-poster.webp",
-    alt: "Dime local DuckDB warehouse explorer displaying verified tables and schemas",
+    alt: "Dime warehouse explorer showing tables and source rows in the local database",
     backdrop: "editorial-backdrop-slate",
   },
 ] as const;
