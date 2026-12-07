@@ -17,14 +17,14 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { useScrollEdges } from "@/components/ds/ScrollRegion";
 import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
 const BASE_SEASON = "2026-27";
-const MINIMUM_CELL_BAR_SHARE = 0.1;
+const MINIMUM_CELL_FILL_SHARE = 0.1;
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 
 const EXCEPTION_LABELS: Record<string, string> = {
@@ -306,7 +306,7 @@ export default function PlannerView() {
       });
     let maxSalary = 0;
     for (const row of rows) for (const cell of row.cells) if (cell && cell.salary > maxSalary) maxSalary = cell.salary;
-    return { seasons, rows, maxSalary, barFloor: maxSalary * MINIMUM_CELL_BAR_SHARE };
+    return { seasons, rows, maxSalary, fillFloor: maxSalary * MINIMUM_CELL_FILL_SHARE };
   }, [projection]);
 
   const editing = hydratedTeam === team;
@@ -422,11 +422,6 @@ export default function PlannerView() {
           </div>
 
           <div className="relative mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
-            {grid.maxSalary > 0 && (
-              <div className="flex items-center justify-end gap-3 border-b border-line/60 px-4 py-1.5">
-                <DataBarLegend domain={[0, grid.maxSalary]} format={formatMoney} />
-              </div>
-            )}
             <div
               ref={payrollScrollRef}
               role="region"
@@ -453,14 +448,18 @@ export default function PlannerView() {
                       <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
                     </td>
                     {row.cells.map((cell, i) => (
-                      <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                        <span className={cell ? "font-semibold" : undefined}>
+                      <td key={i} className={`relative px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+                        {cell && grid.maxSalary > 0 && cell.salary >= grid.fillFloor && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]"
+                            style={{ width: `${Math.min(100, (cell.salary / grid.maxSalary) * 100)}%` }}
+                          />
+                        )}
+                        <span className={`relative ${cell ? "font-semibold" : ""}`}>
                           {cell ? formatMoney(cell.salary) : "-"}
                           {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                         </span>
-                        {cell && grid.maxSalary > 0 && cell.salary >= grid.barFloor && (
-                          <DataBar value={cell.salary} domain={[0, grid.maxSalary]} anchor="right" tone="ink" size="dense" barClassName="opacity-60" className="mt-1" />
-                        )}
                       </td>
                     ))}
                     {editing && (

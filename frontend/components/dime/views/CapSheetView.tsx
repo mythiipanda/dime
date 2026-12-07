@@ -16,7 +16,6 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { exactMoney, moneyMillions } from "@/lib/money";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
-import { DataBar } from "@/components/ds/DataBar";
 import { DataState } from "@/components/ds/DataState";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { Button } from "@/components/ds/Button";
@@ -1179,23 +1178,22 @@ export default function CapSheetView({
                           year.salary != null &&
                           !removed &&
                           !nonStandard;
-                        const showBar =
+                        const fillShare =
                           year.salary != null &&
                           teamMaxSalary > 0 &&
                           !removed &&
                           !nonStandard &&
-                          !declined;
-                        const salaryBar = showBar ? (
-                          <DataBar
-                            value={year.salary}
-                            domain={[0, teamMaxSalary]}
-                            anchor="right"
-                            tone="ink"
-                            size="dense"
-                            barClassName="opacity-15"
-                            className="mt-1 w-full"
-                          />
-                        ) : null;
+                          !declined
+                            ? Math.min(1, year.salary / teamMaxSalary)
+                            : 0;
+                        const salaryFill =
+                          fillShare > 0 ? (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 right-0 bg-ink opacity-[0.07]"
+                              style={{ width: `${fillShare * 100}%` }}
+                            />
+                          ) : null;
                         return (
                           <td
                             key={season}
@@ -1227,11 +1225,11 @@ export default function CapSheetView({
                                   optionToggled(player, year.season)
                                 }
                               >
+                                {salaryFill}
                                 <MoneyWithOption
                                   salary={year.salary}
                                   option={year.option}
                                 />
-                                {salaryBar}
                               </button>
                             ) : (
                               <>
@@ -1243,7 +1241,7 @@ export default function CapSheetView({
                                       : null
                                   }
                                 />
-                                {salaryBar}
+                                {salaryFill}
                               </>
                             )}
                           </td>
