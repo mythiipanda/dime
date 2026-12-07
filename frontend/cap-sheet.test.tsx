@@ -893,7 +893,7 @@ test("signing form labels the inputs and the primary action ignores an empty sub
     assert.ok(button);
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
     assert.match(amountInput.closest("label")?.textContent ?? "", /\$M\/yr/);
-    assert.equal(button.disabled, false);
+    assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
     await click(button);
     assert.match(mounted.host.textContent ?? "", /No moves yet/, "an empty submission adds no signing move");
   } finally {
