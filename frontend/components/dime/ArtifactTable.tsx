@@ -253,7 +253,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     </div>}
     <div className="relative min-w-0">
     {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
-    {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-9" style={{ background: "linear-gradient(to top, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 45%, transparent)" }} /> : null}
+    {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-5" style={{ background: "linear-gradient(to top, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 45%, transparent)" }} /> : null}
     <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = sorted.length;
@@ -265,7 +265,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="artifact-table-region max-h-[420px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region max-h-[526px] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
