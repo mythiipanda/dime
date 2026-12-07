@@ -189,8 +189,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const [metrics, setMetrics] = useState<BoardMetric[]>([]);
   const [catalogError, setCatalogError] = useState("");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [error, setError] = useState("");
-  const [staleValues, setStaleValues] = useState(false);
+  const [error, setError] = useState(""); const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -364,15 +363,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) {
-    const templatesSection = (trailing: boolean) => <TemplatesSection trailing={trailing} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />;
     return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
       {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
         <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
-        {templatesSection(true)}
+        <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
       </> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
-        {templatesSection(true)}
-      </> : templatesSection(false)}
+        <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
+      </> : <TemplatesSection trailing={false} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />}
       {notice && <p role="alert" className="mt-5 text-body text-red">{notice}<Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button></p>}
     </div>;
   }
