@@ -12,14 +12,14 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - '.github/workflows/build-backend.yml'
-      - '.github/actions/**'
+      - '.github/actions/fetch-warehouse/**'
   push:
     branches: [dev]
     paths:
       - 'backend/**'
       - 'frontend/**'
       - '.github/workflows/build-backend.yml'
-      - '.github/actions/**'
+      - '.github/actions/fetch-warehouse/**'
 permissions:
   packages: write
 concurrency:
@@ -66,6 +66,7 @@ jobs:
               - 'backend/scripts/build_team_four_factors.py'
               - 'backend/scripts/seed_team_ratings.py'
               - 'backend/bin/espn-pp-cli'
+              - '.github/actions/fetch-warehouse/**'
   test:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true'
     needs: [changes]
@@ -163,7 +164,7 @@ jobs:
         run: docker build --target analyst-deps --progress=plain -t dime-backend-analyst-smoke:${{ github.sha }} .
         working-directory: backend
   build:
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') }}
+    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') }}
     needs: [changes, test, analyst]
     runs-on: ubuntu-latest
     timeout-minutes: 10
