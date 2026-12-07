@@ -84,12 +84,6 @@ export function BottomCta() {
               Agent
             </a>
             <a
-              href="#warehouse"
-              className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
-            >
-              Warehouse
-            </a>
-            <a
               href="#quickstart"
               className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
             >

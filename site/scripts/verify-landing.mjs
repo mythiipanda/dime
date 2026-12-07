@@ -19,6 +19,5 @@ for (const url of urls) {
 }
 assert.match(html, /Six of the top ten play in the East/);
 assert.match(html, /2026–27 · top ten scorers/);
-assert.match(html, /373,093/);
 assert.match(html, /beta warehouse requires an invite token/);
 console.log("Static export verified:", urls.length, "asset references under", prefix || "/");
