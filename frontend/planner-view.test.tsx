@@ -95,6 +95,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
+    const signingHeading = [...host.querySelectorAll("h2")].find((heading) => heading.textContent === "Sign a free agent");
+    assert.ok(signingHeading, "signing workflow is present");
+    assert.ok(Boolean(signingHeading.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "signing workflow precedes the payroll reference grid");
     assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
     assert.ok(host.querySelector('[role="meter"][aria-label*="salary cap"]'), "payroll meters declare the salary-cap reference");
     root.unmount();
