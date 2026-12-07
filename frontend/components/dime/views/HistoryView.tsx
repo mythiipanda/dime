@@ -538,13 +538,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       }
                     }}
                   >
-                    <Search size={12} className="pointer-events-none absolute left-2.5 text-ink-3" aria-hidden="true" />
+                    <Search size={14} className="pointer-events-none absolute left-3 text-ink-3" aria-hidden="true" />
                     <input
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="search players"
                       aria-label="search players"
-                      className="h-7 w-[128px] rounded-full border border-line/60 bg-transparent pl-7 pr-2.5 text-meta text-ink-2 placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+                      className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
                     />
                   </form>
                 </div>
@@ -922,7 +922,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               const categoryLabel = CATEGORIES.find(([id]) => id === category)?.[1] ?? category;
               return (
                 <div>
-                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-baseline gap-1.5 border-b border-line/60 pb-1 text-meta text-ink-3">
+                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_40px] items-baseline gap-2 border-b border-line/60 pb-1 text-meta text-ink-3">
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
                     <span aria-hidden="true" />
@@ -930,10 +930,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     <span className="text-right">z</span>
                   </div>
                   {leaders.rows.map((row) => (
-                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_34px] items-center gap-1.5 py-1.5 text-ui">
+                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_40px] items-center gap-2 py-2 text-ui">
                       <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
                       <span className="flex"><Headshot id={row.player_id} size={22} /></span>
-                      <span className="min-w-0 whitespace-nowrap font-medium text-ink">{row.player}</span>
+                      <span className="min-w-0 truncate font-medium text-ink">{row.player}</span>
                       <span className="text-right tabular-nums font-medium text-ink">{row.value}</span>
                       <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
                     </div>
