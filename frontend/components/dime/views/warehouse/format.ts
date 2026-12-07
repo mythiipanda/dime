@@ -1,0 +1,111 @@
+import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
+
+export const PAGE_SIZE = 25;
+export const PRIORITY_COLUMN_COUNT = 8;
+
+export function fmtRows(n: number) {
+  return n.toLocaleString("en-US");
+}
+
+export function fmtTime(iso: string | null): string {
+  if (!iso) return "Not recorded";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "Not recorded";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
+}
+
+export function fmtDate(iso: string | null): string {
+  if (!iso) return "Not recorded";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "Not recorded";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(ms);
+}
+
+export function fmtCell(value: unknown): string {
+  if (value === null || value === undefined) return "-";
+  if (typeof value === "number") return Number.isInteger(value) ? value.toLocaleString("en-US") : String(Number(value.toPrecision(5)));
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+export function isNumericType(type: string): boolean {
+  return /^(BIGINT|INTEGER|SMALLINT|TINYINT|HUGEINT|DOUBLE|FLOAT|REAL|DECIMAL|NUMERIC|UBIGINT|UINTEGER|USMALLINT|UTINYINT)/i.test(type);
+}
+
+export function tableMatches(table: WarehouseTableSummary, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (table.name.toLowerCase().includes(q)) return true;
+  return table.columns.some(column => `${column.name} ${column.type} ${column.unit ?? ""}`.toLowerCase().includes(q));
+}
+
+export function freshnessLabel(table: WarehouseTableSummary): string {
+  if (table.freshness.state === "recorded") return table.freshness.last_fetch ? fmtDate(table.freshness.last_fetch) : `Through ${table.freshness.data_through}`;
+  if (table.freshness.state === "partial") return "Partial metadata";
+  return "No freshness metadata";
+}
+
+export function coverageText(detail: TableDetail): string {
+  if (!detail.coverage.season_count) return "No season coverage column is recorded.";
+  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season: ${detail.coverage.season_max}`;
+  return `${detail.coverage.season_count} seasons: ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
+}
+
+export const PLAYER_ID_RE = /^player_?id$/i;
+export const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
+export const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
+const ID_RE = /(^id$|_id$)/i;
+const CAMEL_ID_RE = /[a-z]ID$/;
+
+export function isIdColumn(name: string): boolean {
+  return ID_RE.test(name) || CAMEL_ID_RE.test(name);
+}
+
+export const NO_BAR_RE = /(^|_)(id|season|year)$/i;
+
+const UPPER_TOKENS = new Set(["w", "l", "g", "gp", "gs", "pts", "reb", "ast", "stl", "blk", "tov", "to", "pf", "fg", "fga", "fgm", "fg2", "fg2a", "fg2m", "fg3", "fg3a", "fg3m", "ft", "fta", "ftm", "oreb", "dreb", "min", "usg", "ts", "efg", "pie", "ortg", "drtg", "ws", "bpm", "vorp", "per", "id", "nba", "dd", "td"]);
+const LABEL_ALIASES: Record<string, string> = {
+  team_abbreviation: "Team",
+  team_abbrev: "Team",
+  team_abbr: "Team",
+  team_tricode: "Team",
+  player_name: "Player",
+  full_name: "Player",
+};
+
+export function columnLabel(column: WarehouseColumn): string {
+  const alias = LABEL_ALIASES[column.name.toLowerCase()];
+  if (alias) return alias;
+  const tokens = column.name.split(/[_\s]+/).filter(Boolean);
+  const percentish = /^(fraction_0_1|percent|pct)$/i.test(column.unit ?? "") || tokens.some(token => /^(pct|percent)$/i.test(token));
+  const words = tokens.filter(token => !/^(pct|percent)$/i.test(token)).map(token => {
+    const lower = token.toLowerCase();
+    if (UPPER_TOKENS.has(lower) || /^\d/.test(lower)) return lower.toUpperCase();
+    return lower[0].toUpperCase() + lower.slice(1);
+  });
+  const label = words.join(" ");
+  if (percentish) return label ? `${label}%` : "%";
+  return label || column.name;
+}
+
+export function columnFullLabel(column: WarehouseColumn): string {
+  return column.unit ? `${column.name} (${column.unit})` : column.name;
+}
+
+export function columnNumericRange(rows: Record<string, unknown>[], name: string): { max: number; min: number } {
+  let max = 0;
+  let min = Infinity;
+  rows.forEach(row => {
+    const value = row[name];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      max = Math.max(max, Math.abs(value));
+      min = Math.min(min, Math.abs(value));
+    }
+  });
+  return { max, min };
+}
+
+export function unitCount(columns: WarehouseColumn[]): number {
+  return columns.filter(column => column.unit).length;
+}
