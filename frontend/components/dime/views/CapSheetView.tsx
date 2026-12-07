@@ -1099,11 +1099,11 @@ export default function CapSheetView({
             </div>
             <div className="relative">
             <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-              <table className="w-full min-w-[648px] table-fixed border-collapse text-meta sm:min-w-[784px]">
+              <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
-                  <col className={moves.length === 0 ? "w-[160px] sm:w-[208px]" : "w-[160px] sm:w-[184px]"} />
+                  <col className={moves.length === 0 ? "w-[196px] sm:w-[256px]" : "w-[196px] sm:w-[232px]"} />
                   {seasons.map((season) => (
-                    <col key={season} className="w-[84px] sm:w-[96px]" />
+                    <col key={season} className="w-[76px] sm:w-[86px]" />
                   ))}
                 </colgroup>
                 <thead>
@@ -1271,10 +1271,10 @@ export default function CapSheetView({
                             ? payrollPartial(totals)
                             : committedPartial(totals);
                         const amount = (
-                          <span>
-                            {moneyMillions(value)}
+                          <span className="flex flex-col items-end leading-tight">
+                            <span>{moneyMillions(value)}</span>
                             {partial && (
-                              <span className="ml-1 font-sans text-meta font-normal normal-case text-ink-3">
+                              <span className="font-sans text-meta font-normal normal-case text-ink-3">
                                 partial
                               </span>
                             )}
