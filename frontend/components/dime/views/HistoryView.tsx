@@ -119,7 +119,7 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
 
 
 function TinyRatioBar({ ratio, tone = "ink" }: { ratio: number; tone?: "ink" | "accent" }) {
-  return <SharedDataBar value={Math.max(0, Math.min(1, ratio))} domain={[0, 1]} anchor="right" tone={tone} labelPosition="hidden" className="w-full" trackClassName="h-[8px] bg-transparent" barClassName={tone === "accent" ? "bg-accent/30" : "bg-ink/15"} />;
+  return <SharedDataBar value={Math.max(0, Math.min(1, ratio))} domain={[0, 1]} anchor="right" tone={tone} labelPosition="hidden" className="w-full" trackClassName="h-[8px] bg-transparent" barClassName={tone === "accent" ? "bg-ink/30" : "bg-ink/15"} />;
 }
 
 
@@ -635,7 +635,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
                       <EvidenceTd numeric className="relative px-2 py-1 text-ink">
                         {row.pts != null && maxPts > 0 && (
-                          <span className="absolute inset-y-[3px] right-1 bg-accent/15" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
+                          <span className="absolute inset-y-[3px] right-1 bg-ink/10" style={{ width: `${(row.pts / maxPts) * 88}%` }} aria-hidden="true" />
                         )}
                         <span className="relative">{fmt(row.pts)}</span>
                       </EvidenceTd>
