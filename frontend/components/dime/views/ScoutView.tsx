@@ -379,7 +379,7 @@ function lineupTable(lineups: LineupRow[]) {
 }
 
 function shotProfile(zones: ShotZone[], opponent?: string) {
-  const shareColumns = "grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto]";
+  const shareColumns = "grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto] xl:grid-cols-[9rem_minmax(0,1fr)_3.25rem]";
   return (
     <div className="grid gap-y-3">
       <div className={cn("grid items-end gap-x-3", shareColumns)}>
@@ -390,7 +390,7 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
           className="w-full"
         />
         <span className="text-right text-meta font-bold leading-none text-ink-3">Share</span>
-        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Volume</span>
+        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block xl:hidden">Volume</span>
       </div>
       {zones.map((zone) => (
         <div key={zone.zone} className={cn("grid items-center gap-x-3", shareColumns)}>
@@ -408,7 +408,7 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
             ariaLabel={`${zone.zone} shot-frequency share`}
           />
           <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
-          <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
+          <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block xl:hidden">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
         </div>
       ))}
     </div>
@@ -716,14 +716,14 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !factors)}>
                 {factors ? factorsTable(factors, shownTeam, shownOpponent) : null}
               </SectionShell>
+
+              <SectionShell title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
+                {shotProfile(zones, shownOpponent)}
+              </SectionShell>
             </div>
 
             <SectionShell className="xl:col-span-12" title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
               {lineupTable(lineups)}
-            </SectionShell>
-
-            <SectionShell className="xl:col-span-12" title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, zones.length === 0)}>
-              {shotProfile(zones, shownOpponent)}
             </SectionShell>
 
             <SectionShell className="xl:col-span-6" title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
