@@ -583,7 +583,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
         <>
           <div className="mt-4">
             {games.length > 1 && (
-            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Switch game">
               {games.map((m) => {
                 const isActive = m.id === active.id;
                 return (
@@ -592,46 +592,23 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setActiveId(m.id)}
-                    className={`select-none rounded-[10px] p-3 text-left transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
+                    className={`flex select-none items-center gap-1.5 rounded-control px-2.5 py-1.5 text-ui transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
                       isActive
-                        ? "bg-accent/10 outline outline-2 outline-accent"
+                        ? "bg-accent/10 outline outline-1 outline-accent"
                         : "bg-surface shadow-hairline hover:bg-hover"
                     }`}
                   >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-ui font-bold text-ink-2">
-                        <TeamDot abbr={m.away.abbr} />
-                        {m.away.abbr} <span className="font-normal text-ink-3">@</span> {m.home.abbr}
-                        <TeamDot abbr={m.home.abbr} />
-                      </div>
-                      {m.away_score != null && m.home_score != null && (
-                        <span className={` text-ui tabular-nums ${slateState(m) === "live" ? "font-bold text-ink" : "text-ink-2"}`}>
-                          {m.away_score}-{m.home_score}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta tabular-nums text-ink-3">
-                      {slateState(m) === "live" && (
-                        <span className="inline-block size-1.5 rounded-full bg-orange" aria-label="live" />
-                      )}
-                      <span className={`whitespace-nowrap ${slateState(m) === "live" ? "font-bold text-orange" : ""}`}>
-                        {m.time}
-                      </span>
-                      {m.network ? ` · ${m.network}` : ""}
-                    </div>
-                    <div className="mt-1 flex items-baseline justify-between gap-2 text-meta tabular-nums text-ink-3">
-                      <span className="truncate">{m.away.record} · {m.home.record}</span>
-                      {m.away.net_rating !== null && m.home.net_rating !== null && (
-                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-                          <span className="text-ink-3">net</span>
-                          <TeamDot abbr={m.away.abbr} />
-                          {signed(m.away.net_rating)}
-                          <span className="text-ink-3">/</span>
-                          <TeamDot abbr={m.home.abbr} />
-                          {signed(m.home.net_rating)}
-                        </span>
-                      )}
-                    </div>
+                    <TeamDot abbr={m.away.abbr} />
+                    <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{m.away.abbr}</span>
+                    <span className="text-meta text-ink-3">@</span>
+                    <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{m.home.abbr}</span>
+                    <TeamDot abbr={m.home.abbr} />
+                    {slateState(m) === "live" && (
+                      <span className="ml-0.5 inline-block size-1.5 rounded-full bg-orange" aria-label="live" />
+                    )}
+                    <span className={`ml-0.5 whitespace-nowrap text-meta tabular-nums ${slateState(m) === "live" ? "font-bold text-orange" : "text-ink-3"}`}>
+                      {m.time}
+                    </span>
                   </button>
                 );
               })}
