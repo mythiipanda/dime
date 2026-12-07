@@ -263,11 +263,13 @@ function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
       restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
       stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
       if (!checks.length) return null;
-      return <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-control border border-line-soft">
-        {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="flex items-baseline gap-2.5 px-3 py-2">
-          <span aria-hidden="true" className={`size-1.5 shrink-0 self-center rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
-          <span className={`w-[76px] shrink-0 text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>{check.label}</span>
-          <span className="min-w-0 flex-1 text-meta leading-[1.45] text-ink-2">{check.text}</span>
+      return <ul className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft overflow-hidden rounded-control border border-line-soft">
+        {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-3 px-3 py-2">
+          <span className={`flex items-center gap-2 whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
+            <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
+            {check.label}
+          </span>
+          <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
         </li>)}
       </ul>;
     })()}

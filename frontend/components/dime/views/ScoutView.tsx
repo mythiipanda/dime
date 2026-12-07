@@ -536,7 +536,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{shownOpponent} opponent prep</h1>
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Opponent prep · {shownOpponent}</h1>
           {onAsk && data && (
             <button
               type="button"
@@ -633,11 +633,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
                   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex items-center -space-x-1" aria-hidden="true">
+                      <p className="flex items-center gap-1.5 text-ui font-bold text-ink">
                         <TeamColorDot abbrev={edgeTeams.a.abbrev} />
+                        {edgeTeams.a.abbrev}
+                        <span className="font-normal text-ink-3">vs</span>
                         <TeamColorDot abbrev={edgeTeams.b.abbrev} />
-                      </span>
-                      <p className="text-ui font-bold text-ink">{edgeTeams.a.abbrev} <span className="font-normal text-ink-3">vs</span> {edgeTeams.b.abbrev}</p>
+                        {edgeTeams.b.abbrev}
+                      </p>
                       <p className="text-meta tabular-nums text-ink-3">{edgeTeams.a.record} · {edgeTeams.b.record}</p>
                     </div>
                     {edgeGap != null ? (
