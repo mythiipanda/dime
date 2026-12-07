@@ -136,7 +136,7 @@ const CHART_LEGIBILITY = [
   "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
   "[&_figcaption>span:first-of-type]:text-ui [&_figcaption>span:first-of-type]:font-medium [&_figcaption>span:first-of-type]:text-ink",
   "[&_figcaption_span]:text-meta [&_figcaption_span]:text-ink-2",
-  "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:[font-size:12px] [&_.recharts-cartesian-axis-tick_text]:[font-weight:500]",
+  "[&_.recharts-cartesian-axis-tick_text]:fill-ink-2 [&_.recharts-cartesian-axis-tick_text]:text-meta [&_.recharts-cartesian-axis-tick_text]:[font-weight:500]",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
 ].join(" ");
