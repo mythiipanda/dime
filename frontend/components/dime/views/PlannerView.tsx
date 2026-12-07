@@ -20,7 +20,7 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { QuietDetails } from "@/components/ds/QuietDetails";
-import type { DataBarDomain } from "@/components/ds/DataBar";
+import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { playerInitials } from "@/lib/player-initials";
 
 const TEAMS = NBA_TEAM_ABBRS;
@@ -82,10 +82,10 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
 const LINE_TICKS = [
-  { key: "cap" as const, name: "cap", swatch: "bg-accent/65" },
-  { key: "tax" as const, name: "tax", swatch: "bg-orange/65" },
-  { key: "apron1" as const, name: "apron", swatch: "bg-red/55" },
-  { key: "apron2" as const, name: "apron 2", swatch: "bg-red/35" },
+  { key: "cap" as const, name: "cap" },
+  { key: "tax" as const, name: "tax" },
+  { key: "apron1" as const, name: "apron 1" },
+  { key: "apron2" as const, name: "apron 2" },
 ];
 
 function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason; domain: DataBarDomain; team: string }) {
@@ -105,7 +105,7 @@ function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason;
       <span
         className="relative block h-2 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line and ${formatMoney(lines.apron1)} first apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
+        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -120,42 +120,22 @@ function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason;
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className={`absolute inset-y-0 w-[2px] -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-ink-2/70" style={{ left: `${pos(tick.value)}%` }} />
         ))}
         {inkWidth > 0 && (
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
         )}
       </span>
-    </div>
-  );
-}
-
-function CapScaleLegend({ blocks, domain }: { blocks: ProjectionSeason[]; domain: DataBarDomain }) {
-  const rows = blocks.filter((block) => block.lines != null);
-  if (rows.length === 0) return null;
-  const cols = LINE_TICKS.filter((col) => rows.some((block) => Number.isFinite(block.lines?.[col.key])));
-  if (cols.length === 0) return null;
-  return (
-    <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 px-1">
-      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">
-        Shared scale <span className="tabular-nums font-semibold text-ink-2">$0–{formatMoney(domain[1])}</span>
-      </span>
-      {rows.map((block) => (
-        <span key={block.season} className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="text-meta font-semibold text-ink">{block.season}</span>
-          {cols.map((col) => {
-            const value = block.lines?.[col.key];
-            if (value == null || !Number.isFinite(value)) return null;
-            return (
-              <span key={col.key} className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                <span className={`h-2 w-[3px] self-center ${col.swatch}`} aria-hidden="true" />
-                <span className="text-meta uppercase tracking-wide text-ink-3">{col.name}</span>
-                <span className="text-meta tabular-nums font-semibold text-ink-2">{formatMoney(value)}</span>
-              </span>
-            );
-          })}
-        </span>
-      ))}
+      <DataBarScale domain={domain} format={formatMoney} />
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        {ticks.map((tick) => (
+          <span key={tick.key} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span className="h-2 w-[2px] bg-ink-2/70" aria-hidden="true" />
+            <span className="text-meta text-ink-3">{tick.name}</span>
+            <span className="text-meta tabular-nums font-semibold text-ink-2">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -167,7 +147,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
       className="col-span-full flex min-h-8 w-full max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1.5"
       title={disclosures.join("\n") || undefined}
     >
-      <span className="text-meta font-bold uppercase tracking-wide text-ink-3">Beyond coverage</span>
+      <span className="text-meta font-semibold text-ink-3">Beyond coverage</span>
       <span className="flex items-center divide-x divide-line/70">
         {blocks.map((block) => (
           <span key={block.season} className="flex items-baseline gap-2 whitespace-nowrap px-3 tabular-nums first:pl-0 last:pr-0">
@@ -186,11 +166,13 @@ function SeasonSummary({ block, domain, wide, team }: { block: ProjectionSeason;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   return (
     <div className={`rounded-[10px] bg-surface shadow-hairline ${wide ? "px-4 py-3" : "px-3 py-2.5"}`}>
-      <p className="text-meta font-bold uppercase tracking-wide text-ink-3">
-        {block.season}
-        {block.lines_projected ? " · projected" : ""}
-      </p>
-      <p className={`mt-1 font-bold tabular-nums text-ink ${wide ? "font-head text-title tracking-tight" : "text-[17px]"}`}>{formatMoney(block.pay_after)}</p>
+      <div className="flex flex-wrap items-baseline gap-x-2.5">
+        <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+        <h2 className={`font-semibold text-ink-2 ${wide ? "text-ui" : "text-meta"}`}>
+          {block.season}
+          {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
+        </h2>
+      </div>
       <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${violation ? "text-red" : "text-ink-2"}`}>
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
@@ -483,7 +465,7 @@ export default function PlannerView() {
         <>
           {syncFailed && (
             <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
-              <p className="text-ui text-red">The moves below didn&apos;t persist to the shared draft. They project here but won&apos;t survive reload or reach the cap sheet. Retry by removing and re-adding the last move.</p>
+              <p className="text-ui text-red">The moves below didn&apos;t save. They project here but won&apos;t survive reload or reach the cap sheet. Remove and re-add the last move to try again.</p>
             </div>
           )}
 
@@ -505,11 +487,9 @@ export default function PlannerView() {
               <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
             )}
           </div>
-          <CapScaleLegend blocks={projection.seasons} domain={payrollScaleDomain} />
 
           {editing && (
-            <div className="mt-3 rounded-control bg-surface px-4 py-1.5 shadow-hairline">
-              <QuietDetails label={<span className="text-ui">Sign a free agent</span>} className="mt-0">
+            <QuietDetails label={<span className="text-ui">Sign a free agent</span>}>
               <div className="grid gap-3 pb-2 pt-1 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
                 <label className="min-w-0">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
@@ -537,8 +517,7 @@ export default function PlannerView() {
                   Add signing
                 </Button>
               </div>
-              </QuietDetails>
-            </div>
+            </QuietDetails>
           )}
 
           <div className="mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
@@ -601,7 +580,7 @@ export default function PlannerView() {
                 {grid.rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-ink-3">
-                      No contract data in the warehouse for {team}.
+                      No contract data is available for {team}.
                     </td>
                   </tr>
                 )}
@@ -672,10 +651,10 @@ export default function PlannerView() {
                     onCopy={copyShare}
                     note={
                       <>
-                        Snapshot link minted. Recipients see those moves evaluated live.
+                        Recipients see these moves projected when they open the link.
                         {JSON.stringify(moves) !== JSON.stringify(share.moves)
-                          ? " The scenario has changed since this link was minted. The link still holds the earlier moves; use Share updated for a new link."
-                          : " Editing the scenario here won't change it; share again for a new link."}
+                          ? " This link keeps the earlier moves. Share again for a new link."
+                          : " Later edits here are not included."}
                       </>
                     }
                   />
