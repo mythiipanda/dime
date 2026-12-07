@@ -100,6 +100,13 @@ function MoneyWithOption({
   salary: number | null | undefined;
   option?: string | null;
 }) {
+  if (salary == null) {
+    return (
+      <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
+        <span className="text-meta leading-5 text-ink-3 opacity-50">–</span>
+      </span>
+    );
+  }
   return (
     <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{moneyMillions(salary)}</span>
@@ -1000,7 +1007,7 @@ export default function CapSheetView({
                               key={season}
                               className="border-b border-line-soft px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
                             >
-                              <span className="inline-block w-full text-right">-</span>
+                              <span className="inline-block w-full text-right text-meta leading-5 opacity-50">–</span>
                             </td>
                           );
                         const decision = optionDecision(player, year.season);
