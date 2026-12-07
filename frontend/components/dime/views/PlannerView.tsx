@@ -92,10 +92,10 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
   const overCap = block.pay_after > lines.cap;
   const inkWidth = overCap ? capPos : payPos;
   const ticks = [
-    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent", text: "text-accent" },
-    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange", text: "text-orange" },
-    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red", text: "text-red" },
-    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/60", text: "text-red" },
+    { key: "cap", value: lines.cap, name: "cap", swatch: "bg-accent/65", text: "text-accent" },
+    { key: "tax", value: lines.tax, name: "tax", swatch: "bg-orange/65", text: "text-orange" },
+    { key: "apron1", value: lines.apron1, name: "apron", swatch: "bg-red/55", text: "text-red" },
+    { key: "apron2", value: lines.apron2, name: "apron 2", swatch: "bg-red/35", text: "text-red" },
   ]
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
@@ -109,10 +109,10 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
-        {inkWidth > 0 && <span className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${inkWidth}%` }} />}
-        {overCap && payPos > capPos && <span className="absolute inset-y-0 bg-red" style={{ left: `${capPos}%`, width: `${payPos - capPos}%` }} />}
+        {inkWidth > 0 && <span className="absolute inset-y-0 left-0 bg-ink-3/80" style={{ width: `${inkWidth}%` }} />}
+        {overCap && payPos > capPos && <span className="absolute inset-y-0 bg-red/40" style={{ left: `${capPos}%`, width: `${payPos - capPos}%` }} />}
         {ticks.map((tick) => (
-          <span key={tick.key} className={`absolute -inset-y-0.5 w-[2px] -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className={`absolute inset-y-0 w-px -translate-x-1/2 ${tick.swatch}`} style={{ left: `${pos(tick.value)}%` }} />
         ))}
       </span>
       <span aria-hidden className="mt-1.5 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
