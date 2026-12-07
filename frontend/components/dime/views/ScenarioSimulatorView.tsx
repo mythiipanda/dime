@@ -161,10 +161,10 @@ function seasonThresholdText(season: ProjectionSeason, threshold: number | null 
   return seasonThresholdWords(season, threshold)?.text ?? "–";
 }
 
-function seasonThresholdTone(season: ProjectionSeason, threshold: number | null | undefined): string {
+function seasonThresholdTone(season: ProjectionSeason, threshold: number | null | undefined, overTone = "text-ink"): string {
   const words = seasonThresholdWords(season, threshold);
   if (!words) return "text-ink-3";
-  return words.over ? "text-red" : "text-ink";
+  return words.over ? overTone : "text-ink";
 }
 
 function seasonLinesLabel(season: ProjectionSeason): string {
@@ -222,10 +222,10 @@ function projectionSeasonNotices(season: ProjectionSeason, index: number): Seaso
 function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
   const metrics: ProjectionMetric[] = [
     { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
-    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : season.cap_room < 0 ? "text-red" : "text-ink" },
+    { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink" },
     { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax), lineDependent: true },
-    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1), lineDependent: true },
-    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2), lineDependent: true },
+    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange"), lineDependent: true },
+    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange"), lineDependent: true },
     { label: "Roster slots", value: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? String(season.roster_after) : "–", tone: season => typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? "text-ink" : "text-ink-3" },
   ];
   const uncoveredSeasons = seasons.filter(season => !season.lines);
@@ -352,7 +352,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       </h3>
       <span className="flex shrink-0 items-center gap-2 pt-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
-        <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.className}`}>{badge.label}</span>
+        <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.label === "needs attention" && redCount === 0 ? "bg-orange-tint text-orange" : badge.className}`}>{badge.label}</span>
       </span>
     </div>
     {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-line-soft bg-inset px-3 py-2.5">
@@ -665,7 +665,7 @@ export default function ScenarioSimulatorView() {
             <Button variant="ghost" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
-        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-control bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className={`tabular-nums ${baseTax.over ? "text-red" : ""}`}>{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-red" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
+        {!moves.length ? <Panel title="Baseline cap position"><div className="rounded-control bg-inset px-3 py-3"><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
         {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}
