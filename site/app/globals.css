@@ -1,0 +1,308 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root,
+.dark {
+  --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --page: #0a0a09;
+  --canvas: #0f0f0e;
+  --surface: #141413;
+  --bezel: #191917;
+  --inset: #0d0d0c;
+  --hover: #1d1c1a;
+  --field: #151513;
+
+  --ink: #f4f3ee;
+  --ink-2: #a09e97;
+  --ink-3: #6c6a64;
+
+  --line: rgba(244, 243, 238, 0.085);
+  --line-strong: rgba(244, 243, 238, 0.15);
+  --scroll-thumb: rgba(244, 243, 238, 0.14);
+  --scroll-thumb-hover: rgba(244, 243, 238, 0.28);
+
+  --accent: #3b82f6;
+  --accent-ink: #93c5fd;
+  --accent-tint: rgba(59, 130, 246, 0.16);
+
+  --green: #4ade80;
+  --red: #f87171;
+
+  --shadow-window: 0 36px 96px -28px rgba(0, 0, 0, 0.9), 0 10px 28px -12px rgba(0, 0, 0, 0.65);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --background: #0a0a09;
+  --foreground: #f4f3ee;
+  --card: #141413;
+  --card-foreground: #f4f3ee;
+  --popover: #141413;
+  --popover-foreground: #f4f3ee;
+  --primary: #f4f3ee;
+  --primary-foreground: #0a0a09;
+  --secondary: #191917;
+  --secondary-foreground: #f4f3ee;
+  --muted: #141413;
+  --muted-foreground: #a09e97;
+  --accent-foreground: #f4f3ee;
+  --destructive: #f87171;
+  --border: rgba(244, 243, 238, 0.09);
+  --border-strong: rgba(244, 243, 238, 0.16);
+  --input: rgba(244, 243, 238, 0.14);
+  --ring: #f4f3ee;
+  --radius: 0.5rem;
+  --neon: oklch(80% 0.22 145);
+  --success: #4ade80;
+  --warning: oklch(78% 0.18 75);
+  --glass-bg: rgb(20 20 19 / 0.72);
+  --glass-border: rgb(244 243 238 / 0.09);
+  --glass-strong-bg: rgb(20 20 19 / 0.88);
+  --glass-thin-bg: rgb(16 16 15 / 0.6);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-hover: var(--hover);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-tint: var(--accent-tint);
+  --color-green: var(--green);
+  --color-red: var(--red);
+
+  --font-serif: var(--font-serif);
+  --font-display: var(--font-head);
+  --font-sans: var(--font-ui);
+  --font-heading: var(--font-head);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-neon: var(--neon);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-glass-thin-bg: var(--glass-thin-bg);
+  --color-glass-strong-bg: var(--glass-strong-bg);
+  --color-glass-border: var(--glass-border);
+  --color-glass-bg: var(--glass-bg);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 64px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--page);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+h1,
+h2 {
+  font-family: var(--font-serif);
+  text-wrap: balance;
+}
+
+h3,
+h4 {
+  font-family: var(--font-head);
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+pre,
+code,
+kbd,
+samp {
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(244, 243, 238, 0.18);
+  color: var(--ink);
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: transparent;
+}
+
+:hover::-webkit-scrollbar-thumb,
+:focus-within::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+:where(.overflow-auto, .overflow-x-auto) {
+  overscroll-behavior-inline: contain;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  *:hover,
+  *:focus-within {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: auto;
+}
+
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.editorial-backdrop {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 70% at 15% 0%, rgba(168, 178, 184, 0.16) 0%, transparent 58%),
+    radial-gradient(ellipse 75% 65% at 88% 15%, rgba(124, 134, 138, 0.12) 0%, transparent 60%),
+    linear-gradient(155deg, #25292b 0%, #17191a 46%, #111211 100%);
+  border: 1px solid rgba(244, 243, 238, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(244, 243, 238, 0.14),
+    0 32px 84px -28px rgba(0, 0, 0, 0.88);
+}
+
+.editorial-backdrop-slate {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 85% 65% at 12% 0%, rgba(140, 158, 165, 0.18) 0%, transparent 62%),
+    linear-gradient(165deg, #212729 0%, #141718 52%, #0f1010 100%);
+  border: 1px solid rgba(244, 243, 238, 0.09);
+  box-shadow: inset 0 1px 0 rgba(244, 243, 238, 0.12);
+}
+
+.editorial-backdrop-bronze {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 85% 65% at 88% 0%, rgba(176, 156, 126, 0.17) 0%, transparent 62%),
+    linear-gradient(165deg, #26221c 0%, #161412 52%, #0f0f0e 100%);
+  border: 1px solid rgba(244, 243, 238, 0.09);
+  box-shadow: inset 0 1px 0 rgba(244, 243, 238, 0.12);
+}
+
+.editorial-backdrop::after,
+.editorial-backdrop-slate::after,
+.editorial-backdrop-bronze::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.product-window {
+  position: relative;
+  z-index: 1;
+  border: 1px solid rgba(244, 243, 238, 0.11);
+  box-shadow:
+    0 28px 72px -18px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.dime-sql .shiki span {
+  filter: saturate(0.35) brightness(1.04);
+}
