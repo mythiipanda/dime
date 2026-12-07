@@ -171,7 +171,7 @@ function warehouseRevisionLabel(value: string): string {
 }
 
 export function artifactFreshness(provenance?: DimeProvenance): { label: string; title: string } {
-  if (!provenance) return { label: "freshness undeclared", title: "Freshness was not declared by the source" };
+  if (!provenance) return { label: "Source freshness not tracked", title: "The source does not report how fresh this data is" };
   const asOfValues = provenanceValues(provenance, "asOf");
   const warehouseValues = provenanceValues(provenance, "warehouseId");
   const parts: string[] = [];
@@ -186,7 +186,7 @@ export function artifactFreshness(provenance?: DimeProvenance): { label: string;
     parts.push(`warehouse ${value}`);
     titleParts.push(`Warehouse: ${warehouseValues.join(", ")}`);
   }
-  if (parts.length === 0) return { label: "freshness undeclared", title: "Freshness was not declared by the source" };
+  if (parts.length === 0) return { label: "Source freshness not tracked", title: "The source does not report how fresh this data is" };
   return { label: parts.join(" · "), title: titleParts.join("\n") };
 }
 

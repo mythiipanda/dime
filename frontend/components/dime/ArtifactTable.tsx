@@ -174,7 +174,10 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (i !== primaryNumericCol) return null;
     const range = rangeByColumn[i];
     if (!range || !columns[i]?.numeric) return null;
-    if (range.min >= 0) return value / range.max;
+    if (range.min >= 0) {
+      if (range.max > 0 && range.min / range.max > 0.6) return null;
+      return value / range.max;
+    }
     return (value - range.min) / (range.max - range.min);
   };
 
