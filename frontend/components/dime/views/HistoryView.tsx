@@ -117,8 +117,8 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
 }
 
 
-function FadeScrollRegion({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
-  return <ScrollRegion label={label} className={className}>{children}</ScrollRegion>;
+function FadeScrollRegion({ label, className, fade, children }: { label: string; className?: string; fade?: "down" | "both"; children: React.ReactNode }) {
+  return <ScrollRegion label={label} className={className} fade={fade}>{children}</ScrollRegion>;
 }
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
@@ -571,7 +571,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
                         xLabels={sharedSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
-                        height={264}
+                        height={208}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -581,7 +581,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: raptorRows.map((s) => (s.raptor != null ? Math.round(s.raptor * 10) / 10 : null)) }]}
                           xLabels={raptorRows.map((s) => compactSeasonLabel(s.season))}
                           title="impact trajectory"
-                          height={264}
+                          height={208}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
@@ -597,7 +597,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
-            <FadeScrollRegion label={`${player} career season table`} className="mt-1.5 max-h-[340px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <FadeScrollRegion label={`${player} career season table`} fade="both" className="mt-1.5 max-h-[252px] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
