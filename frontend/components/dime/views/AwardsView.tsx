@@ -225,20 +225,13 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
 
 function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
+  const parts = [
+    candidate.case_for ? compactCaseFor(candidate.case_for) : "",
+    candidate.case_against ? compactCaseAgainst(candidate.case_against) : "",
+  ].filter(Boolean);
   return (
-    <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 text-meta leading-4 text-ink-2 ${className}`}>
-      {candidate.case_for ? (
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="w-11 shrink-0 font-bold text-ink-3">For</span>
-          <span className="min-w-0 whitespace-normal">{compactCaseFor(candidate.case_for)}</span>
-        </span>
-      ) : null}
-      {candidate.case_against ? (
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="w-11 shrink-0 font-bold text-ink-3">Against</span>
-          <span className="min-w-0 whitespace-normal">{compactCaseAgainst(candidate.case_against)}</span>
-        </span>
-      ) : null}
+    <div className={`mt-0.5 min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
+      {parts.join(" · ")}
     </div>
   );
 }
