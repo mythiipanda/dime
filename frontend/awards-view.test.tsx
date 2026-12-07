@@ -136,8 +136,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const runnerUpRow = playerLine.parentElement?.parentElement;
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
-    const scaleText = leaderRow.querySelector('[role="meter"]')?.parentElement?.parentElement?.textContent ?? "";
-    assert.ok(scaleText.includes("1.11") && scaleText.includes("1.42"), "the leader projection bar carries the candidate-range scale endpoints");
+    const scaleAnnotation = host.querySelector('[aria-label^="Projection scale"]');
+    assert.ok(scaleAnnotation, "the projection column carries one shared scale annotation in its header");
+    const scaleText = scaleAnnotation?.textContent ?? "";
+    assert.ok(scaleText.includes("0.00") && scaleText.includes("1.42"), "the shared projection scale spans the zero-baseline domain endpoints");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
