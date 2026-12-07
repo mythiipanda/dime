@@ -65,6 +65,7 @@ export function VerdictBanner({
         </div>
       )}
       {check.state === "ok" && (
+        <div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
           <span
             className={`rounded px-2 py-0.5 text-body font-bold ${
@@ -92,15 +93,19 @@ export function VerdictBanner({
               {issue}
             </span>
           ))}
-          <span className="ml-auto text-ink-3">
+        </div>
+        {(check.rows.disclaimer || check.rows.salary_date) && (
+          <div className="mt-1.5 border-t border-line pt-1.5 text-meta leading-relaxed text-ink-3">
             {check.rows.disclaimer}
             {check.rows.salary_date
               ? ` · salaries as of ${check.rows.salary_date.slice(0, 10)}`
               : ""}
-          </span>
+          </div>
+        )}
         </div>
       )}
       {check.state === "ok-legs" && (
+        <div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta">
           <span
             className={`rounded px-2 py-0.5 text-body font-bold ${
@@ -132,14 +137,15 @@ export function VerdictBanner({
               {issue}
             </span>
           ))}
-          {(check.disclaimer || check.salary_date) && (
-            <span className="ml-auto text-ink-3">
-              {check.disclaimer ?? ""}
-              {check.salary_date
-                ? ` · salaries as of ${check.salary_date.slice(0, 10)}`
-                : ""}
-            </span>
-          )}
+        </div>
+        {(check.disclaimer || check.salary_date) && (
+          <div className="mt-1.5 border-t border-line pt-1.5 text-meta leading-relaxed text-ink-3">
+            {check.disclaimer ?? ""}
+            {check.salary_date
+              ? ` · salaries as of ${check.salary_date.slice(0, 10)}`
+              : ""}
+          </div>
+        )}
         </div>
       )}
       {verdictDrift && snapshot && (
