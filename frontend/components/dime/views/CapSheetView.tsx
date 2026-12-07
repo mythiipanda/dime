@@ -108,12 +108,12 @@ function MoneyWithOption({
     );
   }
   return (
-    <span className="relative inline-flex w-full items-baseline justify-end whitespace-nowrap">
+    <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{moneyMillions(salary)}</span>
       {option?.[0] && (
         <span
           title={`${option} option`}
-          className="absolute left-full top-0 ml-0.5 text-[9px] font-bold uppercase leading-none text-ink-3"
+          className="ml-1 text-meta font-bold uppercase text-ink-3"
         >
           {option[0]}
         </span>
@@ -456,6 +456,13 @@ export default function CapSheetView({
   const unavailableTypeCount = useMemo(() => {
     if (!sheet?.players?.length) return 0;
     return sheet.players.filter((p) => contractTypeLine(p.contract_type) === null).length;
+  }, [sheet]);
+
+  const hasOptionMarkers = useMemo(() => {
+    if (!sheet?.players?.length) return false;
+    return sheet.players.some((p) =>
+      p.years.some((y) => y.option != null && y.salary != null),
+    );
   }, [sheet]);
 
   function optionToggled(player: CapPlayer, season: string) {
@@ -1181,6 +1188,11 @@ export default function CapSheetView({
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
+              {hasOptionMarkers && (
+                <p className="mt-1">
+                  Salary markers: <span className="font-bold uppercase">P</span> player option · <span className="font-bold uppercase">T</span> team option.
+                </p>
+              )}
               {unavailableTypeCount > 0 && (
                 <p className="mt-1">
                   Contract type unavailable for {unavailableTypeCount}{" "}
