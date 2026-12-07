@@ -71,7 +71,8 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.ok(m.host.textContent?.includes("Stephen Curry"));
     assert.ok(m.host.textContent?.includes("25.5"));
     assert.match(m.host.querySelector("thead th")!.textContent!, /Best in column/);
-    assert.match(m.host.querySelector("tbody th")!.textContent!, /SC/);
+    assert.ok(m.host.querySelector('tbody th img[src*="cdn.nba.com/headshots"]'));
+    assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
     const fill = requests.find((r) => r.path.endsWith("/fill"))!;
     assert.deepEqual(fill.body.player_ids, [201939, 203999]);
