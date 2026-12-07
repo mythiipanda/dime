@@ -2,7 +2,7 @@
 // beui.dev/components/agents/code-block
 
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
-import { Check, Copy, FileCode2, LoaderCircle } from "lucide-react";
+import { Check, Copy, FileCode2, LoaderCircle, X } from "lucide-react";
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -23,6 +23,7 @@ export const codeBlockMessages = {
   ready: "Ready",
   copy: "Copy code",
   copied: "Copied",
+  copyFailed: "Copy failed. Try again",
 };
 
 export type CodeBlockMessages = typeof codeBlockMessages;
@@ -73,10 +74,33 @@ export function CodeBlock({
   className,
   labels,
 }: CodeBlockProps) {
+  const codeBlockContent = useCodeBlockContent({
+    code, language, filename,
+    status, showLineNumbers, highlightLines,
+    maxHeight, wrap, copyable,
+    onCopy, className, labels,
+  });
+  return <CodeBlockView {...codeBlockContent} />;
+}
+
+function useCodeBlockContent({
+  code,
+  language = "typescript",
+  filename,
+  status = "complete",
+  showLineNumbers = true,
+  highlightLines = NO_LINES,
+  maxHeight = 280,
+  wrap = false,
+  copyable = true,
+  onCopy,
+  className,
+  labels,
+}: CodeBlockProps) {
   const t = useMessages("codeBlock", codeBlockMessages, labels);
   const reduce = useReducedMotion() ?? false;
   const viewportRef = useRef<HTMLDivElement>(null);
-  const { copied, copy: handleCopy } = useCopy({ text: code, onCopy });
+  const { copied, state: copyState, copy: handleCopy } = useCopy({ text: code, onCopy });
   const streaming = status === "streaming";
   const tokens = useAgentCodeTokens(code, language);
   const highlighted = useMemo(
@@ -89,7 +113,6 @@ export function CodeBlock({
     offset += content.length + 1;
     return line;
   });
-
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || !streaming) return;
@@ -107,7 +130,26 @@ export function CodeBlock({
     });
     return () => cancelAnimationFrame(frame);
   });
+  return {
+    language, filename, status,
+    showLineNumbers, maxHeight, wrap,
+    copyable, onCopy, className,
+    t, reduce, viewportRef,
+    copied, copyState, handleCopy, streaming,
+    tokens, highlighted, lines,
+  };
+}
 
+function CodeBlockView(state: ReturnType<typeof useCodeBlockContent>) {
+  const {
+    language, filename, status,
+    showLineNumbers, maxHeight, wrap,
+    copyable, onCopy, className,
+    t, reduce, viewportRef,
+    copied, copyState, handleCopy, streaming,
+    tokens, highlighted, lines,
+  } = state;
+  const copyLabel = copyState === "error" ? t("copyFailed") : copied ? t("copied") : t("copy");
   return (
     <div
       data-state={status}
@@ -154,17 +196,19 @@ export function CodeBlock({
           <span className="ml-auto" />
         )}
         {copyable || onCopy ? (
-          <Tooltip content={copied ? t("copied") : t("copy")} side="top">
+          <Tooltip content={copyLabel} side="top">
             <motion.button
               type="button"
-              aria-label={copied ? t("copied") : t("copy")}
+              aria-label={copyLabel}
               onClick={handleCopy}
               whileTap={reduce ? undefined : { scale: 0.95 }}
               transition={SPRING_PRESS}
               className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <IconSwap id={copied ? "copied" : "copy"}>
-                {copied ? (
+              <IconSwap id={copyState}>
+                {copyState === "error" ? (
+                  <X className="size-3.5" />
+                ) : copied ? (
                   <Check className="size-3.5" />
                 ) : (
                   <Copy className="size-3.5" />
@@ -197,7 +241,7 @@ export function CodeBlock({
                     // Tint plus a 2px edge, like changed lines in File Diff:
                     // a tint alone melts into the panel.
                     highlighted.has(lineNumber) &&
-                      "bg-blue-500/10 shadow-[inset_2px_0_0_var(--color-blue-500)]",
+                    "bg-blue-500/10 shadow-[inset_2px_0_0_var(--color-blue-500)]",
                   )}
                 >
                   {showLineNumbers ? (

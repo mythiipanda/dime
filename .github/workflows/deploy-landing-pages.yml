@@ -2,7 +2,7 @@ name: Deploy landing to Pages
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
     paths:
       - "site/**"
       - ".github/workflows/deploy-landing-pages.yml"
@@ -18,11 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,16 +27,25 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
+      - uses: actions/configure-pages@v5
       - run: npm ci --prefix site
       - run: npm run build --prefix site
         env:
           BASE_PATH: /dime
       - run: |
-          cp -r site/out dist
-          touch dist/.nojekyll
-          node site/scripts/verify-landing.mjs dist /dime
+          touch site/out/.nojekyll
+          find site/out -type d -exec chmod 755 {} +
+          find site/out -type f -exec chmod 644 {} +
+          node site/scripts/verify-landing.mjs site/out /dime
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site/out
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4

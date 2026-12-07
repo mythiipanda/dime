@@ -11,14 +11,14 @@ export default function HomePage() {
     <div id="top" className="min-h-screen bg-page text-ink">
       <a
         href="#main"
-        className="fixed top-3 left-3 z-50 inline-flex min-h-11 -translate-y-24 items-center rounded-md bg-ink px-3 text-xs font-medium text-page focus:translate-y-0 focus:outline-2 focus:outline-offset-2 focus:outline-ink"
+        className="fixed top-3 left-3 z-50 inline-flex min-h-11 -translate-y-24 items-center rounded-full bg-ink px-4 text-sm font-medium text-page focus:translate-y-0 focus:outline-2 focus:outline-offset-2 focus:outline-ink"
       >
         Skip to content
       </a>
 
       <SiteNav />
 
-      <main id="main" className="pt-16">
+      <main id="main" tabIndex={-1} className="pt-16 focus:outline-none">
         <section className="pt-10 pb-16 sm:pt-16 sm:pb-24">
           <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
             <div className="grid items-end gap-6 lg:grid-cols-12">

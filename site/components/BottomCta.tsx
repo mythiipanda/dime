@@ -10,14 +10,14 @@ const REPO_URL = "https://github.com/mythiipanda/dime";
 const CLONE_CMD = "gh repo clone mythiipanda/dime";
 
 export function BottomCta() {
-  const { copied, copy } = useCopy({ text: CLONE_CMD });
+  const { state, copy } = useCopy({ text: CLONE_CMD });
 
   return (
     <MotionConfig reducedMotion="user">
       <section id="quickstart" className="border-t border-line py-20 sm:py-24">
         <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
           <div className="editorial-backdrop-bronze rounded-2xl px-6 py-10 sm:px-8 sm:py-12">
-            <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12 lg:gap-6">
+            <div className="relative z-10 grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-6">
               <div className="lg:col-span-6">
                 <h2 className="font-serif text-4xl font-normal leading-[1.06] tracking-[-0.025em] text-ink sm:text-[48px]">
                   Run Dime on your machine
@@ -29,17 +29,20 @@ export function BottomCta() {
                 <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions →</a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 lg:col-span-6 lg:justify-end">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:col-span-6 lg:justify-end">
                 <StatefulButton
-                  state={copied ? "success" : "idle"}
+                  state={state}
                   onClick={copy}
+                  aria-label="Copy repository clone command"
                   variant="secondary"
                   size="md"
                   icon={<Copy className="h-3.5 w-3.5" />}
                   successText="Copied"
+                  errorText="Copy failed — retry"
                   className="h-11 rounded-full border border-line-strong bg-canvas px-4 font-mono text-xs text-ink"
                 >
-                  <span className="text-ink-3">$</span> {CLONE_CMD}
+                  <span className="min-[360px]:hidden">Copy clone command</span>
+                  <span className="hidden min-[360px]:inline"><span className="text-ink-3">$</span> {CLONE_CMD}</span>
                 </StatefulButton>
                 <ButtonLink
                   href={REPO_URL}

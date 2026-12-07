@@ -1,10 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/newsreader";
-import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
 import { AgentationOverlay } from "../components/AgentationOverlay";
 import { publicAsset } from "@/lib/public-asset";
+
+export const viewport: Viewport = {
+  themeColor: "#0a0a09",
+  colorScheme: "dark",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),

@@ -228,6 +228,23 @@ export function TabsList({
 }: {
   wrapperClassName?: string;
 } & HTMLAttributes<HTMLDivElement>) {
+  const tabsMeasurements = useTabsMeasurements({
+    children, className, wrapperClassName,
+    onKeyDown, ...props,
+  });
+  const tabsSelectionLayout = useTabsSelectionLayout(tabsMeasurements);
+  return <TabsListView {...tabsSelectionLayout} />;
+}
+
+function useTabsMeasurements({
+  children,
+  className,
+  wrapperClassName,
+  onKeyDown,
+  ...props
+}: {
+  wrapperClassName?: string;
+} & HTMLAttributes<HTMLDivElement>) {
   const { variant, value, icons, track, placed, setPlaced, t } = useTabs();
   const reduce = useReducedMotion();
   const tracked = icons === "selected" && variant !== "underline";
@@ -236,7 +253,6 @@ export function TabsList({
   const listRef = useRef<HTMLDivElement>(null);
   const viewportId = useId();
   const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
-
   const measure = useCallback(() => {
     const root = rootRef.current;
     const viewport = viewportRef.current;
@@ -250,7 +266,6 @@ export function TabsList({
     const next = { overflow, left: fromLeft > 1, right: fromLeft < max - 1 };
     setEdges((previous) => previous.overflow === next.overflow && previous.left === next.left && previous.right === next.right ? previous : next);
   }, []);
-
   const reveal = useCallback((tab: HTMLElement | null) => {
     const viewport = viewportRef.current;
     if (!viewport || !tab) return;
@@ -266,7 +281,6 @@ export function TabsList({
     // Scroll only this viewport; scrollIntoView can also move the whole page.
     if (delta) viewport.scrollBy({ left: delta, behavior: reduce ? "instant" : "smooth" });
   }, [reduce]);
-
   useLayoutEffect(() => {
     const root = rootRef.current;
     const viewport = viewportRef.current;
@@ -287,7 +301,6 @@ export function TabsList({
       viewport.removeEventListener("scroll", measure);
     };
   }, [measure, reveal]);
-
   useLayoutEffect(() => {
     // Children may change without a resize; controlled selection must also reveal.
     void children;
@@ -296,7 +309,6 @@ export function TabsList({
     measure();
     reveal(listRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? null);
   }, [children, value, edges.overflow, measure, reveal]);
-
   useLayoutEffect(() => {
     // With icons="selected" the chosen tab grows as its icon opens and the
     // last one shrinks. A layout animation measures the tabs mid-change, so
@@ -344,7 +356,25 @@ export function TabsList({
     for (const tab of list.querySelectorAll('[role="tab"]')) if (tab.parentElement) observer.observe(tab.parentElement);
     return () => observer.disconnect();
   }, [tracked, value, children, reduce, track, setPlaced]);
+  return {
+    children, className, wrapperClassName,
+    onKeyDown, props, variant,
+    value, placed, t,
+    reduce, tracked, rootRef,
+    viewportRef, listRef, viewportId,
+    edges, reveal,
+  };
+}
 
+function useTabsSelectionLayout(state: ReturnType<typeof useTabsMeasurements>) {
+  const {
+    children, className, wrapperClassName,
+    onKeyDown, props, variant,
+    value, placed, t,
+    reduce, tracked, rootRef,
+    viewportRef, listRef, viewportId,
+    edges, reveal,
+  } = state;
   useLayoutEffect(() => {
     if (variant === "underline") return;
     const list = listRef.current;
@@ -400,9 +430,6 @@ export function TabsList({
       cancelFrame(syncClips);
     };
   }, [value, children, variant, reduce, placed]);
-
-  // Arrow keys move along the list and select as focus arrives, wrapping at
-  // the ends; Home and End jump to the first and last enabled tab.
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -431,14 +458,31 @@ export function TabsList({
     next.focus();
     next.click();
   };
-
   const scroll = (direction: number) => {
     const viewport = viewportRef.current;
     if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth * 0.8, behavior: reduce ? "instant" : "smooth" });
   };
   const controlClass = "absolute inset-y-0 z-20 inline-flex w-9 items-center justify-center text-foreground transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0";
   const surfaceClass = variant === "pill" ? "rounded-full bg-card" : variant === "segment" ? "rounded-full bg-card" : "";
+  return {
+    children, className, wrapperClassName,
+    props, variant, t,
+    tracked, rootRef, viewportRef,
+    listRef, viewportId, edges,
+    reveal, onListKeyDown, scroll,
+    controlClass, surfaceClass,
+  };
+}
 
+function TabsListView(state: ReturnType<typeof useTabsSelectionLayout>) {
+  const {
+    children, className, wrapperClassName,
+    props, variant, t,
+    tracked, rootRef, viewportRef,
+    listRef, viewportId, edges,
+    reveal, onListKeyDown, scroll,
+    controlClass, surfaceClass,
+  } = state;
   return (
     <div ref={rootRef} className={cn("relative isolate flex w-full max-w-full min-w-0 items-center", edges.overflow && surfaceClass, wrapperClassName)}>
       {edges.overflow && (
@@ -527,6 +571,28 @@ export function TabsTrigger({
   icon?: ReactNode;
   indicatorClassName?: string;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value">) {
+  const tabsTriggerState = useTabsTriggerState({
+    value, icon, children,
+    className, indicatorClassName, onClick,
+    ...props,
+  });
+  return <TabsTriggerView {...tabsTriggerState} />;
+}
+
+function useTabsTriggerState({
+  value,
+  icon,
+  children,
+  className,
+  indicatorClassName,
+  onClick,
+  ...props
+}: {
+  value: string;
+  /** An icon before the label, such as a Lucide icon element. */
+  icon?: ReactNode;
+  indicatorClassName?: string;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value">) {
   const {
     value: current,
     setValue,
@@ -561,9 +627,24 @@ export function TabsTrigger({
   ) : (
     children
   );
-  // React owns the initial mask only; TabsList synchronizes subsequent masks.
   const [initialClip] = useState(() => active ? "inset(0)" : "inset(0 100% 0 0)");
+  return {
+    value, className, indicatorClassName,
+    onClick, props, setValue,
+    layoutId, variant, icons,
+    track, placed, active,
+    a11y, content, initialClip,
+  };
+}
 
+function TabsTriggerView(state: ReturnType<typeof useTabsTriggerState>) {
+  const {
+    value, className, indicatorClassName,
+    onClick, props, setValue,
+    layoutId, variant, icons,
+    track, placed, active,
+    a11y, content, initialClip,
+  } = state;
   if (variant === "underline") {
     return (
       <button
@@ -587,24 +668,19 @@ export function TabsTrigger({
       >
         {content}
         {active ? (
-        <motion.span
-          layoutId={layoutId}
-          layout
-          className={cn(
-            "absolute bottom-0 left-0 right-0 h-px bg-primary",
-            indicatorClassName,
-          )}
-        />
+          <motion.span
+            layoutId={layoutId}
+            layout
+            className={cn(
+              "absolute bottom-0 left-0 right-0 h-px bg-primary",
+              indicatorClassName,
+            )}
+          />
         ) : null}
       </button>
     );
   }
-
-  // Tracked pills are placed in the list, so this wrapper must not be their
-  // containing block. Server HTML can't measure, so until the first
-  // measurement the pill fills the selected tab with CSS, like the others.
   const tracked = icons === "selected" && placed;
-
   return (
     <div className={cn("shrink-0", !tracked && "relative")}>
       {/* Distinct keys: reused across the swap, the CSS pill's leftover
