@@ -212,6 +212,11 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
+function axisTickLabel(key: keyof SeasonLine, value: number) {
+  if (key.endsWith("_pct")) return `${Math.round(value * 100)}%`;
+  return `${value}`;
+}
+
 function PairedMetricBars({
   entries,
   domain,
@@ -219,6 +224,7 @@ function PairedMetricBars({
   leaderIndex,
   tied,
   emphasis,
+  metricKey,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
@@ -226,6 +232,7 @@ function PairedMetricBars({
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
+  metricKey: keyof SeasonLine;
 }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
@@ -249,6 +256,11 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
+      <div aria-hidden="true" className="flex justify-between text-meta leading-none tabular-nums text-ink-3">
+        <span>{axisTickLabel(metricKey, domain[0])}</span>
+        <span>{axisTickLabel(metricKey, domain[1])}</span>
+      </div>
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -626,6 +638,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
+                                  metricKey={metric.key}
                                 />
                               </td>
                             </tr>
@@ -805,6 +818,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
                           emphasis={metric.primary}
+                          metricKey={metric.key}
                         />
                       </td>
                     </tr>
