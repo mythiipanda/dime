@@ -102,7 +102,6 @@ function InFlightNotice() {
     <div className="my-4 flex items-center gap-3 rounded-lg border border-line bg-inset px-4 py-3 text-meta" aria-label="Analysis still running">
       <div className="flex-1">
         <div className="font-bold text-ink">This analysis is still running</div>
-        <p className="mt-0.5 leading-relaxed text-ink-2">It finishes even if you leave. The answer appears here when it is ready.</p>
       </div>
       <span className="records-pulse animate-pulse" aria-hidden="true" />
     </div>
@@ -445,7 +444,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
-            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ width: "min(920px, calc(100% - 48px))", paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px)" }}>
+            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ width: "min(920px, calc(100% - 48px))", paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)" }}>
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
