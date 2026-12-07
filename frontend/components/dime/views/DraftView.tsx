@@ -77,6 +77,10 @@ type Draft = {
 };
 
 const prospectBoardTierCss = `
+.draft-board-tiers div[aria-label$="prospect board"] {
+  max-height: none;
+  overflow: visible;
+}
 .draft-board-tiers table[aria-label$="prospect board"] tbody tr td {
   border-top: 1px solid var(--line-soft);
 }
@@ -86,38 +90,41 @@ const prospectBoardTierCss = `
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td,
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
-  background-color: color-mix(in srgb, var(--accent) 3%, var(--surface));
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
+  border-top: 0;
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td,
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td {
   border-top: 2px solid var(--line-strong);
+  background-color: color-mix(in srgb, var(--ink-3) 6%, var(--surface));
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before,
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before,
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
   display: block;
   width: max-content;
-  margin-bottom: 4px;
-  padding-left: 7px;
-  border-left: 2px solid var(--accent);
-  color: var(--ink);
+  margin-bottom: 3px;
   font-size: var(--type-meta);
   font-weight: 700;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.09em;
   line-height: 15px;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before {
   content: "Tier 1 · ranks 1-10";
+  color: var(--accent);
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before {
   content: "Tier 2 · ranks 11-20";
-  border-left-color: color-mix(in srgb, var(--accent) 55%, var(--ink-3));
   color: var(--ink-2);
 }
 .draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
   content: "Tier 3 · ranks 21-30";
-  border-left-color: var(--ink-3);
   color: var(--ink-3);
 }
 `;
