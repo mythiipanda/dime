@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, DataBarScale, type DataBarDomain, type DataBarScaleFormat, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -189,38 +189,26 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
-function metricScaleFormat(key: keyof SeasonLine): DataBarScaleFormat {
-  if (key.endsWith("_pct")) return (value) => `${(value * 100).toFixed(0)}%`;
-  if (key === "net_rating") return (value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`;
-  return (value) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
 function PairedMetricBars({
   entries,
   domain,
   signed,
   leaderIndex,
   tied,
-  scaleFormat,
 }: {
-  entries: { label: string; value: unknown; formatted: string; team?: string | null }[];
+  entries: { value: unknown; formatted: string; team?: string | null }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
   tied: boolean;
-  scaleFormat: DataBarScaleFormat;
 }) {
   return (
-    <div className="grid min-w-0 gap-y-1">
+    <div className="grid min-w-0 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const dimmed = leaderIndex != null && !tied && leaderIndex !== index;
         return (
-          <div key={index} className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-3">
-            <span className={`flex min-w-0 items-center gap-1.5 leading-none text-meta ${leader ? "font-bold text-ink" : "text-ink-3"}`}>
-              <PlayerSlotDot index={index} />
-              <span className="min-w-0 truncate">{entry.label}</span>
-            </span>
+          <div key={index} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3">
             <DataBar
               value={typeof entry.value === "number" ? entry.value : null}
               domain={domain}
@@ -237,11 +225,19 @@ function PairedMetricBars({
           </div>
         );
       })}
-      <div className="grid min-w-0 grid-cols-[minmax(2.75rem,4.5rem)_minmax(0,1fr)_3.5rem] gap-x-3">
-        <span aria-hidden="true" />
-        <DataBarScale domain={domain} signed={signed} format={scaleFormat} className="mt-0.5 w-full" />
-        <span aria-hidden="true" />
-      </div>
+    </div>
+  );
+}
+
+function CompareBarLegend({ names }: { names: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
+      {names.map((name, index) => (
+        <span key={index} className="flex min-w-0 items-center gap-1.5 text-meta leading-none text-ink-3">
+          <PlayerSlotDot index={index} />
+          <span className="min-w-0 truncate">{name}</span>
+        </span>
+      ))}
     </div>
   );
 }
@@ -584,7 +580,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                       <thead className="text-meta text-ink-3">
                         <tr>
                           <th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th>
-                          <th className="w-full py-0 pl-4 font-normal"><span className="sr-only">Player comparison bars</span></th>
+                          <th className="w-full py-0 pb-1.5 pl-4 font-normal"><CompareBarLegend names={featuredExample.players.map(player => player.name)} /></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -600,7 +596,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                               <td className="py-1.5 pl-4">
                                 <PairedMetricBars
                                   entries={featuredExample.players.map(player => ({
-                                    label: player.name.split(" ").at(-1) ?? player.name,
                                     value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
                                     formatted: previewValue(player.id, metric),
                                     team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
@@ -609,7 +604,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                   signed={metric.key === "net_rating"}
                                   leaderIndex={comparison?.leaderIndex ?? null}
                                   tied={comparison?.tied ?? false}
-                                  scaleFormat={metricScaleFormat(metric.key)}
                                 />
                               </td>
                             </tr>
@@ -739,7 +733,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <div className="min-w-0">
               <table className="w-full border-collapse text-left text-meta">
                 <thead className="text-meta text-ink-3">
-                  <tr><th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th><th className="w-full py-0 pl-4 font-normal"><span className="sr-only">Player comparison bars</span></th></tr>
+                  <tr><th className="whitespace-nowrap py-0 pr-4 font-normal"><span className="sr-only">Metric</span></th><th className="w-full py-0 pb-1.5 pl-4 font-normal"><CompareBarLegend names={players.map(player => player.name)} /></th></tr>
                 </thead>
                 <tbody>
                   {metrics.map(metric => {
@@ -754,7 +748,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                       <td className="py-1.5 pl-4">
                         <PairedMetricBars
                           entries={players.map(player => ({
-                            label: shortPlayerName(player.name),
                             value: player.season_line.row?.[metric.key],
                             formatted: metricValue(player, metric),
                             team: player.season_line.row?.team,
@@ -763,7 +756,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           signed={metric.key === "net_rating"}
                           leaderIndex={comparison?.leaderIndex ?? null}
                           tied={comparison?.tied ?? false}
-                          scaleFormat={metricScaleFormat(metric.key)}
                         />
                       </td>
                     </tr>
