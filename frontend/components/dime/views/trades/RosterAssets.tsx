@@ -5,7 +5,7 @@ import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
-import type { Assets, Package } from "./trade-types";
+import type { Assets, Package, Pick as DraftPick } from "./trade-types";
 import {
   chipButton,
   money,
@@ -138,48 +138,74 @@ export function RosterAssets({
           </ScrollRegion>
         )}
         {roster?.state === "ready" && roster.picks.length > 0 && (
-          <div className="border-t border-line-soft px-3 py-2">
-            <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
-              Draft picks (no salary value)
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {[...roster.picks]
-                .sort((a, b) => a.year - b.year || a.round - b.round)
-                .map((pick) => {
-                  const id = pickKey(pick);
-                  const picked = pkg.picks.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      className={`${chipButton} inline-flex items-baseline gap-1`}
-                      style={picked ? pickedRowStyle : undefined}
-                      aria-pressed={picked}
-                      draggable
-                      onDragStart={(event) =>
-                        onAssetDrag(event, `pick:${id}`)
-                      }
-                      onClick={() =>
-                        picked
-                          ? removeItem(side, "pick", id)
-                          : addPick(side, id)
-                      }
-                      title={pick.summary || pickLabel(pick)}
-                    >
-                      <span className={`tabular-nums ${picked ? "" : "text-ink"}`}>
-                        {pick.year}
-                      </span>
-                      <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
-                      {pick.orig ? (
-                        <span className="text-ink-3">
-                          {pick.orig}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
+          <PickChips
+            picks={roster.picks}
+            pkg={pkg}
+            side={side}
+            pickedRowStyle={pickedRowStyle}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPick={addPick}
+          />
         )}
+      </div>
+    </div>
+  );
+}
+
+function PickChips({
+  picks,
+  pkg,
+  side,
+  pickedRowStyle,
+  onAssetDrag,
+  removeItem,
+  addPick,
+}: {
+  picks: DraftPick[];
+  pkg: Package;
+  side: number;
+  pickedRowStyle: { backgroundColor: string } | undefined;
+  onAssetDrag: (event: DragEvent, name: string) => void;
+  removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+  addPick: (side: number, id: string) => void;
+}) {
+  return (
+    <div className="border-t border-line-soft px-3 py-2">
+      <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
+        Draft picks (no salary value)
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {[...picks]
+          .sort((a, b) => a.year - b.year || a.round - b.round)
+          .map((pick) => {
+            const id = pickKey(pick);
+            const picked = pkg.picks.includes(id);
+            return (
+              <button
+                key={id}
+                className={`${chipButton} inline-flex items-baseline gap-1`}
+                style={picked ? pickedRowStyle : undefined}
+                aria-pressed={picked}
+                draggable
+                onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
+                onClick={() =>
+                  picked ? removeItem(side, "pick", id) : addPick(side, id)
+                }
+                title={pick.summary || pickLabel(pick)}
+              >
+                <span className={`tabular-nums ${picked ? "" : "text-ink"}`}>
+                  {pick.year}
+                </span>
+                <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
+                {pick.orig ? (
+                  <span className="text-ink-3">
+                    {pick.orig}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
       </div>
     </div>
   );
