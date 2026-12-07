@@ -77,6 +77,7 @@ frontend/   Next.js 16, React 19, Tailwind 4, Recharts.
             Streams tokens and live tool activity over SSE; dark and light themes.
 backend/    TypeScript analyst host with a Python data engine over a
             local DuckDB warehouse.
+site/       Static public landing page deployed to GitHub Pages.
 infra/      Azure Container Apps deployment, scale-to-zero.
 ```
 
