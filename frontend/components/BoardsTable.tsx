@@ -74,8 +74,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   }, [selectedRow]);
   return <div className="flex flex-col gap-6 lg:flex-row lg:gap-0">
   <div className="min-w-0 flex-1 overflow-x-auto border-t border-line-soft">
-    <table className="w-full table-auto border-collapse text-left text-meta" aria-label={board.title} aria-busy={loading}>
-      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-full border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3">Player</EvidenceTh>
+    <table className="w-full table-fixed border-collapse text-left text-meta" style={{ minWidth: 284 + board.columns.length * 112 }} aria-label={board.title} aria-busy={loading}>
+      <thead><tr><EvidenceTh scope="col" className="sticky left-0 z-20 w-[284px] border-b border-r border-line bg-page px-2 py-2 text-meta font-semibold text-ink-3">Player</EvidenceTh>
         {board.columns.map(({ metric_id, presentation }, index) => {
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
