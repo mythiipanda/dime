@@ -41,6 +41,31 @@ const awardsPayload = {
         },
       ],
     },
+    {
+      award: "DPOY",
+      ok: true,
+      season: "2026-27",
+      candidates: [
+        {
+          rank: 1,
+          player: "Current Gamma",
+          team: "BOS",
+          score: 1.36,
+          drivers: [{ stat: "defensive rating", value: 104.2, z: 2.4 }],
+          case_for: "leads the pool in defensive rating at 104.2",
+          case_against: "weakest edge is steals (1.1 vs pool avg 1.4)",
+        },
+        {
+          rank: 2,
+          player: "Current Delta",
+          team: "MIN",
+          score: 1.18,
+          drivers: [{ stat: "defensive rating", value: 106.8, z: 1.7 }],
+          case_for: "stays close on defensive rating at 106.8",
+          case_against: "trails the leader on rim protection",
+        },
+      ],
+    },
   ],
 };
 
@@ -111,12 +136,17 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const runnerUpRow = playerLine.parentElement?.parentElement;
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
-    assert.ok(leaderRow.querySelector('[role="meter"]')?.parentElement?.parentElement?.textContent?.includes("0"), "the leader projection bar carries its scale endpoints");
+    const scaleText = leaderRow.querySelector('[role="meter"]')?.parentElement?.parentElement?.textContent ?? "";
+    assert.ok(scaleText.includes("1.11") && scaleText.includes("1.42"), "the leader projection bar carries the candidate-range scale endpoints");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
     assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
     assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
+    const raceIndex = host.querySelector('[aria-label="Other award races"]');
+    assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
+    assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
+    assert.ok(raceIndex?.textContent?.includes("+0.18"), "the cross-award index states the leader margin exactly");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
