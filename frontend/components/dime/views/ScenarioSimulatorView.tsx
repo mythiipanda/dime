@@ -322,6 +322,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
       <p className={`font-head text-ui font-semibold tracking-[-0.01em] ${trade && tradeClean ? "text-green" : "text-red"}`}>{trade ? `Trade evaluator: ${tradeClean ? "legal at the league baseline" : "prohibited or incomplete at the league baseline"}` : "Trade legality is unavailable for this transaction, so the move is not fully evaluated."}</p>
     </div>}
+    {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {(() => {
       type CheckRow = { key: string; label: string; tone: "red" | "orange" | "neutral"; text: string; alert?: boolean };
       const checks: CheckRow[] = [];
@@ -331,7 +332,14 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
       stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
       if (!checks.length) return null;
-      return <ul className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft overflow-hidden rounded-control border border-line-soft">
+      const redCount = checks.filter(check => check.tone === "red").length;
+      const orangeCount = checks.filter(check => check.tone === "orange").length;
+      const neutralCount = checks.length - redCount - orangeCount;
+      const counts: { count: number; label: string; dot: string; text: string }[] = [];
+      if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red", text: "text-red" });
+      if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange", text: "text-orange" });
+      if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3", text: "text-ink-3" });
+      const rows = <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft">
         {checks.map(check => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-3 px-3 py-2">
           <span className={`flex items-center gap-2 whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.tone === "red" ? "text-red" : check.tone === "orange" ? "text-orange" : "text-ink-3"}`}>
             <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3"}`} />
@@ -340,8 +348,20 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
           <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
         </li>)}
       </ul>;
+      if (checks.length <= 2) return <div className="mt-3 overflow-hidden rounded-control border border-line-soft">{rows}</div>;
+      return <details className="group mt-3 overflow-hidden rounded-control border border-line-soft" open={redCount > 0}>
+        <summary className="flex cursor-pointer list-none items-center gap-x-3 gap-y-1 px-3 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {counts.map(entry => <span key={entry.label} className={`flex items-center gap-1.5 whitespace-nowrap text-meta font-bold ${entry.text}`}>
+              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${entry.dot}`} />
+              <span className="tabular-nums">{entry.count}</span> {entry.label}
+            </span>)}
+          </span>
+          <span aria-hidden="true" className="ml-auto text-meta font-semibold text-ink-3 group-open:hidden">Details</span>
+        </summary>
+        <div className="border-t border-line-soft">{rows}</div>
+      </details>;
     })()}
-    {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {trade && rows.length ? <details className="mt-3 rounded-control bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
       {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
