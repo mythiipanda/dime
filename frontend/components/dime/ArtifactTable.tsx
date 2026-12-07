@@ -261,7 +261,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     </div>}
     <div className="relative min-w-0">
     {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
-    {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-3" style={{ background: "linear-gradient(to top, var(--surface) 4%, color-mix(in srgb, var(--surface) 45%, transparent) 40%, transparent)" }} /> : null}
+    {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-4" style={{ background: "linear-gradient(to top, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 55%, transparent)" }} /> : null}
     <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       const rows = sorted.length;
@@ -299,7 +299,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       <tbody className="">
         {sorted.map((row, ri) => (
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
-            {showRank ? <td aria-hidden="true" className="pr-1 text-right font-mono text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
+            {showRank ? <td aria-hidden="true" className="pr-1 text-right text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
             {visibleColIdx.map((i, vi) => { const c = columns[i];
               const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
               return (
@@ -322,7 +322,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="flex items-start justify-between gap-2 px-3 py-2 text-meta text-ink-3">
+    <div className="flex items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
       <div className="min-w-0">
         {footnote && <EvidenceFootnote text={footnote} className="break-words text-meta leading-relaxed text-ink-3" />}
         <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
