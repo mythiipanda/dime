@@ -255,7 +255,44 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
   </div>;
 }
 
-function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
+const HEADLINE_VERBS: Record<string, string[]> = { trade: ["trade"], signing: ["sign", "signing"], extension: ["extend", "extension"], waive: ["waive"] };
+
+function headlineText(label: string, kind: string): string {
+  let text = label.trim();
+  const lower = text.toLowerCase();
+  for (const verb of HEADLINE_VERBS[kind] ?? []) {
+    if (lower.startsWith(`${verb} `)) {
+      text = text.slice(verb.length + 1);
+      break;
+    }
+  }
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function Headline({ text, playerIds }: { text: string; playerIds: Record<string, number> }) {
+  const names = Object.keys(playerIds).filter(name => text.includes(name)).sort((a, b) => b.length - a.length);
+  if (!names.length) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let rest = text;
+  let key = 0;
+  while (rest.length) {
+    const hit = names.map(name => ({ name, at: rest.indexOf(name) })).filter(candidate => candidate.at >= 0).sort((a, b) => a.at - b.at)[0];
+    if (!hit) {
+      parts.push(rest);
+      break;
+    }
+    if (hit.at > 0) parts.push(rest.slice(0, hit.at));
+    const headshot = playerHeadshotUrl(playerIds[hit.name]);
+    parts.push(<span key={key++} className="inline-flex items-center gap-1.5 align-baseline">
+      {headshot ? <img src={headshot} alt="" width={22} height={22} loading="lazy" className="size-[1.15em] self-center rounded-full bg-inset object-cover" /> : null}
+      <span>{hit.name}</span>
+    </span>);
+    rest = rest.slice(hit.at + hit.name.length);
+  }
+  return <>{parts}</>;
+}
+
+function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; playerIds: Record<string, number> }) {
   const errors = stepErrors(step);
   const badge = stepBadge(step);
   const restrictions = validationRestrictions(step).filter(restriction => restriction.status !== "not triggered");
@@ -277,9 +314,9 @@ function ScenarioEvaluationCard({ step }: { step: SimulationStep }) {
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <p className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Move {moveNumber} · {stepKind}</p>
-        <h3 className="mt-1 font-head text-head font-semibold tracking-[-0.01em] text-ink">{stepLabel}</h3>
+        <h3 className="mt-1 font-head text-head font-semibold tracking-[-0.01em] text-ink"><Headline text={headlineText(stepLabel, stepKind)} playerIds={playerIds} /></h3>
       </div>
-      <span className={`rounded px-2 py-1 text-meta font-bold ${badge.className}`}>{badge.label}</span>
+      <span className={`rounded px-2 py-1 text-meta font-bold uppercase tracking-[0.05em] ${badge.className}`}>{badge.label}</span>
     </div>
     {(trade || step.kind === "trade") && <div className={`mt-3 flex items-center gap-2.5 rounded-control border px-3 py-2.5 ${trade && tradeClean ? "border-green/30 bg-green-tint" : "border-red/30 bg-red-tint"}`}>
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
@@ -611,7 +648,7 @@ export default function ScenarioSimulatorView() {
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
           </div> : null}
         </Panel> : null}
-        {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} />)}
+        {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
