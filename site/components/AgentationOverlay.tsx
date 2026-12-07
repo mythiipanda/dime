@@ -10,7 +10,8 @@ export function AgentationOverlay() {
     const isDev = process.env.NODE_ENV === "development";
     const envEnabled = process.env.NEXT_PUBLIC_ENABLE_AGENTATION === "true";
     const params = new URLSearchParams(window.location.search);
-    const queryEnabled = params.get("annotate") === "1" || params.get("agentation") === "1";
+    const queryEnabled =
+      params.get("annotate") === "1" || params.get("agentation") === "1";
 
     if (isDev || envEnabled || queryEnabled) {
       setEnabled(true);
@@ -21,5 +22,5 @@ export function AgentationOverlay() {
     return null;
   }
 
-  return <Agentation />;
+  return <Agentation appName="Dime landing page" />;
 }

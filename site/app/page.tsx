@@ -1,206 +1,144 @@
-import { ArrowUpRight } from "lucide-react";
-import { DimeMark } from "@/components/DimeMark";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { BottomCta } from "@/components/BottomCta";
 import { HeroActions } from "@/components/HeroActions";
-import { HeroWorkbench } from "@/components/HeroWorkbench";
-import { CitedEvidenceShowcase } from "@/components/CitedEvidenceShowcase";
-import { BentoShowcases } from "@/components/BentoShowcases";
-import { WarehouseCoverage } from "@/components/WarehouseCoverage";
-import { QuickstartSection } from "@/components/QuickstartSection";
-
-const METRICS = [
-  {
-    value: "121",
-    title: "Tools in the analyst manifest",
-    detail:
-      "Named basketball tools for lineups, shots, cap, trades, and draft, plus read-only SQL and Python for everything else.",
-  },
-  {
-    value: "1946",
-    title: "Season history from the first tip",
-    detail:
-      "Player and team seasons back to 1946-47, salaries to 1984-85, RAPTOR to 1976-77, and shots and lineups through 2025-26.",
-  },
-  {
-    value: "2026-27",
-    title: "CBA rules engine",
-    detail:
-      "Salary matching bands, first and second apron hard caps, traded player exceptions, and Stepien pick checks.",
-  },
-  {
-    value: "0",
-    title: "Accounts or cloud lock-in",
-    detail:
-      "Runs on your machine against a local DuckDB file. No telemetry, no account wall, and nothing leaves except the model calls you configure.",
-  },
-];
-
-const BOUNDARIES = [
-  {
-    title: "Not a betting product",
-    detail:
-      "Numbers are descriptive warehouse reads, not a model tuned for spreads, props, or wagers.",
-  },
-  {
-    title: "Not a hosted SaaS",
-    detail:
-      "You run the analyst host and DuckDB file locally. There is no account system and no cloud sync.",
-  },
-  {
-    title: "Not a live box-score feed",
-    detail:
-      "Data updates when a new warehouse revision is published rather than streaming play-by-play live during games.",
-  },
-];
+import { HeroStage } from "@/components/HeroStage";
+import { SiteNav } from "@/components/SiteNav";
+import { WarehouseSection } from "@/components/WarehouseSection";
+import { WorkspacesShowcase } from "@/components/WorkspacesShowcase";
 
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-page text-ink">
-      <header className="sticky top-0 z-30 border-b border-line/80 bg-page/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-5 sm:px-8">
-          <a href="#" className="inline-flex items-center gap-2 text-base font-semibold tracking-tight text-ink">
-            <DimeMark className="size-5 text-ink" />
-            <span className="font-display">dime</span>
-          </a>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-ink focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-page"
+      >
+        Skip to content
+      </a>
 
-          <nav aria-label="Primary" className="hidden items-center gap-7 text-sm text-ink-2 md:flex">
-            <a href="#citations" className="hover:text-ink">
-              Citations
-            </a>
-            <a href="#capabilities" className="hover:text-ink">
-              Capabilities
-            </a>
-            <a href="#warehouse" className="hover:text-ink">
-              Warehouse
-            </a>
-            <a href="#quickstart" className="hover:text-ink">
-              Quickstart
-            </a>
-            <a
-              href="https://github.com/mythiipanda/dime"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-ink"
-            >
-              <span>GitHub</span>
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </a>
-          </nav>
+      <SiteNav />
 
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-            <a
-              href="https://dime-fawn.vercel.app"
-              target="_blank"
-              rel="noreferrer"
-              className="press-scale inline-flex h-9 items-center rounded-full bg-ink px-4 text-xs font-semibold text-page hover:opacity-90"
-            >
-              Open demo
-            </a>
+      <main id="main" className="pt-16">
+        <section className="pt-10 pb-16 sm:pt-14 sm:pb-20">
+          <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
+            <div className="grid items-end gap-8 lg:grid-cols-12 lg:gap-10">
+              <div className="lg:col-span-7">
+                <h1 className="font-serif text-[44px] font-normal leading-[1.02] tracking-[-0.025em] text-ink sm:text-[64px]">
+                  The agent for NBA front offices
+                </h1>
+              </div>
+              <div className="lg:col-span-5 lg:pb-1">
+                <p className="max-w-md text-[15.5px] leading-relaxed text-ink-2 sm:text-[16px]">
+                  An open-source basketball analyst agent that writes DuckDB
+                  SQL, verifies 2026–27 CBA trades, and cites every row behind
+                  its answer.
+                </p>
+                <HeroActions />
+              </div>
+            </div>
+
+            <div className="mt-10 sm:mt-12">
+              <HeroStage />
+            </div>
           </div>
-        </div>
-      </header>
-
-      <main id="main-content" className="mx-auto max-w-[1120px] px-5 sm:px-8">
-        <section className="pt-14 pb-12 sm:pt-20 sm:pb-16">
-          <h1 className="max-w-4xl text-4xl font-semibold tracking-[-0.035em] text-ink sm:text-6xl sm:leading-[1.04] lg:text-[68px]">
-            The NBA analyst that shows its rows.
-          </h1>
-          <p className="mt-6 max-w-[58ch] text-base leading-relaxed text-ink-2 sm:text-[18px] sm:leading-[1.55]">
-            <strong className="font-semibold text-ink">
-              Dime is an open-source NBA analyst workbench.
-            </strong>{" "}
-            Ask roster, lineup, shot, and trade questions in plain English. Every figure is computed live from your local DuckDB warehouse, cited to source rows, and checked against 2026-27 CBA rules.
-          </p>
-
-          <HeroActions />
-          <HeroWorkbench />
         </section>
 
-        <section className="border-t border-line py-16 sm:py-24">
-          <h2 className="max-w-3xl text-3xl font-semibold tracking-tight text-ink sm:text-4xl sm:leading-[1.12]">
-            One warehouse under every answer.{" "}
-            <span className="text-ink-2">
-              Everything Dime computes builds on inspectable rows.
-            </span>
-          </h2>
+        <section
+          id="capabilities"
+          className="scroll-mt-16 border-t border-line py-20 sm:py-24"
+        >
+          <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
+            <div className="max-w-2xl">
+              <h2 className="font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
+                Built for every desk in the front office
+              </h2>
+              <p className="mt-3.5 text-[15.5px] leading-relaxed text-ink-2">
+                Move seamlessly between the analyst agent, live 2026–27 CBA
+                trade checks, and six-year payroll ledgers from one local
+                workspace.
+              </p>
+            </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
-            {METRICS.map((metric) => (
-              <div key={metric.title}>
-                <div className="font-display text-4xl font-semibold tracking-tight text-ink tabular-nums sm:text-[42px]">
-                  {metric.value}
+            <div className="mt-12 grid gap-6 lg:grid-cols-2">
+              <article className="editorial-backdrop-slate group flex flex-col justify-between rounded-2xl p-6 pb-0 transition-[border-color] duration-300 hover:border-white/20 sm:p-8 sm:pb-0">
+                <div className="relative z-10">
+                  <h3 className="font-serif text-[28px] font-normal leading-tight tracking-[-0.015em] text-ink sm:text-[32px]">
+                    CBA &amp; Trade Engine
+                  </h3>
+                  <p className="mt-2.5 max-w-md text-[14.5px] leading-relaxed text-ink-2">
+                    Check multi-team salary matching bands, expanded TPEs, and
+                    First or Second Apron hard-cap verdicts down to the dollar.
+                  </p>
                 </div>
-                <div className="mt-3 text-sm font-semibold text-ink">{metric.title}</div>
-                <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{metric.detail}</p>
-              </div>
-            ))}
+                <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-[#0d0d0c] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-1 motion-reduce:transform-none">
+                  <img
+                    src="/media/crop-trades.png"
+                    alt="Dime 2026-27 CBA trade builder evaluating DAL and NYK salaries and apron legality"
+                    className="h-full w-full object-cover object-top"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0d0e0e] via-[#0d0e0e]/45 to-transparent"
+                  />
+                </div>
+              </article>
+
+              <article className="editorial-backdrop-bronze group flex flex-col justify-between rounded-2xl p-6 pb-0 transition-[border-color] duration-300 hover:border-white/20 sm:p-8 sm:pb-0">
+                <div className="relative z-10">
+                  <h3 className="font-serif text-[28px] font-normal leading-tight tracking-[-0.015em] text-ink sm:text-[32px]">
+                    Cap &amp; Roster Intelligence
+                  </h3>
+                  <p className="mt-2.5 max-w-md text-[14.5px] leading-relaxed text-ink-2">
+                    Audit six-year payroll commitments, team options, luxury tax
+                    exposure, and live apron room across all 30 franchises.
+                  </p>
+                </div>
+                <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-[#0d0d0c] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:-translate-y-1 motion-reduce:transform-none">
+                  <img
+                    src="/media/crop-cap.png"
+                    alt="Dime six-year NBA cap sheet displaying Dallas Mavericks payroll, apron room, and future contracts"
+                    className="h-full w-full object-cover object-top"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0e0d0c] via-[#0e0d0c]/45 to-transparent"
+                  />
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
-        <CitedEvidenceShowcase />
-        <BentoShowcases />
-        <WarehouseCoverage />
-        <QuickstartSection />
-
-        <section className="border-t border-line py-16 sm:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            What Dime is not.
-          </h2>
-          <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
-            {BOUNDARIES.map((item) => (
-              <div key={item.title}>
-                <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink-2">{item.detail}</p>
-              </div>
-            ))}
+        <section
+          id="agent"
+          className="scroll-mt-16 border-t border-line py-20 sm:py-24"
+        >
+          <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
+            <h2 className="mb-12 max-w-2xl font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
+              One agent across scouting, notebooks, and SQL
+            </h2>
+            <WorkspacesShowcase />
           </div>
         </section>
+
+        <section
+          id="warehouse"
+          className="scroll-mt-16 border-t border-line pt-20 pb-14 sm:pt-24 sm:pb-16"
+        >
+          <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
+            <div className="max-w-2xl">
+              <h2 className="font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
+                One local warehouse behind every answer
+              </h2>
+              <p className="mt-3.5 text-[15.5px] leading-relaxed text-ink-2">
+                The 2026–27 season as it is played, with the history behind it.
+              </p>
+            </div>
+            <WarehouseSection />
+          </div>
+        </section>
+
+        <BottomCta />
       </main>
-
-      <footer className="border-t border-line py-10">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-5 text-xs text-ink-3 sm:px-8">
-          <div className="inline-flex items-center gap-2 text-ink">
-            <DimeMark className="size-4" />
-            <span className="font-display font-semibold">dime</span>
-            <span className="text-ink-3">· MIT License</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <a
-              href="https://dime-fawn.vercel.app"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink"
-            >
-              Live demo
-            </a>
-            <a
-              href="https://github.com/mythiipanda/dime"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://github.com/mythiipanda/dime/blob/main/README.md"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink"
-            >
-              README
-            </a>
-            <a
-              href="https://github.com/mythiipanda/dime/blob/main/DESIGN.md"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink"
-            >
-              DESIGN.md
-            </a>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

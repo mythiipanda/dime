@@ -1,18 +1,28 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/newsreader";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
-import { AgentationOverlay } from "@/components/AgentationOverlay";
+import { AgentationOverlay } from "../components/AgentationOverlay";
 
 export const metadata: Metadata = {
-  title: "Dime | Open-source NBA analyst workbench",
+  metadataBase: new URL("https://mythiipanda.github.io"),
+  title: "Dime — The AI agent for NBA front offices",
   description:
-    "Ask NBA roster, lineup, shot, and CBA trade questions in plain English. Every figure is computed live from a local DuckDB warehouse and cited to source rows.",
+    "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
   openGraph: {
-    title: "Dime | Open-source NBA analyst workbench",
+    title: "Dime — The AI agent for NBA front offices",
     description:
-      "Plain-English NBA analysis computed from a local DuckDB warehouse with row-level citations and 2026-27 CBA trade legality.",
+      "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
     type: "website",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Dime — The AI agent for NBA front offices",
+    description:
+      "Open-source NBA front-office analyst agent backed by a local DuckDB warehouse, 2026-27 CBA trade engine, six-year cap sheets, and cited SQL artifacts.",
+    images: ["/og.png"],
   },
 };
 
@@ -22,14 +32,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-page text-ink antialiased">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-page"
-        >
-          Skip to content
-        </a>
+    <html lang="en" className="dark">
+      <body className="min-h-screen bg-page text-ink">
         {children}
         <AgentationOverlay />
       </body>
