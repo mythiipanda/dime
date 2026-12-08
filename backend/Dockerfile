@@ -9,7 +9,7 @@ COPY analyst/http-assets ./http-assets
 RUN npm run build && npm prune --omit=dev --ignore-scripts && node --input-type=module -e "await import('./dist/runtime.js')"
 
 FROM python:3.11-slim-bookworm AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 bubblewrap && rm -rf /var/lib/apt/lists/*
 COPY --from=analyst-deps /usr/local/bin/node /usr/local/bin/node
 COPY --from=analyst-deps /analyst /srv/analyst
 WORKDIR /srv
