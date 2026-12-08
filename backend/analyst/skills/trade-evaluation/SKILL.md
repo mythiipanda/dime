@@ -93,11 +93,11 @@ to different teams.
   don't elide it.
 - **Fit can re-rank the winner.** The side that "loses" a `get_trade_value`
   grade can still win the deal if the player fills its measured biggest gap
-  (`get_roster_fit`'s `biggest_gaps`) — say the specific dimension, not just
+  (`get_roster_fit`'s `biggest_gaps`) — say the specific dimension, not only
   "fit". Conversely, a B+ value grade that adds a sixth non-shooter to a
   spacing-thin roster is a paper win only.
 - **Aggregate vs per-asset.** Multi-player packages change the math
-  per-piece, not just in total. When `get_trade_partners` returns several
+  per-piece, not only in total. When `get_trade_partners` returns several
   legal packages, prefer grading two or three of the cheapest rather than
   only the first — the smallest legal salary match often leaves the buying
   team more future flexibility.

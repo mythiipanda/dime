@@ -27,7 +27,7 @@ Invoke craft skills at their gates, not retroactively:
 - `plan-design-review` before opening a UI PR: information architecture,
   interaction states, user journey, AI-slop risk, design-system alignment,
   responsive/accessibility, and unresolved decisions. Unresolved findings block
-  opening, not just merge; zero-finding passes are reported, never skipped.
+  opening, not only merge; zero-finding passes are reported, never skipped.
 - `impeccable` after build correctness is green: read its `SKILL.md` and the
   `polish`, `harden`, and `audit` references before the pass.
 

@@ -40,7 +40,7 @@ export function SharedFrame({ children, label, fork, disclosure, narrow }: { chi
         {fork ? (
           <>
             <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : fork.kind === "matchup_dossier" ? "matchup dossier" : fork.kind === "workflow_template" ? "workflow template" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or just explore the workbench</a>.
+              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : fork.kind === "matchup_dossier" ? "matchup dossier" : fork.kind === "workflow_template" ? "workflow template" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or explore the workbench</a>.
             </p>
             <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
           </>

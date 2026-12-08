@@ -438,7 +438,7 @@ def get_regression_check(player: str, stat: str = "PTS", n: int = 10,
                  "narrative_guidance":
                  "lead with the verdict and verdict_note, cite the top "
                  "drivers with their units, and honor any career-baseline "
-                 "small_sample note; do not just list per-game ranges"})
+                 "small_sample note; do not only list per-game ranges"})
     return {"tool": "get_regression_check", "ok": True,
             "rows": {"player": _resolve_name(pid, str(player)),
                      "player_id": pid, "stat": stat,
