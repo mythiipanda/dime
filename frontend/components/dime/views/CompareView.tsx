@@ -302,17 +302,23 @@ function MetricCompareRows({
   );
 }
 
-function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
+function CompareHeadshot({ id, name, team, className, slotIndex }: { id: number; name: string; team: string; className: string; slotIndex?: number }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
   const color = teamColor(team);
   const frameClass = `shrink-0 overflow-hidden rounded-lg border bg-inset ${className}`;
   if (!url || failed) {
+    const slotColor = slotIndex != null ? playerSlotColor(slotIndex) : null;
+    const fallbackStyle = slotColor
+      ? { backgroundColor: `color-mix(in srgb, ${slotColor} 14%, transparent)`, borderColor: `color-mix(in srgb, ${slotColor} 45%, transparent)` }
+      : color
+        ? { backgroundColor: `${color}24`, borderColor: `${color}66` }
+        : undefined;
     return (
       <span
         aria-hidden="true"
         className={`${frameClass} flex items-center justify-center border-line font-head text-meta font-bold leading-none text-ink`}
-        style={color ? { backgroundColor: `${color}24`, borderColor: `${color}66` } : undefined}
+        style={fallbackStyle}
       >
         {playerInitials(name)}
       </span>
@@ -637,7 +643,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   const team = player?.season_line.row?.team ?? examplePlayer.team;
                   return (
                     <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
-                      <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} className="h-[52px] w-[72px]" />
+                      <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} slotIndex={featuredExample.players.indexOf(examplePlayer)} className="h-[52px] w-[72px]" />
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink"><PlayerSlotDot index={featuredExample.players.indexOf(examplePlayer)} />{examplePlayer.name}</p>
                         <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
@@ -704,6 +710,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                       id={player.id}
                       name={player.name}
                       team={player.team}
+                      slotIndex={index}
                       className={`absolute top-0 h-9 w-12 rounded-md ${index === 0 ? "left-0" : "left-[22px]"}`}
                     />
                   ))}
@@ -757,7 +764,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 return (
                   <div key={player.player_id} className="group flex min-w-0 items-center gap-3 px-5 py-2">
-                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-11 w-14 rounded-md" />
+                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-11 w-14 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
                       <p className="mt-1 flex items-center whitespace-nowrap text-meta leading-none text-ink-3">
@@ -857,7 +864,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 return (
                 <div key={player.player_id}>
                   <div className="flex items-center gap-2 border-b border-line/70 px-3 pb-2">
-                    <CompareHeadshot id={player.player_id} name={player.name} team={team} className="h-8 w-11 rounded-md" />
+                    <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-md" />
                     <p className="flex min-w-0 items-center gap-1.5 truncate text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} />{player.name}</p>
                     {team && (
                       <p className="flex shrink-0 items-center gap-1 text-meta leading-none text-ink-3">
