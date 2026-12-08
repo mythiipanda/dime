@@ -63,3 +63,7 @@ jobs:
         run: python backend/scripts/artifact_catalog_parity.py
       - name: Prove the artifact catalog scanner still detects drift
         run: python backend/scripts/artifact_catalog_parity.py --self-test
+      - name: Enforce the runtime proof matrix
+        run: python backend/scripts/runtime_proof_matrix.py
+      - name: Prove the runtime matrix scanner still detects gaps
+        run: python backend/scripts/runtime_proof_matrix.py --self-test

@@ -45,15 +45,23 @@ def test_container_filter_covers_every_analyst_packaging_input():
     assert "backend/.dockerignore" in filters
 
 
-def test_pr_container_smoke_builds_analyst_deps_without_publishing():
+def test_container_smoke_boots_the_full_image_without_publishing():
     job = workflow()["jobs"]["container-smoke"]
     assert "github.event_name == 'pull_request'" in job["if"]
+    assert "github.event_name == 'schedule'" in job["if"]
     assert "needs.changes.outputs.container == 'true'" in job["if"]
     build_steps = [step for step in job["steps"] if "docker build" in step.get("run", "")]
     assert len(build_steps) == 1
     build = build_steps[0]
     assert build["working-directory"] == "backend"
-    assert "--target analyst-deps" in build["run"]
+    assert "--target" not in build["run"]
     assert "--push" not in build["run"]
     assert "docker push" not in build["run"]
+    boot_steps = [step for step in job["steps"] if "docker run" in step.get("run", "")]
+    assert len(boot_steps) == 1
+    boot = boot_steps[0]["run"]
+    assert "/api/health" in boot
+    assert "/api/sql/rerun" in boot
+    assert '"$status" != 422' in boot
+    assert any("build_runtime_proof_warehouse.py --replace" in step.get("run", "") for step in job["steps"])
     assert all("docker/login-action" not in step.get("uses", "") for step in job["steps"])
