@@ -13,6 +13,7 @@ from .._core import coerce_team_id, team_error_message, warehouse_identity_meta
 from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cap_lines import resolve_cap_lines
+from .roster_population import roster_population_status
 from .cba_two_way import (
     _case_insensitive_value, _salary_column_season, merge_dead_rows, payroll_evidence_season, 
     salary_row_cap_status, two_way_state_for_record, two_way_states_for_records,
@@ -854,6 +855,7 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
         season, _, _ = _salary_vintage(con)
         season = season or _pkg().current_season() or _pkg().resolve_season(None)
         cap_resolution = resolve_cap_lines(con, season)
+        population = roster_population_status(con, team, len(players))
     finally:
         con.close()
     if not cap_resolution["ok"]:
@@ -871,6 +873,7 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
            "players": sorted(players, key=lambda p: p["salary"] or 0,
                              reverse=True),
            **amount_status,
+           **population,
            **_room_amount_fields("room_under_apron1", lines["apron1"] - total, partial),
            **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
            "over_tax": _threshold_state(total, lines["tax"], partial),
