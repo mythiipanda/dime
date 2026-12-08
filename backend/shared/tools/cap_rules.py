@@ -618,18 +618,31 @@ def cba_restrictions(state: dict[str, Any], season: str) -> list[dict[str, str]]
         out.append({"threshold": "tax", "status": "active",
                     "rule": "luxury tax payer; taxpayer mid-level only "
                             "(no non-taxpayer MLE, no bi-annual)"})
-    if not state["over_apron2"]:
+    elif state["over_tax"] is None:
+        out.append({"threshold": "tax", "status": "unknown",
+                    "rule": "taxpayer status depends on unknown salary amounts"})
+    if state["over_apron2"] is None:
+        out.append({"threshold": "second apron", "status": "unknown",
+                    "rule": "second-apron restrictions depend on unknown salary amounts"})
+    elif not state["over_apron2"]:
         out.append({"threshold": "second apron", "status": "trigger",
                     "rule": "aggregating salaries, sending cash, or using a "
                             "sign-and-trade generated exception in a deal "
                             "hard-caps the team at the second apron"})
-    if not state["over_apron1"]:
+    if state["over_apron1"] is None:
+        out.append({"threshold": "first apron", "status": "unknown",
+                    "rule": "first-apron restrictions depend on unknown salary amounts"})
+    elif not state["over_apron1"]:
         out.append({"threshold": "first apron", "status": "trigger",
                     "rule": "acquiring a sign-and-traded player, using expanded "
                             "salary matching, or using the non-taxpayer mid-level "
                             "or bi-annual exception hard-caps the team at the "
                             "first apron"})
-    if state["cap_room"] > 0:
+    cap_room = state.get("cap_room")
+    if cap_room is None:
+        out.append({"threshold": "cap", "status": "unknown",
+                    "rule": "cap-room operating mode depends on unknown salary amounts"})
+    elif cap_room > 0:
         out.append({"threshold": "cap", "status": "active",
                     "rule": "operating with cap room; exceptions unavailable "
                             "until room is used"})

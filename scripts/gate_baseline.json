@@ -7,10 +7,10 @@
     "backend/scripts/refresh_warehouse.py": 1245,
     "backend/shared/tools/_core.py": 1043,
     "backend/shared/tools/league/cap_sheet.py": 1330,
-    "backend/shared/tools/league/cba_cap.py": 1150,
+    "backend/shared/tools/league/cba_cap.py": 1112,
     "backend/shared/tools/league/cba_two_way.py": 1161,
-    "backend/shared/tools/league/trade_legality.py": 1902,
-    "backend/shared/tools/league/trade_value.py": 1158,
+    "backend/shared/tools/league/trade_legality.py": 1860,
+    "backend/shared/tools/league/trade_value.py": 1152,
     "backend/shared/tools/signing_rules.py": 1123,
     "frontend/components/dime/views/CapSheetView.tsx": 1698,
     "frontend/components/dime/views/TradesView.tsx": 1792
@@ -61,7 +61,7 @@
       "check_invariants": 944
     },
     "backend/shared/tools/league/cap_scenario.py": {
-      "get_cap_scenario": 279
+      "get_cap_scenario": 278
     },
     "backend/shared/tools/league/cap_sheet.py": {
       "cap_sheet_rows": 182
@@ -73,13 +73,13 @@
       "_column_semantics": 166
     },
     "backend/shared/tools/league/trade_legality.py": {
-      "_evaluate_team": 181
+      "_evaluate_team": 179
     },
     "backend/shared/tools/league/trade_targets.py": {
       "get_trade_targets": 171
     },
     "backend/shared/tools/league/trade_value.py": {
-      "get_trade_check": 157
+      "get_trade_check": 148
     },
     "backend/shared/tools/rarity.py": {
       "get_rarity_events": 169

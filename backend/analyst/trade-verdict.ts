@@ -73,13 +73,14 @@ type ResolvedTeam = {
     payrollAfter: number | null;
     outgoingMatching: number | null;
     matchingMargin: number | null;
-    matchingFailed: boolean;
+    matchingFailed: boolean | null;
     aggregates: boolean;
     capRoomAfter: number | null;
     taxRoomAfter: number | null;
     apron1Room: number | null;
     apron2Room: number | null;
     hardCapLines: Record<string, unknown>[];
+    partialNumeric: Record<string, number | null>;
 };
 
 function resolveCapLines(data: Record<string, unknown>): CapLines | undefined {
@@ -113,11 +114,14 @@ function validateHardCapLines(value: unknown, team: string): Record<string, unkn
         const apron = textOrNull(line?.apron);
         const amount = numOrNull(line?.amount);
         const room = numOrNull(line?.room);
-        if (!line || !apron || amount === null || room === null || typeof line.violated !== "boolean")
+        const roomUpperBound = numOrNull(line?.room_upper_bound);
+        if (!line || !apron || amount === null || (room === null && roomUpperBound === null)
+            || (line.violated !== null && typeof line.violated !== "boolean"))
             throw verdictResolutionError(`hard_cap_lines entry for ${team} is malformed`);
         const causes = stringList(line.causes);
         lines.push({
             apron, amount, room, violated: line.violated,
+            ...(roomUpperBound !== null ? { room_upper_bound: roomUpperBound } : {}),
             ...(causes.length ? { causes } : {})
         });
     }
@@ -140,9 +144,16 @@ function resolveVerdictTeams(data: Record<string, unknown>): { teams: Map<string
             if (value !== null && typeof value !== "number") throw verdictResolutionError(`verdict team ${abbr} ${key} is neither number nor null`);
             numeric[key] = typeof value === "number" ? value : null;
         }
-        if (typeof entry.matching_failed !== "boolean") throw verdictResolutionError(`verdict team ${abbr} lacks matching_failed`);
+        if (entry.matching_failed !== null && typeof entry.matching_failed !== "boolean") throw verdictResolutionError(`verdict team ${abbr} lacks matching_failed`);
         if (typeof entry.aggregates !== "boolean") throw verdictResolutionError(`verdict team ${abbr} lacks aggregates`);
         if (!("hard_cap_lines" in entry)) throw verdictResolutionError(`verdict team ${abbr} lacks hard_cap_lines`);
+        const partialNumeric: Record<string, number | null> = {};
+        for (const key of ["payroll_after_known", "payroll_after_upper_bound", "cap_room_after_upper_bound", "tax_room_after_upper_bound", "apron1_room_upper_bound", "apron2_room_upper_bound"]) {
+            if (!(key in entry)) continue;
+            const value = entry[key];
+            if (value !== null && typeof value !== "number") throw verdictResolutionError(`verdict team ${abbr} ${key} is neither number nor null`);
+            partialNumeric[key] = typeof value === "number" ? value : null;
+        }
         teams.set(abbr, {
             payrollAfter: numeric.payroll_after ?? null,
             outgoingMatching: numeric.outgoing_matching ?? null,
@@ -153,7 +164,8 @@ function resolveVerdictTeams(data: Record<string, unknown>): { teams: Map<string
             taxRoomAfter: numeric.tax_room_after ?? null,
             apron1Room: numeric.apron1_room ?? null,
             apron2Room: numeric.apron2_room ?? null,
-            hardCapLines: validateHardCapLines(entry.hard_cap_lines, abbr)
+            hardCapLines: validateHardCapLines(entry.hard_cap_lines, abbr),
+            partialNumeric
         });
     }
     if (!("decisive_margin" in verdict)) throw verdictResolutionError("verdict lacks decisive_margin");
@@ -164,7 +176,13 @@ function applyResolution(team: VerdictTeam, resolution: ResolvedTeam): void {
     if (resolution.payrollAfter !== null) team.payrollAfter = resolution.payrollAfter;
     if (resolution.outgoingMatching !== null) team.outgoingMatching = resolution.outgoingMatching;
     if (resolution.matchingMargin !== null) team.matchingMargin = resolution.matchingMargin;
-    if (resolution.matchingFailed) team.matchingFailed = true;
+    if (resolution.matchingFailed !== false) team.matchingFailed = resolution.matchingFailed;
+    if ("payroll_after_known" in resolution.partialNumeric) team.payrollAfterKnown = resolution.partialNumeric.payroll_after_known;
+    if ("payroll_after_upper_bound" in resolution.partialNumeric) team.payrollAfterUpperBound = resolution.partialNumeric.payroll_after_upper_bound;
+    if ("cap_room_after_upper_bound" in resolution.partialNumeric) team.capRoomAfterUpperBound = resolution.partialNumeric.cap_room_after_upper_bound;
+    if ("tax_room_after_upper_bound" in resolution.partialNumeric) team.taxRoomAfterUpperBound = resolution.partialNumeric.tax_room_after_upper_bound;
+    if ("apron1_room_upper_bound" in resolution.partialNumeric) team.apron1RoomUpperBound = resolution.partialNumeric.apron1_room_upper_bound;
+    if ("apron2_room_upper_bound" in resolution.partialNumeric) team.apron2RoomUpperBound = resolution.partialNumeric.apron2_room_upper_bound;
     if (resolution.aggregates) team.aggregates = true;
     if (resolution.capRoomAfter !== null) team.capRoomAfter = resolution.capRoomAfter;
     if (resolution.taxRoomAfter !== null) team.taxRoomAfter = resolution.taxRoomAfter;
@@ -293,7 +311,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
         throw new Error("trade_verdict source has no structured result.");
 
     const capLines = resolveCapLines(data);
-    let legal: boolean | undefined;
+    let legal: boolean | null | undefined;
     let issues: string[] = [];
     let teams: VerdictTeam[] = [];
     let checksRaw: unknown;
@@ -305,7 +323,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
         if (rowsDict) {
             sideA = objectValue(rowsDict.team_a) ?? null;
             sideB = objectValue(rowsDict.team_b) ?? null;
-            legal = rowsDict.legal === true ? true : rowsDict.legal === false ? false : undefined;
+            legal = rowsDict.legal === true ? true : rowsDict.legal === false ? false : rowsDict.legal === null ? null : undefined;
             issues = stringList(rowsDict.issues);
             checksRaw = rowsDict.checks;
         } else if (Array.isArray(data.rows)) {
@@ -316,9 +334,9 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
                 sideA = entries[0] ?? null;
                 sideB = entries[1] ?? null;
             }
-            legal = data.legal === true ? true : data.legal === false ? false : undefined;
+            legal = data.legal === true ? true : data.legal === false ? false : data.legal === null ? null : undefined;
             if (legal === undefined && sideA)
-                legal = sideA.legal === true ? true : sideA.legal === false ? false : undefined;
+                legal = sideA.legal === true ? true : sideA.legal === false ? false : sideA.legal === null ? null : undefined;
             issues = stringList(data.issues);
             if (!issues.length && sideA) issues = stringList(sideA.issues);
             checksRaw = data.checks;
@@ -327,7 +345,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
             throw new Error("trade_verdict source is missing the verdict structure — rerun the evaluation instead of substituting.");
         teams = [teamFromTradeCheck(sideA, sideB), teamFromTradeCheck(sideB, sideA)];
     } else {
-        legal = data.legal === true ? true : data.legal === false ? false : undefined;
+        legal = data.legal === true ? true : data.legal === false ? false : data.legal === null ? null : undefined;
         const rowsList = Array.isArray(data.rows) ? data.rows : [];
         if (legal === undefined || rowsList.length === 0)
             throw new Error("trade_verdict source is missing the verdict structure — rerun the evaluation instead of substituting.");

@@ -15,24 +15,28 @@ from ...contracts import (
 )
 from ..cap_rules import (
     parse_league_evaluation_date as _parse_evaluation_date,
-    transition_matching_state as _transition_matching_state,
     transition_tpe_active as _transition_tpe_active,
 )
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money, declare_units
 from .cap_lines import resolve_cap_lines
+from .payroll_bounds import (
+    hard_cap_violation_fields as _hard_cap_violation_fields,
+    payroll_amount_status as _payroll_amount_status,
+    payroll_truth_fields as _payroll_truth_fields,
+)
+from .trade_payroll import (
+    context_values as _context_values,
+    partial_matching_context as _partial_matching_context,
+)
 from .cba_cap import (
     SalaryColumnError,
     _allowed_incoming,
-    _outgoing_needed,
     _apron_state,
     _auto_correct_side,
-    _hard_cap_consequences,
     _locate_player_team,
     _match_trade_players,
     _match_trade_players_with_rows,
-    _matching_election,
     _norm_trade_teams,
-    _operative_match_rule,
     _payroll,
     _payroll_proxy_meta,
     _payroll_source,
@@ -40,7 +44,6 @@ from .cba_cap import (
     _season_player_team,
     _salary_vintage,
     _unknown_player_hints,
-    _used_expanded_matching,
 )
 
 PICK_VALUE_M: dict[int, float] = {
@@ -325,63 +328,34 @@ def get_trade_check(
                               f"not grading a one-sided 'trade'. If you "
                               f"meant a past real-world trade, say which "
                               f"teams and players were in it.")}
-        pay_a, _roster_a, _dead_a = _payroll(team_a, con, season)
-        pay_b, _roster_b, _dead_b = _payroll(team_b, con, season)
+        pay_a, roster_a, dead_a = _payroll(team_a, con, season)
+        pay_b, roster_b, dead_b = _payroll(team_b, con, season)
         salary_date = _salary_date(con)
         source = _payroll_source(con)
     pay_after_a = pay_a - out_a + out_b
     pay_after_b = pay_b - out_b + out_a
     lines = cap_resolution["lines"]
-    state_a = _apron_state(pay_after_a, lines)
-    state_b = _apron_state(pay_after_b, lines)
-    room_a = max(0, lines["cap"] - pay_a)
-    room_b = max(0, lines["cap"] - pay_b)
-    transition_a = _transition_matching_state(
-        season, evaluation_day, out_b, out_a, bool(state_a["over_apron1"]))
-    transition_b = _transition_matching_state(
-        season, evaluation_day, out_a, out_b, bool(state_b["over_apron1"]))
-    percent_a = int(transition_a["apron_match_percent"])
-    percent_b = int(transition_b["apron_match_percent"])
-    allow_a, rule_a = _allowed_incoming(
-        out_a, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
-        apron_match_percent=percent_a)
-    allow_b, rule_b = _allowed_incoming(
-        out_b, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
-        apron_match_percent=percent_b)
-    need_a = _outgoing_needed(
-        out_b, bool(state_a["over_apron1"]), room_a, season=season, lines=lines,
-        apron_match_percent=percent_a)
-    need_b = _outgoing_needed(
-        out_a, bool(state_b["over_apron1"]), room_b, season=season, lines=lines,
-        apron_match_percent=percent_b)
-    cushion_a = 0 if state_a["over_apron1"] else 250_000
-    cushion_b = 0 if state_b["over_apron1"] else 250_000
-    expanded_a = _used_expanded_matching(
-        out_b, out_a, room_a, cushion=cushion_a)
-    expanded_b = _used_expanded_matching(
-        out_a, out_b, room_b, cushion=cushion_b)
-    if transition_a["applicable"]:
-        expanded_a = False
-    if transition_b["applicable"]:
-        expanded_b = False
-    election_a = _matching_election(
-        out_b, out_a, room_a, cushion_a, len(names_a), expanded_a,
-        transition_tpe=bool(transition_a["applicable"]))
-    election_b = _matching_election(
-        out_a, out_b, room_b, cushion_b, len(names_b), expanded_b,
-        transition_tpe=bool(transition_b["applicable"]))
-    rule_a = _operative_match_rule(rule_a, election_a)
-    rule_b = _operative_match_rule(rule_b, election_b)
-    hard_cap_a = _hard_cap_consequences(
-        team_a.upper(), pay_after_a, aggregates=len(names_a) > 1,
-        expanded_matching=expanded_a, lines=lines)
-    hard_cap_b = _hard_cap_consequences(
-        team_b.upper(), pay_after_b, aggregates=len(names_b) > 1,
-        expanded_matching=expanded_b, lines=lines)
+    status_a = _payroll_amount_status(roster_a, dead_a)
+    status_b = _payroll_amount_status(roster_b, dead_b)
+    partial_a = bool(status_a["amount_unknown"])
+    partial_b = bool(status_b["amount_unknown"])
+    context_a = _partial_matching_context(
+        season, evaluation_day, out_b, out_a, pay_a, pay_after_a, lines,
+        partial_a, team_a, len(names_a))
+    context_b = _partial_matching_context(
+        season, evaluation_day, out_a, out_b, pay_b, pay_after_b, lines,
+        partial_b, team_b, len(names_b))
+    (state_a, room_a, transition_a, allow_a, rule_a, need_a, expanded_a,
+     election_a, hard_cap_a, rule_state_a) = _context_values(context_a)
+    (state_b, room_b, transition_b, allow_b, rule_b, need_b, expanded_b,
+     election_b, hard_cap_b, rule_state_b) = _context_values(context_b)
     issues = _trade_check_issues(team_a, state_a, names_a, team_b, state_b,
                                  names_b, out_a, allow_a, out_b, allow_b)
+    possible_issues = []
     issues.extend(hard_cap_a["issues"])
     issues.extend(hard_cap_b["issues"])
+    if rule_state_a != "exact" or rule_state_b != "exact":
+        possible_issues.append("hard-cap consequences depend on unknown salary amounts")
     rows_a = _trade_side_rows(
         team_a, side_a, pay_a, state_a, allow_a, rule_a,
         need_a, hard_cap_a["hard_cap"], election_a)
@@ -394,16 +368,32 @@ def get_trade_check(
     rows_b["incoming_player_rows"] = side_a[3]
     rows_a["hard_cap_causes"] = hard_cap_a["causes"]
     rows_b["hard_cap_causes"] = hard_cap_b["causes"]
-    rows_a["hard_cap_violations"] = hard_cap_a["violations"]
-    rows_b["hard_cap_violations"] = hard_cap_b["violations"]
-    rows_a["tpe_creation"] = _tpe_creation_block(
-        out_a, out_b, pay_a, pay_after_a, bool(state_a["over_apron1"]), lines)
-    rows_b["tpe_creation"] = _tpe_creation_block(
-        out_b, out_a, pay_b, pay_after_b, bool(state_b["over_apron1"]), lines)
+    rows_a.update(_payroll_truth_fields(
+        "payroll", pay_a, "payroll_after", pay_after_a, status_a, lines))
+    rows_b.update(_payroll_truth_fields(
+        "payroll", pay_b, "payroll_after", pay_after_b, status_b, lines))
+    hard_unknown_a = rule_state_a != "exact"
+    hard_unknown_b = rule_state_b != "exact"
+    rows_a.update(_hard_cap_violation_fields(
+        hard_cap_a["violations"], hard_unknown_a))
+    rows_b.update(_hard_cap_violation_fields(
+        hard_cap_b["violations"], hard_unknown_b))
+    rows_a["tpe_creation"] = (_tpe_creation_block(
+        out_a, out_b, pay_a, pay_after_a, False, lines)
+        if state_a["over_apron1"] is not True else None)
+    rows_b["tpe_creation"] = (_tpe_creation_block(
+        out_b, out_a, pay_b, pay_after_b, False, lines)
+        if state_b["over_apron1"] is not True else None)
+    for row, state in ((rows_a, state_a), (rows_b, state_b)):
+        if row["tpe_creation"] is not None and state["over_apron1"] is None:
+            row["tpe_creation"]["payroll_rule_state"] = "unknown_partial_payroll"
+            row["tpe_creation"]["condition"] += "; first-apron status is unknown because salary amounts are partial"
+    legal = False if issues else (None if "unknown_partial_payroll" in (rule_state_a, rule_state_b) else True)
     out = {"tool": "get_trade_check", "ok": True,
             "rows": {"team_a": rows_a,
                      "team_b": rows_b,
-                     "legal": not issues, "issues": issues,
+                     "legal": legal, "issues": issues,
+                     **({"possible_issues": possible_issues} if possible_issues else {}),
                      "checks": _trade_check_checks(team_a, rule_a, team_b,
                                                    rule_b),
                      "salary_date": salary_date,
