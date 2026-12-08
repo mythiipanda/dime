@@ -115,9 +115,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id], domain = domains[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
-          {cell ? <div className="relative flex h-8 items-center justify-end">
-            {cell.value != null && domain && <span aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 h-5 -translate-y-1/2 bg-ink/10" style={{ width: `${(domain.max === domain.min ? 1 : (cell.value - domain.min) / (domain.max - domain.min)) * 100}%` }} />}
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
+          {cell ? <div className="flex h-8 items-center justify-end">
             <BoardValue cell={cell} metric={metric} column={column} player={row.name} best={ranks[metric_id]?.[row.player_id] === 1} />
           </div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
