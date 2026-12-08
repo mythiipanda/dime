@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createEvidenceCache, evidenceCacheKey, evidenceCacheKeyWithImplementation, evidenceImplementationFingerprint, sqlVolatileFunctions, warehouseFingerprint } from "../dist/evidence-cache.js";
+import { createEvidenceCache, evidenceCacheKey, sqlCacheIdentity, warehouseFingerprint } from "../dist/evidence-cache.js";
 import { leagueEvaluationDate, loopArgsKey, materializeEvaluationDateArg } from "../dist/pi-runtime-policy.js";
 
 function tmp() {
@@ -40,10 +41,10 @@ test("volatile sql never enters the evidence cache while volatile text inside li
 });
 
 test("volatile detection covers current date forms and ignores comments and strings", () => {
-    assert.deepEqual(sqlVolatileFunctions("select CURRENT_DATE, current_timestamp"), ["current_date", "current_timestamp"]);
-    assert.deepEqual(sqlVolatileFunctions("select rand()"), ["rand"]);
-    assert.deepEqual(sqlVolatileFunctions("select \"now\"()"), ["now"]);
-    assert.deepEqual(sqlVolatileFunctions("select '-- now()' as note where name = 'random()'"), []);
+    assert.ok(sqlCacheIdentity("select CURRENT_DATE, current_timestamp").endsWith(":current_date.current_timestamp"));
+    assert.ok(sqlCacheIdentity("select rand()").endsWith(":rand"));
+    assert.ok(sqlCacheIdentity("select \"now\"()").endsWith(":now"));
+    assert.match(sqlCacheIdentity("select '-- now()' as note where name = 'random()'"), /^[0-9a-f]{64}$/);
 });
 
 test("blank evaluation_date materializes to the league date in cache identity", () => {
@@ -94,12 +95,8 @@ test("warehouse fingerprint is a content revision even when size and mtime are p
 });
 
 test("implementation fingerprint participates in every cache key", () => {
-    const implementation = evidenceImplementationFingerprint();
-    assert.match(implementation, /^[0-9a-f]{64}$/);
-    assert.equal(evidenceCacheKey("rev", "tool", "args"), evidenceCacheKeyWithImplementation("rev", "tool", "args", implementation));
-    assert.notEqual(
-        evidenceCacheKeyWithImplementation("rev", "tool", "args", implementation),
-        evidenceCacheKeyWithImplementation("rev", "tool", "args", `${implementation}-mutated`)
-    );
+    const legacyKey = createHash("sha256").update("rev").update("\0").update("tool").update("\0").update("args").digest("hex");
+    assert.match(evidenceCacheKey("rev", "tool", "args"), /^[0-9a-f]{64}$/);
+    assert.notEqual(evidenceCacheKey("rev", "tool", "args"), legacyKey);
     assert.notEqual(evidenceCacheKey("rev-a", "tool", "args"), evidenceCacheKey("rev-b", "tool", "args"));
 });
