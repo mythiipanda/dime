@@ -1,0 +1,88 @@
+{
+  "schema": "dime.routing-catalog/v1",
+  "cbaSeason": "2026-27",
+  "runtimeSlices": {
+    "lineupTools": {
+      "before": "two-man WOWY rating reads -> get_wowy; ",
+      "after": "; playtypes -> get_playtype_profile",
+      "text": "lineups -> get_lineups / get_lineup_stats / get_lineup_leaders (league-wide board; playoff asks always get_lineup_leaders, never the other two)"
+    },
+    "shotZones": {
+      "before": "playtypes -> get_playtype_profile; ",
+      "after": "; possession, transition or team-ratings splits",
+      "text": "shot zones -> get_shot_zones / get_zone_deltas / get_team_shot_zones; zone-frequency distributions, attempt-share breakdowns across the five warehouse shot zones, or any ask naming silver_zone_splits -> sql_exec over silver_zone_splits, never the named zone tools (different binning); league-wide shot-diet leaderboards -> get_shot_zone_leaders; shot data sliced along a dimension the zone tools do not take -> sql_exec over silver_hist_shots"
+    },
+    "capTools": {
+      "before": "scouting -> get_scout_pack / get_opponent_scout; ",
+      "after": "; a report, write-up, memo, briefing",
+      "text": "cap/payroll -> get_cap_ledger — a team payroll total or committed-salary figure NEVER comes from summing silver_cap_players (cap-sheet rows only, partial coverage — a payroll summed from it is silently short); complete salary coverage is silver_salaries or the named cap tools; FA class, who-is-a-free-agent, who-has-cap-space -> get_free_agents; keep-vs-renounce, can-we-afford, offseason plan -> get_fa_plan; hypothetical signing/waiver amounts, post-move payroll-vs-apron -> get_cap_scenario"
+    },
+    "capAndTrade": {
+      "before": "produced the evidence); ",
+      "after": "; single-player on/off split or fit-with-teammates",
+      "text": "salary before 2022 or cap-history -> get_salary_history; cap/tax/apron lines by season or league-wide cap growth -> silver_cap_history via sql_exec, never get_cap_table or get_cap_ledger; trade legality, does-this-deal-work -> get_trade_check (two-team) or get_trade_legality (picks/cash/TPE/sign-and-trade); its verdict is the ruling; league-wide cap-room scans and forward-looking committed-salary or over-the-tax-line audits -> sql_exec over silver_cap_room, never the named cap tools — silver_cap_room is a FORWARD-projection table only (its rows project next season's cap position, CAP_SEASON-labeled): a CURRENT-season payroll, committed-salary or cap-position read never comes from it (its committed figures are next year's and silently short), it comes from silver_salaries or the named cap tools; trade value grade -> get_trade_value"
+    },
+    "lineupHistory": {
+      "before": "historical draft buckets -> silver_draft_boards / silver_prospect_stats / silver_hist_draft via sql_exec; ",
+      "after": "; when the ask names a warehouse table",
+      "text": "lineup history asks 2015-16 onward -> sql_exec over silver_lineups; before 2015-16 -> silver_hist_lineups; never minutes-or-rating lineup asks from get_lineup_stats or get_lineups"
+    }
+  },
+  "detailSlices": {
+    "lineupTools": {
+      "text": "lineups -> get_lineups / get_lineup_stats / get_lineup_leaders (league-wide board; sort='minutes' for most-used, 'worst' for bottom net-rating asks — official per-100 ratings, not a proxy; playoff asks: get_lineup_leaders with playoffs=true and season = the concluding regular season (2025 playoffs = 2024-25), never get_lineups/get_lineup_stats)",
+      "before": "two-man WOWY rating reads (net/off/def rating per lineup state) -> get_wowy; ",
+      "after": "; playtypes -> get_playtype_profile"
+    },
+    "shotZones": {
+      "text": "shot zones -> get_shot_zones / get_zone_deltas / get_team_shot_zones; zone-frequency distributions or attempt-share breakdowns across the five warehouse shot zones (0-3ft, 3-10ft, 10-16ft, 16ft-3P, 3P), and any ask naming silver_zone_splits -> sql_exec over silver_zone_splits (column shapes in the warehouse-guide skill) — the named zone tools read silver_hist_shots on a different zone binning (their rim band is not the 0-3ft warehouse zone), so their shares never match the five-zone warehouse split and zone-share asks must not be answered from them; league-wide shot-diet leaderboards (corner threes, above-the-break volume, rim rate or finishing, midrange, who-leads-the-league in a zone) -> get_shot_zone_leaders (one call); shot data sliced along a dimension the zone tools do not take — season-over-season diet change, home/away venue splits, raw FGA/makes denominators, duplicate-shot-row audits — -> sql_exec over silver_hist_shots using the zone CASE expression get_zone_deltas documents",
+      "before": "playtypes -> get_playtype_profile; ",
+      "after": "; possession, transition or team-ratings splits -> silver_hist_possessions"
+    },
+    "capTools": {
+      "text": "cap/payroll -> get_cap_ledger; FA class or who-is-a-free-agent or who-has-cap-space asks -> get_free_agents; keep-vs-renounce or can-we-afford-to-keep-X or offseason plan asks -> get_fa_plan (scenario table vs projected room); hypothetical signing/waiver amounts or post-move payroll-vs-apron asks -> get_cap_scenario (signings may declare their CBA mechanism and term as bracket extras, e.g. Player=40M[bird;years=4] or Player=12M[sign_and_trade;years=3] — Bird/early-Bird/non-Bird declarations are validated against the CBA raise ceilings from the player's warehouse prior-season salary, and sign-and-trade contracts carry the 3-year minimum, 4-year cap and first-apron hard-cap trigger; declare the mechanism whenever the ask names one)",
+      "before": "scouting -> get_scout_pack / get_opponent_scout; ",
+      "after": " ; compiling an analysis into a durable report document"
+    },
+    "capAndTrade": {
+      "text": "salary before 2022 or cap-history asks -> get_salary_history; max-contract math: the three max tiers are 25%/30%/35% of the cap for 0-6/7-9/10+ years of service — multiply the season's cap line by each tier and report all three amounts with the cap season pinned; league-wide cap growth, cap/tax/apron lines by season, cap-history asks, or the cap figure a max-contract computation multiplies -> silver_cap_history via sql_exec, never get_cap_table or get_cap_ledger even when they return rows (those carry only the current-season position, while the history table's latest season is whatever its rows actually carry, often an earlier season) — columns season (the end-year integer: 2026 means the 2025-26 season — report the season_label column, never relabel a season from the integer), season_label, salary_cap, luxury_tax, apron_1, apron_2, max_salary_tier_low/mid/high_pct — the tier percentages live in the table, never web-search them; trade legality or does-this-deal-work asks -> get_trade_check for two-team swaps, get_trade_legality for packages with picks/cash/TPE/sign-and-trade (it returns the salary-matching rule applied, apron-tier status and post-trade payroll per side — its verdict is the ruling: never declare a deal illegal after a legal verdict, and never invent pick-ownership facts the tools did not return; after a legal verdict the analysis is whether the deal is worth taking, not whether it is allowed); (artifact emission after cap/trade evaluations: when a cap-position or does-this-deal-work ask was evaluated this run, the answer's artifact is a cap_summary or trade_verdict respectively carrying exactly {kind, title, ref} with the evaluation result's ref — the host resolves payroll movement, room figures, apron status, verdict and salary math from the evaluator, so never write figures or outcomes into the artifact yourself and never emit one without an evaluation this run) league-wide cap-room scans and committed-salary, over-the-tax-line, or over-an-apron audits for a named cap season -> sql_exec over silver_cap_room (it carries COMMITTED_SALARY plus the projected cap/tax/apron lines per team; the named cap tools compute payroll on a different basis, so their totals will not match a committed-salary audit — for these asks do not answer from get_cap_table or get_cap_ledger output even when they return rows: go straight to silver_cap_room); the {cba.season} lines are cap {cba.cap}, tax {cba.tax}, first apron {cba.apron1}, second apron {cba.apron2}, and for offseason-plan asks the exception fork is structural: a cap-room team spends its room then gets only the smaller room exception, while an over-cap team keeps the midlevel (non-taxpayer or taxpayer by apron position) and bi-annual — the two paths are mutually exclusive, so every plan must state which one the team is on and what it gives up, and  the standard matching bands below the first apron are 200% plus $250k up to {tpe.low_max} outgoing, outgoing plus {tpe.cushion} from there to {tpe.mid_max}, and 125% plus $250k above — 100% of outgoing with no cushion above the first apron, and aggregating outgoing salaries triggers a second-apron hard cap; when the ask wants the matching-band math or ceiling margin shown, get_trade_check already returns the arithmetic per side (out salary, allowed_in ceiling, match_rule) — cite those numbers, and only fall back to silver_salaries via sql_exec (PLAYER_NAME, TEAM, per-contract-year SALARY_YYYY_YY columns — pick the exact SALARY_YYYY_YY column matching the asked season; if that exact-year column is absent the salary for that season is unavailable, never substitute another contract year or the bare SALARY column for it; bare SALARY is the current-year figure and usable only when the ask names no season — never silver_hist_player_seasons, which carries no salary data) when the tool errors or a named player is missing from it",
+      "before": "never a substitute); ",
+      "after": "; trade value grade -> get_trade_value"
+    },
+    "lineupHistory": {
+      "text": "lineup history asks — workhorse units, most-used or best/worst five-man lineups for any season from 2015-16 onward, completed or running — -> sql_exec over silver_lineups with WHERE _season = the season label exactly as the ask phrases it ('2024-25') AND MEASURE='advanced' for the official ratings (MEASURE='base' for counting stats): silver_lineups covers 2015-16 through the running season keyed by the _season label, so the filter copies the ask's phrasing verbatim with no year-integer conversion, one row per lineup after the measure filter with MIN as total minutes, and aggregating across MEASURE rows double-counts minutes; only seasons before 2015-16 -> sql_exec over silver_hist_lineups filtered season_type='regular-season' AND measure_type='advanced' AND per_mode='totals' with season as the end-year integer (season=2025 means 2024-25 — never the label string), minutes and counting stats aggregate MAX(min) off measure_type='base' rows (the canonical counting-stat measure — minute totals differ slightly across measures upstream) and ratings come from measure_type='advanced' rows, joined on group_name so each unit is one row — aggregating across the variant columns or mixing measures in one sum multiplies minutes and possessions. Never answer minutes-or-rating lineup asks from get_lineup_stats or get_lineups output: those tools estimate minutes on their own basis, so their minutes and ratings never match the canonical tables (playoff lineup leaderboards remain the get_lineup_leaders exception above).",
+      "before": "those resolve only from the warehouse tables. ",
+      "after": " Reach for run_python/sql_exec when the question is genuinely ad-hoc"
+    }
+  },
+  "warehouseRows": {
+    "cap": [
+      "silver_cap_room",
+      "silver_cap_players",
+      "silver_salaries",
+      "silver_contracts",
+      "silver_free_agents",
+      "silver_hist_salaries"
+    ],
+    "lineup": [
+      "silver_hist_lineups",
+      "silver_lineups"
+    ],
+    "shotZones": [
+      "silver_shots",
+      "silver_zone_splits"
+    ],
+    "rows": {
+      "silver_cap_room": "| `silver_cap_room` | Projected room, committed salary, holds, and projected cap/tax/apron1/apron2 per `CAP_SEASON`. Coverage is the forward projection season (currently only `CAP_SEASON='2027-28'`) — this is THE source for any forward-season cap/tax/apron line or committed-salary figure, and `PROJECTED_APRON1`/`PROJECTED_APRON2` here are the only warehoused forward apron values. Current-season lines are not here — those are `silver_cap_history`. | Exact live cap-sheet minutiae (trade exceptions, stretch math). |",
+      "silver_cap_players": "| `silver_cap_players` | Per-player team salary, contract type, options, guaranteed — cap-sheet rows only, narrower coverage than silver_salaries. | Historical salary; league-average contract distributions. |",
+      "silver_salaries": "| `silver_salaries` | The complete player-salary table — one row per player with TEAM and season-tagged columns `SALARY_2025_26` through `SALARY_2031_32`, each season paired with an `OPTION_<season>` flag column (`OPTION_2027_28` marks player/team option years). 2026-27 is the current season, so `SALARY_2026_27` is this year and `SALARY_2027_28` onward are the forward years. This is the table for trade matching-band math, salary lookups, and any current-or-forward salary figure. SEASON-COLUMN TRAP: a question naming 2027-28 is answered by selecting `SALARY_2027_28` verbatim — never by the nearer `SALARY_2026_27` column, and when the ask mentions an option year, select the matching `OPTION_<season>` column in the same query. | Contract-type/option detail (use silver_cap_players/silver_contracts); historical salaries before 2022 (use silver_hist_salaries). |",
+      "silver_contracts": "| `silver_contracts` | Contract rows: options, qualifying offers, two-way flags. | Dead-cap after waives; extension rule checks. |",
+      "silver_free_agents": "| `silver_free_agents` | FA pool by year with type, prior salary, hold estimate. | Bird-rights details; market predictions beyond hold anchor. |",
+      "silver_hist_salaries": "| `silver_hist_salaries` | Historical player salaries 1984-85 through 2020-21: PLAYER_NAME/PLAYER_ID, TEAM_ABBREVIATION, SALARY in dollars per season year, one row per player-team-season. SEASON_YEAR is the season start year integer and `_season` the per-row season label — either filters. Coverage ends 2020-21 — later salaries live in `silver_salaries`. | Current/recent contracts (use `silver_salaries`); cap-hold or exception detail. |",
+      "silver_hist_lineups": "| `silver_hist_lineups` | Five-man unit season aggregates — MULTIPLICATIVE GRAIN TRAP: each lineup appears once per `measure_type` (usage/advanced/scoring/defense/opponent/misc) × `per_mode` (pergame/totals) combination, so unfiltered aggregation inflates minutes and counting stats up to ~7-12x (verified: BOS 2025-26 naive 3816 min vs true 545). The canonical counting slice is `measure_type='advanced' AND per_mode='totals'` — filter both plus `season_type='regular-season'` before aggregating, and count lineups with `COUNT(DISTINCT group_id)`. Lowercase columns: group_id/group_name, team_abbreviation, min/poss, net_rating/def_rating. | Per-game lineup minutes (use `silver_stints`). |",
+      "silver_lineups": "| `silver_lineups` | Lineup dashboard rows 2015-16 through 2026-27: MULTIPLEXED by `GROUP_SET` (lineup sizes and groupings share one table — always filter GROUP_SET, and within it the player-count variant you want, or rows mix units). Uppercase columns: GROUP_ID/GROUP_NAME, TEAM_ABBREVIATION, GP/W/L/W_PCT, MIN, counting stats. | Season-aggregate five-man analysis without GROUP_SET noise — use `silver_hist_lineups`; per-game granularity — `silver_stints`. |",
+      "silver_shots": "| `silver_shots` / `silver_hist_shots` | Player shot events, one row per attempt: `shot_result` Made/Missed, `shot_value` 2/3, `shot_distance` feet, `x_legacy`/`y_legacy` court geometry in tenths of feet, `sub_type` carries the shot-type detail (Jump Shot, Driving Layup Shot, Alley Oop Dunk Shot… — `action_type` is only the generic Made/Missed Shot), `_season` label, game_id prefixes 002 regular season / 004 playoffs. Filter regular season with `SUBSTR(game_id,1,3)='002'`. Rim rate traps: some 3PT rows carry bogus small distances, so rim attempts are `shot_value=2 AND shot_distance<=4`, never distance alone. `silver_shots` (current season, uppercase NBA columns) carries DUPLICATE shot-event rows for some players/games — dedupe by `(GAME_ID, GAME_EVENT_ID)` before any aggregation or counting stats double (verified: LeBron 2025-26 raw 1838 rows vs 919 unique). Position-pool shot cuts join `silver_boxscores` for position (game-level rows — pool semantics per the position note below) and aggregate `SUM` per player. | Playtype tags (spot-up, P&R ball-handler) — use playtype tables. |",
+      "silver_zone_splits": "| `silver_zone_splits` | Player/team shooting by the five warehouse zones (0-3ft, 3-10ft, 10-16ft, 16ft-3P, 3P). Columns: PLAYER_ID, ZONE, FGA, FGM, FGA_PCT (the zone's attempt share), FG_PCT — one row per player-season-zone. | Below-zone distance detail (query shots). |"
+    }
+  }
+}
