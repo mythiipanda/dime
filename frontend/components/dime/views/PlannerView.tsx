@@ -131,9 +131,21 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
             }}
           />
         )}
-        {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
-        ))}
+        {ticks.map((tick) => {
+          const lowerLane = tick.key === "tax" || tick.key === "apron2";
+          return (
+            <Fragment key={tick.key}>
+              <span className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
+              {lowerLane && (
+                <span
+                  aria-hidden="true"
+                  className="absolute hidden w-px -translate-x-1/2 bg-ink-3/50 xl:block"
+                  style={{ left: `${pos(tick.value)}%`, top: "calc(100% + 3px)", height: "34px" }}
+                />
+              )}
+            </Fragment>
+          );
+        })}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
         )}
