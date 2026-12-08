@@ -230,6 +230,7 @@ function PairedMetricBars({
   emphasis,
   metricKey,
   fmtTick,
+  showScale,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   playerNames: string[];
@@ -238,10 +239,12 @@ function PairedMetricBars({
   emphasis?: boolean;
   metricKey: keyof SeasonLine;
   fmtTick: (value: number) => string;
+  showScale?: boolean;
 }) {
   const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
   const domain = zeroAnchoredValueDomain(numericValues, metricKey);
   const signed = domain[0] < 0;
+  const scaleTick = (value: number) => fmtTick(value).replace(/\.0(\D*)$/, "$1");
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
@@ -270,9 +273,13 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <span aria-hidden="true" />
-      <DataBarScale domain={domain} signed={signed} format={fmtTick} className="min-w-0" />
-      <span aria-hidden="true" />
+      {showScale !== false && (
+        <>
+          <span aria-hidden="true" />
+          <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
+          <span aria-hidden="true" />
+        </>
+      )}
     </div>
   );
 }
@@ -292,11 +299,16 @@ function MetricCompareRows({
   valuesFor: (metric: MetricDef) => unknown[];
   showGroups: boolean;
 }) {
+  const seenScaleDomains = new Set<string>();
   return (
     <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
       {metricDefs.map((metric, metricIndex) => {
         const values = valuesFor(metric);
         const comparison = metricComparison(values, metric.direction);
+        const numerics = values.map(value => (typeof value === "number" && Number.isFinite(value) ? value : null));
+        const domainKey = zeroAnchoredValueDomain(numerics, metric.key).join("/");
+        const scaleShared = seenScaleDomains.has(domainKey);
+        seenScaleDomains.add(domainKey);
         const groupStart = showGroups && (metricIndex === 0 || metricDefs[metricIndex - 1].group !== metric.group);
         return (
           <Fragment key={metric.key}>
@@ -318,6 +330,7 @@ function MetricCompareRows({
                 emphasis={metric.primary}
                 metricKey={metric.key}
                 fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
+                showScale={!scaleShared}
               />
             </div>
           </Fragment>
