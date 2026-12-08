@@ -633,9 +633,15 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           )}
 
           <div className="mt-8 grid items-start gap-x-8 gap-y-8 xl:grid-cols-12">
-            <SectionShell className="xl:col-span-7 xl:border-r xl:border-line xl:pr-8" title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
-              <RotationTable key={shownOpponent} players={rotationPlayers} teamAbbrev={shownOpponent} />
-            </SectionShell>
+            <div className="grid items-start gap-y-8 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
+              <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
+                <RotationTable key={shownOpponent} players={rotationPlayers} teamAbbrev={shownOpponent} />
+              </SectionShell>
+
+              <SectionShell title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
+                {lineupTable(lineups)}
+              </SectionShell>
+            </div>
 
             <div className="grid items-start gap-y-8 xl:col-span-5">
               <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
@@ -650,10 +656,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                 {shotProfile(zones, shownOpponent)}
               </SectionShell>
             </div>
-
-            <SectionShell className="xl:col-span-12" title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, lineups.length === 0)}>
-              {lineupTable(lineups)}
-            </SectionShell>
 
             <SectionShell className="xl:col-span-6" title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !form)}>
               {form && (
