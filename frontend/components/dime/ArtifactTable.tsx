@@ -192,17 +192,6 @@ export default function ArtifactTable<T extends (string | number | null | number
   const showRank = sorted.length >= 10 && !hasOrdinalColumn;
   const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
 
-  const barT = (value: number, i: number): number | null => {
-    if (i !== primaryNumericCol) return null;
-    const range = rangeByColumn[i];
-    if (!range || !columns[i]?.numeric) return null;
-    if (range.min >= 0) {
-      if (range.max > 0 && range.min / range.max > 0.6) return null;
-      return value / range.max;
-    }
-    return (value - range.min) / (range.max - range.min);
-  };
-
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
     const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
     if (!values.length) return null;
@@ -323,19 +312,16 @@ export default function ArtifactTable<T extends (string | number | null | number
           <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {showRank ? <td aria-hidden="true" className="pr-1 text-right text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
             {visibleColIdx.map((i, vi) => { const c = columns[i];
-              const t = typeof row[i] === "number" ? barT(row[i] as number, i) : null;
               return (
               <EvidenceTd
                 numeric={c.numeric}
                 key={c.key}
-                className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}${t != null ? " relative" : ""}`}
+                className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}
                 style={{
                   overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
                 }}
               >
-                {t != null ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[3px] bg-accent opacity-[0.14]" /> : null}
-                {t != null && t > 0 ? <span aria-hidden="true" className="pointer-events-none absolute bottom-[3px] right-1 h-[3px] bg-accent opacity-70" style={{ width: `calc((100% - 8px) * ${t.toFixed(3)})` }} /> : null}
-                <span className={`relative${i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? " font-semibold" : ""}`}>{cell(row, i)}</span>
+                <span className={i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? "font-semibold" : ""}>{cell(row, i)}</span>
               </EvidenceTd>
               );
             })}
@@ -344,12 +330,12 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="flex shrink-0 items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <p className="shrink-0 font-medium text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
-        {footnote && <EvidenceFootnote text={footnote} className="min-w-0 flex-1 basis-64 break-words text-meta leading-normal text-ink-3" />}
+    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
+      {footnote && <EvidenceFootnote text={footnote} className="min-w-0 break-words text-meta leading-normal text-ink-3" />}
+      <div className={`flex min-w-0 items-center gap-2 ${footnote ? "justify-end text-right" : "col-span-2 justify-between"}`}>
+        <p className="min-w-0 font-medium text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+        {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
       </div>
-      {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
     </div>
     </div>
   );
