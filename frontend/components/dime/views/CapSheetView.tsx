@@ -103,6 +103,9 @@ function compactContractType(tag: string | null | undefined): string | null {
   return line.replace("extension", "ext.").replace(" contract", "");
 }
 
+const optionMarkerClass =
+  "text-meta font-medium uppercase leading-none text-ink-3";
+
 function MoneyWithOption({
   salary,
   option,
@@ -119,20 +122,21 @@ function MoneyWithOption({
           className="flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
         >
           <span>—</span>
-          <span className="ml-1 w-2.5 shrink-0" />
+          <span className="ml-1.5 w-3 shrink-0" />
         </span>
       </>
     );
   }
+  const letter = option?.[0] ?? "";
   return (
     <span className="flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{moneyMillions(salary)}</span>
       <span
-        title={option?.[0] ? `${option} option` : undefined}
-        aria-hidden={option?.[0] ? undefined : true}
-        className="ml-1 w-2.5 shrink-0 text-center text-meta font-medium uppercase text-ink-3"
+        title={letter ? `${option} option` : undefined}
+        aria-hidden={letter ? undefined : true}
+        className={`ml-1.5 w-3 shrink-0 text-center ${optionMarkerClass} ${letter ? "border-l border-line-soft pl-1" : ""}`}
       >
-        {option?.[0] ?? ""}
+        {letter}
       </span>
     </span>
   );
@@ -469,6 +473,13 @@ export default function CapSheetView({
     const all = sheet.players[0].years.map((y) => y.season);
     const current = sheet.season ?? all[0];
     return all.filter((season) => season >= current);
+  }, [sheet]);
+
+  const hasOptionYears = useMemo(() => {
+    if (!sheet?.players?.length) return false;
+    return sheet.players.some((p) =>
+      p.years.some((y) => y.option && y.salary != null),
+    );
   }, [sheet]);
 
   const unavailableTypeCount = useMemo(() => {
@@ -1222,6 +1233,18 @@ export default function CapSheetView({
             <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
             </div>
             <div className="mt-1 text-meta leading-4 text-ink-3">
+              {hasOptionYears && (
+                <p className="mb-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="inline-flex items-baseline gap-1">
+                    <span className={optionMarkerClass}>P</span>
+                    <span>player option</span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1">
+                    <span className={optionMarkerClass}>T</span>
+                    <span>team option</span>
+                  </span>
+                </p>
+              )}
               {seasons.some((season) => {
                 const totals = yearTotals(season);
                 return payrollPartial(totals) || committedPartial(totals);
