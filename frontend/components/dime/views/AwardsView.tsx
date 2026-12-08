@@ -291,7 +291,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,5.75rem))_4.5rem_minmax(10rem,1fr)] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,1fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -301,13 +301,13 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-7">
+      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-8">
         <ScoreValue score={candidate.score} delta={delta} large={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-8 xl:col-end-9 xl:row-start-1 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
     </div>
   );
 }
@@ -406,7 +406,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,5.75rem))_4.5rem_minmax(10rem,1fr)] xl:gap-x-3">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,1fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
@@ -415,8 +415,8 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 <span key={stat} className={`min-w-0 truncate text-meta font-bold text-ink-2 xl:text-right ${XL_EVIDENCE_COL_START[index] ?? ""}`}>{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-7">Projection</span>
-            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:col-start-8 xl:block">Case</span>
+            <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8">Projection</span>
+            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:col-start-7 xl:block">Case</span>
           </div>
           <LadderRow
             candidate={leader}
