@@ -45,6 +45,7 @@ from ..cap_rules import (
     transition_tpe_active as _transition_tpe_active,
     used_expanded_matching as _used_expanded_matching,
 )
+from ..hard_cap_fsm import evaluate_hard_cap_transition
 from ..signing_contract_rules import initial_exception_state
 from ..signing_rules import (
     SIGNING_MECHANISMS,
@@ -291,9 +292,11 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
             triggers.append(validation["hard_cap_trigger"])
         if validation["legal"]:
             state = consume_signing_exception(state, validation)
-            if (validation["hard_cap_trigger"]
-                    and validation["hard_cap_trigger"] not in active_hard_caps):
-                active_hard_caps.append(validation["hard_cap_trigger"])
+            if validation["hard_cap_trigger"]:
+                transition = evaluate_hard_cap_transition(
+                    active_hard_caps, validation["hard_cap_trigger"],
+                    int(validation["post_move_payroll"]), lines)
+                active_hard_caps = list(transition["active_hard_caps_after"])
         amount = int(move.get("amount") or 0)
         running += amount
         running_team_salary += amount
