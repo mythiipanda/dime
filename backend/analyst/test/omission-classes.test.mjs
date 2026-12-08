@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
     classifyOmissionGap,
     filterOmissionAcknowledgedFlags,
+    flagAcknowledgedByOmissions,
+    isHardViolationOmissionFlag,
     structuredOmissionForFlag,
 } from "../dist/pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "../dist/pi-submit-audit.js";
@@ -77,6 +79,7 @@ test("structured omissions clear missing subparts but never hard violations", ()
         acknowledgeable: true,
     });
     assert.deepEqual(filterOmissionAcknowledgedFlags("metric_value_gaps", metricFlags, ["usage rate"]), []);
+    assert.equal(flagAcknowledgedByOmissions(metricFlags[0], ["usage rate"]), true);
 
     const unsupportedFlags = ["31.4 | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure"];
     const unsupportedOmission = [unsupportedFlags[0]];
@@ -88,6 +91,8 @@ test("structured omissions clear missing subparts but never hard violations", ()
         acknowledgeable: false,
     });
     assert.deepEqual(filterOmissionAcknowledgedFlags("unsupported_claims", unsupportedFlags, unsupportedOmission), unsupportedFlags);
+    assert.equal(isHardViolationOmissionFlag(unsupportedFlags[0]), true);
+    assert.equal(flagAcknowledgedByOmissions(unsupportedFlags[0], unsupportedOmission), false);
 
     const staleFlags = ["figure 31.4 matches only non-current-season evidence rows (2025-26) but the ask is current-season — the figure is faithful to the WRONG season's rows"];
     const staleOmission = [staleFlags[0]];
@@ -99,6 +104,8 @@ test("structured omissions clear missing subparts but never hard violations", ()
         acknowledgeable: false,
     });
     assert.deepEqual(filterOmissionAcknowledgedFlags("season_misalignments", staleFlags, staleOmission), staleFlags);
+    assert.equal(isHardViolationOmissionFlag(staleFlags[0]), true);
+    assert.equal(flagAcknowledgedByOmissions(staleFlags[0], staleOmission), false);
 });
 
 test("pre-audit passes a genuine missing subpart recorded in omitted", () => {

@@ -176,6 +176,19 @@ export type StructuredOmission = {
     readonly acknowledgeable: boolean;
 };
 
+const HARD_VIOLATION_OMISSION_FLAG_RES = [
+    /\bdeficit:(?:not-in-tool-results|wrong-value-candidate)\b/i,
+    /\bnon-current(?:-season)? evidence rows\b/i,
+    /\bevery season-carrying evidence row is non-current\b/i,
+    /\bwrong season(?:'s)? rows\b/i,
+    /\bno current-season team can have played\b/i,
+    /\bdirectional inversion:\b/i,
+];
+
+export function isHardViolationOmissionFlag(flag: string): boolean {
+    return HARD_VIOLATION_OMISSION_FLAG_RES.some(pattern => pattern.test(flag));
+}
+
 const SOFT_MISSING_SUBPART_AUDIT_GAP_KEYS = new Set([
     "missing_in_artifacts",
     "uncovered_asks",
@@ -217,19 +230,26 @@ function omissionEntryMatchesVariant(variant: string, entry: string): boolean {
     return hits / tokens.length >= 0.6;
 }
 
-function omissionEntryMatchesFlag(flag: string, entry: string): boolean {
+function omissionEntryTextuallyMatchesFlag(flag: string, entry: string): boolean {
     return omissionFlagVariants(flag).some(variant => omissionEntryMatchesVariant(variant, entry));
+}
+
+function omissionEntryMatchesFlag(flag: string, entry: string): boolean {
+    if (isHardViolationOmissionFlag(flag))
+        return false;
+    return omissionEntryTextuallyMatchesFlag(flag, entry);
 }
 
 export function structuredOmissionForFlag(gapKey: string, flag: string, omitted: readonly string[]): StructuredOmission | undefined {
     const classification = classifyOmissionGap(gapKey);
-    const entry = omitted.find(item => omissionEntryMatchesFlag(flag, item));
+    const entry = omitted.find(item => omissionEntryTextuallyMatchesFlag(flag, item));
+    const acknowledgeable = classification.acknowledgeable && !isHardViolationOmissionFlag(flag);
     return entry === undefined ? undefined : {
         entry,
         flag,
         gapKey,
-        omissionClass: classification.omissionClass,
-        acknowledgeable: classification.acknowledgeable,
+        omissionClass: acknowledgeable ? classification.omissionClass : "hard_violation",
+        acknowledgeable,
     };
 }
 
