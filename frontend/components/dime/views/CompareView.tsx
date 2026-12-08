@@ -89,7 +89,7 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   return (
     <section className={`min-w-0 border-t border-line pt-4 ${wide ? "xl:col-span-2" : ""}`}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h3 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h3>
+        <h3 className="font-head text-body font-semibold text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h3>
         {artifact && <PinButton artifact={artifact} />}
       </div>
       {children}
@@ -184,6 +184,7 @@ function PairedMetricBars({
   emphasis,
   metricKey,
   fmtTick,
+  hideScale,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   playerNames: string[];
@@ -192,6 +193,7 @@ function PairedMetricBars({
   emphasis?: boolean;
   metricKey: keyof SeasonLine;
   fmtTick: (value: number) => string;
+  hideScale?: boolean;
 }) {
   const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
   const domain = zeroAnchoredValueDomain(numericValues, metricKey);
@@ -225,9 +227,13 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <span aria-hidden="true" />
-      <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
-      <span aria-hidden="true" />
+      {!hideScale && (
+        <>
+          <span aria-hidden="true" />
+          <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
+          <span aria-hidden="true" />
+        </>
+      )}
     </div>
   );
 }
@@ -247,6 +253,16 @@ function MetricCompareRows({
   valuesFor: (metric: MetricDef) => unknown[];
   showGroups: boolean;
 }) {
+  const domainKeyFor = (metric: MetricDef) => {
+    const numeric = valuesFor(metric).map(value => (typeof value === "number" && Number.isFinite(value) ? value : null));
+    return zeroAnchoredValueDomain(numeric, metric.key).join("/");
+  };
+  const sharesDomainWithNext = (metricIndex: number) => {
+    const next = metricDefs[metricIndex + 1];
+    if (!next) return false;
+    if (showGroups && next.group !== metricDefs[metricIndex].group) return false;
+    return domainKeyFor(metricDefs[metricIndex]) === domainKeyFor(next);
+  };
   return (
     <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
       {metricDefs.map((metric, metricIndex) => {
@@ -280,6 +296,7 @@ function MetricCompareRows({
                 emphasis={metric.primary}
                 metricKey={metric.key}
                 fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
+                hideScale={sharesDomainWithNext(metricIndex)}
               />
             </div>
           </Fragment>
@@ -582,7 +599,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     <div className="workspace-page relative">
       <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="ds-page-title font-head">{matchupTitle}</h1>
+          <h1 className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
                   </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -621,7 +638,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </div>
           <div className="mt-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{featuredExample.label}</h2>
+                <h2 className="font-head text-body font-semibold text-ink" style={{ wordSpacing: "0.12em" }}>{featuredExample.label}</h2>
                 <Button size="sm" variant="secondary" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
               </div>
               <div className="mt-4 grid gap-4 border-y border-line py-4 sm:grid-cols-2">
@@ -778,22 +795,17 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </div>
 
           {showVerdict && (
-            <div className="mb-4 border-b border-line pb-3">
-              <h2 className="font-head text-body font-bold leading-tight tracking-[-0.015em] text-ink">
-                {verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}
-              </h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-meta text-ink-2">
-                {players.map((player, index) => (
-                  <span key={player.player_id} className="flex min-w-0 items-baseline gap-1.5">
-                    <PlayerSlotDot index={index} className="self-center" />
-                    <span className={`font-bold ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{shortPlayerName(player.name)}</span>
-                    <span className="whitespace-nowrap text-ink-3">
-                      leads <span className={`font-bold tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]} of {comparableMetricCount}</span> {metricCountNoun(comparableMetricCount)}
-                    </span>
-                  </span>
-                ))}
-                {tiedMetricCount > 0 && <span className="text-ink-3">{tiedMetricCount} {metricCountNoun(tiedMetricCount)} even</span>}
-              </div>
+            <div className="mb-4 flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line pb-4" role="group" aria-label={verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}>
+              {players.map((player, index) => (
+                <span key={player.player_id} className="flex min-w-0 items-baseline gap-2">
+                  <PlayerSlotDot index={index} className="self-center" />
+                  <span className={`text-ui font-bold leading-none ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{shortPlayerName(player.name)}</span>
+                  <span className={`font-head text-title font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-3"}`}>{metricLeadCounts[index]}</span>
+                </span>
+              ))}
+              <span className="text-meta leading-none text-ink-3">
+                of {comparableMetricCount} {metricCountNoun(comparableMetricCount)} led{tiedMetricCount > 0 ? ` · ${tiedMetricCount} even` : ""}
+              </span>
             </div>
           )}
 
