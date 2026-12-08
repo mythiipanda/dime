@@ -636,8 +636,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {data.edge && (
             <section className="mt-2 border-y border-line py-2">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-3">
+                <>
+                  <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
                     <div className="tabular-nums">
                       <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
                       <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
@@ -647,25 +647,29 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}
                       </div>
                     </div>
-                    <div className="w-full max-w-md min-w-0 flex-1 basis-72">
+                    <div className="min-w-0 flex-1 basis-80 max-w-xl">
                       <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
                     </div>
                   </div>
-                  {edgeTeams.thin.length > 0 ? (
-                    <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
+                  {edgeTeams.thin.length > 0 || data.provenance ? (
+                    <div className="mt-2 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
+                      {edgeTeams.thin.length > 0 ? (
+                        <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
+                      ) : null}
+                      {data.provenance ? (
+                        <QuietDetails className="text-meta text-ink-3 underline decoration-line underline-offset-4 transition-colors duration-150 hover:text-ink-2" label={<>Inspect exact sources</>}>
+                          <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                            {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
+                            {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
+                              <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
+                              <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
+                            </div>)}
+                          </dl>
+                        </QuietDetails>
+                      ) : null}
+                    </div>
                   ) : null}
-                  {data.provenance ? (
-                    <QuietDetails className="text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
-                      <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
-                        {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
-                        {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
-                          <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
-                          <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
-                        </div>)}
-                      </dl>
-                    </QuietDetails>
-                  ) : null}
-                </div>
+                </>
               ) : (
                 <div>
                   <h2 className="font-head text-body font-bold text-ink">Edge</h2>
