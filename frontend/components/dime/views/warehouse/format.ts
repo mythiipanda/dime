@@ -90,7 +90,3 @@ export function columnLabel(column: WarehouseColumn): string {
 export function columnFullLabel(column: WarehouseColumn): string {
   return column.unit ? `${column.name} (${column.unit})` : column.name;
 }
-
-export function unitCount(columns: WarehouseColumn[]): number {
-  return columns.filter(column => column.unit).length;
-}
