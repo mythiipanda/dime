@@ -101,7 +101,7 @@ function makeBridge() {
             const structuredContent = {
                 ref,
                 tool: "sql_exec",
-                result: { ok: true, rows: [{ pts: 112.4 }], row_count: 1 },
+                result: { ok: true, rows: [{ pts: 112.4, efg: 54.1, season: "2025-26" }], row_count: 1 },
                 evidence: { ref, tool: "sql_exec", ok: true, row_count: 1 },
                 isError: false
             };
@@ -115,7 +115,7 @@ function makeBridge() {
 const SALVAGEABLE_NARRATION = "The synthetic fixture shows the Miami Heat averaged 112.4 points per game in 2025-26 with a 54.1 effective field goal percentage across the sample, figures this narration carries in full because the run went silent before submit_answer completed.";
 
 function makeHangingSessionFactory() {
-    return async () => {
+    return async options => {
         const rejecters = [];
         const session = {
             messages: [],
@@ -126,8 +126,10 @@ function makeHangingSessionFactory() {
                 getBranch() { return []; }
             },
             subscribe() {},
-            prompt() {
+            async prompt() {
                 if (!session.messages.some(message => message.role === "assistant")) {
+                    const sql = options.tools.find(tool => tool.name === "sql_exec");
+                    await sql.execute("watchdog-evidence", { sql: "select 112.4" });
                     session.messages.push({ role: "toolResult", name: "sql_exec", content: [{ type: "text", text: JSON.stringify({ ok: true, rows: [{ pts: 112.4 }] }) }] });
                     session.messages.push(assistantMessage(SALVAGEABLE_NARRATION));
                 }

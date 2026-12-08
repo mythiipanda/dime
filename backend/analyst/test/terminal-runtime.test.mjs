@@ -30,11 +30,11 @@ function validContext(cwd) {
     };
 }
 
-function sourceResult(ref, callId, args, isError) {
+function sourceResult(ref, callId, args, isError, rows = [{ pts: 42 }]) {
     const structuredContent = {
         ref,
         tool: "sql_exec",
-        result: isError ? { ok: false, error: "synthetic sql failure", rows: [] } : { ok: true, rows: [{ pts: 42 }], row_count: 1 },
+        result: isError ? { ok: false, error: "synthetic sql failure", rows: [] } : { ok: true, rows, row_count: rows.length },
         evidence: { ref, tool: "sql_exec", ok: !isError, row_count: isError ? 0 : 1 },
         isError
     };
@@ -63,7 +63,7 @@ function makeBridge(options = {}) {
         name: "sql_exec",
         async execute(callId, args) {
             const ref = `sql_${callId}`;
-            const { record, output } = sourceResult(ref, callId, args && typeof args === "object" && !Array.isArray(args) ? args : {}, options.errors === true);
+            const { record, output } = sourceResult(ref, callId, args && typeof args === "object" && !Array.isArray(args) ? args : {}, options.errors === true, options.rows);
             results.set(ref, record);
             return output;
         }
@@ -270,14 +270,16 @@ test("rejected codemode draft salvage is blocked while a clean deterministic dra
     assert.equal(rejectedTerminal.type, "failure");
     assert.equal(rejectedEvents.some(event => event.type === "answer" && JSON.stringify(event).includes("123456")), false);
 
-    const cleanText = "The synthetic fixture team produced 128.5 points per 100 possessions and 62.3 percent true shooting across this deterministic rescued draft, with enough prose to satisfy the salvage floor. The synthetic fixture team produced 128.5 points per 100 possessions and 62.3 percent true shooting across this deterministic rescued draft.";
+    const cleanText = "The synthetic fixture team produced 128.5 points per possession and 62.3 percent true shooting across this deterministic rescued draft, with enough prose to satisfy the salvage floor. The synthetic fixture team produced 128.5 points per possession and 62.3 percent true shooting across this deterministic rescued draft.";
     const cleanBranch = [{ type: "custom", customType: "codemode-store", data: { set: { blocks: [{ text: cleanText }] }, delete: [] } }];
     const cleanEvents = await runScenario({
         branch: cleanBranch,
-        async prompt({ session }) {
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("clean-evidence", { sql: "select 128.5" });
             session.messages.push(assistantMessage("", "error", "provider exploded with a clean draft banked"));
         }
-    });
+    }, { bridge: makeBridge({ rows: [{ pts: 128.5, ts_pct: 62.3 }] }) });
     const cleanTerminal = assertSingleTerminal(cleanEvents);
     assert.equal(cleanTerminal.type, "answer");
     assert.equal(cleanTerminal.path, "draft_salvage");

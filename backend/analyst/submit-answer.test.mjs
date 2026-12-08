@@ -2250,7 +2250,7 @@ test("createPiExecution salvages final narration when a normal-end run never sub
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
 
-  const currentRecord = makeSourceRecord("src-current", { rows: [{ gp: 75, ppg: 18.43 }] });
+  const currentRecord = makeSourceRecord("src-current", { rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] });
   const runtime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: null,
@@ -2258,7 +2258,7 @@ test("createPiExecution salvages final narration when a normal-end run never sub
     refreshOnCreate: false,
   });
 
-  const narration = "Reconciling the stints: Detroit 28 games at 10.79 points per game, Brooklyn 23 games at 18.43 points per game, Golden State 24 games at 10.58 points per game, for a confirmed total of 75 games matching the season summary row exactly.";
+  const narration = "Reconcile the stints: Detroit 11 games at 10.79 points per game, Brooklyn 13 games at 18.43 points per game, Golden State 16 games at 10.58 points per game, for a confirmed total of 40 games matching the season summary row exactly.";
   let execRequests = 0;
   runtime.registerProvider("fixture", {
     api: "openai-completions",
@@ -2307,8 +2307,8 @@ test("createPiExecution salvages final narration when a normal-end run never sub
         parameters: Type.Object({ q: Type.String() }),
         async execute() {
           return {
-            content: [{ type: "text", text: JSON.stringify({ rows: [{ gp: 75, ppg: 18.43 }] }) }],
-            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ gp: 75, ppg: 18.43 }] } },
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] }) }],
+            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] } },
           };
         },
       },
