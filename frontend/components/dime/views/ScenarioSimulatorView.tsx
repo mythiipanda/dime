@@ -219,13 +219,13 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
             return <tr key={`${seasonLabel(season)}-${seasonIndex}`}>
               <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle">
                 <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-                {hasLines ? <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span> : null}
+                <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span>
               </th>
               <td className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle font-head text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
               {hasLines ? metrics.map(metric => {
                 const tone = metric.tone?.(season) ?? "text-ink-2";
                 return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;
-              }) : <td colSpan={metrics.length} className="border-t border-line px-2 py-2 text-left align-middle font-normal text-ink-3">Lines not projected</td>}
+              }) : metrics.map(metric => <td key={metric.label} className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums text-ink-3">–</td>)}
               <td className={`whitespace-nowrap border-t border-line px-1.5 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
             </tr>;
           })}

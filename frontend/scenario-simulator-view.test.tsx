@@ -316,7 +316,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
   }
 });
 
-test("scenario simulator keeps uncovered projection seasons as full rows with collapsed line math", async () => {
+test("scenario simulator keeps uncovered projection seasons as full rows with aligned empty metrics", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -380,14 +380,14 @@ test("scenario simulator keeps uncovered projection seasons as full rows with co
     const rowHeaders = [...host.querySelectorAll("table tbody th")].map(cell => cell.textContent ?? "");
     assert.ok(rowHeaders.some(text => text.includes("2026-27") && text.includes("official lines")));
     assert.ok(rowHeaders.some(text => text.includes("2027-28") && text.includes("projected lines")));
-    assert.ok(rowHeaders.some(text => text.includes("2028-29")));
-    assert.ok(rowHeaders.some(text => text.includes("2029-30")));
+    assert.ok(rowHeaders.some(text => text.includes("2028-29") && text.includes("lines not projected")));
+    assert.ok(rowHeaders.some(text => text.includes("2029-30") && text.includes("lines not projected")));
     const region = host.querySelector("[aria-label='Multi-year projection']")!;
-    assert.equal((region.textContent!.match(/Lines not projected/g) ?? []).length, 2);
+    assert.equal((region.textContent!.match(/lines not projected/g) ?? []).length, 2);
     assert.match(host.textContent!, /\$200\.0M/);
     assert.match(host.textContent!, /\$195\.0M/);
     const bodyText = host.querySelector("table tbody")!.textContent!;
-    assert.ok((bodyText.match(/–/g) ?? []).length <= 2, "uncovered seasons no longer fill the grid with dash cells");
+    assert.equal((bodyText.match(/–/g) ?? []).length, 8, "uncovered seasons keep one aligned empty marker in each financial metric cell");
     assert.doesNotMatch(host.textContent!, /Line math unavailable beyond projection coverage/);
   } finally {
     globalThis.fetch = previousFetch;
