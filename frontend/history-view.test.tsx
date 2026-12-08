@@ -100,8 +100,9 @@ test("impact chart bounds the x-axis to raptor coverage and annotates the covera
     await flush();
     const figure = host.querySelector('figure[aria-label="impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
+    const region = figure.parentElement?.textContent ?? "";
+    assert.match(region, /raptor coverage 1996-97 only/, "coverage is annotated within the chart anatomy");
     const text = figure.textContent ?? "";
-    assert.match(text, /raptor coverage 1996-97 only/, "coverage is annotated inside the chart");
     assert.doesNotMatch(text, /09-10/, "the x-axis drops seasons beyond raptor coverage — no dead void");
     assert.match(text, /96-97/, "covered seasons remain on the axis");
   } finally {
