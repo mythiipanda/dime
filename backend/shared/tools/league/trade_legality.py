@@ -40,6 +40,7 @@ from .cba_cap import (
     _stale_candidate_team,
     _used_expanded_matching,
 )
+from .trade_election import _tpe_election_key
 from .trade_value import _trade_guard_vintage_error
 from ...sources.cba_article_vii import CBA_ARTICLE_VII, TRADE_CASH_CAP_RATE
 
@@ -1172,20 +1173,6 @@ def _tpe_usage(team_tpes: list[dict[str, Any]],
             "prior": any(item["status"] == "prior_year" for item in active),
             "snt": any(item["kind"] == "sign_and_trade" for item in active),
             "capacities": [item["amount"] + cushion for item in active]}
-
-
-def _tpe_election_key(rows: list[dict[str, Any]], payroll_after: int,
-                      lines: dict[str, Any]) -> tuple[Any, ...]:
-    prior = any(item["status"] == "prior_year" for item in rows)
-    snt = any(item["kind"] == "sign_and_trade" for item in rows)
-    violation_cost = ((2 if prior and payroll_after > lines["apron1"] else 0)
-                      + (1 if snt and payroll_after > lines["apron2"] else 0))
-    hard_cap_cost = (2 if prior else 0) + (1 if snt else 0)
-    identity = sorted((int(item["amount"]), str(item["kind"]),
-                       str(item["status"]), int(item["origin_year"]))
-                      for item in rows)
-    return (violation_cost, hard_cap_cost, len(rows),
-            sum(int(item["amount"]) for item in rows), identity)
 
 
 def _combo_tpe_fit(incoming_salaries: list[int],
