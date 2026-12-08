@@ -28,9 +28,11 @@ function makeTracker({ failFirstForKeys = new Set() } = {}) {
             id: nextBridgeId++,
             key,
             closed: false,
+            closeCount: 0,
             payload: `results-for:${key}`,
             close() {
                 bridge.closed = true;
+                bridge.closeCount += 1;
                 return Promise.resolve();
             },
         };
@@ -159,4 +161,44 @@ test("failed prefetch does not poison subsequent prefetches for the same key", a
     assert.equal(bridge.payload, `results-for:${key}`);
     await bridge.close();
     await closeIdlePrefetches();
+});
+
+test("randomized concurrent task waves keep process handles exclusive and exactly closed", async () => {
+    for (let seed = 1; seed <= 30; seed++) {
+        const rand = mulberry32(seed * 421 + 17);
+        const { connect, created } = makeTracker();
+        const opts = optionsFor(`wave-${seed}`, `wh-wave-${seed}`);
+        const expectedKey = `${opts.python}|${opts.cwd}|${opts.env.DIME_WAREHOUSE}`;
+        const used = new Set();
+        prefetchPythonTools(opts, connect);
+        const waves = 3 + Math.floor(rand() * 3);
+        for (let wave = 0; wave < waves; wave++) {
+            const count = 2 + Math.floor(rand() * 4);
+            const batch = [];
+            for (let i = 0; i < count; i++)
+                batch.push(acquirePythonTools(opts, connect));
+            const bridges = await Promise.all(batch);
+            assert.equal(bridges.length, count);
+            for (const bridge of bridges) {
+                assert.equal(bridge.key, expectedKey, `seed ${seed}: wave received a bridge for foreign state`);
+                assert.equal(bridge.closeCount, 0, `seed ${seed}: wave received an already-closed process handle`);
+                assert.ok(!used.has(bridge.id), `seed ${seed}: process handle ${bridge.id} was reused across tasks`);
+                used.add(bridge.id);
+            }
+            for (const bridge of bridges) {
+                if (rand() < 0.4)
+                    prefetchPythonTools(opts, connect);
+                await bridge.close();
+                assert.equal(bridge.closeCount, 1, `seed ${seed}: consumer close did not close its process exactly once`);
+            }
+            if (rand() < 0.7)
+                prefetchPythonTools(opts, connect);
+        }
+        await closeIdlePrefetches();
+        assert.equal(prefetchedBridgeCount(), 0, `seed ${seed}: prefetch entries survived drain`);
+        assert.ok(created.length >= used.size, `seed ${seed}: handouts outnumber spawned process handles`);
+        assert.equal(new Set(created.map(bridge => bridge.id)).size, created.length, `seed ${seed}: duplicate process handles were spawned`);
+        for (const bridge of created)
+            assert.equal(bridge.closeCount, 1, `seed ${seed}: spawned process handle ${bridge.id} was closed ${bridge.closeCount} times`);
+    }
 });
