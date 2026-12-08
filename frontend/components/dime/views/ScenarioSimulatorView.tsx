@@ -169,7 +169,7 @@ function seasonThresholdTone(season: ProjectionSeason, threshold: number | null 
 }
 
 function seasonLinesLabel(season: ProjectionSeason): string {
-  return season.lines ? (season.lines_projected ? "projected lines" : "official lines") : "lines unavailable";
+  return season.lines ? (season.lines_projected ? "projected lines" : "official lines") : "lines not projected";
 }
 
 function seasonLabel(season: ProjectionSeason): string {
@@ -217,7 +217,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
             {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-              <span className={`mt-0.5 block font-normal ${season.lines ? "text-ink-3" : "text-orange"}`}>{seasonLinesLabel(season)}</span>
+              <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span>
             </th>)}
           </tr>
         </thead>
