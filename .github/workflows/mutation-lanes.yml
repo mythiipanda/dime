@@ -1,0 +1,61 @@
+name: mutation-lanes
+
+on:
+  pull_request:
+    paths:
+      - 'backend/analyst/verify-answer.ts'
+      - 'backend/analyst/fastpath.ts'
+      - 'backend/analyst/pi-submit-audit.ts'
+      - 'backend/shared/tools/cap_rules.py'
+      - 'backend/shared/tools/league/trade_legality.py'
+      - 'backend/scripts/mutation_lane.py'
+      - 'backend/scripts/mutation_catalog.json'
+      - 'backend/tests/test_mutation_lane.py'
+      - '.github/workflows/mutation-lanes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation-lanes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            backend/requirements.txt
+            backend/requirements-test.txt
+      - name: Install backend and analyst dependencies
+        run: uv pip install --system -r backend/requirements.txt -r backend/requirements-test.txt -q & (cd backend/analyst && npm ci --ignore-scripts) & wait
+      - name: Build the analyst dist baseline
+        run: npm run build
+        working-directory: backend/analyst
+      - name: Validate the mutation catalog against the sources
+        run: python backend/scripts/mutation_lane.py --validate-only
+      - name: Prove the harness detects seeded mutants
+        run: python backend/scripts/mutation_lane.py --self-test
+      - name: Run the scoped mutation lanes
+        run: python backend/scripts/mutation_lane.py --out mutation-report.json
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-lanes-report-${{ github.sha }}
+          path: mutation-report.json
+          if-no-files-found: ignore
+          retention-days: 14
