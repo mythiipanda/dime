@@ -129,11 +129,11 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
       const extra = unit && unit.length > 1 ? ` +${unit.length - 1}` : "";
-      const cellTone = unit ? "bg-surface shadow-hairline" : isNext ? "bg-accent-tint" : "bg-inset";
+      const cellTone = unit ? "bg-surface shadow-hairline" : "bg-inset";
       return <div key={index} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
         <span className="flex items-baseline gap-1.5">
-          <span className={`shrink-0 text-meta font-bold tabular-nums ${isNext ? "text-accent-ink" : unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
-          <span className={`text-meta font-semibold uppercase tracking-wide ${isNext ? "text-accent-ink" : "text-ink-3"}`}>{unit ? kind : isNext ? "Next" : "Open"}</span>
+          <span className={`shrink-0 text-meta font-bold tabular-nums ${unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
+          <span className={`text-meta font-semibold uppercase tracking-wide ${unit ? "text-ink-3" : isNext ? "text-ink-2" : "text-ink-3"}`}>{unit ? kind : isNext ? "Next" : "Open"}</span>
         </span>
         {unit ? <span className="text-ui font-semibold leading-tight text-ink">{name ?? ""}{extra}</span> : null}
       </div>;
@@ -636,7 +636,7 @@ export default function ScenarioSimulatorView() {
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <Button variant="accent" className="w-full shadow-btn disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+            <Button variant="secondary" className="w-full disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
           </div>
         </Panel>
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
