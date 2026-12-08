@@ -80,7 +80,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
     <div className="px-4 pb-5 pt-3 lg:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="break-all font-mono text-title font-bold leading-tight tracking-tight text-ink">{selectedSummary.name}</h3>
+          <h3 className="break-all font-mono text-body font-bold text-ink">{selectedSummary.name}</h3>
           <p className="mt-1 text-meta text-ink-2">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
         </div>
         {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui text-ink shadow-hairline" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}

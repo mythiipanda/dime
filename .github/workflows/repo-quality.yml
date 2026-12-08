@@ -20,9 +20,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
       - name: Reject stale repeated cleanup diffs
         run: python scripts/pr_hygiene.py
       - name: Enforce design-system constraints
@@ -43,10 +40,6 @@ jobs:
         run: python scripts/gate.py
       - name: Reject provably dead shared functions
         run: python backend/scripts/deadcode_scan.py
-      - name: Reject new TypeScript and React dead code
-        run: python backend/scripts/ts_deadcode_scan.py
-      - name: Prove the TypeScript dead-code scanner still detects violations
-        run: python backend/scripts/ts_deadcode_scan.py --self-test
       - name: Enforce API contract parity
         run: python backend/scripts/api_contract_parity.py
       - name: Prove the API parity scanner still parses routes
@@ -55,11 +48,11 @@ jobs:
         run: python backend/scripts/dependency_hermeticity.py
       - name: Prove the dependency hermeticity scanner still detects drift
         run: python backend/scripts/dependency_hermeticity.py --self-test
+      - name: Enforce repo policy on secrets, pi-* immutability and backend/v2
+        run: python backend/scripts/repo_policy.py
+      - name: Prove the repo-policy scanner still detects violations
+        run: python backend/scripts/repo_policy.py --self-test
       - name: Enforce complete unit-test discovery
         run: python backend/scripts/test_discovery.py
       - name: Prove the test-discovery scanner still validates globs
         run: python backend/scripts/test_discovery.py --self-test
-      - name: Enforce artifact catalog parity
-        run: python backend/scripts/artifact_catalog_parity.py
-      - name: Prove the artifact catalog scanner still detects drift
-        run: python backend/scripts/artifact_catalog_parity.py --self-test

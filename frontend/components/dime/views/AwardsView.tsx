@@ -161,7 +161,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
     >
       <span
         className={leader
-          ? "whitespace-normal font-head text-body font-bold leading-tight tracking-tight text-ink"
+          ? "whitespace-normal font-head text-title font-bold leading-none tracking-tight text-ink"
           : "whitespace-normal font-medium leading-snug text-ui text-ink lg:whitespace-nowrap"}
       >
         {candidate.player}
@@ -175,11 +175,11 @@ function projectionScaleFormat(value: number): string {
   return value.toFixed(2);
 }
 
-function ScoreValue({ score, delta, lead, large }: { score: number; delta?: number; lead?: boolean; large?: boolean }) {
+function ScoreValue({ score, delta, lead }: { score: number; delta?: number; lead?: boolean }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={`${large ? "text-title" : "text-body"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className={`mt-0.5 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
           {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)} {lead ? "lead" : "back"}
@@ -260,7 +260,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
-        <ScoreValue score={candidate.score} delta={delta} lead={leader} large={leader} />
+        <ScoreValue score={candidate.score} delta={delta} lead={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
@@ -371,6 +371,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const columns = evidenceColumns(board);
   return (
     <div className="flex flex-col gap-3">
+      <h2 className="px-1 pt-1 font-head text-title font-bold leading-none tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h2>
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">

@@ -15,7 +15,7 @@ The persistent, isolated filesystem directory scoped to a conversation thread wh
 _Avoid_: ephemeral temp folder
 
 **Structured artifact**:
-A typed visual or tabular deliverable (one of `table`, `compare`, `chart`, `shot_chart`, `scatter`, `timeline`, `player_card`, `team_card`, `memo`, `trade_verdict`, `cap_summary`, plus file/plot output) emitted alongside an answer and rendered interactively by the frontend. The canonical catalog is `backend/analyst/artifact-catalog.json`.
+A typed visual or tabular deliverable (`table`, `compare`, `chart`, `shot_chart`, `scatter`, or file/plot output) emitted alongside an answer and rendered interactively by the frontend.
 
 ### Investigations
 

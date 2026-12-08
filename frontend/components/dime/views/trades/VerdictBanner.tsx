@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { CheckState, ScenarioSnapshot } from "./trade-types";
 
 type VerdictBannerProps = {
@@ -17,65 +16,22 @@ function ApronChip({
   apron2: boolean;
   hardCap?: string | null;
 }) {
-  const severe = Boolean(hardCap) || apron2;
+  if (hardCap)
+    return (
+      <span className="rounded-control border border-red/40 bg-red-tint px-2 py-1 text-ui font-bold text-red">
+        {team} hard-capped at the {hardCap}
+      </span>
+    );
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-inset px-2 py-1 text-ui font-semibold text-ink">
-      <span
-        aria-hidden="true"
-        className={`size-1.5 rounded-full ${severe ? "bg-red" : "bg-orange"}`}
-      />
-      {hardCap
-        ? `${team} hard-capped at the ${hardCap}`
-        : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
+    <span
+      className={`rounded-control border px-2 py-1 text-ui font-bold ${
+        apron2
+          ? "border-red/40 bg-red-tint text-red"
+          : "border-orange/40 bg-orange-tint text-orange"
+      }`}
+    >
+      {team} over {apron2 ? "apron 2" : "apron 1"}
     </span>
-  );
-}
-
-function verdictClass(legal: boolean | null) {
-  const base = "font-head text-body font-extrabold leading-tight tracking-tight";
-  if (legal === null) return `${base} text-ink`;
-  return legal ? `${base} text-green` : `${base} text-red`;
-}
-
-function EvaluationBody({
-  verdict,
-  legal,
-  constraints,
-  issues,
-  disclaimer,
-  salaryDate,
-}: {
-  verdict: string;
-  legal: boolean | null;
-  constraints: ReactNode;
-  issues: string[];
-  disclaimer?: string;
-  salaryDate?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className={verdictClass(legal)}>{verdict}</div>
-        {constraints && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {constraints}
-          </div>
-        )}
-      </div>
-      {issues.length > 0 && (
-        <div className="space-y-1 text-ui leading-normal text-ink-2">
-          {issues.map((issue, index) => (
-            <div key={index}>{issue}</div>
-          ))}
-        </div>
-      )}
-      {(disclaimer || salaryDate) && (
-        <div className="border-t border-line pt-2 text-ui leading-relaxed text-ink-2">
-          {disclaimer ?? ""}
-          {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -111,66 +67,88 @@ export function VerdictBanner({
         </div>
       )}
       {check.state === "ok" && (
-        <EvaluationBody
-          verdict={check.rows.legal ? "Legal trade" : "Not legal"}
-          legal={check.rows.legal}
-          issues={check.rows.issues}
-          disclaimer={check.rows.disclaimer}
-          salaryDate={check.rows.salary_date}
-          constraints={
-            check.rows.team_a.over_apron1 || check.rows.team_b.over_apron1 ? (
-              <>
-                {check.rows.team_a.over_apron1 && (
-                  <ApronChip
-                    team={check.rows.team_a.team}
-                    apron2={check.rows.team_a.over_apron2}
-                  />
-                )}
-                {check.rows.team_b.over_apron1 && (
-                  <ApronChip
-                    team={check.rows.team_b.team}
-                    apron2={check.rows.team_b.over_apron2}
-                  />
-                )}
-              </>
-            ) : null
-          }
-        />
+        <div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
+          {check.rows.team_a.over_apron1 && (
+            <ApronChip
+              team={check.rows.team_a.team}
+              apron2={check.rows.team_a.over_apron2}
+            />
+          )}
+          {check.rows.team_b.over_apron1 && (
+            <ApronChip
+              team={check.rows.team_b.team}
+              apron2={check.rows.team_b.over_apron2}
+            />
+          )}
+          <span
+            className={
+              check.rows.legal
+                ? "text-meta font-semibold text-green"
+                : "font-head text-title font-bold leading-none tracking-tight text-red"
+            }
+          >
+            {check.rows.legal ? "Legal trade" : "Not legal"}
+          </span>
+          {check.rows.issues.map((issue, index) => (
+            <span key={index} className="text-ink-2">
+              {issue}
+            </span>
+          ))}
+        </div>
+        {(check.rows.disclaimer || check.rows.salary_date) && (
+          <div className="mt-1.5 border-t border-line pt-1.5 text-meta leading-relaxed text-ink-3">
+            {check.rows.disclaimer}
+            {check.rows.salary_date
+              ? ` · salaries as of ${check.rows.salary_date.slice(0, 10)}`
+              : ""}
+          </div>
+        )}
+        </div>
       )}
       {check.state === "ok-legs" && (
-        <EvaluationBody
-          verdict={
-            check.legal === null
+        <div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
+          {check.rows
+            .filter((row) => row.over_apron1 || row.over_apron2 || row.hard_cap)
+            .map((row) => (
+              <ApronChip
+                key={row.team}
+                team={row.team}
+                apron2={row.over_apron2 === true}
+                hardCap={row.hard_cap}
+              />
+            ))}
+          <span
+            className={
+              check.legal === null
+                ? "text-ui font-semibold text-ink"
+                : check.legal
+                  ? "text-meta font-semibold text-green"
+                  : "font-head text-title font-bold leading-none tracking-tight text-red"
+            }
+          >
+            {check.legal === null
               ? "Matching cannot be fully determined"
               : check.legal
                 ? "Matching passes for every team"
-                : "Matching fails for at least one team"
-          }
-          legal={check.legal}
-          issues={check.issues}
-          disclaimer={check.disclaimer}
-          salaryDate={check.salary_date}
-          constraints={
-            check.rows.some(
-              (row) => row.over_apron1 || row.over_apron2 || row.hard_cap,
-            ) ? (
-              <>
-                {check.rows
-                  .filter(
-                    (row) => row.over_apron1 || row.over_apron2 || row.hard_cap,
-                  )
-                  .map((row) => (
-                    <ApronChip
-                      key={row.team}
-                      team={row.team}
-                      apron2={row.over_apron2 === true}
-                      hardCap={row.hard_cap}
-                    />
-                  ))}
-              </>
-            ) : null
-          }
-        />
+                : "Matching fails for at least one team"}
+          </span>
+          {check.issues.map((issue, index) => (
+            <span key={index} className="text-ink-2">
+              {issue}
+            </span>
+          ))}
+        </div>
+        {(check.disclaimer || check.salary_date) && (
+          <div className="mt-1.5 border-t border-line pt-1.5 text-meta leading-relaxed text-ink-3">
+            {check.disclaimer ?? ""}
+            {check.salary_date
+              ? ` · salaries as of ${check.salary_date.slice(0, 10)}`
+              : ""}
+          </div>
+        )}
+        </div>
       )}
       {verdictDrift && snapshot && (
         <div

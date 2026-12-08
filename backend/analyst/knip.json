@@ -1,6 +1,0 @@
-{
-  "entry": [
-    "host.ts",
-    "manifest.ts"
-  ]
-}

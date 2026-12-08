@@ -241,7 +241,7 @@ function PairedMetricBars({
   emphasis,
   metricKey,
 }: {
-  entries: { value: unknown; formatted: string; team?: string | null }[];
+  entries: { value: unknown; formatted: string; team?: string | null; name: string }[];
   domain: DataBarDomain;
   signed: boolean;
   leaderIndex: number | null;
@@ -250,14 +250,17 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 pr-10">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5.5rem)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 pr-10">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const numeric = typeof entry.value === "number" && Number.isFinite(entry.value);
         const end = numeric ? barEndPosition(entry.value as number, domain, signed) : 0;
         return (
           <Fragment key={index}>
-            <PlayerSlotDot index={index} className="self-center" />
+            <span className="flex min-w-0 items-center gap-1.5 text-meta leading-none text-ink-2">
+              <PlayerSlotDot index={index} />
+              <span className="min-w-0 truncate">{shortPlayerName(entry.name)}</span>
+            </span>
             <span className="relative block min-w-0">
               <DataBar
                 value={numeric ? (entry.value as number) : null}
@@ -630,7 +633,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                           const comparison = metricComparison(values, metric.direction);
                           return (
                             <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="w-px whitespace-nowrap py-2 pr-4">
+                              <td className="py-2 pr-4">
                                 <span className="block font-bold leading-tight text-ink">{metric.label}</span>
                                 <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
                               </td>
@@ -640,6 +643,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                                     value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
                                     formatted: previewValue(player.id, metric),
                                     team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
+                                    name: player.name,
                                   }))}
                                   domain={metricDomain(metric.key)}
                                   signed={metric.key === "net_rating"}
@@ -809,7 +813,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                         </tr>
                       )}
                     <tr className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="w-px whitespace-nowrap py-2 pr-4">
+                      <td className="py-2 pr-4">
                         <span className={`block leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                         <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
                       </td>
@@ -819,6 +823,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                             value: player.season_line.row?.[metric.key],
                             formatted: metricValue(player, metric),
                             team: player.season_line.row?.team,
+                            name: player.name,
                           }))}
                           domain={metricDomain(metric.key)}
                           signed={metric.key === "net_rating"}

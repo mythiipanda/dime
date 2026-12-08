@@ -197,29 +197,7 @@ function projectionSeasonNotices(season: ProjectionSeason, index: number): Seaso
   return notices;
 }
 
-function seasonRosterText(season: ProjectionSeason): string | null {
-  return typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? `${season.roster_after} roster` : null;
-}
-
-function UncoveredSeasonStrip({ seasons }: { seasons: ProjectionSeason[] }) {
-  return <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line px-3 py-2">
-    <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Lines not projected</span>
-    {seasons.map((season, index) => {
-      const roster = seasonRosterText(season);
-      return <span key={`${seasonLabel(season)}-${index}`} className="flex items-baseline gap-1.5 whitespace-nowrap text-meta">
-        <span className="font-semibold text-ink">{seasonLabel(season)}</span>
-        <span className="tabular-nums font-semibold text-ink">{moneyText(season.pay_after)}</span>
-        {roster ? <span className="text-ink-3">· {roster}</span> : null}
-      </span>;
-    })}
-  </div>;
-}
-
 function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
-  const linedSeasons = seasons.filter(season => season.lines);
-  const uncoveredSeasons = seasons.filter(season => !season.lines);
-  const gridSeasons = linedSeasons.length ? linedSeasons : seasons;
-  const stripSeasons = linedSeasons.length ? uncoveredSeasons : [];
   const metrics: ProjectionMetric[] = [
     { label: "Payroll", value: season => moneyText(season.pay_after), strong: true },
     { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink"},
@@ -237,7 +215,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
-            {gridSeasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
+            {seasons.map((season, index) => <th key={`${seasonLabel(season)}-${index}`} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom">
               <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
               <span className="mt-0.5 block font-normal text-ink-3">{seasonLinesLabel(season)}</span>
             </th>)}
@@ -246,14 +224,13 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
         <tbody>
           {metrics.map(metric => <tr key={metric.label}>
             <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle font-semibold text-ink-2">{metric.label}</th>
-            {gridSeasons.map((season, index) => {
+            {seasons.map((season, index) => {
               const tone = metric.tone?.(season) ?? (metric.strong ? "text-ink" : "text-ink-2");
               return <td key={`${metric.label}-${seasonLabel(season)}-${index}`} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone} ${metric.strong ? "font-head text-ui font-semibold tracking-[-0.01em]" : ""}`}>{metric.value(season)}</td>;
             })}
           </tr>)}
         </tbody>
       </table>
-      {stripSeasons.length ? <UncoveredSeasonStrip seasons={stripSeasons} /> : null}
     </div>
   </div>;
 }

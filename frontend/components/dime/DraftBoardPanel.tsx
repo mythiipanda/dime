@@ -8,7 +8,7 @@ import { mintRankedBoard } from "@/lib/ranked-board-client";
 import { draftSortColumns, formatDraftValue, formatHeightInches, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar, DataBarLegend } from "@/components/ds/DataBar";
 import { SourceLine } from "@/components/ds/SourceLine";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -314,6 +314,7 @@ export function DraftBoardPanel({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched{statsMissing ? ` (${statsMissing} missing)` : ""}</span>
+          {maxPts > 0 ? <DataBarLegend domain={[0, maxPts]} unit="PTS" tone="accent" /> : null}
           {selectionActive ? (
             <span className="flex items-center gap-2 rounded-full bg-accent/10 px-2.5 py-0.5 text-meta text-ink">
               <span className="font-semibold tabular-nums">{selected.length} selected</span>
@@ -351,11 +352,6 @@ export function DraftBoardPanel({
                       {label}
                       {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                     </button>
-                    {column.key === "pts" && maxPts > 0 ? (
-                      <span className="flex justify-end">
-                        <DataBarScale domain={[0, maxPts]} format={value => String(Math.round(value))} className="mr-10 w-16" />
-                      </span>
-                    ) : null}
                   </EvidenceTh>
                 );
               })}

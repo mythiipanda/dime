@@ -294,8 +294,8 @@ contract, no guessing.
   widgets. Compose the installed primitives; do not hand-roll a second Button,
   dialog, field or motion system.
 - The generative-answer surface uses the allowlisted artifact catalog —
-  `table`, `compare`, `chart`, `shot_chart`, `scatter`, `timeline`,
-  `player_card`, `team_card`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
+  `player_card`, `team_card`, `table`, `chart`, `shot_chart`, `scatter`,
+  `timeline`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
   chat runtime. Artifact rendering follows this document's type, radius,
   color, density, and evidence rules exactly like hand-built UI.
 - Agent-authored prose follows the same voice rules: exact figures with exact
