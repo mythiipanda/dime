@@ -239,7 +239,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
     />
   );
-  const valueTag = (pos: number, color: string | null, abbr: string, value: string, lane: "above" | "below", leader: boolean, shift: number | null, ref: React.RefObject<HTMLSpanElement | null>) => (
+  const valueTag = (pos: number, color: string | null, value: string, lane: "above" | "below", leader: boolean, shift: number | null, ref: React.RefObject<HTMLSpanElement | null>) => (
     <span
       ref={ref}
       aria-hidden
@@ -252,7 +252,6 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       }}
     >
       <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
-      <span className="font-bold text-ink">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
     </span>
   );
@@ -283,8 +282,8 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
             )}
             {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
             {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-            {valueTag(awayPos, awayColor, aName, r.fmt(r.away), "above", awayLead, shifts?.away ?? null, awayLabelRef)}
-            {valueTag(homePos, homeColor, bName, r.fmt(r.home), "below", homeLead, shifts?.home ?? null, homeLabelRef)}
+            {valueTag(awayPos, awayColor, r.fmt(r.away), "above", awayLead, shifts?.away ?? null, awayLabelRef)}
+            {valueTag(homePos, homeColor, r.fmt(r.home), "below", homeLead, shifts?.home ?? null, homeLabelRef)}
           </div>
         </div>
       </div>
@@ -305,7 +304,13 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   const homeColor = surfaceTeamColor(bName);
   return (
     <div>
-      <div className="flex items-center justify-end border-b border-line pb-1.5 text-meta text-ink-3">Edge</div>
+      <div className="flex items-center justify-between border-b border-line pb-1.5 text-meta text-ink-3">
+        <span className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={aName} /><span className="font-bold text-ink-2">{aName}</span></span>
+          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={bName} /><span className="font-bold text-ink-2">{bName}</span></span>
+        </span>
+        <span>Edge</span>
+      </div>
       <div>
         {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
       </div>
