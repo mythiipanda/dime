@@ -161,12 +161,12 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[160px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center leading-tight">
-        <div className="whitespace-nowrap text-ui text-ink-2">{r.label}</div>
-        <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-1.5 whitespace-nowrap text-meta leading-tight text-ink-3">
-          <span>{r.scaleUnit !== "%" ? r.scaleUnit : ""}</span>
-          <span className="flex items-center gap-1.5">
-            <span className="font-bold tabular-nums text-ink-2">{deltaText}</span>
-          </span>
+        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className="text-ui text-ink-2">{r.label}</span>
+          {r.scaleUnit !== "%" && <span className="text-meta text-ink-3">{r.scaleUnit}</span>}
+        </div>
+        <div className={`mt-0.5 whitespace-nowrap text-ui font-bold tabular-nums leading-tight ${leaderAbbr ? "text-ink" : "text-ink-3"}`}>
+          {deltaText}
         </div>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
@@ -190,7 +190,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
               {marker(awayPos, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
+            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
               <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
               {r.signed && (
                 <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
