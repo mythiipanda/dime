@@ -1,4 +1,4 @@
-import type { DragEvent } from "react";
+import { useEffect, useRef, type DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
@@ -29,6 +29,23 @@ type RosterAssetsProps = {
   addPick: (side: number, id: string) => void;
 };
 
+function snapRosterPeek(wrap: HTMLDivElement | null) {
+  if (!wrap) return;
+  const scrollEl = wrap.querySelector<HTMLElement>('[role="region"]');
+  if (!scrollEl) return;
+  const row = scrollEl.querySelector<HTMLElement>("button");
+  if (!row) return;
+  const rowH = row.getBoundingClientRect().height;
+  if (!rowH) return;
+  const header = scrollEl.querySelector<HTMLElement>(".sticky");
+  const headerH = header ? header.getBoundingClientRect().height : 0;
+  const budget = Math.max(224, window.innerHeight - 496);
+  const visible = budget - headerH;
+  const fullRows = Math.max(2, Math.floor((visible - rowH / 2) / rowH));
+  const snapped = headerH + fullRows * rowH + rowH / 2;
+  scrollEl.style.maxHeight = `${Math.min(snapped, budget)}px`;
+}
+
 export function RosterAssets({
   side,
   abbr,
@@ -42,6 +59,19 @@ export function RosterAssets({
   addPlayer,
   addPick,
 }: RosterAssetsProps) {
+  const scrollWrapRef = useRef<HTMLDivElement | null>(null);
+  const playerCount = roster?.state === "ready" ? roster.players.length : 0;
+  useEffect(() => {
+    const wrap = scrollWrapRef.current;
+    if (!wrap || playerCount === 0) return;
+    const apply = () => snapRosterPeek(wrap);
+    const frame = requestAnimationFrame(apply);
+    window.addEventListener("resize", apply);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", apply);
+    };
+  }, [abbr, playerCount, sharedMaxSalary]);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -78,6 +108,7 @@ export function RosterAssets({
           </div>
         )}
         {roster?.state === "ready" && roster.players.length > 0 && (
+          <div ref={scrollWrapRef}>
           <ScrollContinuation
             label={`${abbr} player salaries`}
             className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
@@ -148,6 +179,7 @@ export function RosterAssets({
               })}
             </div>
           </ScrollContinuation>
+          </div>
         )}
         {roster?.state === "ready" && roster.picks.length > 0 && (
           <PickChips

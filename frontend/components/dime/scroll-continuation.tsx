@@ -54,13 +54,13 @@ export function useScrollContinuation(): {
 export type ContinuationTone = "surface" | "page";
 
 const toneGradient: Record<ContinuationTone, string> = {
-  surface: "from-surface via-surface/80",
-  page: "from-page via-page/85",
+  surface: "from-surface/75 via-surface/35",
+  page: "from-page/75 via-page/35",
 };
 
 const edgePlacement: Record<keyof ContinuationEdges, string> = {
   up: "inset-x-0 top-0 h-7 bg-gradient-to-b",
-  down: "inset-x-0 bottom-0 h-9 bg-gradient-to-t",
+  down: "inset-x-0 bottom-0 h-6 bg-gradient-to-t",
   left: "inset-y-0 left-0 w-10 bg-gradient-to-r",
   right: "inset-y-0 right-0 w-10 bg-gradient-to-l",
 };
