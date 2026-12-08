@@ -12,7 +12,8 @@
     "prebuild": "node gen-manifest.mjs",
     "precheck": "node gen-manifest.mjs",
     "routing-catalog": "node gen-routing-catalog.mjs",
-    "routing-catalog:check": "node gen-routing-catalog.mjs --check"
+    "routing-catalog:check": "node gen-routing-catalog.mjs --check",
+    "artifact-types": "node gen-artifact-types.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.4.0",
