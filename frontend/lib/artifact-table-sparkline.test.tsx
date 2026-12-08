@@ -163,3 +163,10 @@ test("table fills its card width and metric columns keep their minimums", () => 
     assert.equal(cells[1].style.minWidth, "64px");
     dom.window.close();
 });
+
+test("export affordance is labeled instead of an unlabeled icon", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows.slice(0, 1)} />));
+    const button = dom.window.document.querySelector('button[aria-label="Download Scoring leaders as CSV"]')!;
+    assert.equal(button.textContent, "CSV");
+    dom.window.close();
+});
