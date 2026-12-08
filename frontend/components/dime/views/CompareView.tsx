@@ -239,7 +239,7 @@ function PairedMetricBars({
               value={numeric ? (entry.value as number) : null}
               domain={domain}
               signed={signed}
-              anchor="left"
+              anchor="right"
               baseline
               tone={playerBarTone(index)}
               team={entry.team}
