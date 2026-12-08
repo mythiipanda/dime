@@ -746,7 +746,7 @@ export function createProductServer(options: {
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
         const sql = (input.sql ?? "").trim();
         if (!sql || sql.length > 8000) {
-            json(res, { ok: false, error: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} });
+            json(res, { ok: false, error: sql ? "sql too long" : "sql required", detail: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} }, 422);
             return;
         }
         const paginated = input.offset !== undefined || input.limit !== undefined;
