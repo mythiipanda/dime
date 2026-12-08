@@ -42,29 +42,27 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
       <section aria-labelledby="empty-comparisons-heading">
         <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
-          <h2 id="empty-comparisons-heading" className="font-head text-body font-bold text-ink">Comparisons</h2>
+          <h2 id="empty-comparisons-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Comparisons</h2>
           <span className="text-meta tabular-nums text-ink-3">0 workspaces</span>
         </div>
         <div className="border-b border-line-soft">
           {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex w-full items-center gap-3 border-b border-line-soft px-1 py-2.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
             <span className="min-w-0 flex-1 truncate">
               <span className="text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
-              <span className="ml-2 text-meta text-ink-3">{meta}</span>
-            </span>
+              <span className="ml-2 text-meta text-ink-3">{meta}</span></span>
             <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
           </button>)}
         </div>
       </section>
       <section aria-labelledby="empty-saved-boards-heading" className="lg:border-l lg:border-line-soft lg:pl-6">
         <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
-          <h2 id="empty-saved-boards-heading" className="font-head text-body font-bold text-ink">Saved boards</h2>
+          <h2 id="empty-saved-boards-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Saved boards</h2>
           <span className="text-meta tabular-nums text-ink-3">0</span>
         </div>
         <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
           <span className="min-w-0">
             <span className="block text-body font-medium text-ink">Blank board</span>
-            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
-          </span>
+            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span></span>
           <span className="flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Start blank<ArrowRight size={13} aria-hidden="true" /></span>
         </button>
       </section>
@@ -179,7 +177,7 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
 function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined }) {
   return <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 id="board-templates-heading" className="font-head text-body font-bold text-ink">Board templates</h2>
+      <h2 id="board-templates-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Board templates</h2>
       {showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>
     <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
@@ -211,8 +209,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     const update = () => setSavedBoardCount(listBoards().length);
     update();
-    window.addEventListener("dime:boards", update);
-    window.addEventListener("storage", update);
+    window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
     return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
   }, []);
   useEffect(() => {
@@ -220,8 +217,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     let active = true;
     void listObjectsDetailed("comparison_board").then(({ objects, error: listError }) => {
       if (!active) return;
-      setComparisonListFailed(!!listError);
-      setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
+      setComparisonListFailed(!!listError); setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
     });
     return () => { active = false; };
   }, [boardId]);
@@ -366,6 +362,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) {
     return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
+      <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>
       {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
         <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
