@@ -183,8 +183,8 @@ function PairedMetricBars({
   tied,
   emphasis,
   metricKey,
+  metricLabel,
   fmtTick,
-  hideScale,
   marginLabel,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
@@ -193,8 +193,8 @@ function PairedMetricBars({
   tied: boolean;
   emphasis?: boolean;
   metricKey: keyof SeasonLine;
+  metricLabel: string;
   fmtTick: (value: number) => string;
-  hideScale?: boolean;
   marginLabel?: string | null;
 }) {
   const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
@@ -202,15 +202,12 @@ function PairedMetricBars({
   const signed = domain[0] < 0;
   const scaleTick = (value: number) => fmtTick(value).replace(/\.0(\D*)$/, "$1");
   return (
-    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
+        const playerName = playerNames[index] ?? `Player ${index + 1}`;
         return (
           <Fragment key={index}>
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
-              <PlayerSlotDot index={index} className="self-center" />
-              <span className={`max-w-28 truncate text-meta leading-none ${leader ? "font-bold text-ink" : "text-ink-3"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
-            </span>
             <DataBar
               value={numericValues[index]}
               domain={domain}
@@ -222,21 +219,21 @@ function PairedMetricBars({
               trackClassName="h-2"
               className="w-full min-w-0"
               labelPosition="hidden"
+              ariaLabel={`${playerName} ${metricLabel}`}
             />
             <span className={`whitespace-nowrap text-right tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}>
+              <span className="sr-only">{playerName} </span>
               {entry.formatted}
-              {leader && marginLabel && <span className="ml-1.5 text-meta font-normal text-ink-3" title={`Leads by ${marginLabel}`}>+{marginLabel}</span>}
+            </span>
+            <span className="whitespace-nowrap text-right text-meta tabular-nums leading-none text-ink-3" title={leader && marginLabel ? `Leads by ${marginLabel}` : undefined}>
+              {leader && marginLabel ? `+${marginLabel}` : ""}
             </span>
           </Fragment>
         );
       })}
-      {!hideScale && (
-        <>
-          <span aria-hidden="true" />
-          <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
-          <span aria-hidden="true" />
-        </>
-      )}
+      <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
+      <span aria-hidden="true" />
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -256,18 +253,16 @@ function MetricCompareRows({
   valuesFor: (metric: MetricDef) => unknown[];
   showGroups: boolean;
 }) {
-  const domainKeyFor = (metric: MetricDef) => {
-    const numeric = valuesFor(metric).map(value => (typeof value === "number" && Number.isFinite(value) ? value : null));
-    return zeroAnchoredValueDomain(numeric, metric.key).join("/");
-  };
-  const sharesDomainWithNext = (metricIndex: number) => {
-    const next = metricDefs[metricIndex + 1];
-    if (!next) return false;
-    if (showGroups && next.group !== metricDefs[metricIndex].group) return false;
-    return domainKeyFor(metricDefs[metricIndex]) === domainKeyFor(next);
-  };
   return (
     <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pb-2 text-meta leading-none sm:col-span-2">
+        {playerNames.map((name, index) => (
+          <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1.5">
+            <PlayerSlotDot index={index} />
+            <span className="max-w-40 truncate font-bold text-ink-2">{name}</span>
+          </span>
+        ))}
+      </div>
       {metricDefs.map((metric, metricIndex) => {
         const values = valuesFor(metric);
         const comparison = metricComparison(values, metric.direction);
@@ -290,8 +285,8 @@ function MetricCompareRows({
                 tied={comparison?.tied ?? false}
                 emphasis={metric.primary}
                 metricKey={metric.key}
+                metricLabel={metric.label}
                 fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
-                hideScale={sharesDomainWithNext(metricIndex)}
                 marginLabel={comparison != null && !comparison.tied ? metricMarginLabel(metric.key, comparison.margin) : null}
               />
             </div>
