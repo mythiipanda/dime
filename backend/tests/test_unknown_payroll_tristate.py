@@ -144,6 +144,7 @@ def test_trade_verdict_preserves_partial_bounds_and_unknown_matching(monkeypatch
     assert team["payroll_after_known"] == 110_000_000
     assert team["payroll_after_upper_bound"] is None
     assert team["matching_failed"] is None
+    assert team["matching_margin"] is None
     assert team["cap_room_after"] is None
     assert team["cap_room_after_upper_bound"] == 44_647_000
     assert team["apron1_room"] is None

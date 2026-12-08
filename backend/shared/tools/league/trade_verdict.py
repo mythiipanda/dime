@@ -93,7 +93,8 @@ def _finish_team(entry: dict[str, Any], row: dict[str, Any], hard_cap: str | Non
     entry["outgoing_matching"] = outgoing_matching
     incoming = entry.get("_incoming")
     allowed_incoming = entry.get("_allowed_incoming")
-    if incoming is not None and allowed_incoming is not None:
+    if (incoming is not None and allowed_incoming is not None
+            and row.get("payroll_rule_state") != "unknown_partial_payroll"):
         entry["matching_margin"] = allowed_incoming - incoming
     else:
         entry["matching_margin"] = None
@@ -227,8 +228,8 @@ def _decisive_margin(teams: list[dict[str, Any]], rows_meta: list[dict[str, Any]
     for entry, meta in zip(teams, rows_meta):
         incoming = meta.get("incoming")
         allowed_incoming = meta.get("allowed_incoming")
-        if incoming is not None and allowed_incoming is not None:
-            margin = allowed_incoming - incoming
+        margin = entry.get("matching_margin")
+        if incoming is not None and allowed_incoming is not None and margin is not None:
             if margin >= 0 or entry["matching_failed"] is True:
                 candidates.append({
                     "team": entry["team"],

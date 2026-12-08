@@ -177,6 +177,7 @@ function applyResolution(team: VerdictTeam, resolution: ResolvedTeam): void {
     if (resolution.outgoingMatching !== null) team.outgoingMatching = resolution.outgoingMatching;
     if (resolution.matchingMargin !== null) team.matchingMargin = resolution.matchingMargin;
     if (resolution.matchingFailed !== false) team.matchingFailed = resolution.matchingFailed;
+    if (resolution.matchingMargin === null && resolution.matchingFailed === null) team.matchingMargin = null;
     if ("payroll_after_known" in resolution.partialNumeric) {
         team.payrollAfterKnown = resolution.partialNumeric.payroll_after_known;
         if (resolution.payrollAfter === null) team.payrollAfter = null;
