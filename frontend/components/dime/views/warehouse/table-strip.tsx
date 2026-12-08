@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
 
@@ -72,18 +73,19 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
     <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
       {groups.map(group => {
         const active = group.label === activeGroup.label;
-        return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-8 touch-manipulation items-center gap-2 rounded-full px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+        return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-8 touch-manipulation items-center gap-2 rounded-full px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
           <span>{group.label || "All tables"}</span>
-          <span className={`tabular-nums ${active ? "text-accent-ink/75" : "text-ink-3"}`}>{group.tables.length}</span>
+          <span className="tabular-nums text-ink-3">{group.tables.length}</span>
         </button>;
       })}
     </div>
-    <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="mt-1 grid max-h-32 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
+    <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="mt-1 grid max-h-32 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3 xl:max-h-40 xl:grid-cols-4" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
       {activeGroup.tables.map(table => {
         const active = table.name === selected;
         return <li key={table.name}>
-          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink hover:bg-hover/70"}`}>
-            <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{stripLayerPrefix(table)}</span>
+          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink ring-1 ring-accent/50" : "text-ink hover:bg-hover/70"}`}>
+            <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{active ? table.name : stripLayerPrefix(table)}</span>
+            {active ? <Check aria-hidden="true" className="ml-auto size-3.5 shrink-0" /> : null}
           </button>
         </li>;
       })}
