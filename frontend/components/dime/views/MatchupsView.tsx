@@ -130,6 +130,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
   const nearCoincident = spanWidth < 4;
+  const leadColor = awayLead ? awayColor : homeLead ? homeColor : null;
 
   const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
     <span
@@ -139,7 +140,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className={`absolute size-3 -translate-x-1/2 rounded-full border-2 border-surface ${nearCoincident ? (lane === "above" ? "bottom-1/2 mb-px" : "top-1/2 mt-px") : "top-1/2 -translate-y-1/2"}`}
+      className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 border-surface ${nearCoincident ? (lane === "above" ? "bottom-1/2 mb-px" : "top-1/2 mt-px") : "top-1/2 -translate-y-1/2"}`}
       style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
     />
   );
@@ -155,19 +156,17 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[168px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[128px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center">
-        <div className="truncate whitespace-nowrap text-ui leading-tight text-ink-2">
-          {r.label}
-          {r.scaleUnit !== "%" && <span className="text-meta text-ink-3"> · {r.scaleUnit}</span>}
-        </div>
+        <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
+        {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-start gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
-            <div className="relative h-4">
-              <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
+            <div className="relative h-5">
+              <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
               {r.signed && (
                 <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
                   <span className="h-[11px] w-px bg-ink-3" />
@@ -176,14 +175,14 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-[5px] -translate-y-1/2 bg-ink-3"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                  className={`absolute top-1/2 h-1.5 -translate-y-1/2 ${leadColor ? "" : "bg-ink-2"}`}
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leadColor ?? undefined }}
                 />
               )}
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div aria-hidden className="mt-0.5 flex justify-between text-meta leading-none tabular-nums text-ink-3 opacity-80">
+            <div aria-hidden className="mt-0.5 flex justify-between text-meta font-medium leading-none tabular-nums text-ink-3">
               <span>{stripZero(r.fmt(r.domain[0]))}</span>
               <span>{stripZero(r.fmt(r.domain[1]))}</span>
             </div>
@@ -390,7 +389,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       </div>
 
       {rows.length > 0 ? (
-        <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-10">
+        <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8">
           <div className="min-w-0">
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             {onAsk && (
@@ -419,7 +418,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
               </div>
             )}
           </div>
-          <div className="mt-3 min-w-0 lg:mt-0 lg:border-l lg:border-line lg:pl-10">
+          <div className="mt-3 min-w-0 lg:mt-0 lg:border-l lg:border-line lg:pl-8">
             <InjuryNotes game={game} flush />
           </div>
         </div>
