@@ -408,12 +408,19 @@ export default function ArtifactTable<T extends (string | number | null | number
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
               {i === emphasisCol && emphasisBarScale ? (() => {
-                const precision = precisionByColumn[i] ?? 0;
-                const format = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
+                const span = emphasisBarScale.hi - emphasisBarScale.lo;
+                const tickDecimals = span < 2 ? 2 : span < 20 ? 1 : 0;
+                const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+                const format = (value: number) =>
+                  Math.abs(value) >= 1_000_000
+                    ? compact.format(value)
+                    : Number(value.toFixed(tickDecimals)).toLocaleString("en-US");
+                const labelText = (c.label ?? "").trim();
+                const unit = labelText.length > 0 && labelText.length <= 10 ? labelText : undefined;
                 return (
                   <div className="flex items-end justify-end gap-2 pb-1.5">
                     <span className="min-w-0 flex-1">
-                      <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} />
+                      <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} unit={unit} />
                     </span>
                     <span aria-hidden="true" className="shrink-0" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined} />
                   </div>
