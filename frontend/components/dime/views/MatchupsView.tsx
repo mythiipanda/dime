@@ -156,7 +156,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[168px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[168px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center">
         <div className="truncate whitespace-nowrap text-ui leading-tight text-ink-2">
           {r.label}
@@ -166,7 +166,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
           {teamTag(aName, r.fmt(r.away), awayLead, "left")}
-          <span aria-hidden className="w-8 shrink-0 text-right text-meta font-medium leading-none tabular-nums text-ink-3">
+          <span aria-hidden className="w-8 shrink-0 text-right text-meta leading-none tabular-nums text-ink-3 opacity-70">
             {stripZero(r.fmt(r.domain[0]))}
           </span>
           <div className="min-w-0 flex-1">
@@ -188,7 +188,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
           </div>
-          <span aria-hidden className="w-8 shrink-0 text-meta font-medium leading-none tabular-nums text-ink-3">
+          <span aria-hidden className="w-8 shrink-0 text-meta leading-none tabular-nums text-ink-3 opacity-70">
             {stripZero(r.fmt(r.domain[1]))}
           </span>
           {teamTag(bName, r.fmt(r.home), homeLead, "right")}
@@ -246,7 +246,10 @@ function splitInjuryNote(note: string): { player: string | null; rest: string } 
   return { player: null, rest: note };
 }
 
-function InjuryNotes({ game }: { game: MatchupGame }) {
+function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boolean }) {
+  const wrap = flush
+    ? "mt-3 border-t border-line pt-3 lg:mt-0 lg:border-t-0 lg:pt-0"
+    : "mt-3 border-t border-line pt-3";
   const sides = [
     { team: game.away, entries: game.away.injuries },
     { team: game.home, entries: game.home.injuries },
@@ -255,7 +258,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   const unavailable = sides.filter((s) => s.entries === null);
   if (listed.length === 0)
     return (
-      <div className="mt-3 border-t border-line pt-3 text-ui text-ink-3">
+      <div className={`${wrap} text-ui text-ink-3`}>
         {unavailable.length === sides.length
           ? "Injury report unavailable."
           : "No out or doubtful players listed for either team."}
@@ -266,7 +269,7 @@ function InjuryNotes({ game }: { game: MatchupGame }) {
   const populated = sides.filter((s) => s.entries && s.entries.length > 0);
   const quiet = sides.filter((s) => !s.entries || s.entries.length === 0);
   return (
-    <div className="mt-3 border-t border-line pt-3">
+    <div className={wrap}>
       {quiet.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
           {quiet.map((s) => (
@@ -345,6 +348,12 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
+          {game.away.form.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <FormStrip form={game.away.form} />
+              <span className="text-meta text-ink-3">last {game.away.form.length}</span>
+            </div>
+          )}
         </div>
         <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
           {game.away_score != null && game.home_score != null ? (
@@ -374,6 +383,12 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
+          {game.home.form.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
+              <span className="text-meta text-ink-3">last {game.home.form.length}</span>
+              <FormStrip form={game.home.form} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -408,32 +423,12 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
             )}
           </div>
           <div className="mt-3 min-w-0 lg:mt-0 lg:border-l lg:border-line lg:pl-10">
-            <div className="space-y-1.5 border-t border-line pt-2.5 lg:border-t-0 lg:pt-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
-                {game.away.form.length > 0 ? <FormStrip form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
-                {game.home.form.length > 0 ? <FormStrip form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
-              </div>
-            </div>
-            <InjuryNotes game={game} />
+            <InjuryNotes game={game} flush />
           </div>
         </div>
       ) : (
         <>
           <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
-          <div className="mt-3 space-y-1.5 border-t border-line pt-2.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.away.abbr} last {game.away.form.length || 10}</span>
-              {game.away.form.length > 0 ? <FormStrip form={game.away.form} /> : <span className="text-meta text-ink-3">-</span>}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="w-[72px] shrink-0 text-meta text-ink-3">{game.home.abbr} last {game.home.form.length || 10}</span>
-              {game.home.form.length > 0 ? <FormStrip form={game.home.form} /> : <span className="text-meta text-ink-3">-</span>}
-            </div>
-          </div>
           <InjuryNotes game={game} />
         </>
       )}
