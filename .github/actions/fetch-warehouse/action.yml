@@ -11,6 +11,10 @@ inputs:
   revision:
     description: Dataset revision to fetch
     default: main
+outputs:
+  sha256:
+    description: Expected sha256 of the fetched warehouse.duckdb artifact
+    value: ${{ steps.checksum.outputs.sha256 }}
 runs:
   using: composite
   steps:

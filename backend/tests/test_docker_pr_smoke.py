@@ -17,7 +17,7 @@ def container_filters():
 
 def analyst_copy_sources():
     dockerfile = (ROOT / "backend" / "Dockerfile").read_text()
-    packaging = dockerfile.split("FROM python:3.11-slim-bookworm AS runtime", 1)[0]
+    packaging = dockerfile.split("FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS runtime", 1)[0]
     sources = []
     for line in packaging.splitlines():
         parts = line.split()
