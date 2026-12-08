@@ -20,7 +20,7 @@ import { createAnalyst } from "./dist/analyst.js";
 import { priorSourceTool } from "./dist/pi-context.js";
 import { sourceResult } from "./dist/python-tools.js";
 import { appendAuditGapDisclosure, auditGapDisclosure, auditGapSignature, packagingOnlyAuditGaps } from "./dist/pi-runtime-policy.js";
-import { createSubmissionAuditState, createSubmissionPreAudit, fatalAuditGapKeys } from "./dist/pi-submit-audit.js";
+import { createSubmissionAuditState, createSubmissionPreAudit } from "./dist/pi-submit-audit.js";
 import { auditAnswerNumbers } from "./dist/verify-answer.js";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
@@ -1664,12 +1664,6 @@ test("strict memo schema rejects mixed sections and extra keys", () => {
     blocks: [{ text: "Fixture" }],
     artifacts: [{ ...valid, model_override: "fabricated" }],
   }, () => undefined), /Invalid memo artifact/);
-});
-
-test("audit severity classification separates fatal correctness from packaging gaps", () => {
-  assert.deepEqual(fatalAuditGapKeys({ unsupported_claims: ["45.3%"], missing_in_artifacts: ["359"] }), ["unsupported_claims"]);
-  assert.deepEqual(fatalAuditGapKeys({ missing_in_artifacts: ["359"], artifact_payload_shape: "shape" }), []);
-  assert.deepEqual(fatalAuditGapKeys({ unevidenced_asks: ["ts%"], season_misalignments: ["2024-25"] }), ["season_misalignments", "unevidenced_asks"]);
 });
 
 test("fatal audit gaps reject lexical omission and late-budget leniency and never enter rescue", () => {

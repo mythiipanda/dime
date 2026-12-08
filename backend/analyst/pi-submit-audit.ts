@@ -82,7 +82,7 @@ const FATAL_AUDIT_GAP_KEYS = new Set([
     "limitation_challenges",
 ]);
 
-export function fatalAuditGapKeys(gaps: Record<string, unknown> | undefined): string[] {
+function fatalAuditGapKeys(gaps: Record<string, unknown> | undefined): string[] {
     return Object.keys(gaps ?? {}).filter(key => FATAL_AUDIT_GAP_KEYS.has(key)).sort();
 }
 
