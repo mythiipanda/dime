@@ -14,8 +14,8 @@ from .cap_rules import (
     CAP,
     CAP_GROWTH_ASSUMPTION,
     active_hard_cap_failure,
-    hard_cap_consequences,
 )
+from .hard_cap_fsm import evaluate_hard_cap_transition
 from .signing_contract_rules import (
     _strict_integer,
     SIGNING_INPUT_KEYS,
@@ -688,12 +688,10 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
         return _candidate(
             mechanism, True, exception_remaining=remaining - use_amount,
             refs=refs, exception_amount=capacity)
-    consequence = hard_cap_consequences(
-        team, post_move, used_ntmle=mechanism == "ntmle",
-        used_bae=mechanism == "bae", used_tmle=mechanism == "tmle",
-        lines=lines)
-    if consequence["violations"]:
-        apron = consequence["violations"][0]
+    transition = evaluate_hard_cap_transition([], [trigger], post_move, lines)
+    violations = list(transition["trigger_violations"])
+    if violations:
+        apron = violations[0]
         line_key = "apron1" if apron == "first apron" else "apron2"
         return _candidate(
             mechanism, False,
@@ -701,7 +699,7 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
             f"proxy (${post_move:,}) would exceed the {apron} "
             f"(${lines[line_key]:,}); the signing is prohibited",
             hard_cap_trigger=trigger, exception_remaining=remaining,
-            violations=list(consequence["violations"]), refs=refs,
+            violations=violations, refs=refs,
             exception_amount=capacity)
     return _candidate(
         mechanism, True, hard_cap_trigger=trigger,

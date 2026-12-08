@@ -17,6 +17,7 @@ from ..cap_rules import (
     transition_tpe_active,
     used_expanded_matching,
 )
+from ..hard_cap_fsm import merge_hard_cap_aprons
 from ..signing_rules import (
     SIGNING_PROXY_DISCLOSURE,
     SIGNING_VALIDATION_VERSION,
@@ -764,9 +765,8 @@ def _ensure_trade_group(sequence: dict[str, Any], move_index: int,
 
 
 def _activate_hard_caps(sequence: dict[str, Any], hard_cap: str) -> None:
-    for apron in str(hard_cap or "").split("+"):
-        if apron and apron not in sequence["active_hard_caps"]:
-            sequence["active_hard_caps"].append(apron)
+    sequence["active_hard_caps"][:] = merge_hard_cap_aprons(
+        sequence["active_hard_caps"], hard_cap)
 
 
 def _trade_matching_verdict(team: str, group: dict[str, Any],
