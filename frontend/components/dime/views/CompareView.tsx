@@ -221,17 +221,6 @@ function axisTickLabel(key: keyof SeasonLine, value: number) {
   return `${value}`;
 }
 
-function barEndPosition(value: number, domain: DataBarDomain, signed: boolean): number {
-  const [min, max] = domain;
-  const span = max - min;
-  if (!Number.isFinite(span) || span <= 0) return 0;
-  const clamped = Math.min(max, Math.max(min, value));
-  const position = ((clamped - min) / span) * 100;
-  if (!signed) return position;
-  const zero = Math.min(100, Math.max(0, ((0 - min) / span) * 100));
-  return Math.max(position, zero);
-}
-
 function PairedMetricBars({
   entries,
   domain,
@@ -250,42 +239,37 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 pr-10">
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const numeric = typeof entry.value === "number" && Number.isFinite(entry.value);
-        const end = numeric ? barEndPosition(entry.value as number, domain, signed) : 0;
         return (
           <Fragment key={index}>
             <PlayerSlotDot index={index} className="self-center" />
-            <span className="relative block min-w-0">
-              <DataBar
-                value={numeric ? (entry.value as number) : null}
-                domain={domain}
-                signed={signed}
-                anchor="left"
-                baseline
-                tone={playerBarTone(index)}
-                team={entry.team}
-                trackClassName="h-1.5"
-                className="w-full"
-                labelPosition="hidden"
-              />
-              <span
-                className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}
-                style={{ left: `calc(${end}% + 8px)` }}
-              >
-                {entry.formatted}
-              </span>
+            <DataBar
+              value={numeric ? (entry.value as number) : null}
+              domain={domain}
+              signed={signed}
+              anchor="left"
+              baseline
+              tone={playerBarTone(index)}
+              team={entry.team}
+              trackClassName="h-1.5"
+              className="w-full min-w-0"
+              labelPosition="hidden"
+            />
+            <span className={`whitespace-nowrap text-right tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}>
+              {entry.formatted}
             </span>
           </Fragment>
         );
       })}
       <span aria-hidden="true" />
-      <div aria-hidden="true" className="flex justify-between text-meta leading-none tabular-nums text-ink-3">
+      <div aria-hidden="true" className="flex justify-between text-meta leading-none tabular-nums text-ink-2">
         <span>{axisTickLabel(metricKey, domain[0])}</span>
         <span>{axisTickLabel(metricKey, domain[1])}</span>
       </div>
+      <span aria-hidden="true" />
     </div>
   );
 }
@@ -742,8 +726,8 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 const color = player.season_line.row ? teamColor(player.season_line.row.team) : null;
                 return (
-                  <div key={player.player_id} className="group flex min-w-0 items-center gap-2.5 px-4 py-2">
-                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-8 w-11 rounded-md" />
+                  <div key={player.player_id} className="group flex min-w-0 items-center gap-3 px-5 py-2.5">
+                    <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-9 w-12 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-meta font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
                       <p className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3">
