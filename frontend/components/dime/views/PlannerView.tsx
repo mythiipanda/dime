@@ -150,19 +150,18 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
   const labels = assignTickRows(ticks, railWidth);
   const aboveHeight = labels.length > 0 ? Math.max(...labels.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const renderLeader = (label: TickLabel) =>
-    label.slot === 0 ? null : (
-      <span
-        key={`leader-${label.key}`}
-        aria-hidden="true"
-        className="absolute w-px bg-line-strong/70"
-        style={{
-          left: `${label.pct}%`,
-          bottom: -5,
-          height: label.slot * LABEL_ROW_HEIGHT + 3,
-        }}
-      />
-    );
+  const renderLeader = (label: TickLabel) => (
+    <span
+      key={`leader-${label.key}`}
+      aria-hidden="true"
+      className="absolute w-[2px] -translate-x-1/2 bg-line-strong"
+      style={{
+        left: `${label.pct}%`,
+        bottom: -3,
+        height: label.slot * LABEL_ROW_HEIGHT + 3,
+      }}
+    />
+  );
   const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
