@@ -4,10 +4,9 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "backend" / "scripts"))
-
 import dependency_hermeticity
+
+ROOT = Path(__file__).resolve().parents[2]
 
 NODE_DIGEST = "sha256:4a4884e8a44826194dff92ba316264f392056cbe243dcc9fd3551e71cea02b90"
 PYTHON_DIGEST = "sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1"
