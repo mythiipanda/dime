@@ -482,28 +482,33 @@ function resolveMemo(
   title: string,
   provenance: DimeProvenance | undefined,
 ): MemoArtifactPayload | null {
+  const allowedTopLevel = new Set(["kind", "title", "subtitle", "sections", "footnote", "provenance", "source", "sources", "text"]);
+  if (Object.keys(entry).some(key => !allowedTopLevel.has(key))) return null;
+  if (!Array.isArray(entry.sections) || entry.sections.length === 0) return null;
   const sections: MemoSectionPayload[] = [];
-  for (const line of Array.isArray(entry.sections) ? entry.sections : []) {
-    if (typeof line !== "object" || line === null) continue;
+  for (const line of entry.sections) {
+    if (typeof line !== "object" || line === null || Array.isArray(line)) return null;
     const s = line as Record<string, unknown>;
+    if (Object.keys(s).some(key => !["heading", "body", "anchors"].includes(key))) return null;
     const heading = typeof s.heading === "string" ? s.heading : "";
     const body = typeof s.body === "string" ? s.body : "";
-    if (!heading || !body) continue;
+    if (!heading || !body) return null;
     const anchors: MemoAnchor[] = [];
-    for (const raw of Array.isArray(s.anchors) ? s.anchors : []) {
-      const a = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-      const ref = a && typeof a.ref === "string" ? a.ref : "";
-      const row = a ? finiteNumber(a.row) : undefined;
-      const columns = a && Array.isArray(a.columns)
-        ? a.columns.filter((c): c is string => typeof c === "string" && c !== "")
-        : [];
-      if (ref && row !== undefined && row >= 0 && columns.length > 0) {
-        anchors.push({ ref, row, columns });
+    if (s.anchors !== undefined) {
+      if (!Array.isArray(s.anchors) || s.anchors.length === 0) return null;
+      for (const raw of s.anchors) {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+        const a = raw as Record<string, unknown>;
+        if (Object.keys(a).some(key => !["ref", "row", "columns"].includes(key))) return null;
+        const ref = typeof a.ref === "string" ? a.ref : "";
+        const row = finiteNumber(a.row);
+        const columns = Array.isArray(a.columns) ? a.columns : [];
+        if (!ref || row === undefined || !Number.isInteger(row) || row < 0 || columns.length === 0 || columns.some(c => typeof c !== "string" || c === "")) return null;
+        anchors.push({ ref, row, columns: columns as string[] });
       }
     }
     sections.push({ heading, body, ...(anchors.length > 0 ? { anchors } : {}) });
   }
-  if (sections.length === 0) return null;
   const subtitle = typeof entry.subtitle === "string" && entry.subtitle ? entry.subtitle : undefined;
   const footnote = typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
   return {

@@ -75,6 +75,175 @@ def extract_typebox_kinds(text):
     return set(re.findall(r'kind: Type\.Literal\("([a-z_]+)"\)', text))
 
 
+def matching_delimiter(text, start, opening="{", closing="}"):
+    depth = 0
+    quote = None
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in ("'", '"', "`"):
+            quote = char
+            continue
+        if char == opening:
+            depth += 1
+        elif char == closing:
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def split_object_properties(body):
+    parts = []
+    start = 0
+    depth = 0
+    quote = None
+    escaped = False
+    for index, char in enumerate(body):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in ("'", '"', "`"):
+            quote = char
+            continue
+        if char in "{[(":
+            depth += 1
+        elif char in "}])":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(body[start:index])
+            start = index + 1
+    parts.append(body[start:])
+    properties = {}
+    for part in parts:
+        match = re.match(r"\s*(\w+)\s*:\s*([\s\S]*?)\s*$", part)
+        if match:
+            properties[match.group(1)] = match.group(2)
+    return properties
+
+
+def type_object_properties(text, position):
+    brace = text.find("{", position)
+    if brace == -1:
+        return {}
+    end = matching_delimiter(text, brace)
+    if end == -1:
+        return {}
+    return split_object_properties(text[brace + 1:end])
+
+
+def extract_optional_aliases(text):
+    aliases = {}
+    for match in re.finditer(r"const\s+(\w+)\s*=\s*Type\.Optional\s*\(", text):
+        opening = text.find("(", match.end() - 1)
+        closing = matching_delimiter(text, opening, "(", ")")
+        if closing != -1:
+            aliases[match.group(1)] = text[opening + 1:closing].strip()
+    return aliases
+
+
+def extract_artifact_typebox_fields(text):
+    schemas = {}
+    for match in re.finditer(r"(?:export\s+)?const\s+(\w+)\s*=\s*Type\.Object\s*\(", text):
+        schemas[match.group(1)] = type_object_properties(text, match.end() - 1)
+    artifact_match = re.search(r"const\s+artifactSchemas\s*=\s*\{", text)
+    if not artifact_match:
+        return {}
+    brace = text.find("{", artifact_match.end() - 1)
+    end = matching_delimiter(text, brace)
+    if end == -1:
+        return {}
+    artifact_body = text[brace + 1:end]
+    artifact_properties = {}
+    for match in re.finditer(r"(\w+)\s*:\s*Type\.Object\s*\(", artifact_body):
+        artifact_properties[match.group(1)] = type_object_properties(artifact_body, match.end() - 1)
+    aliases = extract_optional_aliases(text)
+
+    def resolved_expression(expression):
+        expression = expression.strip()
+        seen = set()
+        while expression in aliases and expression not in seen:
+            seen.add(expression)
+            expression = aliases[expression].strip()
+        return expression
+
+    def optional_expression(expression):
+        expression = expression.strip()
+        return expression in aliases or "Type.Optional" in expression
+
+    def flatten(properties, prefix="", seen=()):
+        required = []
+        optional = []
+        for prop, raw_expression in properties.items():
+            expression = resolved_expression(raw_expression)
+            path = prefix + prop
+            if optional_expression(raw_expression):
+                optional.append(path)
+            else:
+                required.append(path)
+            refs = [name for name in schemas if re.search(r"\b" + re.escape(name) + r"\b", expression)]
+            for ref in refs:
+                if ref in seen:
+                    continue
+                nested_required, nested_optional = flatten(schemas[ref], prefix + prop + "[].", seen + (ref,))
+                required.extend(nested_required)
+                optional.extend(nested_optional)
+        return required, optional
+
+    out = {}
+    for kind, properties in artifact_properties.items():
+        required, optional = flatten(properties)
+        out[kind] = {"required": set(required), "optional": set(optional)}
+    return out
+
+
+def compare_field_inventory(label, actual, expected, failures):
+    expected_required = set(expected.get("required", []))
+    expected_optional = set(expected.get("optional", []))
+    overlap = expected_required & expected_optional
+    for path in sorted(overlap):
+        failures.append(f"{label}: field '{path}' is declared both required and optional in the catalog")
+    actual_required = set(actual.get("required", []))
+    actual_optional = set(actual.get("optional", []))
+    for path in sorted(expected_required - actual_required):
+        failures.append(f"{label}: required field '{path}' missing from TypeBox schema")
+    for path in sorted(actual_required - expected_required):
+        failures.append(f"{label}: TypeBox required field '{path}' missing from canonical artifact catalog")
+    for path in sorted(expected_optional - actual_optional):
+        failures.append(f"{label}: optional field '{path}' missing from TypeBox schema")
+    for path in sorted(actual_optional - expected_optional):
+        failures.append(f"{label}: TypeBox optional field '{path}' missing from canonical artifact catalog")
+
+
+def compare_typebox_fields(catalog, schema_text, failures):
+    actual = extract_artifact_typebox_fields(schema_text)
+    for kind, entry in catalog["modelKinds"].items():
+        if not entry.get("typeboxSchema"):
+            continue
+        expected = entry.get("fields")
+        label = f"artifact-schemas.ts {kind} payload fields"
+        if not isinstance(expected, dict):
+            failures.append(f"artifact-catalog.json: typebox kind '{kind}' lacks canonical fields")
+            continue
+        if kind not in actual:
+            failures.append(f"{label}: kind missing from TypeBox artifact schemas")
+            continue
+        compare_field_inventory(label, actual[kind], expected, failures)
+
+
 def extract_frontmatter_kinds(text):
     for line in text.splitlines()[:12]:
         if line.startswith("description:"):
@@ -198,7 +367,9 @@ def scan():
     compare_kinds("submit-tool.ts KNOWN_ARTIFACT_KINDS", extract_known_kinds(submit_text), model, failures)
     compare_kinds("submit-tool.ts description Kinds list", extract_description_kinds(submit_text), model, failures)
     compare_kinds("runtime.ts structured visuals list", extract_runtime_visuals(read(RUNTIME)), model, failures)
-    compare_kinds("artifact-schemas.ts TypeBox schemas", extract_typebox_kinds(read(SCHEMAS)), typebox, failures)
+    schema_text = read(SCHEMAS)
+    compare_kinds("artifact-schemas.ts TypeBox schemas", extract_typebox_kinds(schema_text), typebox, failures)
+    compare_typebox_fields(catalog, schema_text, failures)
     skill_text = read(SKILL)
     compare_kinds("visual-artifacts SKILL.md frontmatter", extract_frontmatter_kinds(skill_text), model, failures)
     compare_kinds("visual-artifacts SKILL.md selection matrix", extract_matrix_kinds(skill_text), model, failures)
@@ -267,6 +438,40 @@ def self_test():
     shape_sample = '- Artifact shapes: \'compare\' ({ kind: \'compare\', title }), \'memo\' ({ kind: \'memo\', title, sections }).'
     if extract_shape_kinds(shape_sample) != {"compare", "memo"}:
         failures.append(f"shape extractor produced {sorted(extract_shape_kinds(shape_sample) or [])}")
+    schema_sample = """
+const optionalLabel = Type.Optional(Type.String({ minLength: 1 }));
+const tableColumnSchema = Type.Object({
+    key: label,
+    label: label,
+    numeric: Type.Optional(Type.Boolean())
+}, { additionalProperties: false });
+const artifactSchemas = {
+    table: Type.Object({
+        kind: Type.Literal("table"),
+        title: label,
+        columns: Type.Array(tableColumnSchema, { minItems: 1 }),
+        rows: Type.Array(Type.Unknown(), { minItems: 1 }),
+        footnote: optionalLabel
+    }, { additionalProperties: false })
+} as const;
+"""
+    extracted_fields = extract_artifact_typebox_fields(schema_sample)
+    expected_table_fields = {
+        "required": {"kind", "title", "columns", "columns[].key", "columns[].label", "rows"},
+        "optional": {"columns[].numeric", "footnote"},
+    }
+    if extracted_fields.get("table") != expected_table_fields:
+        failures.append(f"field extractor produced {extracted_fields.get('table')}")
+    field_failures = []
+    drifted_fields = {
+        "required": {"kind", "title", "columns", "columns[].key", "columns[].label", "rows", "columns[].drifted"},
+        "optional": {"footnote"},
+    }
+    compare_field_inventory("self-test", drifted_fields, expected_table_fields, field_failures)
+    if not any("columns[].drifted" in failure for failure in field_failures):
+        failures.append("field drift detection did not flag a schema-only required field")
+    if not any("columns[].numeric" in failure for failure in field_failures):
+        failures.append("field drift detection did not flag a catalog-only optional field")
     for failure in failures:
         print(f"FAIL  {failure}")
     if failures:

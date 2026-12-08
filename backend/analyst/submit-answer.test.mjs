@@ -7,6 +7,7 @@ import {
   validateAnswerSubmission,
   createSubmitAnswerTool,
   resolveSalvagedArtifacts,
+  validateRewrittenSubmissionArtifacts,
 } from "./dist/submit-tool.js";
 import { ProductStore } from "./dist/product-store.js";
 import { Type } from "typebox";
@@ -19,6 +20,8 @@ import { createAnalyst } from "./dist/analyst.js";
 import { priorSourceTool } from "./dist/pi-context.js";
 import { sourceResult } from "./dist/python-tools.js";
 import { appendAuditGapDisclosure, auditGapDisclosure, auditGapSignature, packagingOnlyAuditGaps } from "./dist/pi-runtime-policy.js";
+import { createSubmissionAuditState, createSubmissionPreAudit, fatalAuditGapKeys } from "./dist/pi-submit-audit.js";
+import { auditAnswerNumbers } from "./dist/verify-answer.js";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
   const result = error !== undefined ? { rows, error } : meta !== undefined ? { rows, meta } : { rows };
@@ -1636,10 +1639,195 @@ test("memo artifacts reject anchors to unknown refs, bad rows and missing column
   assert.throws(() => validate(memo([{ ref: "ghost", row: 0, columns: ["team"] }])), /Unknown source ref/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 5, columns: ["team"] }])), /out of bounds/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 0, columns: ["salary"] }])), /does not exist/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /Invalid memo section anchor/);
+  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /must have required properties columns/);
 });
 
-test("unknown and empty artifact kinds are dropped with a warning the agent sees", async () => {
+test("strict memo schema rejects mixed sections and extra keys", () => {
+  const valid = {
+    kind: "memo",
+    title: "Cap memo",
+    sections: [
+      { heading: "Cap position", body: "Under the first apron." },
+      { heading: "Options", body: "Aggregate salary carefully." },
+    ],
+  };
+  assert.doesNotThrow(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [valid] }, () => undefined));
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, sections: [valid.sections[0], { heading: "Broken", body: "" }] }],
+  }, () => undefined), /Invalid memo artifact/);
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, sections: [{ ...valid.sections[0], note: "not in schema" }] }],
+  }, () => undefined), /Invalid memo artifact/);
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, model_override: "fabricated" }],
+  }, () => undefined), /Invalid memo artifact/);
+});
+
+test("audit severity classification separates fatal correctness from packaging gaps", () => {
+  assert.deepEqual(fatalAuditGapKeys({ unsupported_claims: ["45.3%"], missing_in_artifacts: ["359"] }), ["unsupported_claims"]);
+  assert.deepEqual(fatalAuditGapKeys({ missing_in_artifacts: ["359"], artifact_payload_shape: "shape" }), []);
+  assert.deepEqual(fatalAuditGapKeys({ unevidenced_asks: ["ts%"], season_misalignments: ["2024-25"] }), ["season_misalignments", "unevidenced_asks"]);
+});
+
+test("fatal audit gaps reject lexical omission and late-budget leniency and never enter rescue", () => {
+  const source = makeSourceRecord("fatal-evidence", { rows: [{ rating: 30.5 }] });
+  const events = [];
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "What happened in the second half?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const baseline = auditAnswerNumbers({ blocks: [{ text: "Efficiency fell 45.3% after halftime." }] }, [source], "What happened in the second half?", "");
+  assert.equal(baseline.unsupported_claims.length, 1);
+  const rejection = preAudit({ blocks: [{ text: "Efficiency fell 45.3% after halftime." }], omitted: [baseline.unsupported_claims[0]] });
+  assert.ok(rejection);
+  assert.match(rejection, /fatal correctness gaps/);
+  assert.equal(rescued.length, 0, "fatal drafts must not enter the richness/salvage channel");
+  assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
+});
+
+test("nonfatal rejected drafts enter rescue only with structured disclosure", () => {
+  const source = makeSourceRecord("nonfatal-evidence", { rows: [{ player: "Giannis", ts: 41.2 }] });
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: () => {},
+    start: { q: "Show a table of Giannis shooting.", history: [], model: "fixture:fixture", sources: [] },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now(),
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({ blocks: [{ text: "Giannis shot efficiently." }] });
+  assert.ok(rejection);
+  assert.equal(rescued.length, 1);
+  assert.ok(rescued[0].omitted?.some(item => item.includes("audit disclosure (audit-rejected draft preserved with disclosed gaps)")), JSON.stringify(rescued[0].omitted));
+  assert.ok(rescued[0].host_notes?.some(item => item.includes("audit disclosure (audit-rejected draft preserved with disclosed gaps)")), JSON.stringify(rescued[0].host_notes));
+});
+
+test("rewritten artifacts are schema-validated and invalid refs are dropped before acceptance", () => {
+  const source = makeSourceRecord("rewrite-src", { rows: [{ player: "Luka", pts: 33.9 }] });
+  const dictTradeSource = makeSourceRecord("rewrite-trade-dict", { rows: { team_a: { team: "DAL" }, legal: true }, tool: "get_trade_check" });
+  const sources = new Map([[source.ref, source], [dictTradeSource.ref, dictTradeSource]]);
+  const getSource = ref => sources.get(ref);
+  const validTable = {
+    kind: "table",
+    title: "Scoring",
+    columns: [{ key: "player", label: "Player" }, { key: "pts", label: "PTS", numeric: true }],
+    rows: [["Luka", 33.9]],
+    sources: [{ ref: "rewrite-src", rows: [0] }],
+  };
+  const validMemo = {
+    kind: "memo",
+    title: "Scoring memo",
+    sections: [{ heading: "Lead", body: "Luka led at 33.9.", anchors: [{ ref: "rewrite-src", row: 0, columns: ["player", "pts"] }] }],
+  };
+  const validCard = {
+    kind: "player_card",
+    title: "Luka",
+    sourceRef: "rewrite-src",
+    sourceRow: 0,
+    metrics: [],
+  };
+  const validVerdict = {
+    kind: "trade_verdict",
+    title: "Trade",
+    sourceRef: "rewrite-src",
+    teams: [],
+  };
+  const validDictVerdict = {
+    kind: "trade_verdict",
+    title: "Dictionary-shaped trade",
+    sourceRef: "rewrite-trade-dict",
+    teams: [],
+  };
+  const result = validateRewrittenSubmissionArtifacts({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [
+      validTable,
+      validMemo,
+      validCard,
+      validVerdict,
+      validDictVerdict,
+      { kind: "table", title: "Broken", columns: [{ key: "player", label: "Player" }] },
+      { kind: "memo", title: "Broken memo", sections: [{ heading: "Valid", body: "Valid." }, { heading: "Broken", body: "" }] },
+      { kind: "player_card", title: "Ghost", sourceRef: "ghost", sourceRow: 0, metrics: [] },
+      { kind: "player_card", title: "Missing section ref", sourceRef: "rewrite-src", sourceRow: 0, metrics: [], sections: [{ label: "Orphaned", metrics: [] }] },
+      { kind: "report_link", title: "Host only", object_id: "obj-1" },
+    ],
+  }, getSource, ["rewrite-src", "rewrite-trade-dict"]);
+  assert.deepEqual(result.submission.artifacts.map(artifact => artifact.kind), ["table", "memo", "player_card", "trade_verdict", "trade_verdict"]);
+  assert.equal(result.submission.artifacts[1].sections.length, 1);
+  assert.equal(result.dropped.length, 5, JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("report_link")), JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("ghost")), JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("missing a section sourceRef")), JSON.stringify(result.dropped));
+});
+
+test("post-preaudit validation drops a fastpath artifact with an invalid ref before acceptance", () => {
+  const source = makeSourceRecord("real-ledger", { rows: [{ team: "MEM", payroll: 100 }] });
+  const events = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "Show a table of Memphis payroll.", history: [], model: "fixture:fixture", sources: [] },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now(),
+    setLastRejected: () => {},
+    fastPathFacts: () => ({
+      team: "MEM",
+      season: "2026-27",
+      payroll: 100,
+      rosterPayroll: null,
+      deadMoney: null,
+      cap: null,
+      tax: null,
+      apron1: null,
+      apron2: null,
+      roomUnderApron1: null,
+      roomUnderApron2: null,
+      ref: "ghost-fastpath",
+    }),
+  });
+  const submission = { blocks: [{ text: "Memphis payroll is $100." }], artifacts: [] };
+  const rejection = preAudit(submission);
+  assert.ok(rejection, "dropping the only fastpath artifact must surface as an audit rejection");
+  assert.equal(submission.artifacts.length, 0, JSON.stringify(submission.artifacts));
+  const validation = events.find(event => event.type === "tool_result" && event.name === "artifact_postrewrite_validation");
+  assert.ok(validation, JSON.stringify(events));
+  assert.match(String(validation.result), /Unknown artifact source ref: ghost-fastpath/);
+});
+
+test("unknown and empty artifact kinds are dropped while schema-invalid memos are rejected", async () => {
   const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
   let accepted = null;
   const tool = createSubmitAnswerTool(
@@ -1655,14 +1843,20 @@ test("unknown and empty artifact kinds are dropped with a warning the agent sees
       { kind: "table", title: "Rebounds", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] },
     ],
   };
-  const result = await tool.execute("call-2", submission);
-  assert.equal(accepted.artifacts.length, 1);
-  assert.equal(accepted.artifacts[0].kind, "table");
-  const text = result.content[0].text;
-  assert.match(text, /unknown artifact kind "pie"/);
-  assert.match(text, /"chart" artifact has no series/);
-  assert.match(text, /"memo" artifact has no sections/);
-  assert.match(text, /Supported kinds: .*memo/);
+  await assert.rejects(() => tool.execute("call-2", submission), /Invalid memo artifact/);
+  assert.equal(accepted, null);
+  const warnings = [];
+  const validated = validateAnswerSubmission({
+    blocks: [{ text: "Done." }],
+    artifacts: [
+      { kind: "pie", title: "Playstyle pie" },
+      { kind: "chart", title: "Empty trend" },
+      { kind: "table", title: "Rebounds", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] },
+    ],
+  }, ref => ref === "src-1" ? source : undefined, undefined, warnings);
+  assert.equal(validated.artifacts.length, 1);
+  assert.equal(validated.artifacts[0].kind, "table");
+  assert.deepEqual(warnings, ['dropped artifact: unknown artifact kind "pie"', 'dropped artifact: "chart" artifact has no series']);
 });
 
 test("validateAnswerSubmission drops rejected artifacts but keeps valid ones", () => {
@@ -1705,7 +1899,7 @@ test("memo artifacts reject anchors to unknown refs, bad rows and missing column
   assert.throws(() => validate(memo([{ ref: "ghost", row: 0, columns: ["team"] }])), /Unknown source ref/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 5, columns: ["team"] }])), /out of bounds/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 0, columns: ["salary"] }])), /does not exist/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /Invalid memo section anchor/);
+  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /must have required properties columns/);
 });
 test("validateAnswerSubmission promotes a markdown table in blocks into a table artifact", () => {
   const text = [
@@ -1986,7 +2180,7 @@ test("createPiExecution late-budget leniency accepts a gapped submission instead
   await rm(cwd, { recursive: true, force: true });
 });
 
-test("createPiExecution salvages a rejected submission over a thin meta-echo ending", async () => {
+test("createPiExecution never salvages a fatally rejected fabricated submission", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-exec-salvage-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -2100,8 +2294,8 @@ test("createPiExecution salvages a rejected submission over a thin meta-echo end
 
   const answerEvent = events.find((e) => e.type === "answer");
   assert.ok(answerEvent);
-  assert.equal(answerEvent.text, realContent + " He also scored 99.9 in the finale.");
-  assert.ok(answerEvent.submission, "salvaged submission should be attached");
+  assert.ok(!answerEvent.text.includes("99.9"), "fabricated bytes must never ship through rejection salvage");
+  assert.ok(!answerEvent.text.includes(realContent), "the fatally rejected draft is not restored by richness");
   const auditRejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
   assert.ok(auditRejection, "the submission must actually have been rejected for this test to exercise the salvage path");
   assert.ok(execRequests >= 2, "model should have continued after the rejection");
@@ -2635,7 +2829,7 @@ test("artifact sources: malformed selector shape rejected at wire level for type
   );
 });
 
-test("artifact sources: malformed selector shape rejected semantically for memo", () => {
+test("artifact sources: memo rejects selectors semantically after wire validation", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
   ]);
@@ -2645,12 +2839,12 @@ test("artifact sources: malformed selector shape rejected semantically for memo"
       kind: "memo",
       title: "m",
       sections: [{ heading: "h", body: "b" }],
-      sources: [{ rows: [0] }],
+      sources: [{ ref: "ghost" }],
     }],
   };
   assert.throws(
     () => validateAnswerSubmission(submission, ref => sources.get(ref)),
-    /Invalid artifact sources/
+    /Unknown artifact source ref/
   );
 });
 
@@ -3303,7 +3497,7 @@ test("createPiExecution bounds presentation-only audit churn to one repair and d
   assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (artifact packaging gaps survived one repair)")), JSON.stringify(answer?.submission?.omitted));
 });
 
-test("createPiExecution accepts a stalled unsupported-figure repair with disclosure instead of looping", async () => {
+test("createPiExecution never accepts a stalled unsupported-figure repair", async () => {
   const { events } = await runAuditSequence({
     rows: [{ rating: 30.5 }],
     submissions: [
@@ -3312,15 +3506,14 @@ test("createPiExecution accepts a stalled unsupported-figure repair with disclos
     ],
   });
   const failures = auditResults(events, "fail");
-  assert.equal(failures.length, 1, JSON.stringify(failures.map((e) => e.error)));
+  assert.equal(failures.length, 2, JSON.stringify(failures.map((e) => e.error)));
   assert.ok(String(failures[0].error).includes("replace the figure; delete it only when the ask does not need it"), String(failures[0].error));
-  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("same audit gaps survived"));
-  assert.ok(accepted, "same unresolved figure short-circuits the regeneration loop");
+  assert.equal(auditResults(events, "ok").length, 0, "fatal correctness gaps never receive stalled-repair leniency");
   const answer = events.find((e) => e.type === "answer");
-  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("figure(s) without matching tool evidence")), JSON.stringify(answer?.submission?.omitted));
+  if (answer) assert.ok(!answer.text.includes("45.3%"), "the fabricated figure never ships");
 });
 
-test("createPiExecution caps whack-a-mole audit repairs at two rejections and discloses on acceptance", async () => {
+test("createPiExecution never exhausts the repair budget into unsupported-figure acceptance", async () => {
   const { events } = await runAuditSequence({
     rows: [{ rating: 30.5 }],
     submissions: [
@@ -3330,9 +3523,12 @@ test("createPiExecution caps whack-a-mole audit repairs at two rejections and di
     ],
   });
   const failures = auditResults(events, "fail");
-  assert.equal(failures.length, 2, JSON.stringify(failures.map((e) => e.error)));
-  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("audit repair budget exhausted"));
-  assert.ok(accepted, "the post-cap acceptance is observable");
+  assert.equal(failures.length, 3, JSON.stringify(failures.map((e) => e.error)));
+  assert.equal(auditResults(events, "ok").length, 0, "fatal correctness gaps never receive cap leniency");
   const answer = events.find((e) => e.type === "answer");
-  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (audit repair budget exhausted)")), JSON.stringify(answer?.submission?.omitted));
+  if (answer) {
+    assert.ok(!answer.text.includes("45.3%"), "unsupported figures never ship after the audit cap");
+    assert.ok(!answer.text.includes("46.3%"), "unsupported figures never ship after the audit cap");
+    assert.ok(!answer.text.includes("47.3%"), "unsupported figures never ship after the audit cap");
+  }
 });
