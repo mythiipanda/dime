@@ -404,8 +404,8 @@ test("compressed empty verdict does not duplicate the zero-claims fact", () => {
 });
 
 test("table artifact rows type admits null, matching the renderer and real data", () => {
-  const source = readFileSync(new URL("./lib/stream/types.ts", import.meta.url), "utf8");
-  assert.ok(source.includes("rows: (string | number | null | number[])[][]"), "the row type widened to reality, including sparkline trend arrays");
+  const source = readFileSync(new URL("./lib/stream/artifact-types.generated.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("rows: Array<Array<string | number | null | Array<number>>>;"), "the row type widened to reality, including sparkline trend arrays");
 });
 
 test("the shell exposes a skip-to-content link as the first focusable stop", () => {
