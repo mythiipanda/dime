@@ -95,11 +95,11 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             <tbody>
               {FACTORS.map(([key, label]) => (
                 <tr key={key} className="odd:bg-inset">
-                  <th scope="row" className="py-2.5 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
-                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
-                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
-                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink-3">{factorValue(a, "defense", key)}</td>
-                  <td className="py-2.5 pl-4 pr-2 text-right tabular-nums text-ink-3">{factorValue(b, "defense", key)}</td>
+                  <th scope="row" className="py-2 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink-3">{factorValue(a, "defense", key)}</td>
+                  <td className="py-2 pl-4 pr-2 text-right tabular-nums text-ink-3">{factorValue(b, "defense", key)}</td>
                 </tr>
               ))}
             </tbody>
