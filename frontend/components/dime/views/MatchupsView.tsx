@@ -145,7 +145,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
   const [trackRef, trackWidth] = useElementWidth<HTMLDivElement>();
-  const markerShare = trackWidth > 0 ? (20 / trackWidth) * 100 : 5;
+  const markerShare = trackWidth > 0 ? (16 / trackWidth) * 100 : 5;
   const nearCoincident = spanWidth < markerShare + 0.2;
 
   const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
@@ -156,44 +156,44 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className={`absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${nearCoincident ? (lane === "above" ? "top-0" : "bottom-0") : "top-1/2 -translate-y-1/2"}`}
+      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${nearCoincident ? (lane === "above" ? "top-0" : "bottom-0") : "top-1/2 -translate-y-1/2"}`}
       style={{ left: `${pos}%`, borderColor: color ?? "var(--ink-2)" }}
     >
-      <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
+      <span aria-hidden className="size-1 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
     </span>
   );
   const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
     <span
-      className={`flex w-12 shrink-0 flex-col justify-center whitespace-nowrap leading-none tabular-nums ${
-        side === "left" ? "items-end text-right" : "items-start text-left"
+      className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${
+        side === "left" ? "flex-row-reverse" : ""
       }`}
     >
+      <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
       <span className="text-meta font-bold leading-none text-ink-3">{abbr}</span>
-      <span className={`mt-1 text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
     </span>
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[128px_minmax(0,1fr)]">
-      <div className="col-start-1 row-start-1 min-w-0 self-center">
-        <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
-        {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)]">
+      <div className="col-start-1 row-start-1 min-w-0 self-center leading-tight">
+        <div className="whitespace-nowrap text-ui text-ink-2">{r.label}</div>
+        {r.scaleUnit !== "%" && <div className="text-meta text-ink-3">{r.scaleUnit}</div>}
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
-            <div ref={trackRef} className="relative h-10">
+            <div ref={trackRef} className="relative h-6">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
               {r.signed && (
                 <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
-                  <span className="h-[11px] w-px bg-ink-3" />
+                  <span className="h-2.5 w-px bg-ink-3" />
                 </span>
               )}
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-2"
+                  className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink-2"
                   style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                 />
               )}
