@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
 import { fmtRows, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
 import { WarehouseSampleGrid, type SampleShape } from "./sample-grid";
+
+function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
+  return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+    <span className="flex size-4 shrink-0 items-center justify-center">{checked ? <Check aria-hidden="true" width={13} height={13} className="text-accent-ink" /> : null}</span>
+    <span>{label}</span>
+  </button>;
+}
 
 export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
   detail: TableDetail;
@@ -42,10 +50,13 @@ export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise,
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {sampleColumns.length} columns</span>{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={onToggleAllColumns}>{showAllColumns ? "Show priority columns" : "Show all columns"}</Button> : null}
-          {sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={onToggleTechnical}>{showTechnical ? "Hide technical columns" : "Show technical columns"}</Button> : null}
-        </div>
+        {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>
+          <PopoverTrigger asChild><Button variant="quiet" size="sm">Columns <ChevronDown aria-hidden="true" width={12} height={12} className="text-ink-3" /></Button></PopoverTrigger>
+          <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-44 gap-1 p-1.5" aria-label="Column display options">
+            {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label="All columns" onToggle={onToggleAllColumns} /> : null}
+            {sampleNoise.size ? <ColumnToggle checked={showTechnical} label="Technical columns" onToggle={onToggleTechnical} /> : null}
+          </PopoverContent>
+        </Popover> : null}
         <div className="flex items-center gap-2 whitespace-nowrap">
           <Button variant="quiet" size="sm" disabled={!canPrevious} onClick={onPrevious}><ChevronLeft width={13} height={13} /> Previous</Button>
           <span className="text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span>
