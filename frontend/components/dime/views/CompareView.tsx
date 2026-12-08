@@ -274,6 +274,56 @@ function PairedMetricBars({
   );
 }
 
+type MetricDef = { key: keyof SeasonLine; label: string; group: string; primary?: boolean; fmt: (v: number) => string; direction?: "higher" | "lower" };
+
+function MetricCompareRows({
+  metricDefs,
+  playerNames,
+  entriesFor,
+  valuesFor,
+  showGroups,
+}: {
+  metricDefs: MetricDef[];
+  playerNames: string[];
+  entriesFor: (metric: MetricDef) => { value: unknown; formatted: string; team?: string | null }[];
+  valuesFor: (metric: MetricDef) => unknown[];
+  showGroups: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
+      {metricDefs.map((metric, metricIndex) => {
+        const values = valuesFor(metric);
+        const comparison = metricComparison(values, metric.direction);
+        const groupStart = showGroups && (metricIndex === 0 || metricDefs[metricIndex - 1].group !== metric.group);
+        return (
+          <Fragment key={metric.key}>
+            {groupStart && (
+              <div className={`sm:col-span-2 ${metricIndex === 0 ? "pt-0" : "pt-4"} pb-1`}>
+                <span className={`block pt-2 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
+              </div>
+            )}
+            <div className="min-w-0 border-b border-line/70 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
+              <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
+                <span className="whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, playerNames, metric.direction)}</span>
+              </div>
+              <PairedMetricBars
+                entries={entriesFor(metric)}
+                domain={metricDomain(metric.key)}
+                signed={metric.key === "net_rating"}
+                leaderIndex={comparison?.leaderIndex ?? null}
+                tied={comparison?.tied ?? false}
+                emphasis={metric.primary}
+                metricKey={metric.key}
+              />
+            </div>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 function CompareHeadshot({ id, name, team, className }: { id: number; name: string; team: string; className: string }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
@@ -393,7 +443,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
   const players = useMemo(() => data?.players ?? [], [data]);
 
-  const metrics: { key: keyof SeasonLine; label: string; group: string; primary?: boolean; fmt: (v: number) => string; direction?: "higher" | "lower" }[] = [
+  const metrics: MetricDef[] = [
     { key: "ppg", label: "PTS", group: "Volume", primary: true, fmt: v => v.toFixed(1) },
     { key: "rpg", label: "REB", group: "Volume", fmt: v => v.toFixed(1) },
     { key: "apg", label: "AST", group: "Volume", fmt: v => v.toFixed(1) },
@@ -606,37 +656,18 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 </div>
               ) : (
                 <>
-                  <div className="mt-5 min-w-0">
-                    <table className="w-full border-collapse text-left text-meta">
-                      <tbody>
-                        {previewMetrics.map(metric => {
-                          const values = featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key]);
-                          const comparison = metricComparison(values, metric.direction);
-                          return (
-                            <tr key={metric.key} className="border-b border-line/70 last:border-b-0">
-                              <td className="w-px whitespace-nowrap py-2 pr-4">
-                                <span className="block font-bold leading-tight text-ink">{metric.label}</span>
-                                <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, featuredExample.players.map(player => player.name), metric.direction)}</span>
-                              </td>
-                              <td className="py-2 pl-4">
-                                <PairedMetricBars
-                                  entries={featuredExample.players.map(player => ({
-                                    value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
-                                    formatted: previewValue(player.id, metric),
-                                    team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
-                                  }))}
-                                  domain={metricDomain(metric.key)}
-                                  signed={metric.key === "net_rating"}
-                                  leaderIndex={comparison?.leaderIndex ?? null}
-                                  tied={comparison?.tied ?? false}
-                                  metricKey={metric.key}
-                                />
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  <div className="mt-5 min-w-0 text-meta">
+                    <MetricCompareRows
+                      metricDefs={previewMetrics}
+                      playerNames={featuredExample.players.map(player => player.name)}
+                      valuesFor={metric => featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key])}
+                      entriesFor={metric => featuredExample.players.map(player => ({
+                        value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
+                        formatted: previewValue(player.id, metric),
+                        team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
+                      }))}
+                      showGroups={false}
+                    />
                   </div>
                   {previewPlayers.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-meta">
@@ -776,48 +807,18 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={pinArtifact()} wide>
-            <div className="min-w-0">
-              <table className="w-full border-collapse text-left text-meta">
-                <tbody>
-                  {metrics.map((metric, metricIndex) => {
-                    const values = players.map(player => player.season_line.row?.[metric.key]);
-                    const comparison = metricComparison(values, metric.direction);
-                    const groupStart = metricIndex === 0 || metrics[metricIndex - 1].group !== metric.group;
-                    return (
-                    <Fragment key={metric.key}>
-                      {groupStart && (
-                        <tr aria-hidden="true">
-                          <td colSpan={2} className={`${metricIndex === 0 ? "pt-0" : "pt-4"} pb-1`}>
-                            <span className={`block pt-2 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
-                          </td>
-                        </tr>
-                      )}
-                    <tr className="border-b border-line/70 transition-colors duration-150 hover:bg-hover/60">
-                      <td className="w-px whitespace-nowrap py-2 pr-4">
-                        <span className={`block leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
-                        <span className="mt-0.5 block whitespace-nowrap leading-tight text-ink-2">{metricEdgeLabel(metric.key, values, players.map(player => player.name), metric.direction)}</span>
-                      </td>
-                      <td className="py-2 pl-4">
-                        <PairedMetricBars
-                          entries={players.map(player => ({
-                            value: player.season_line.row?.[metric.key],
-                            formatted: metricValue(player, metric),
-                            team: player.season_line.row?.team,
-                          }))}
-                          domain={metricDomain(metric.key)}
-                          signed={metric.key === "net_rating"}
-                          leaderIndex={comparison?.leaderIndex ?? null}
-                          tied={comparison?.tied ?? false}
-                          emphasis={metric.primary}
-                          metricKey={metric.key}
-                        />
-                      </td>
-                    </tr>
-                    </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="min-w-0 text-meta">
+              <MetricCompareRows
+                metricDefs={metrics}
+                playerNames={players.map(player => player.name)}
+                valuesFor={metric => players.map(player => player.season_line.row?.[metric.key])}
+                entriesFor={metric => players.map(player => ({
+                  value: player.season_line.row?.[metric.key],
+                  formatted: metricValue(player, metric),
+                  team: player.season_line.row?.team,
+                }))}
+                showGroups
+              />
             </div>
             {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
           </Section>
