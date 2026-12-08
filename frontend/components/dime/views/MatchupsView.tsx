@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -120,22 +120,6 @@ function scalePosition(value: number, domain: readonly [number, number]): number
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const update = () => setWidth(element.getBoundingClientRect().width);
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
-
 function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
@@ -144,9 +128,6 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const zeroPos = scalePosition(0, r.domain);
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
-  const [trackRef, trackWidth] = useElementWidth<HTMLDivElement>();
-  const markerShare = trackWidth > 0 ? (16 / trackWidth) * 100 : 5;
-  const nearCoincident = spanWidth < markerShare + 0.2;
   const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
   const leaderColor = awayLead ? awayColor : homeLead ? homeColor : null;
   const delta = Math.abs(r.away - r.home);
@@ -161,10 +142,10 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${nearCoincident ? (lane === "above" ? "top-0" : "bottom-0") : "top-1/2 -translate-y-1/2"}`}
+      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${lane === "above" ? "top-0" : "bottom-0"}`}
       style={{ left: `${pos}%`, borderColor: color ?? "var(--ink-2)" }}
     >
-      <span aria-hidden className="size-1 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
+      <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
     </span>
   );
   const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
@@ -194,7 +175,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         <div className="flex items-center gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
-            <div ref={trackRef} className="relative h-6">
+            <div className="relative h-8">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
               {r.signed && (
                 <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
@@ -211,7 +192,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div aria-hidden className="relative h-3 text-meta leading-none tabular-nums text-ink-3">
+            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
               <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
               {r.signed && (
                 <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
