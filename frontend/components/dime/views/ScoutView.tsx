@@ -254,33 +254,10 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
   const hi = Math.max(...entries.map((entry) => entry.pos));
   const leader = aNet >= bNet ? a : b;
   const leaderColor = teamColor(leader.abbrev);
-  const edge = aNet - bNet;
-  const gapMid = (lo + hi) / 2;
-  const edgeLabel = edge === 0 ? "Net-rating edge" : `${leader.abbrev} net-rating edge`;
-  const edgeColor = edge === 0 ? undefined : leaderColor;
   const leftmost = entries[0].pos <= entries[1].pos ? entries[0] : entries[1];
   return (
-    <span className="relative block h-16">
-      {Number.isFinite(edge) ? (
-        <>
-          <span
-            className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
-            style={{ left: `${gapMid}%` }}
-          >
-            <span className="flex items-baseline gap-2 tabular-nums">
-              {edge === 0 ? null : <TeamColorDot abbrev={leader.abbrev} className="self-center" />}
-              <span className="text-meta font-bold text-ink-3">{edgeLabel}</span>
-              <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(edge))}</span>
-            </span>
-          </span>
-          <span
-            className="absolute top-5 h-2 w-px -translate-x-1/2 bg-line-strong"
-            style={{ left: `${gapMid}%`, backgroundColor: edgeColor ?? undefined }}
-            aria-hidden="true"
-          />
-        </>
-      ) : null}
-      <span className="absolute inset-x-0 top-7 h-2" aria-hidden="true">
+    <span className="relative block h-9">
+      <span className="absolute inset-x-0 top-1 h-2" aria-hidden="true">
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
           <span
@@ -292,7 +269,7 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
       </span>
       {min < 0 && max > 0 ? (
         <span
-          className="absolute top-6 h-4 w-px -translate-x-1/2 bg-line-strong"
+          className="absolute top-0 h-4 w-px -translate-x-1/2 bg-line-strong"
           style={{ left: `${position(0)}%` }}
           aria-hidden="true"
         />
@@ -310,12 +287,12 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
         return (
           <span key={`${side.abbrev}-marker`}>
             <span
-              className="absolute top-8 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
+              className="absolute top-2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
               aria-hidden="true"
             />
             <span
-              className="absolute top-10 whitespace-nowrap leading-5 tabular-nums"
+              className="absolute top-4 whitespace-nowrap leading-4 tabular-nums"
               style={entry === leftmost ? { right: `calc(${100 - pos}% + 0.375rem)` } : { left: `calc(${pos}% + 0.375rem)` }}
             >
               {label}
@@ -607,6 +584,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       min = Math.floor(mid - 2);
       max = min + 4;
     }
+    if ((max - min) % 2 !== 0) max += 1;
     edgeDomain = [min, max];
   }
   const shownTeam = dataTarget?.team ?? team;
@@ -702,6 +680,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             <section className="mt-4">
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h2 className="font-head text-body font-bold text-ink">Edge</h2>
+                {edgeTeams ? (
+                  <span className="flex items-baseline gap-2 tabular-nums">
+                    {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} className="self-center" />}
+                    <span className="text-meta font-bold text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</span>
+                    <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</span>
+                  </span>
+                ) : null}
               {data.provenance ? (
                 <QuietDetails className="text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
                   <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
@@ -715,22 +700,24 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               ) : null}
               </div>
               {edgeTeams ? (
-                <div className="mt-3 border-y border-line py-4">
-                  <div className="grid gap-3">
+                <div className="mt-3 border-y border-line py-3">
+                  <div className="grid gap-2">
                     <div className="min-w-0">
-                      <div className="mb-1 text-meta font-bold text-ink-3">Net rating · per 100 possessions</div>
                       <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
                       <DataBarScale
                         domain={edgeDomain}
                         signed
+                        unit="per 100"
                         format={(value) => `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
                         className="w-full"
                       />
                     </div>
-                    <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
-                    {edgeTeams.thin.length > 0 ? (
-                      <p className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</p>
-                    ) : null}
+                    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                      <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
+                      {edgeTeams.thin.length > 0 ? (
+                        <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ) : (
