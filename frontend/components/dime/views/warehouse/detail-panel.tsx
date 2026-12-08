@@ -17,10 +17,10 @@ export type DetailState =
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
   return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta">
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="whitespace-nowrap text-ink-2">{fmtTime(detail.freshness.last_fetch)}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="whitespace-nowrap text-ink-2">{detail.freshness.data_through || "Not recorded"}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="whitespace-nowrap text-ink-2">{coverageText(detail)}</dd></div>
-    <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source</dt><dd className="break-words text-ink-2">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="whitespace-nowrap font-medium text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="whitespace-nowrap font-medium text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="whitespace-nowrap font-medium text-ink">{coverageText(detail)}</dd></div>
+    <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source</dt><dd className="break-words font-medium text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
   </dl>;
 }
 
@@ -81,7 +81,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       <h3 className="sr-only">{selectedSummary.name}</h3>
       {detail ? <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1.5">
         <ProvenanceStrip detail={detail} />
-        {detail.seasons.length ? <label className="ml-auto flex h-8 items-center gap-2 whitespace-nowrap text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui font-normal normal-case tracking-normal text-ink shadow-hairline" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
+        {detail.seasons.length ? <label className="ml-auto flex h-8 items-center gap-2 whitespace-nowrap text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui font-medium normal-case tracking-normal text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
       </div> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
