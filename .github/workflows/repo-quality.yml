@@ -48,3 +48,7 @@ jobs:
         run: python backend/scripts/dependency_hermeticity.py
       - name: Prove the dependency hermeticity scanner still detects drift
         run: python backend/scripts/dependency_hermeticity.py --self-test
+      - name: Enforce complete unit-test discovery
+        run: python backend/scripts/test_discovery.py
+      - name: Prove the test-discovery scanner still validates globs
+        run: python backend/scripts/test_discovery.py --self-test
