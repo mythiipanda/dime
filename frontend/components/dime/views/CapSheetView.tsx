@@ -122,20 +122,20 @@ function MoneyWithOption({
     return (
       <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
         <span className="text-meta leading-5 text-ink-3 opacity-50">–</span>
+        <span aria-hidden="true" className="ml-1 w-3 shrink-0" />
       </span>
     );
   }
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{moneyMillions(salary)}</span>
-      {option?.[0] && (
-        <span
-          title={`${option} option`}
-          className="ml-1 text-meta font-bold uppercase text-ink-3"
-        >
-          {option[0]}
-        </span>
-      )}
+      <span
+        title={option?.[0] ? `${option} option` : undefined}
+        aria-hidden={option?.[0] ? undefined : true}
+        className="ml-1 w-3 shrink-0 text-left text-meta font-bold uppercase text-ink-3"
+      >
+        {option?.[0] ?? ""}
+      </span>
     </span>
   );
 }
@@ -1003,7 +1003,7 @@ export default function CapSheetView({
                               key={season}
                               className="border-b border-line-soft px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
                             >
-                              <span className="inline-block w-full text-right text-meta leading-5 opacity-50">–</span>
+                              <MoneyWithOption salary={null} />
                             </td>
                           );
                         const decision = optionDecision(player, year.season);
