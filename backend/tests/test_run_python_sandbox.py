@@ -464,8 +464,7 @@ def test_bwrap_dynamic_subprocess_and_ctypes_cannot_escape(bwrap_fixture):
 
 def test_bwrap_preexisting_workspace_hardlink_is_removed_before_execution(sandboxed_workspace, monkeypatch):
     workspace, db = sandboxed_workspace
-    if shutil.which("bwrap") is None:
-        pytest.skip("bubblewrap not installed")
+    _bwrap_or_skip()
     monkeypatch.delenv("DIME_PY_SANDBOX", raising=False)
     before = db.read_bytes()
     legacy_link = workspace / "legacy-warehouse-link"
