@@ -382,7 +382,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="artifact-table-region min-h-0 max-h-[max(calc(36px_+_32px_*_10),calc(100vh-12rem))] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region min-h-0 max-h-[max(calc(36px_+_32px_*_8),calc(100vh-30rem))] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className={`w-full text-ui${columnWidthByIndex ? " table-fixed" : ""}`}>
       {columnWidthByIndex ? <colgroup>
         {showRank ? <col style={{ width: "2.5rem" }} /> : null}
