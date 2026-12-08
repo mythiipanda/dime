@@ -190,10 +190,11 @@ function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, Zone
 }
 
 function efficiencyFill(delta: number | null | undefined) {
-  if (typeof delta !== "number") return "var(--ink)";
+  if (typeof delta !== "number") return "var(--ink-3)";
   const intensity = Math.round(Math.min(1, Math.abs(delta) / 8) * 100);
-  if (intensity < 8) return "var(--ink-3)";
-  return `color-mix(in oklch, var(--ink) ${intensity}%, var(--ink-3))`;
+  if (intensity < 12) return "var(--ink-3)";
+  const hue = delta >= 0 ? "var(--accent)" : "var(--orange)";
+  return `color-mix(in oklch, ${hue} ${intensity}%, var(--ink-3))`;
 }
 
 function HexSwatch({ size, fill }: { size: number; fill: string }) {
@@ -212,12 +213,15 @@ export function ShotChartLegend() {
     <div className="space-y-2 text-meta text-ink-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>FG% vs league average</span>
-        <span className="flex items-end gap-1" aria-hidden>
-          <HexSwatch size={7} fill="var(--ink-3)" />
-          <HexSwatch size={11} fill="color-mix(in oklch, var(--ink) 55%, var(--ink-3))" />
-          <HexSwatch size={15} fill="var(--ink)" />
+        <span className="flex items-center gap-1.5">
+          <HexSwatch size={11} fill="color-mix(in oklch, var(--accent) 80%, var(--ink-3))" />
+          above
         </span>
-        <span>hex weight is distance from average; the printed sign is direction</span>
+        <span className="flex items-center gap-1.5">
+          <HexSwatch size={11} fill="color-mix(in oklch, var(--orange) 80%, var(--ink-3))" />
+          below
+        </span>
+        <span>gray is even; saturation is distance from average</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="flex items-center gap-2">
@@ -274,7 +278,7 @@ export default function ArtifactShotChart({
           labels={FILTER_LABELS}
         />
       )}
-      <svg viewBox="0 0 500 470" className="mx-auto w-full max-w-[460px]" role="img" aria-label={`Shot chart. ${visible.map(zoneDescription).join(" ")}`}>
+      <svg viewBox="0 0 500 470" className="mx-auto w-full max-w-[540px]" role="img" aria-label={`Shot chart. ${visible.map(zoneDescription).join(" ")}`}>
         <rect x={0} y={0} width={500} height={470} fill="var(--surface)" />
         <Court />
         {visible.map((z, i) => {
