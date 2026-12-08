@@ -156,10 +156,12 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[168px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center">
-        <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
-        {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
+        <div className="truncate whitespace-nowrap text-ui leading-tight text-ink-2">
+          {r.label}
+          {r.scaleUnit !== "%" && <span className="text-meta text-ink-3"> · {r.scaleUnit}</span>}
+        </div>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
@@ -377,7 +379,34 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
 
       {rows.length > 0 ? (
         <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-10">
-          <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+          <div className="min-w-0">
+            <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+            {onAsk && (
+              <div className="mt-3 border-t border-line pt-3">
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  onClick={() => onAsk(
+                    `Who has the edge in ${game.away.abbr} @ ${game.home.abbr}? Break down the matchup: ratings, form, pace and the injury picture.`,
+                    {
+                      kind: "matchup",
+                      summary: `${game.away.abbr} @ ${game.home.abbr} · ${game.date}`,
+                      entities: {
+                        teams: [game.away.abbr, game.home.abbr],
+                        away: { abbr: game.away.abbr, name: game.away.name, record: game.away.record, net_rating: game.away.net_rating, off_rating: game.away.off_rating, def_rating: game.away.def_rating, pace: game.away.pace, form: game.away.form, injuries: game.away.injuries },
+                        home: { abbr: game.home.abbr, name: game.home.name, record: game.home.record, net_rating: game.home.net_rating, off_rating: game.home.off_rating, def_rating: game.home.def_rating, pace: game.home.pace, form: game.home.form, injuries: game.home.injuries },
+                        date: game.date,
+                        time: game.time,
+                        ...(game.away_score != null && game.home_score != null ? { score: { away: game.away_score, home: game.home_score } } : {}),
+                      },
+                    },
+                  )}
+                >
+                  Ask Dime about this matchup
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="mt-3 min-w-0 lg:mt-0 lg:border-l lg:border-line lg:pl-10">
             <div className="space-y-1.5 border-t border-line pt-2.5 lg:border-t-0 lg:pt-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -409,7 +438,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         </>
       )}
 
-      {onAsk && (
+      {onAsk && rows.length === 0 && (
         <div className="mt-3 flex justify-end pt-3">
           <Button
             size="sm"
