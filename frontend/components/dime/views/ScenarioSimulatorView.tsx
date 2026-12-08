@@ -632,6 +632,11 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
+  const draftReady = canAdd && (moveType === "trade"
+    ? outgoing.length > 0 && incoming.length > 0
+    : moveType === "waive"
+      ? Boolean(player)
+      : Boolean(player) && Number(amount) > 0);
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -693,8 +698,8 @@ export default function ScenarioSimulatorView() {
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <div className="sticky bottom-0 z-10 border-t border-line-soft bg-surface pb-1 pt-2.5">
-              <Button variant="accent" className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+            <div className="border-t border-line-soft pt-2.5">
+              <Button variant={draftReady ? "accent" : "secondary"} className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
             </div>
           </div>
         </Panel>
