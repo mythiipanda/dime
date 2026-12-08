@@ -835,14 +835,30 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
           <Section title="Contract" cite={contractCite} wide={!hasAnyImpact}>
             <div className={hasAnyImpact ? "" : "sm:grid sm:grid-cols-2 sm:gap-x-10"}>
-              {players.map((player, playerIndex) => (
-                <div key={player.player_id} className={`grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4${!hasAnyImpact && playerIndex === 1 ? " sm:border-t-0" : ""}`}>
-                  <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
-                  {player.contract.ok && player.contract.row
-                    ? <span className="tabular-nums text-ink-2 sm:text-right">{money(player.contract.row.salary)} · {contractLabel(player.contract.row.contract_type)}{player.contract.season ? ` · ${player.contract.season} sheet` : ""}</span>
-                    : <span className="text-ink-3 sm:text-right">{player.contract.error}</span>}
-                </div>
-              ))}
+              {players.map((player, playerIndex) => {
+                const contract = player.contract.row;
+                const terms = contract ? [contract.guaranteed ? "guaranteed" : "not guaranteed", contract.player_option ? "player option" : null, contract.team_option ? "team option" : null].filter(Boolean) : [];
+                return (
+                  <div key={player.player_id} className={`border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0${!hasAnyImpact && playerIndex === 1 ? " sm:border-t-0" : ""}`}>
+                    {player.contract.ok && contract ? (
+                      <>
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
+                          <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} /><span className="truncate">{player.name}</span></span>
+                          <span className="font-head text-ui font-bold leading-none tabular-nums text-ink">{money(contract.salary)}</span>
+                          <span className="min-w-0 text-ink-2">{" · "}{contractLabel(contract.contract_type)}</span>
+                          {player.contract.season && <span className="whitespace-nowrap text-ink-3">{" · "}{player.contract.season} sheet</span>}
+                          {terms.length > 0 && <span className="text-ink-3">{" · "}{terms.join(" · ")}</span>}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
+                        <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} /><span className="truncate">{player.name}</span></span>
+                        <span className="text-ink-3">{player.contract.error}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </Section>
 
