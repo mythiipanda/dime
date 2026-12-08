@@ -92,8 +92,11 @@ export default function WarehouseView() {
   };
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
+    <header className="flex flex-wrap items-baseline gap-x-3 pb-2">
+      <h1 className="ds-page-title">Warehouse</h1>
+      {catalog ? <p className="text-meta text-ink-3">{catalog.tables.length} tables</p> : null}
+    </header>
     <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2">
-      <h2 className="sr-only">Warehouse explorer</h2>
       {catalog ? <div className="w-full shrink-0 sm:w-72"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
       <div className="relative min-w-56 flex-1">
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
