@@ -152,17 +152,6 @@ function metricCountNoun(count: number) {
   return count === 1 ? "metric" : "metrics";
 }
 
-function impactErrorCopy(error: string) {
-  const missing = /^no impact row for (.+)$/.exec(error);
-  return missing ? `Impact ratings are not available for the ${missing[1]} season` : error;
-}
-
-function impactZeroStateCopy(players: ComparePlayer[]) {
-  const errors = [...new Set(players.map(player => player.impact.error).filter((error): error is string => typeof error === "string" && error.length > 0))];
-  if (!errors.length) return "Impact ratings are not available for these players";
-  return errors.map(impactErrorCopy).join(" · ");
-}
-
 function playerBarTone(index: number): DataBarTone {
   return index === 0 ? "accent" : "ink";
 }
@@ -584,6 +573,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const verdictLeader = verdictLeaderIndex != null ? players[verdictLeaderIndex] : null;
   const tiedMetricCount = metricOutcomes.filter(comparison => comparison?.tied).length;
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
+  const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
 
   return (
     <div className="workspace-page">
@@ -823,8 +813,8 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
           </Section>
 
-          <Section title="Impact and rank" cite={impactCite}>
-            {players.some(player => player.impact.ok && player.impact.raptor_total != null) ? (
+          {hasAnyImpact && (
+            <Section title="Impact and rank" cite={impactCite}>
               <div>
                 {players.map(player => (
                   <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
@@ -835,15 +825,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="text-meta text-ink-3">{impactZeroStateCopy(players)}</p>
-            )}
-          </Section>
+            </Section>
+          )}
 
-          <Section title="Contract" cite={contractCite}>
-            <div>
-              {players.map(player => (
-                <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
+          <Section title="Contract" cite={contractCite} wide={!hasAnyImpact}>
+            <div className={hasAnyImpact ? "" : "sm:grid sm:grid-cols-2 sm:gap-x-10"}>
+              {players.map((player, playerIndex) => (
+                <div key={player.player_id} className={`grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4${!hasAnyImpact && playerIndex === 1 ? " sm:border-t-0" : ""}`}>
                   <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={players.indexOf(player)} />{player.name}</span>
                   {player.contract.ok && player.contract.row
                     ? <span className="tabular-nums text-ink-2 sm:text-right">{money(player.contract.row.salary)} · {contractLabel(player.contract.row.contract_type)}{player.contract.season ? ` · ${player.contract.season} sheet` : ""}</span>
