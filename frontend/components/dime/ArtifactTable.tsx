@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 
@@ -229,10 +229,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (/season|year/.test(key) || /season|year/.test(label)) return null;
     const range = rangeByColumn[emphasisCol];
     if (!range || range.min < 0 || range.max <= 0) return null;
-    const spread = range.max - range.min;
-    const compressed = range.min / range.max > 0.55;
-    const lo = compressed ? range.min - spread * 0.25 : 0;
-    return { lo, hi: range.max, max: range.max };
+    return { lo: 0, hi: range.max, max: range.max };
   }, [columns, emphasisCol, rangeByColumn]);
 
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
@@ -401,11 +398,6 @@ export default function ArtifactTable<T extends (string | number | null | number
                 <span className="min-w-0 break-words">{c.label}</span>
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
-              {i === emphasisCol && emphasisBarScale ? (
-                <span className="block" style={emphasisValueCh ? { paddingRight: `calc(${emphasisValueCh}ch + 8px)` } : undefined}>
-                  <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} className="pb-1.5" />
-                </span>
-              ) : null}
             </EvidenceTh>
           );})}
         </tr>
@@ -443,9 +435,6 @@ export default function ArtifactTable<T extends (string | number | null | number
                             barClassName={leader ? undefined : "opacity-60"}
                             ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
                           />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 h-8 w-px -translate-y-1/2 bg-line" />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-line" />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-0 h-8 w-px -translate-y-1/2 bg-line-strong" />
                         </span>
                         <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
                       </span>
