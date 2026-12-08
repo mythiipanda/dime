@@ -93,48 +93,32 @@ type TickLabel = { key: string; name: string; value: number; pct: number; center
 type TickInput = { key: string; name: string; value: number; pct: number };
 
 const LABEL_ROW_HEIGHT = 17;
-const LABEL_CONNECTOR_HEIGHT = 8;
+const LABEL_CONNECTOR_HEIGHT = 6;
 const LABEL_EDGE_PX = 4;
 const LABEL_MIN_GAP_PX = 10;
-const LABEL_SPREAD_GAP_PX = 24;
 
 function estimatedTickWidth(tick: TickInput): number {
   return `${tick.name} ${formatMoney(tick.value)}`.length * 6.9 + 8;
 }
 
-function fallbackTickLayout(items: (TickInput & { width: number; ideal: number })[], px: number): TickLabel[] {
-  const rowRightEdge: number[] = [];
-  return items.map((tick) => {
-    const alignRight = tick.ideal - tick.width >= LABEL_EDGE_PX;
-    const left = alignRight ? tick.ideal - tick.width : tick.ideal;
-    const right = alignRight ? tick.ideal : tick.ideal + tick.width;
-    let row = rowRightEdge.findIndex((edge) => left >= edge + LABEL_MIN_GAP_PX);
-    if (row === -1) {
-      row = rowRightEdge.length;
-      rowRightEdge.push(0);
-    }
-    rowRightEdge[row] = right;
-    return { ...tick, center: left + tick.width / 2, row };
-  });
-}
-
 function layoutTickLabels(ticks: TickInput[], widthPx: number): TickLabel[] {
   const px = widthPx > 0 ? widthPx : 800;
-  const items = ticks.map((tick) => ({ ...tick, width: estimatedTickWidth(tick), ideal: (tick.pct / 100) * px }));
-  if (items.length === 0) return [];
-  const totalWidth = items.reduce((sum, tick) => sum + tick.width, 0);
-  const availableGap = items.length > 1 ? (px - LABEL_EDGE_PX * 2 - totalWidth) / (items.length - 1) : LABEL_SPREAD_GAP_PX;
-  if (availableGap < LABEL_MIN_GAP_PX) return fallbackTickLayout(items, px);
-  const gap = Math.min(LABEL_SPREAD_GAP_PX, availableGap);
-  const chainWidth = totalWidth + gap * (items.length - 1);
-  const idealMiddle = items.reduce((sum, tick) => sum + tick.ideal, 0) / items.length;
-  const minLeft = LABEL_EDGE_PX;
-  const maxLeft = Math.max(minLeft, px - LABEL_EDGE_PX - chainWidth);
-  let left = Math.min(maxLeft, Math.max(minLeft, idealMiddle - chainWidth / 2));
-  return items.map((tick) => {
-    const center = left + tick.width / 2;
-    left += tick.width + gap;
-    return { ...tick, center, row: 0 };
+  const rowIntervals: { left: number; right: number }[][] = [];
+  return ticks.map((tick) => {
+    const width = estimatedTickWidth(tick);
+    const ideal = (tick.pct / 100) * px;
+    const center = Math.min(px - LABEL_EDGE_PX - width / 2, Math.max(LABEL_EDGE_PX + width / 2, ideal));
+    const left = center - width / 2;
+    const right = center + width / 2;
+    let row = rowIntervals.findIndex((intervals) =>
+      intervals.every((interval) => left >= interval.right + LABEL_MIN_GAP_PX || right <= interval.left - LABEL_MIN_GAP_PX),
+    );
+    if (row === -1) {
+      row = rowIntervals.length;
+      rowIntervals.push([]);
+    }
+    rowIntervals[row].push({ left, right });
+    return { ...tick, width, center, row };
   });
 }
 
@@ -170,7 +154,6 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const labelRows = labels.length > 0 ? Math.max(...labels.map((label) => label.row)) + 1 : 0;
   const labelAreaHeight = labelRows * LABEL_ROW_HEIGHT;
   const annotationHeight = labelAreaHeight > 0 ? labelAreaHeight + LABEL_CONNECTOR_HEIGHT : LABEL_ROW_HEIGHT;
-  const tickX = (label: TickLabel) => (label.pct / 100) * (railWidth > 0 ? railWidth : 800);
   const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
@@ -188,31 +171,6 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
-        {labels.length > 0 && (
-          <svg aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
-            {labels.map((label) => {
-              const startY = label.row * LABEL_ROW_HEIGHT + 14;
-              const endY = annotationHeight + 5;
-              const elbowY = Math.max(startY + 3, endY - 7);
-              const target = tickX(label);
-              const steep = Math.abs(target - label.center) < 2;
-              return (
-                <polyline
-                  key={label.key}
-                  points={
-                    steep
-                      ? `${label.center},${startY} ${target},${endY}`
-                      : `${label.center},${startY} ${label.center},${elbowY} ${target},${endY}`
-                  }
-                  fill="none"
-                  stroke="var(--ink-3)"
-                  strokeOpacity="0.45"
-                  strokeWidth="1"
-                />
-              );
-            })}
-          </svg>
-        )}
         {labels.map((label) => renderLabel(label))}
       </span>
       <span
