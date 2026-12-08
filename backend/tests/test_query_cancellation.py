@@ -9,11 +9,6 @@ from shared.query import _run_with_timeout
 HEAVY_SQL = "SELECT sum(a.x * b.y) FROM range(300000) a(x), range(300000) b(y)"
 
 
-def _worker_threads(baseline_names):
-    return [t for t in threading.enumerate()
-            if t.name not in baseline_names and t.is_alive() and t.daemon]
-
-
 def test_timed_out_query_is_interrupted_and_thread_dies():
     con = duckdb.connect()
     start = time.monotonic()
