@@ -334,11 +334,9 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-1 font-normal">
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  Compare
-                  {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
-                </span>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-8 bg-inset px-2 py-1 font-normal">
+                <span className="sr-only">Compare</span>
+                {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
