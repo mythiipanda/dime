@@ -171,6 +171,17 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
+        {labels.map((label) => {
+          const stemTop = label.row * LABEL_ROW_HEIGHT + 12;
+          return (
+            <span
+              key={`stem-${label.key}`}
+              aria-hidden="true"
+              className="absolute w-px bg-line-strong"
+              style={{ left: `${label.pct}%`, top: stemTop, height: annotationHeight - stemTop + LABEL_CONNECTOR_HEIGHT - 2 }}
+            />
+          );
+        })}
         {labels.map((label) => renderLabel(label))}
       </span>
       <span
