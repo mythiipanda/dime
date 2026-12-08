@@ -20,6 +20,38 @@ function finiteNumber(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function capFrameOrdered(cap: number | null, tax: number | null, apron1: number | null, apron2: number | null): boolean {
+    for (const value of [cap, tax, apron1, apron2])
+        if (value !== null && value <= 0)
+            return false;
+    if (cap !== null && tax !== null && cap >= tax)
+        return false;
+    if (tax !== null && apron1 !== null && tax > apron1)
+        return false;
+    if (apron1 !== null && apron2 !== null && apron1 >= apron2)
+        return false;
+    if (cap !== null && apron1 !== null && cap >= apron1)
+        return false;
+    return true;
+}
+
+function partialPayrollSignals(row: Record<string, unknown>): boolean {
+    if (row.amount_unknown === true)
+        return true;
+    const semantics = row.payroll_semantics;
+    if (typeof semantics === "string" && semantics !== "exact")
+        return true;
+    for (const key of ["room_under_apron1", "room_under_apron2"]) {
+        if (!(key in row))
+            continue;
+        if (row[key] === null)
+            return true;
+        if (row[key] === undefined && finiteNumber(row[`${key}_upper_bound`]) !== null)
+            return true;
+    }
+    return false;
+}
+
 function readCapSheetFacts(toolName: string, args: unknown, domain: unknown, ref: string): CapSheetFacts | undefined {
     if (toolName !== "get_cap_ledger")
         return undefined;
@@ -34,24 +66,34 @@ function readCapSheetFacts(toolName: string, args: unknown, domain: unknown, ref
     if (!row)
         return undefined;
     const payroll = finiteNumber(row.payroll);
-    if (payroll === null)
+    if (payroll === null || payroll <= 0)
+        return undefined;
+    if (partialPayrollSignals(row))
         return undefined;
     const meta = objectValue(data.meta) ?? {};
     const season = typeof meta.season === "string" && meta.season.trim() ? meta.season : "";
     if (!season)
         return undefined;
+    const cap = finiteNumber(meta.cap);
+    const tax = finiteNumber(meta.tax);
     const apron1 = finiteNumber(meta.apron1);
     const apron2 = finiteNumber(meta.apron2);
+    if (!capFrameOrdered(cap, tax, apron1, apron2))
+        return undefined;
     const roomUnderApron1Row = finiteNumber(row.room_under_apron1);
     const roomUnderApron2Row = finiteNumber(row.room_under_apron2);
+    if (apron1 !== null && roomUnderApron1Row !== null && roomUnderApron1Row !== apron1 - payroll)
+        return undefined;
+    if (apron2 !== null && roomUnderApron2Row !== null && roomUnderApron2Row !== apron2 - payroll)
+        return undefined;
     return {
         team: String(row.team ?? argObj.team).toUpperCase(),
         season,
         payroll,
         rosterPayroll: finiteNumber(row.roster_payroll),
         deadMoney: finiteNumber(row.dead_money),
-        cap: finiteNumber(meta.cap),
-        tax: finiteNumber(meta.tax),
+        cap,
+        tax,
         apron1,
         apron2,
         roomUnderApron1: roomUnderApron1Row ?? (apron1 === null ? null : apron1 - payroll),
@@ -90,6 +132,13 @@ export function createCapSheetFastPath(): CapSheetFastPath {
                 if (!candidate || candidate.team !== read.team || candidate.season !== read.season) {
                     disqualified = true;
                     return;
+                }
+                const frameKeys = ["cap", "tax", "apron1", "apron2", "payroll"] as const;
+                for (const key of frameKeys) {
+                    if (candidate[key] !== read[key]) {
+                        disqualified = true;
+                        return;
+                    }
                 }
             }
             sawRetrieval = true;

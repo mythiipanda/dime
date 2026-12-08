@@ -4,6 +4,55 @@ from warehouse_invariants import *
 from warehouse_integrity_checks import *
 
 
+def _cap_line_invariants(con, cols_of) -> list[str]:
+    problems: list[str] = []
+    cap_cols = cols_of("silver_cap_history")
+    if {"salary_cap", "luxury_tax", "apron_1", "apron_2"} <= cap_cols:
+        disordered = con.execute(
+            "SELECT COUNT(*) FROM silver_cap_history WHERE NOT ("
+            "salary_cap < luxury_tax AND luxury_tax <= apron_1 AND apron_1 < apron_2)"
+        ).fetchone()[0]
+        if disordered:
+            problems.append(
+                f"silver_cap_history: {disordered} seasons violate "
+                "cap < tax <= apron1 < apron2 ordering")
+        try:
+            from shared.sources.cba_article_vii import CBA_ARTICLE_VII
+            if "season_label" in cap_cols:
+                for season, expected in CBA_ARTICLE_VII.items():
+                    row = con.execute(
+                        "SELECT salary_cap, luxury_tax, apron_1, apron_2 "
+                        "FROM silver_cap_history WHERE season_label = ?",
+                        [season]).fetchone()
+                    if row is None:
+                        continue
+                    actual = tuple(None if v is None else int(round(v)) for v in row)
+                    want = (expected["cap"], expected["tax"],
+                            expected["apron1"], expected["apron2"])
+                    if actual != want:
+                        problems.append(
+                            f"silver_cap_history: {season} lines {actual} disagree "
+                            f"with the CBA Article VII release amounts {want} — "
+                            "constants mutation or stale warehouse rows")
+        except Exception as exc:
+            problems.append(
+                f"silver_cap_history: Article VII cross-check could not run: {exc}")
+
+    room_cap_cols = cols_of("silver_cap_room")
+    if {"CAP_SEASON", "PROJECTED_CAP", "PROJECTED_TAX",
+            "PROJECTED_APRON1", "PROJECTED_APRON2"} <= room_cap_cols:
+        disordered_room = con.execute(
+            "SELECT COUNT(*) FROM silver_cap_room WHERE NOT ("
+            "PROJECTED_CAP < PROJECTED_TAX AND PROJECTED_TAX <= PROJECTED_APRON1 "
+            "AND PROJECTED_APRON1 < PROJECTED_APRON2)"
+        ).fetchone()[0]
+        if disordered_room:
+            problems.append(
+                f"silver_cap_room: {disordered_room} rows violate "
+                "projected cap < tax <= apron1 < apron2 ordering")
+    return problems
+
+
 def check_invariants(warehouse: Path,
                      declared: list[str] | None = None) -> list[str]:
     import duckdb
@@ -327,16 +376,7 @@ def check_invariants(warehouse: Path,
                 problems.append(
                     f"silver_stints: {negative} rows with negative duration_sec")
 
-        cap_cols = cols_of("silver_cap_history")
-        if {"salary_cap", "luxury_tax", "apron_1", "apron_2"} <= cap_cols:
-            disordered = con.execute(
-                "SELECT COUNT(*) FROM silver_cap_history WHERE NOT ("
-                "salary_cap < luxury_tax AND luxury_tax <= apron_1 AND apron_1 < apron_2)"
-            ).fetchone()[0]
-            if disordered:
-                problems.append(
-                    f"silver_cap_history: {disordered} seasons violate "
-                    "cap < tax <= apron1 < apron2 ordering")
+        problems.extend(_cap_line_invariants(con, cols_of))
 
         contract_cols = cols_of("silver_contracts")
         if "SALARY" in contract_cols:
