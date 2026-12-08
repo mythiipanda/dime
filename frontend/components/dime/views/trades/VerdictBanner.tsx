@@ -19,7 +19,7 @@ function ApronChip({
 }) {
   const severe = Boolean(hardCap) || apron2;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-inset px-2 py-1 text-ui font-semibold text-ink">
+    <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-inset px-1.5 py-0.5 text-meta font-semibold text-ink">
       <span
         aria-hidden="true"
         className={`size-1.5 rounded-full ${severe ? "bg-red" : "bg-orange"}`}
@@ -53,26 +53,26 @@ function EvaluationBody({
   salaryDate?: string;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <div className={verdictClass(legal)}>{verdict}</div>
         {constraints && (
           <div className="flex flex-wrap items-center gap-1.5">
             {constraints}
           </div>
         )}
+        {(disclaimer || salaryDate) && (
+          <span className="min-w-52 flex-1 text-meta leading-snug text-ink-3">
+            {disclaimer ?? ""}
+            {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
+          </span>
+        )}
       </div>
       {issues.length > 0 && (
-        <div className="space-y-1 text-ui leading-normal text-ink-2">
+        <div className="space-y-0.5 text-meta leading-snug text-ink-2">
           {issues.map((issue, index) => (
             <div key={index}>{issue}</div>
           ))}
-        </div>
-      )}
-      {(disclaimer || salaryDate) && (
-        <div className="border-t border-line pt-2 text-ui leading-relaxed text-ink-2">
-          {disclaimer ?? ""}
-          {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
         </div>
       )}
     </div>
@@ -90,7 +90,7 @@ export function VerdictBanner({
       className={
         check.state === "idle"
           ? "px-1"
-          : "rounded-card border border-line bg-surface px-3 py-2 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
+          : "rounded-card border border-line bg-surface px-2.5 py-1.5 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
       }
       aria-live="polite"
       role="region"
