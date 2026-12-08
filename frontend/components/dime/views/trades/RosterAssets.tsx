@@ -41,8 +41,8 @@ function snapRosterPeek(wrap: HTMLDivElement | null) {
   const headerH = header ? header.getBoundingClientRect().height : 0;
   const budget = Math.max(224, window.innerHeight - 496);
   const visible = budget - headerH;
-  const fullRows = Math.max(2, Math.floor((visible - rowH / 2) / rowH));
-  const snapped = headerH + fullRows * rowH + rowH / 2;
+  const fullRows = Math.max(2, Math.floor((visible - 2) / rowH));
+  const snapped = headerH + fullRows * rowH;
   scrollEl.style.maxHeight = `${Math.min(snapped, budget)}px`;
 }
 
