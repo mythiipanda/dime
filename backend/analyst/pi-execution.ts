@@ -6,6 +6,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
+import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
@@ -65,8 +66,6 @@ import { composeCapSheetSubmission, composeDeterministicSubmission, createCapShe
 import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
 export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
 export type { TerminalOutcome } from "./pi-terminal.js";
-
-
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
 const WORKSPACE_IGNORED_DIRS = new Set(["node_modules", "__pycache__"]);
 const WORKSPACE_ARTIFACT_LIMIT = 40;
@@ -234,7 +233,7 @@ export function narrationIsProcessOnly(text: string): boolean {
 export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
     const cleaned: { text: string; index: number; figures: number }[] = [];
     assistantTextsNewestFirst.forEach((raw, index) => {
-        const text = stripToolCallMarkup(raw).trim();
+        const text = stripMachineryNarrationText(stripToolCallMarkup(raw)).trim();
         if (text.length >= 120 && !narrationIsProcessOnly(text) && !narrationIsMachineryDominated(text))
             cleaned.push({ text, index, figures: narrationFigureCount(text) });
     });
@@ -265,6 +264,8 @@ export function composeNarrationBlocks(assistantTextsNewestFirst: readonly strin
 }
 
 export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: string; content?: unknown }>, validate?: (input: unknown) => AnswerSubmission | undefined): AnswerSubmission | undefined {
+    const successful = validate ? validateSuccessfulTranscriptSubmission(messages, validate) : undefined;
+    if (successful) return successful;
     const assistantTexts: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const message = messages[i];
@@ -307,12 +308,11 @@ export function salvageSubmissionSource(
     messages: ReadonlyArray<{ role: string; content?: unknown }>,
     validate?: (input: unknown) => AnswerSubmission | undefined
 ): { submission: AnswerSubmission; drafted: boolean } | undefined {
-    const drafted = salvageDraftSubmission(snapshot);
-    if (drafted)
-        return { submission: drafted, drafted: true };
-    const narrated = salvageNarrationSubmission(messages, validate);
-    if (narrated)
-        return { submission: narrated, drafted: false };
+    const successful = validate ? validateSuccessfulTranscriptSubmission(messages, validate) : undefined;
+    const drafted = successful ? undefined : salvageDraftSubmission(snapshot);
+    if (drafted) return { submission: drafted, drafted: true };
+    const narrated = successful ?? salvageNarrationSubmission(messages, validate);
+    if (narrated) return { submission: narrated, drafted: false };
     return undefined;
 }
 
@@ -1412,6 +1412,20 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     acceptedAnswerPath = path;
                     return true;
                 };
+                const adoptPrioritizedSalvage = (snapshot: Record<string, unknown>): boolean => {
+                    if (!session)
+                        return false;
+                    const successful = validateSuccessfulTranscriptSubmission(session.messages, validateSalvagedSubmission);
+                    if (successful)
+                        return adoptSalvageSubmission(successful, "narration_salvage");
+                    const drafted = salvageDraftSubmission(snapshot);
+                    if (drafted && adoptSalvageSubmission(drafted, "draft_salvage"))
+                        return true;
+                    if (!session.messages.some(message => message.role === "toolResult"))
+                        return false;
+                    const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
+                    return narrated !== undefined && adoptSalvageSubmission(narrated, "narration_salvage");
+                };
                 const adoptNonfatalRejectedSubmission = (fallbackText: string): boolean => {
                     if (acceptedSubmission || !lastRejectedSubmission || isRejectedAuditContent(lastRejectedSubmission))
                         return false;
@@ -2103,17 +2117,8 @@ createSubmissionPreAudit({
                     const replayReasoning = reasoning ? { reasoning } : {};
                     if (!acceptedSubmission)
                         adoptNonfatalRejectedSubmission(text);
-                    if (!acceptedSubmission && session) {
-                        const snapshot = mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd);
-                        const drafted = salvageDraftSubmission(snapshot);
-                        if (drafted)
-                            adoptSalvageSubmission(drafted, "draft_salvage");
-                        if (!acceptedSubmission && session.messages.some(message => message.role === "toolResult")) {
-                            const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
-                            if (narrated)
-                                adoptSalvageSubmission(narrated, "narration_salvage");
-                        }
-                    }
+                    if (!acceptedSubmission && session)
+                        adoptPrioritizedSalvage(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
                             acceptedSubmission = withCompiledLink(acceptedSubmission);
@@ -2153,16 +2158,8 @@ createSubmissionPreAudit({
                         adoptNonfatalRejectedSubmission("");
                     if (!answerEmitted && acceptedSubmission)
                         emitAcceptedAnswer();
-                    if (!answerEmitted && !acceptedSubmission && session) {
-                        const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
-                        if (drafted && adoptSalvageSubmission(drafted, "draft_salvage"))
-                            emitAcceptedAnswer();
-                    }
-                    if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
-                        const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
-                        if (narrated && adoptSalvageSubmission(narrated, "narration_salvage"))
-                            emitAcceptedAnswer();
-                    }
+                    if (!answerEmitted && !acceptedSubmission && session && adoptPrioritizedSalvage(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd)))
+                        emitAcceptedAnswer();
                     if (!terminalGate.outcome) {
                         if (signal?.aborted) {
                             hostLog("client_abort", { ms: Date.now() - runStartedAt });

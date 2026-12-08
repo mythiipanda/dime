@@ -481,17 +481,69 @@ function scaffoldRanges(text: string): Array<[number, number]> {
     return ranges;
 }
 
+function sentenceBoundaryChar(text: string, index: number): boolean {
+    const char = text[index];
+    if (char === "\n" || char === "!" || char === "?")
+        return true;
+    return char === "." && !(/\d/.test(text[index - 1] ?? "") && /\d/.test(text[index + 1] ?? ""));
+}
+
 function stripSentenceAt(text: string, index: number): [number, number] {
     let start = index;
-    while (start > 0 && !".!?\n".includes(text[start - 1]))
+    while (start > 0 && !sentenceBoundaryChar(text, start - 1))
         start -= 1;
     while (start < index && /\s/.test(text[start]))
         start += 1;
     let end = index;
-    while (end < text.length && !".!?\n".includes(text[end]))
+    while (end < text.length && !sentenceBoundaryChar(text, end))
         end += 1;
     if (end < text.length && ".!?".includes(text[end]))
         end += 1;
+    return [start, end];
+}
+
+function prefixCarriesSubstance(text: string): boolean {
+    const trimmed = text.trim();
+    if (trimmed.length < 60 || trimmed.split(/\s+/).length < 8)
+        return false;
+    if (/^(?:i\b|let\s+me\b|now\b|then\b|next\b)/i.test(trimmed))
+        return false;
+    return /\b\d[\d,]*(?:\.\d+)?%?\b/.test(trimmed) || trimmed.length >= 90;
+}
+
+const SUBSTANTIVE_CLAUSE_VERB_RE = /\b(?:is|are|was|were|has|have|had|holds?|held|allows?|allowed|leads?|led|posts?|posted|records?|recorded|shows?|showed|outpaces?|outpaced|ranks?|ranked|wins?|won|loses?|lost|scores?|scored|averages?|averaged|generates?|generated|produces?|produced|remains?|remained|sits?|sat|stands?|stood)\b/i;
+
+function clauseCarriesSubstance(text: string): boolean {
+    const trimmed = text.trim();
+    if (!SUBSTANTIVE_CLAUSE_VERB_RE.test(trimmed))
+        return false;
+    return /\b\d[\d,]*(?:\.\d+)?%?\b/.test(trimmed) || (trimmed.length >= 40 && trimmed.split(/\s+/).length >= 6);
+}
+
+function stripMachineryAt(text: string, index: number, frameEnd?: number): [number, number] {
+    const [start, end] = stripSentenceAt(text, index);
+    const frameText = text.slice(index, frameEnd);
+    const coverageFrame = /^\s*(?:the\s+)?(?:analysis|breakdown|review|workup|evaluation)\s+(?:covered|covers|included|includes|examined|examines|reviewed|reviews|summarized|summarizes|documented|documents)$/i.test(frameText);
+    const submissionFrame = /^\s*(?:the\s+)?(?:final\s+)?(?:answer|response|submission)\s+.+\b(?:submitted|delivered|sent|filed|finalized|finalised|completed)(?:\s+successfully)?$/i.test(frameText);
+    if ((coverageFrame || submissionFrame) && frameEnd !== undefined && frameEnd > start && frameEnd < end) {
+        const trailing = text.slice(frameEnd, end);
+        const leadLength = (trailing.match(/^\s*[:—–,]?\s*(?:(?:showing|noting|demonstrating)\s+)?/) ?? [""])[0].length;
+        const contentStart = frameEnd + leadLength;
+        if (clauseCarriesSubstance(text.slice(contentStart, end)))
+            return [start, contentStart];
+    }
+    const prefix = text.slice(start, index);
+    let cut = -1;
+    for (const match of prefix.matchAll(/[,;]\s+|[—–]\s*/g)) {
+        const boundary = start + match.index;
+        if (prefixCarriesSubstance(text.slice(start, boundary)))
+            cut = boundary;
+    }
+    if (cut >= 0)
+        return [cut, end];
+    const subordinate = prefix.search(/\b(?:because|since|which)\b/i);
+    if (subordinate > 0 && prefixCarriesSubstance(prefix.slice(0, subordinate)))
+        return [start + subordinate, end];
     return [start, end];
 }
 
@@ -501,17 +553,20 @@ const META_NARRATION_TRIGGERS = [
     /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
     /\bi(?:\s+(?:need|want|have|must|should|will|am|can)\s+to|\s+will|'ll|(?:\s+am)?\s+going\s+to)?\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
     /\blet\s+me\s+(?:now\s+)?(?:submit|finalize|finalise|wrap\s+up)\b/gi,
+    /(?:^|\s)(?:the\s+)?(?:final\s+)?(?:answer|response|submission)\s+(?:was|is|has(?:\s+already)?\s+been|had(?:\s+already)?\s+been)\s+(?:already\s+)?(?:successfully\s+)?(?:submitted|delivered|sent|filed|finalized|finalised|completed)(?:\s+successfully)?\b/gi,
+    /\b(?:answer|response|submission)\s+submitted\s+successfully\b/gi,
+    /(?:^|\s)(?:the\s+)?(?:analysis|breakdown|review|workup|evaluation)\s+(?:covered|covers|included|includes|examined|examines|reviewed|reviews|summarized|summarizes|documented|documents)\b/gi,
 ];
 
 export function stripMachineryNarrationText(text: string): string {
-    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit\b|\bfinalize\b|\bwrap\s+up\b)/i.test(text))
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit(?:ted)?\b|\bfinali[sz]e\b|\bwrap\s+up\b|\b(?:answer|response|submission|analysis|breakdown|review|workup|evaluation)\b)/i.test(text))
         return text;
     const cuts: Array<[number, number]> = scaffoldRanges(text);
     for (const trigger of META_NARRATION_TRIGGERS) {
         trigger.lastIndex = 0;
         let match: RegExpExecArray | null;
         while ((match = trigger.exec(text)))
-            cuts.push(stripSentenceAt(text, match.index));
+            cuts.push(stripMachineryAt(text, match.index, match.index + match[0].length));
     }
     if (cuts.length === 0)
         return text;
@@ -538,6 +593,13 @@ export function stripMachineryNarrationText(text: string): string {
         .replace(/(?:\n[ \t]*-{3,}[ \t]*)+$/, "")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
+}
+
+export function substantiveSubmissionBlocks(submission: AnswerSubmission): AnswerSubmission["blocks"] {
+    return submission.blocks.flatMap(block => {
+        const text = stripMachineryNarrationText(block.text);
+        return text.trim().length > 0 ? [{ ...block, text }] : [];
+    });
 }
 
 export function stripMachineryNarration<S extends AnswerSubmission>(submission: S): { submission: S; strippedBlocks: number } {
@@ -792,6 +854,7 @@ export function createSubmitAnswerTool(
     onAccept: (submission: AnswerSubmission) => void,
     onPreAudit?: (submission: AnswerSubmission) => string | null
 ) {
+    let substantiveAccepted = false;
     return defineTool({
         name: "submit_answer",
         label: "Submit answer",
@@ -802,23 +865,32 @@ export function createSubmitAnswerTool(
             const sourceMap = new Map(sources.map(s => [s.ref, s]));
             const warnings: string[] = [];
             const validated = validateAnswerSubmission(args, ref => sourceMap.get(ref), [...sourceMap.keys()], warnings);
+            const substantiveBlocks = substantiveSubmissionBlocks(validated);
+            const accepted = substantiveBlocks.length > 0 ? { ...validated, blocks: substantiveBlocks } : validated;
             if (onPreAudit) {
-                const rejection = onPreAudit(validated);
+                const rejection = onPreAudit(accepted);
                 if (rejection)
                     return {
                         content: [{ type: "text", text: rejection }],
                         details: undefined
                     };
             }
-            onAccept(validated);
-            const omittedNote = validated.omitted && validated.omitted.length > 0
-                ? ` ${validated.omitted.length} omitted part(s) recorded.`
+            if (substantiveBlocks.length === 0) {
+                return {
+                    content: [{ type: "text", text: substantiveAccepted ? "Narration-only resubmission ignored; the substantive answer already submitted remains canonical." : "Not submitted — the blocks only narrate the submission or analysis instead of carrying the answer; put the substantive answer text in blocks." }],
+                    details: undefined
+                };
+            }
+            onAccept(accepted);
+            substantiveAccepted = true;
+            const omittedNote = accepted.omitted && accepted.omitted.length > 0
+                ? ` ${accepted.omitted.length} omitted part(s) recorded.`
                 : "";
             const warningText = warnings.length > 0
                 ? ` Warning: ${warnings.join("; ")}. Supported kinds: ${KNOWN_ARTIFACT_KINDS.join(", ")}. Resubmit with a corrected submission if the artifact matters.`
                 : "";
             return {
-                content: [{ type: "text", text: `Answer submitted with ${validated.blocks.length} block(s).${omittedNote}${warningText}` }],
+                content: [{ type: "text", text: `Answer submitted with ${accepted.blocks.length} block(s).${omittedNote}${warningText}` }],
                 details: undefined
             };
         }

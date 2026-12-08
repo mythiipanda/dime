@@ -131,3 +131,36 @@ test("ordinary analysis with no submission intent survives untouched", () => {
     const out = stripMachineryNarrationText(input);
     assert.equal(out, input);
 });
+
+test("d345 retrospective submission-status narration strips away completely", () => {
+    const input = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages, rotation-player switching anchors, and the remaining defensive gaps.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("retrospective submission framing strips while the substantive evidence sentence survives", () => {
+    const input = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages and rotation anchors. Golden State held opponents to 42 points in the audited fixture window, with the switching unit preserving that margin across the window.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(/already submitted/i.test(out), false);
+    assert.equal(/analysis covered/i.test(out), false);
+    assert.match(out, /42 points/);
+});
+
+test("coverage recaps carrying figures are still submission framing rather than evidence", () => {
+    const input = "The analysis covered: 42 fixture rows, 3 rotation anchors, and 2 coverage counters.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("passive retrospective submission variants are recognized by their discourse structure", () => {
+    const input = "The response had already been submitted in an earlier turn. The review included: switching anchors, pick-and-roll counters, and rotation context.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("an evidence-bearing clause embedded after retrospective submission framing survives the frame removal", () => {
+    const input = "The answer was already submitted successfully, showing Golden State held opponents to 42 points in the audited fixture window.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points in the audited fixture window.");
+});
+
+test("an evidence-bearing clause embedded after a coverage frame survives the frame removal", () => {
+    const input = "The analysis covered: Golden State held opponents to 42 points in the audited fixture window.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points in the audited fixture window.");
+});
