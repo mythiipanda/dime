@@ -81,6 +81,40 @@ def _equivalent_subprocess_spawn(workspace):
         result_path.unlink(missing_ok=True)
 
 
+def test_warm_worker_calls_never_respawn_the_process(workspace):
+    res = shared_mod.run_python.invoke({"code": "out = 1"})
+    assert res.get("ok") is True
+    key = (str(workspace), str(shared_mod_run_python_db()))
+    worker = shared_mod._workers.get(key)
+    assert worker is not None
+    pid = worker.proc.pid
+    payloads = [
+        "out = 2 + 2",
+        "print('stdout-probe')\nout = 'text'",
+        "out = [1, 2, 3]",
+        "out = 1/0",
+        "out = {'nested': True}",
+        "out = sum(range(100))",
+        "out = 1/0",
+        "out = 'after-errors'",
+    ]
+    for index, code in enumerate(payloads):
+        shared_mod.run_python.invoke({"code": code})
+        current = shared_mod._workers.get(key)
+        assert current is not None and current.proc.pid == pid, (
+            f"call {index} respawned the worker process (pid {pid} -> "
+            f"{current.proc.pid if current else 'missing'}) — per-call subprocess spawns are the "
+            "wall-clock cost the persistent worker exists to eliminate"
+        )
+    res = shared_mod.run_python.invoke({"code": "out = 'still-warm'"})
+    assert res.get("ok") is True
+    assert (res.get("rows") or {}).get("out") == "still-warm"
+
+
+@pytest.mark.skipif(
+    os.environ.get("DIME_PERF_BENCH") != "1",
+    reason="wall-clock benchmark — opt into the perf lane with DIME_PERF_BENCH=1; excluded from the correctness shard because timing ratios are not stable under load",
+)
 def test_worker_is_much_faster_than_subprocess_spawn(workspace):
     res = shared_mod.run_python.invoke({"code": "out = 1"})
     assert res.get("ok") is True
