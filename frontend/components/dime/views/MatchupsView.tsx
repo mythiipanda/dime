@@ -290,10 +290,9 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       </div>
       <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
         {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
-          <span className="inline-flex items-center gap-1.5 px-0.5 py-0.5 text-meta tabular-nums leading-none">
-            <TeamDot abbr={leaderAbbr} />
+          <span className="inline-flex items-baseline gap-1 px-0.5 py-0.5 text-meta tabular-nums leading-none">
             <span className="font-bold text-ink">{leaderAbbr}</span>
-            <span className="font-bold text-ink">{`+${compact1(Math.abs(edge))}`}</span>
+            <span className="font-medium text-ink-2">{`+${compact1(Math.abs(edge))}`}</span>
           </span>
         )}
       </div>
