@@ -213,7 +213,8 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
     return (
       <span className={`flex items-baseline gap-1 whitespace-nowrap xl:justify-end ${xlPlacement}`}>
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span className="text-ui font-bold tabular-nums text-ink-3 xl:w-full xl:text-right">—</span>
+        <span className="text-ui font-bold tabular-nums text-ink-3 xl:text-right">—</span>
+        <span className="hidden w-9 shrink-0 xl:inline-block" aria-hidden="true" />
       </span>
     );
   }
@@ -230,12 +231,14 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
 function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFragment; evidenceStats: Set<string>; role: "for" | "against" }) {
   const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
   return (
-    <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+    <span className="flex min-w-0 items-baseline gap-1.5">
       <span className={`w-11 shrink-0 text-right ${role === "for" ? "font-bold text-ink-2" : "text-ink-3"}`}>
         {role === "for" ? "for" : "against"}
       </span>
-      <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>
-      <span className="min-w-0 truncate text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+      <span className="min-w-0 whitespace-normal">
+        <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>{" "}
+        <span className="text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+      </span>
     </span>
   );
 }
@@ -293,7 +296,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,1fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,0.7fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -309,7 +312,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0 xl:pl-3" />
     </div>
   );
 }
@@ -408,7 +411,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,1fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,minmax(5.25rem,0.7fr))_minmax(12rem,1.6fr)_4.5rem] xl:gap-x-3">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
@@ -418,7 +421,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               ))}
             </span>
             <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8 xl:row-start-1">Projection</span>
-            <span className="hidden min-w-0 truncate self-end text-meta font-bold text-ink-2 xl:col-start-7 xl:row-start-1 xl:block">Case</span>
+            <span className="hidden min-w-0 truncate self-end text-meta font-bold text-ink-2 xl:col-start-7 xl:row-start-1 xl:block xl:pl-3">Case</span>
           </div>
           <LadderRow
             candidate={leader}
