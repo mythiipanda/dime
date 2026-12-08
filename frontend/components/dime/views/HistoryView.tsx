@@ -124,7 +124,9 @@ const CHART_LEGIBILITY = [
   "[&_figure>div:first-child]:col-start-2 [&_figure>div:first-child]:row-start-1 [&_figure>div:first-child]:justify-self-end [&_figure>div:first-child_button]:[margin-top:0]",
   "[&_figure>*:nth-child(n+3)]:col-span-2",
   "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
-  "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:500]",
+  "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:600]",
+  "[&_figcaption]:text-ui [&_figcaption]:font-medium [&_figcaption]:text-ink",
+  "[&_figcaption_.text-ink-3]:text-ink-2",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
   "[&_.recharts-label-list_text:first-child]:[text-anchor:start]",
@@ -642,7 +644,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 <thead>
                   <tr>
                     {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${h === "pts" || h === "raptor" || h === "season" ? "font-medium text-ink-2" : "font-normal text-ink-3"}`}>{h}</EvidenceTh>
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${h === "pts" || h === "raptor" || h === "season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
