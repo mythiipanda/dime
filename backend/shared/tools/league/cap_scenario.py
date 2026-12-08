@@ -15,6 +15,14 @@ from .cap_sheet import (
     cap_lines_for_season,
     exception_amounts_for_season,
 )
+from .payroll_bounds import (
+    bounded_apron_state as _bounded_apron_state,
+    hard_cap_violation_fields as _hard_cap_violation_fields,
+    payroll_amount_fields as _payroll_amount_fields,
+    payroll_amount_status as _payroll_amount_status,
+    payroll_rule_state as _payroll_rule_state,
+    room_amount_fields as _room_amount_fields,
+)
 from .cba_cap import (
     SalaryColumnError,
     _locate_player_team,
@@ -25,7 +33,6 @@ from .cba_cap import (
 )
 from ..cap_rules import (
     allowed_incoming as _allowed_incoming,
-    apron_state as _apron_state_for_lines,
     cba_restrictions as _scenario_restrictions,
     hard_cap_consequences as _hard_cap_consequences,
     matching_election as _matching_election,
@@ -184,13 +191,56 @@ def _pending_option_signing_error(hold_rows: list[dict[str, Any]],
     return None
 
 
+def _partial_signing_validation(validation: dict[str, Any],
+                                lines: dict[str, Any]) -> dict[str, Any]:
+    out = dict(validation)
+    post_known = int(out.get("post_move_payroll") or 0)
+    rule_exact = post_known > int(lines["apron2"])
+    out.update(_payroll_amount_fields("post_move_payroll", post_known, True))
+    trigger = str(out.get("hard_cap_trigger") or "")
+    apron_key = "apron2" if trigger == "second apron" else "apron1"
+    room_upper = int(lines[apron_key]) - post_known
+    out["post_move_apron_room"] = None
+    out["post_move_apron_room_upper_bound"] = room_upper
+    if rule_exact:
+        out["payroll_rule_state"] = "exact"
+        return out
+    out["payroll_rule_state"] = "unknown_partial_payroll"
+    blocking = list(out.get("blocking_issues") or [])
+    payroll_dependent = any(marker in " ".join(blocking).lower()
+                            for marker in ("cap room", "hard cap", "apron", "payroll", "operating mode"))
+    certain_hardcap_violation = bool(out.get("hard_cap_violations"))
+    if out.get("legal") is True or (out.get("legal") is False and payroll_dependent
+                                    and not certain_hardcap_violation):
+        if blocking and payroll_dependent:
+            out["possible_blocking_issues"] = blocking
+            out["blocking_issues"] = []
+        out["legal"] = None
+        out["outcome"] = "unknown"
+        out["legality_confidence"] = "unknown"
+        out["exception_use"] = None
+        out["legal_candidates_lower_bound"] = list(out.get("legal_candidates") or [])
+        out["legal_candidates"] = []
+        out["mechanism_selected"] = None
+        unresolved = list(out.get("unresolved_dependencies") or [])
+        unresolved.append({"dependency": "payroll_amounts",
+                           "key": "unknown_roster_salary_amounts",
+                           "state": "unknown"})
+        out["unresolved_dependencies"] = unresolved
+    out["hard_cap_trigger_state"] = "unknown_partial_payroll"
+    out.update(_hard_cap_violation_fields(
+        list(out.get("hard_cap_violations") or []), True))
+    return out
+
+
 def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
                               pay_before: int,
                               lines: dict[str, Any],
                               season: str,
                               team_salary_before: int | None = None,
                               hold_rows: list[dict[str, Any]] | None = None,
-                              exception_amounts: dict[str, int] | None = None) -> dict[str, Any]:
+                              exception_amounts: dict[str, int] | None = None,
+                              payroll_partial: bool = False) -> dict[str, Any]:
     state = initial_exception_state(None)
     active_hard_caps: list[str] = []
     validations: list[dict[str, Any]] = []
@@ -229,6 +279,8 @@ def _validate_legacy_signings(team: str, moves: list[dict[str, Any]],
             season=season, team_salary_before=validation_team_salary,
             exception_amounts=exception_amounts or {},
             exception_amounts_source=WAREHOUSE_EXCEPTION_AMOUNT_BASIS)
+        if payroll_partial:
+            validation = _partial_signing_validation(validation, lines)
         validation["move_index"] = move_index
         move["validation"] = validation
         validations.append(validation)
@@ -263,12 +315,12 @@ def _trade_matching_result(team: str, trade_names: list[str],
                            in_total: int, pay_after: int,
                            state_after: dict[str, Any], room_before: int,
                            season: str, evaluation_day: date | None,
-                           lines: dict[str, Any]) -> tuple[dict[str, Any], str, list[str]]:
+                           lines: dict[str, Any], payroll_partial: bool = False) -> tuple[dict[str, Any], str, list[str]]:
     aggregates = len(trade_names) > 1
-    cushion = 0 if state_after["over_apron1"] else 250_000
+    cushion = 0 if state_after["over_apron1"] is True else 250_000
     transition = _transition_matching_state(
         season, evaluation_day, in_total, trade_total,
-        bool(state_after["over_apron1"]))
+        state_after["over_apron1"] is True)
     expanded_matching = _used_expanded_matching(
         in_total, trade_total, room_before, cushion=cushion)
     if transition["applicable"]:
@@ -281,26 +333,126 @@ def _trade_matching_result(team: str, trade_names: list[str],
         team.upper(), pay_after, aggregates=aggregates,
         expanded_matching=expanded_matching, lines=lines)
     hard_cap = consequence["hard_cap"]
+    rule_exact = not payroll_partial or pay_after > int(lines["apron2"])
     issues = list(consequence["issues"])
-    if state_after["over_apron2"] and aggregates:
+    possible_issues = ([] if rule_exact else
+                       ["hard-cap consequences depend on unknown salary amounts"]
+                       if not issues else [])
+    hardcap_fields = _hard_cap_violation_fields(
+        list(consequence["violations"]), not rule_exact)
+    if state_after["over_apron2"] is True and aggregates:
         issues.append("cannot aggregate salaries above the second apron")
         matching = {"incoming": in_total, "outgoing": trade_total,
                     "legal": False, "match_rule": "no aggregation (above the second apron)",
-                    "allowed_incoming": 0, **election}
+                    "allowed_incoming": 0, **election, **hardcap_fields}
         return matching, hard_cap, issues
     allow, rule = _allowed_incoming(
-        trade_total, bool(state_after["over_apron1"]), room_before,
+        trade_total, state_after["over_apron1"] is True, room_before,
         season=season, lines=lines,
         apron_match_percent=int(transition["apron_match_percent"]))
     rule = _operative_match_rule(rule, election)
+    fits_lenient = in_total <= allow
     matching = {"incoming": in_total, "outgoing": trade_total,
                 "allowed_incoming": allow, "match_rule": rule,
-                "legal": in_total <= allow, **election}
-    if not matching["legal"]:
+                "legal": fits_lenient if rule_exact else (
+                    False if not fits_lenient else None), **election,
+                "payroll_rule_state": "exact" if rule_exact else "unknown_partial_payroll",
+                **hardcap_fields}
+    if possible_issues:
+        matching["possible_issues"] = possible_issues
+    if not fits_lenient:
         issues.append(
             f"{team.upper()} takes back too much "
             f"(${in_total:,} vs {allow:,} allowed under {rule})")
+    elif not rule_exact:
+        matching.setdefault("possible_issues", []).append(
+            "salary matching and apron consequences depend on unknown salary amounts")
     return matching, hard_cap, issues
+
+
+def _scenario_incoming_sides(in_players: str, team: str, con: Any,
+                             season: str) -> tuple[list[str], list[str], int, list[dict[str, Any]]]:
+    in_names: list[str] = []
+    in_unknown: list[str] = []
+    in_total = 0
+    in_sides: list[dict[str, Any]] = []
+    for raw in [x.strip() for x in str(in_players or "").split(",") if x.strip()]:
+        hit = _locate_player_team(raw, con, season)
+        if hit is None:
+            in_unknown.append(raw)
+            continue
+        cname, cteam, csal = hit
+        if canonical_team_abbr(cteam) == canonical_team_abbr(team):
+            in_unknown.append(f"{cname} is already on {team.upper()}")
+            continue
+        in_names.append(cname)
+        in_total += int(csal or 0)
+        in_sides.append({"player": cname, "from": cteam, "salary": csal})
+    return in_names, in_unknown, in_total, in_sides
+
+
+def _scenario_amount_fields(pay_before: int, pay_after: int,
+                            team_salary_before: int, team_salary_after: int,
+                            cap_room_before: int, cap_room_after: int,
+                            lines: dict[str, Any], partial: bool) -> tuple[dict[str, Any], ...]:
+    return (_payroll_amount_fields("payroll_before", int(pay_before), partial),
+            _payroll_amount_fields("payroll_after", int(pay_after), partial),
+            _payroll_amount_fields("team_salary_before", team_salary_before, partial),
+            _payroll_amount_fields("team_salary_after", team_salary_after, partial),
+            _room_amount_fields("cap_room", cap_room_after, partial),
+            _room_amount_fields("cap_room_before", cap_room_before, partial),
+            _room_amount_fields("committed_payroll_cap_room", lines["cap"] - int(pay_after), partial),
+            _room_amount_fields("tax_room", lines["tax"] - int(pay_after), partial))
+
+
+def _scenario_payroll_rows(rows: list[dict[str, Any]], partial: bool) -> list[dict[str, Any]]:
+    if not partial:
+        return rows
+    return [{**row, **_payroll_amount_fields("payroll", int(row.get("payroll") or 0), True)}
+            for row in rows]
+
+
+def _scenario_cap_hold_details(holds_before_detail: list[dict[str, Any]],
+                               holds_after_detail: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    before_by_name = {normalize_name(row.get("player")): row
+                      for row in holds_before_detail}
+    return [{**row,
+             "included_in_team_salary_before": (before_by_name.get(normalize_name(row.get("player"))) or {}).get("included_in_team_salary", False),
+             "included_amount_before": (before_by_name.get(normalize_name(row.get("player"))) or {}).get("included_amount", 0),
+             "included_in_team_salary_after": row.get("included_in_team_salary", False),
+             "included_amount_after": row.get("included_amount", 0)}
+            for row in holds_after_detail]
+
+
+def _scenario_hard_cap_fields(hard_cap: str, validations: list[dict[str, Any]],
+                              matching: dict[str, Any] | None,
+                              payroll_rule_state: str) -> dict[str, Any]:
+    rows = list(validations)
+    if matching:
+        rows.append(matching)
+    unknown = (payroll_rule_state != "exact"
+               or any(row.get("hard_cap_violation_state") == "unknown_partial_payroll"
+                      for row in rows))
+    violations = [violation for row in rows
+                  for violation in row.get("hard_cap_violations") or []]
+    violations_lower = [violation for row in rows
+                        for violation in row.get("hard_cap_violations_lower_bound") or []]
+    return {"hard_cap": None if unknown else hard_cap,
+            "hard_cap_violations": None if unknown else violations,
+            **({"hard_cap_violations_lower_bound": violations_lower} if unknown else {}),
+            "hard_cap_violation_state": "unknown_partial_payroll" if unknown else "exact",
+            "hard_cap_nonviolation_provable": False if unknown or violations else True}
+
+
+def _scenario_legal_state(issues: list[str], validations: list[dict[str, Any]],
+                          matching: dict[str, Any] | None,
+                          payroll_rule_state: str) -> tuple[bool | None, list[str]]:
+    validation_unknown = any(row.get("legal") is None for row in validations)
+    matching_unknown = matching is not None and matching.get("legal") is None
+    legal = (False if issues else None if (payroll_rule_state != "exact" or validation_unknown or matching_unknown) else True)
+    possible = list((matching or {}).get("possible_issues") or [])
+    possible.extend(issue for row in validations for issue in row.get("possible_blocking_issues") or [])
+    return legal, possible
 
 
 @tool(description='Cap-scenario arithmetic for one team. "signings" takes '
@@ -399,7 +551,7 @@ def get_cap_scenario(team: str = "", signings: str = "",
             return {"tool": "get_cap_scenario", "ok": False,
                     "error": waiver_timing_error}
         try:
-            pay_before, roster, _dead = _payroll(team, con, season)
+            pay_before, roster, dead_rows = _payroll(team, con, season)
         except SalaryColumnError as exc:
             return {"tool": "get_cap_scenario", "ok": False,
                     "reason": exc.reason, "error": str(exc)}
@@ -426,22 +578,8 @@ def get_cap_scenario(team: str = "", signings: str = "",
             return {"tool": "get_cap_scenario", "ok": False,
                     "error": "players cannot be both traded out and waived: "
                              + ", ".join(overlap)}
-        in_names: list[str] = []
-        in_unknown: list[str] = []
-        in_total = 0
-        in_sides: list[dict[str, Any]] = []
-        for raw in [x.strip() for x in str(in_players or "").split(",") if x.strip()]:
-            hit = _locate_player_team(raw, con, season)
-            if hit is None:
-                in_unknown.append(raw)
-                continue
-            cname, cteam, csal = hit
-            if canonical_team_abbr(cteam) == canonical_team_abbr(team):
-                in_unknown.append(f"{cname} is already on {team.upper()}")
-                continue
-            in_names.append(cname)
-            in_total += int(csal or 0)
-            in_sides.append({"player": cname, "from": cteam, "salary": csal})
+        in_names, in_unknown, in_total, in_sides = _scenario_incoming_sides(
+            in_players, team, con, season)
         outgoing_unknown = trade_unknown + waive_unknown
         if outgoing_unknown or in_unknown:
             return {"tool": "get_cap_scenario", "ok": False,
@@ -501,12 +639,14 @@ def get_cap_scenario(team: str = "", signings: str = "",
             players_charge_before, hold_count_before, int(charge_inputs["minimum"]))
     else:
         roster_charges_before = 0
+    payroll_status = _payroll_amount_status(roster, dead_rows)
+    payroll_partial = bool(payroll_status["amount_unknown"])
     team_salary_before = int(pay_before) + cap_holds_before + roster_charges_before
     cap_room_before = lines["cap"] - team_salary_before
     signing_validation = _validate_legacy_signings(
         team.upper(), moves, pay_before, lines=lines, season=season,
         team_salary_before=team_salary_before, hold_rows=hold_rows,
-        exception_amounts=exception_amounts)
+        exception_amounts=exception_amounts, payroll_partial=payroll_partial)
     room_before = max(0, cap_room_before)
     trace = scenario_trace(pay_before, moves,
                            f"{team.upper()} committed payroll")
@@ -523,14 +663,16 @@ def get_cap_scenario(team: str = "", signings: str = "",
         roster_charges_after = 0
     team_salary_after = int(pay_after) + cap_holds_after + roster_charges_after
     cap_room_after = lines["cap"] - team_salary_after
-    state_after = _apron_state_for_lines(int(pay_after), lines)
+    state_after = _bounded_apron_state(int(pay_after), lines, payroll_partial)
+    payroll_rule_state = _payroll_rule_state(int(pay_after), lines, payroll_partial)
     issues: list[str] = []
     matching: dict[str, Any] | None = None
     hard_cap = ""
     if trade_names and in_names:
         matching, hard_cap, matching_issues = _trade_matching_result(
             team, trade_names, in_names, trade_total, in_total, pay_after,
-            state_after, room_before, season, evaluation_day, lines)
+            state_after, room_before, season, evaluation_day, lines,
+            payroll_partial=payroll_partial)
         issues.extend(matching_issues)
     hard_cap = _merge_cap_labels(hard_cap, signing_validation["hard_cap"])
     issues.extend(signing_validation["blocking"])
@@ -540,50 +682,60 @@ def get_cap_scenario(team: str = "", signings: str = "",
     rows.append({"step": step, "kind": "post_move",
                  "detail": "post-move payroll", "delta": 0,
                  "payroll": pay_after})
-    before_by_name = {normalize_name(row.get("player")): row
-                      for row in holds_before_detail}
-    cap_hold_details = []
-    for row in holds_after_detail:
-        before = before_by_name.get(normalize_name(row.get("player"))) or {}
-        cap_hold_details.append({
-            **row,
-            "included_in_team_salary_before": before.get("included_in_team_salary", False),
-            "included_amount_before": before.get("included_amount", 0),
-            "included_in_team_salary_after": row.get("included_in_team_salary", False),
-            "included_amount_after": row.get("included_amount", 0)})
-    res = {
-        "tool": "get_cap_scenario", "ok": True,
-        "salary_basis": _payroll_proxy_meta()["salary_basis"],
-        "ats_exact": False,
-        "rows": rows,
-        "summary": {
+    rows = _scenario_payroll_rows(rows, payroll_partial)
+    cap_hold_details = _scenario_cap_hold_details(holds_before_detail, holds_after_detail)
+    (payroll_before_fields, payroll_after_fields, team_salary_before_fields,
+     team_salary_after_fields, cap_room_fields, cap_room_before_fields,
+     committed_room_fields, tax_room_fields) = _scenario_amount_fields(
+        int(pay_before), int(pay_after), team_salary_before, team_salary_after,
+        cap_room_before, cap_room_after, lines, payroll_partial)
+    scenario_legal, possible_issues = _scenario_legal_state(
+        issues, signing_validation["validations"], matching, payroll_rule_state)
+    hardcap_summary = _scenario_hard_cap_fields(
+        hard_cap, signing_validation["validations"], matching, payroll_rule_state)
+    summary: dict[str, Any] = {
             "team": team.upper(), "season": season,
-            "payroll_before": pay_before, "payroll_after": pay_after,
+            **payroll_before_fields,
+            **payroll_after_fields,
             "delta": pay_after - pay_before,
-            "team_salary_before": team_salary_before,
-            "team_salary_after": team_salary_after,
+            **team_salary_before_fields,
+            **team_salary_after_fields,
             "team_salary_unit": "usd_dollars",
             "cap_holds_before": cap_holds_before,
             "cap_holds_after": cap_holds_after,
             "cap_hold_money_unit": "usd_dollars",
             "roster_charges_before": roster_charges_before,
             "roster_charges_after": roster_charges_after,
-            "cap_room": cap_room_after,
-            "cap_room_before": cap_room_before,
+            **cap_room_fields,
+            **cap_room_before_fields,
             "cap_room_unit": "usd_dollars",
-            "committed_payroll_cap_room": lines["cap"] - pay_after,
-            "tax_room": lines["tax"] - pay_after,
+            **committed_room_fields,
+            **tax_room_fields,
             "room_apron1": state_after["room_apron1"],
             "room_apron2": state_after["room_apron2"],
+            **{key: state_after[key] for key in
+               ("room_apron1_upper_bound", "room_apron2_upper_bound")
+               if key in state_after},
             "over_tax": state_after["over_tax"],
             "over_apron1": state_after["over_apron1"],
             "over_apron2": state_after["over_apron2"],
-            "hard_cap": hard_cap,
+            **hardcap_summary,
+            **payroll_status,
+            "payroll_rule_state": payroll_rule_state,
             "roster_before": roster_before, "roster_after": roster_after,
-        },
-        "restrictions": _scenario_restrictions({**state_after, "cap_room": cap_room_after}, season),
+        }
+    res = {
+        "tool": "get_cap_scenario", "ok": True,
+        "legal": scenario_legal,
+        "salary_basis": _payroll_proxy_meta()["salary_basis"],
+        "ats_exact": False,
+        "rows": rows,
+        "summary": summary,
+        "restrictions": _scenario_restrictions(
+            {**state_after, "cap_room": None if payroll_partial else cap_room_after}, season),
         "cap_hold_details": cap_hold_details,
         "issues": issues,
+        **({"possible_issues": possible_issues} if possible_issues else {}),
         "signing_validations": signing_validation["validations"],
         "signing_exception_state": signing_validation["state"],
         "blocking_issues": signing_validation["blocking"],
@@ -612,4 +764,4 @@ def get_cap_scenario(team: str = "", signings: str = "",
         res["meta"]["waiver_timing"] = waiver_timing
     if matching is not None:
         res["matching"] = matching
-    return declare_money(res, ["amount", "payroll", "payroll_before", "payroll_after", "delta", "team_salary_before", "team_salary_after", "cap_holds_before", "cap_holds_after", "roster_charges_before", "roster_charges_after", "cap_room", "incoming", "outgoing", "allowed_incoming", "included_amount_before", "included_amount_after"])
+    return declare_money(res, ["amount", "payroll", "payroll_before", "payroll_after", "payroll_before_known", "payroll_before_upper_bound", "payroll_after_known", "payroll_after_upper_bound", "delta", "team_salary_before", "team_salary_after", "team_salary_before_known", "team_salary_before_upper_bound", "team_salary_after_known", "team_salary_after_upper_bound", "cap_holds_before", "cap_holds_after", "roster_charges_before", "roster_charges_after", "cap_room", "cap_room_upper_bound", "cap_room_before", "cap_room_before_upper_bound", "committed_payroll_cap_room", "committed_payroll_cap_room_upper_bound", "tax_room", "tax_room_upper_bound", "room_apron1", "room_apron2", "room_apron1_upper_bound", "room_apron2_upper_bound", "post_move_payroll", "post_move_payroll_known", "post_move_payroll_upper_bound", "post_move_apron_room", "post_move_apron_room_upper_bound", "incoming", "outgoing", "allowed_incoming", "included_amount_before", "included_amount_after"])
