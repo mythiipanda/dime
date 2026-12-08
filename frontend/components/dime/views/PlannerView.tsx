@@ -213,10 +213,10 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-2" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[2px] w-px -translate-x-1/2 bg-ink-2/80" style={{ left: `${pos(tick.value)}%` }} />
         ))}
-        {inkWidth > 0 && (
-          <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
+        {inkWidth > 0 && inkWidth < 100 && (
+          <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
         )}
       </span>
     </div>
@@ -574,8 +574,17 @@ export default function PlannerView() {
               ))}
               {coveredSeasons.length > 0 && (
                 <Fragment>
-                  <div className="hidden md:block" aria-hidden="true" />
-                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-end pb-0.5 text-meta text-ink-2 md:flex-col md:items-start md:gap-1.5">
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
+                      payroll
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
+                      over the cap
+                    </span>
+                  </div>
+                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 self-end [&>span]:text-ink-2" />
                 </Fragment>
               )}
               {beyondCoverageSeasons.length > 0 && <BeyondCoverageContinuation blocks={beyondCoverageSeasons} />}
