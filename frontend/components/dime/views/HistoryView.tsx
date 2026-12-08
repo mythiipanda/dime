@@ -571,7 +571,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     />
                   </form>
                 </div>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line/60 pt-3 sm:grid-cols-3 lg:grid-cols-5">
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line/60 pt-3 sm:grid-cols-3">
                   {headerSegments.map((seg) => (
                     <div key={seg.label} className="min-w-0">
                       <dt className="whitespace-nowrap text-meta font-semibold uppercase tracking-wide text-ink-3">{seg.label}</dt>
