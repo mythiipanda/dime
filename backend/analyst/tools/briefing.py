@@ -234,20 +234,11 @@ def _daily_brief_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
 
 def register() -> dict[str, Any]:
     from shared.tools.league import get_briefing as _orig_get_briefing
-    try:
-        from shared.tools.league import get_team_daily_brief as _orig_get_team_daily_brief
-    except ImportError:
-        from backend.shared.tools.league import get_team_daily_brief as _orig_get_team_daily_brief
-    try:
-        from shared.tools.today import (
-            get_morning_briefing as _orig_get_morning_briefing,
-            get_today as _orig_get_today,
-        )
-    except ImportError:
-        from backend.shared.tools.today import (
-            get_morning_briefing as _orig_get_morning_briefing,
-            get_today as _orig_get_today,
-        )
+    from shared.tools.league import get_team_daily_brief as _orig_get_team_daily_brief
+    from shared.tools.today import (
+        get_morning_briefing as _orig_get_morning_briefing,
+        get_today as _orig_get_today,
+    )
 
     @tool("get_briefing", description=_orig_get_briefing.description)
     def get_briefing(game_date: str = "", season: str | None = None) -> dict:

@@ -33,6 +33,40 @@ ENTROPY_GATED_TOKENS = {"openai-style-key"}
 
 V2_REFERENCE = re.compile(r"backend[./\\]v2\b")
 
+IMPORT_SPELLING = re.compile(r"(?:from|import)\s+backend\.(?:shared|analyst|scripts)\b")
+IMPORT_SPELLING_BASELINE = {
+    "backend/analyst/tools/cba.py": 1,
+    "backend/analyst/tools/core.py": 1,
+    "backend/analyst/tools/league.py": 1,
+    "backend/analyst/tools/matchup.py": 5,
+    "backend/analyst/tools/player.py": 8,
+    "backend/analyst/tools/rankings.py": 3,
+    "backend/analyst/tools/spatial.py": 7,
+    "backend/analyst/tools/team.py": 4,
+    "backend/tests/test_cap_team_attribution.py": 1,
+    "backend/tests/test_cap_tool_player_salary_redirect.py": 1,
+    "backend/tests/test_cba_math_properties.py": 4,
+    "backend/tests/test_clutch_league_board.py": 1,
+    "backend/tests/test_combine_scope_note.py": 1,
+    "backend/tests/test_component_coverage.py": 1,
+    "backend/tests/test_contract_trade_math_properties.py": 2,
+    "backend/tests/test_edge_case_resilience.py": 5,
+    "backend/tests/test_games_missed.py": 1,
+    "backend/tests/test_hist_pbp_seed.py": 3,
+    "backend/tests/test_leaders_pergame_scope_note.py": 1,
+    "backend/tests/test_leaders_season_totals_regular_only.py": 2,
+    "backend/tests/test_lineup_guard.py": 1,
+    "backend/tests/test_lineup_similarity_properties.py": 3,
+    "backend/tests/test_lineup_sort_props.py": 1,
+    "backend/tests/test_simulation_properties.py": 3,
+    "backend/tests/test_sql_exec_shaping_props.py": 2,
+    "backend/tests/test_sql_result_bytes.py": 2,
+    "backend/tests/test_statistical_tool_properties.py": 3,
+    "backend/tests/test_trade_assets_swaps.py": 1,
+    "backend/tests/test_zone_formatting_properties.py": 3,
+    "backend/tests/test_zone_tool_scope_notes.py": 3,
+}
+
 SELF_TEST_CASES = (
     ("secret-private-key", "secrets", "-----BEGIN RSA " + "YEK ETAVIRP"[::-1] + "-----\nMIIabc\n", 1),
     ("secret-aws-key", "secrets", "key = '" + "AKIA" + "OUIYTREWQWNBVCXZ"[::-1] + "'\n", 1),
@@ -60,6 +94,11 @@ SELF_TEST_CASES = (
     ("v2-python-import", "v2ref", "from backend.v2 import app\n", 1),
     ("v2-string-path", "v2ref", 'uvicorn backend/v2/main.py\nx = "backend/v2"\n', 1),
     ("v2-clean-import", "v2ref", "from backend.analyst import host\n", 0),
+    ("spelling-backend-shared", "import-spelling", "from backend.shared.tools.league import x\n", 1),
+    ("spelling-backend-analyst", "import-spelling", "import backend.analyst.tools\n", 1),
+    ("spelling-canonical-shared", "import-spelling", "from shared.tools.league import x\n", 0),
+    ("spelling-canonical-analyst", "import-spelling", "from analyst.tools import x\n", 0),
+    ("spelling-nonimport-text", "import-spelling", 'path = "backend/shared/tools"\n', 0),
 )
 
 
@@ -162,6 +201,10 @@ def v2_reference_violations(text):
     return len(V2_REFERENCE.findall(text))
 
 
+def import_spelling_violations(text):
+    return len(IMPORT_SPELLING.findall(text))
+
+
 def detect(kind, subject):
     if kind == "secrets":
         return secret_violations(subject)
@@ -171,6 +214,8 @@ def detect(kind, subject):
         return pi_dependency_violations(subject)
     if kind == "v2path":
         return v2_path_violations(subject)
+    if kind == "import-spelling":
+        return import_spelling_violations(subject)
     return v2_reference_violations(subject)
 
 
@@ -211,6 +256,13 @@ def scan():
             refs = v2_reference_violations(text)
             if refs:
                 violations.setdefault(name, []).append(f"backend/v2 reference(s) ({refs})")
+        if suffix in (".py", ".pyi"):
+            spellings = import_spelling_violations(text)
+            allowed = IMPORT_SPELLING_BASELINE.get(name, 0)
+            if spellings > allowed:
+                violations.setdefault(name, []).append(
+                    f"losing backend.* import spelling(s) ({spellings}, baseline allows {allowed}); "
+                    "use the canonical shared./analyst. spelling")
         if path.name == "package.json":
             deps = pi_dependency_violations(text)
             if deps:
