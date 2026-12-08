@@ -118,9 +118,18 @@ export function VerdictBanner({
       )}
       {check.state === "ok" && (
         <EvaluationBody
-          verdict={check.rows.legal ? "Legal trade" : "Not legal"}
+          verdict={
+            check.rows.legal === null
+              ? "Legality cannot be fully determined"
+              : check.rows.legal
+                ? "Legal trade"
+                : "Not legal"
+          }
           legal={check.rows.legal}
-          issues={check.rows.issues}
+          issues={[
+            ...check.rows.issues,
+            ...(check.rows.possible_issues ?? []),
+          ]}
           disclaimer={check.rows.disclaimer}
           salaryDate={check.rows.salary_date}
           constraints={
@@ -129,14 +138,14 @@ export function VerdictBanner({
                 {check.rows.team_a.over_apron1 && (
                   <ApronWarning
                     team={check.rows.team_a.team}
-                    apron2={check.rows.team_a.over_apron2}
+                    apron2={check.rows.team_a.over_apron2 === true}
                     legal={check.rows.legal}
                   />
                 )}
                 {check.rows.team_b.over_apron1 && (
                   <ApronWarning
                     team={check.rows.team_b.team}
-                    apron2={check.rows.team_b.over_apron2}
+                    apron2={check.rows.team_b.over_apron2 === true}
                     legal={check.rows.legal}
                   />
                 )}
