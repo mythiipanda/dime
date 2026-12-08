@@ -1089,9 +1089,12 @@ export default function CapSheetView({
                             ? payrollPartial(totals)
                             : committedPartial(totals);
                         const amount = (
-                          <span className="flex items-baseline justify-end leading-4">
-                            <span>
-                              {moneyMillions(value)}
+                          <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
+                            <span>{moneyMillions(value)}</span>
+                            <span
+                              aria-hidden={partial ? undefined : true}
+                              className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold text-ink-3"
+                            >
                               {partial ? "\u2217" : ""}
                             </span>
                           </span>
@@ -1149,7 +1152,10 @@ export default function CapSheetView({
                             key={season}
                             className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
                           >
-                            {moneyMillions(threshold)}
+                            <span className="flex items-baseline justify-end whitespace-nowrap">
+                              <span>{moneyMillions(threshold)}</span>
+                              <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
+                            </span>
                           </td>
                         );
                       })}
