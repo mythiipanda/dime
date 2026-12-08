@@ -252,37 +252,39 @@ def _compare_team_record(team_abbr, pid, season) -> str:
             )
             if row and row[0].get("WINS") is not None:
                 record = f"{row[0]['WINS']}-{row[0]['LOSSES']}"
-        except Exception:
-            pass
+        except Exception as exc:
+            pkg._logger.debug("comparison team-record lookup failed for %s %s: %r", _lookup, season, exc)
     return record
 
 
 def _compare_rapm(pid, season):
+    pkg = _pkg()
     try:
-        rrows = _pkg()._read_df(
+        rrows = pkg._read_df(
             "SELECT rapm FROM silver_rapm WHERE _season = ? AND CAST(player_id AS VARCHAR) = CAST(? AS VARCHAR) AND rapm IS NOT NULL LIMIT 1",
             [season, str(pid)],
         )
         if rrows and rrows[0].get("rapm") is not None:
             return round(float(rrows[0]["rapm"]), 2)
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("comparison RAPM lookup failed for %s %s: %r", pid, season, exc)
     return None
 
 
 def _compare_clutch_pts(pid, who, season):
+    pkg = _pkg()
     try:
         from nba_api.stats.static import players as _static_p
 
         canon = next((p["full_name"] for p in _static_p.get_players() if p.get("id") == pid), who)
-        crows = _pkg()._read_df(
+        crows = pkg._read_df(
             "SELECT PTS FROM silver_clutch WHERE _season = ? AND PLAYER_NAME = ? LIMIT 1",
             [season, canon],
         )
         if crows and crows[0].get("PTS") is not None:
             return int(crows[0]["PTS"])
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("comparison clutch lookup failed for %s %s: %r", pid, season, exc)
     return None
 
 
@@ -318,8 +320,8 @@ async def _compare_one(who: str, season: str) -> dict[str, Any]:
         if abbr:
             try:
                 return pkg.coerce_team_id(abbr)
-            except Exception:
-                pass
+            except Exception as exc:
+                pkg._logger.debug("comparison team-id coercion failed for %s: %r", abbr, exc)
         try:
             from nba_api.stats.endpoints import CommonPlayerInfo
 
@@ -518,8 +520,8 @@ def _metric_player_stats(pid: int, name: str, season: str) -> dict[str, Any]:
         if r:
             out.update({k: r[0].get(k) for k in ("RAPTOR_OFFENSE", "RAPTOR_DEFENSE", "RAPTOR_TOTAL", "WAR_TOTAL")})
             out["raptor_season"] = r[0].get("_season")
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("metric RAPTOR lookup failed for %s %s: %r", name, season, exc)
     try:
         r = pkg._read_df(
             "SELECT rapm FROM silver_rapm WHERE _season = ? AND CAST(player_id AS VARCHAR) = CAST(? AS VARCHAR) AND rapm IS NOT NULL LIMIT 1",
@@ -527,8 +529,8 @@ def _metric_player_stats(pid: int, name: str, season: str) -> dict[str, Any]:
         )
         if r and r[0].get("rapm") is not None:
             out["rapm"] = round(float(r[0]["rapm"]), 2)
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("metric RAPM lookup failed for %s %s: %r", pid, season, exc)
     try:
         r = pkg._read_df(
             'SELECT "On", "Off" FROM silver_on_off WHERE _season = ? AND _entity = ? AND Stat = ? LIMIT 1',
@@ -536,8 +538,8 @@ def _metric_player_stats(pid: int, name: str, season: str) -> dict[str, Any]:
         )
         if r:
             out["onoff"] = round(float(r[0].get("On") or 0) - float(r[0].get("Off") or 0), 1)
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("metric on-off lookup failed for %s %s: %r", pid, season, exc)
     try:
         r = pkg._read_df(
             "SELECT PIE, TS_PCT, USG_PCT FROM silver_advanced WHERE _season = ? AND CAST(PLAYER_ID AS VARCHAR) = CAST(? AS VARCHAR) LIMIT 1",
@@ -545,8 +547,8 @@ def _metric_player_stats(pid: int, name: str, season: str) -> dict[str, Any]:
         )
         if r:
             out.update({k: r[0].get(k) for k in ("PIE", "TS_PCT", "USG_PCT")})
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("metric advanced lookup failed for %s %s: %r", pid, season, exc)
     return out
 
 

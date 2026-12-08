@@ -281,7 +281,4 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
                          "floors": {"on_possessions": min_on_possessions,
                                     "off_possessions": min_off_possessions}}}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()

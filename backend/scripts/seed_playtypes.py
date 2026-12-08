@@ -47,10 +47,7 @@ def unit_complete(season, kind, side):
     except Exception:
         return False
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     return row is not None and row[0] is not None and int(row[0]) >= 0
 
 
@@ -72,8 +69,8 @@ def record_failure(season, kind, side):
             except Exception:
                 try:
                     con.execute("ROLLBACK")
-                except Exception:
-                    pass
+                except Exception as rollback_exc:
+                    print(f"rollback failed for {TABLE} {season} {unit_entity(kind, side)}: {rollback_exc}", file=sys.stderr)
                 raise
     finally:
         con.close()
@@ -130,10 +127,7 @@ def table_count():
     except Exception:
         return 0
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 
 def main(argv=None):

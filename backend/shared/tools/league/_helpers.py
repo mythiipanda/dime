@@ -36,10 +36,7 @@ def _owned_connection(con: object, *, read_only: bool = True):
     try:
         yield own
     finally:
-        try:
-            own.close()
-        except Exception:
-            pass
+        own.close()
 
 
 def declare_units(result: dict, mapping: dict) -> dict:

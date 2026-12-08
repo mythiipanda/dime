@@ -306,8 +306,8 @@ def get_player_evaluation(player: str | int, season: str | None = None) -> dict[
             rapm = round(float(rows[0]["rapm"]), 2)
             rapm_rank = int(rows[0]["impact_rank"])
             rapm_n = int(rows[0]["impact_n"])
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("player evaluation RAPM enrichment failed for %s %s: %r", name, season, exc)
 
     tier = _eval_tier(gp, minutes, pie_rank, usage_rank, rapm_rank)
     value = get_contract_value.invoke({"season": season, "min_gp": 20, "player": name})
@@ -400,8 +400,8 @@ def get_player_rankings(n: int = 15, season: str | None = None) -> dict[str, Any
             ]
             meta["metric"] = "rapm_lite"
             return {"tool": "get_player_rankings", "ok": True, "rows": rows, "meta": meta}
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("RAPM ranking source unavailable for %s: %r", season, exc)
     try:
         r = pkg._read_df(
             "SELECT PLAYER_NAME, RAPTOR_TOTAL, WAR_TOTAL FROM silver_raptor_player WHERE _season = ? AND WAR_TOTAL IS NOT NULL "
@@ -415,6 +415,6 @@ def get_player_rankings(n: int = 15, season: str | None = None) -> dict[str, Any
             ]
             meta["metric"] = "raptor_war"
             return {"tool": "get_player_rankings", "ok": True, "rows": rows, "meta": meta}
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("RAPTOR ranking source unavailable for %s: %r", season, exc)
     return {"tool": "get_player_rankings", "ok": False, "error": f"No overall impact metric covers {season}. {pkg._rapm_note()}", "meta": meta}

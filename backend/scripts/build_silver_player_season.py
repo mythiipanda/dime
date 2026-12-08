@@ -66,10 +66,7 @@ def loaded_seasons() -> set[str]:
     except Exception:
         return set()
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def source_seasons() -> list[str]:
     found: set[str] = set()
@@ -93,10 +90,7 @@ def source_seasons() -> list[str]:
     except Exception:
         return sorted(found)
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     return sorted(s for s in found if _start_year_safe(s) is not None)
 
 def _start_year_safe(season: str):

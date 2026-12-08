@@ -336,10 +336,7 @@ def _warehouse_player_rows(known_ids: set[int]) -> list[dict]:
     except Exception:
         return rows
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     return rows
 
 def _build_player_index() -> None:
@@ -735,10 +732,7 @@ def season_rows_error(con: object, table: str, season: str,
         available = covered_seasons(con, table) if con is not None else []
     finally:
         if owned and con is not None:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
     subject = f"{team} {season}" if team else str(season)
     if available:
         return (f"no rows for {subject} in {table} - "
