@@ -86,3 +86,4 @@ dime-arch/
 /backend/hillclimb/*.bak
 
 /backend/analyst/dist/
+.telemetry/
