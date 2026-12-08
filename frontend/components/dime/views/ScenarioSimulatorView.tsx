@@ -342,16 +342,16 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const headline = headlineText(stepLabel, stepKind);
   const sides = stepKind === "trade" ? tradeSides(headline) : null;
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
-    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <h3 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
         <span aria-label={`Move ${moveNumber}`} className="flex size-6 shrink-0 items-center justify-center rounded-control bg-inset text-meta font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
+        <span className="shrink-0 self-center text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
         {sides ? <>
           <PlayerSide names={sides.outgoing} playerIds={playerIds} />
           <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">for</span>
           <PlayerSide names={sides.incoming} playerIds={playerIds} />
         </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
       </h3>
-      <span className="shrink-0 pt-1.5 text-meta font-semibold text-ink-3">{stepKind.charAt(0).toUpperCase() + stepKind.slice(1)}</span>
     </div>
     <section aria-label="Validation" className="mt-4 border-y border-line-soft py-3">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -619,7 +619,7 @@ export default function ScenarioSimulatorView() {
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
-  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
+  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
