@@ -93,6 +93,23 @@ async function boot(compsFor: (season: string) => unknown) {
   return { host, root, HistoryView, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
+test("impact chart keeps the full season axis and labels raptor coverage", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const figure = host.querySelector('figure[aria-label="impact trajectory"]');
+    assert.ok(figure, "impact chart renders when raptor rows exist");
+    const text = figure.textContent ?? "";
+    assert.match(text, /raptor coverage 1996-97/, "coverage is annotated inside the chart");
+    assert.match(text, /09-10/, "the x-axis retains seasons beyond raptor coverage");
+    assert.match(text, /Missing observations stay open/, "the open missing segment is disclosed");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
 test("history comp cards lead with drivers, percent-format efficiency stats", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
