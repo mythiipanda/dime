@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
       - name: Reject stale repeated cleanup diffs
         run: python scripts/pr_hygiene.py
       - name: Enforce design-system constraints
@@ -40,6 +43,10 @@ jobs:
         run: python scripts/gate.py
       - name: Reject provably dead shared functions
         run: python backend/scripts/deadcode_scan.py
+      - name: Reject new TypeScript and React dead code
+        run: python backend/scripts/ts_deadcode_scan.py
+      - name: Prove the TypeScript dead-code scanner still detects violations
+        run: python backend/scripts/ts_deadcode_scan.py --self-test
       - name: Enforce API contract parity
         run: python backend/scripts/api_contract_parity.py
       - name: Prove the API parity scanner still parses routes

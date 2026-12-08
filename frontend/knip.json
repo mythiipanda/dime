@@ -1,0 +1,6 @@
+{
+  "entry": [
+    "playwright.config.ts",
+    "e2e/tests/**/*.spec.ts"
+  ]
+}
