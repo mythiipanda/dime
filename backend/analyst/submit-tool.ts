@@ -3,7 +3,7 @@ import { Value } from "typebox/value";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
-import { artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
+import { artifactAnchorSelectorSchema, artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
 import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
@@ -11,11 +11,7 @@ import { resolveCapSummary } from "./cap-summary.js";
 import { assertArtifactMetricCoherence } from "./artifact-coherence.js";
 
 
-const anchorSelectorSchema = Type.Object({
-    ref: Type.String({ minLength: 1 }),
-    row: Type.Integer({ minimum: 0 }),
-    columns: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })
-}, { additionalProperties: false });
+const anchorSelectorSchema = artifactAnchorSelectorSchema;
 
 type AnchorSelector = Static<typeof anchorSelectorSchema>;
 
@@ -46,12 +42,28 @@ const submitAnswerInputSchema = Type.Object({
     followups: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 4 }))
 }, { additionalProperties: false });
 
+function normalizedValidationSourceRecord(record: SourceRecord): SourceRecord {
+    const structured = objectValue(record.response.structuredContent);
+    if (!structured || Array.isArray(structured.rows))
+        return record;
+    const nested = objectValue(structured.result);
+    if (!nested || !Array.isArray(nested.rows))
+        return record;
+    const keys = Object.keys(structured);
+    const minimalWrapper = keys.length === 1 && keys[0] === "result";
+    const sourceResultWrapper = structured.ref === record.ref && structured.tool === record.tool && structured.result !== undefined;
+    if (!minimalWrapper && !sourceResultWrapper)
+        return record;
+    return { ...record, response: { ...record.response, structuredContent: nested } };
+}
+
 function validateAnchor(
     anchor: AnchorSelector,
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[]
 ) {
-    const record = getSource(anchor.ref);
+    const stored = getSource(anchor.ref);
+    const record = stored ? normalizedValidationSourceRecord(stored) : undefined;
     if (!record) {
         const refHint = availableRefs && availableRefs.length > 0
             ? `. Available refs: [${availableRefs.slice(0, 20).join(", ")}]`
@@ -87,7 +99,8 @@ function validateArtifactSource(
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[]
 ): { record: SourceRecord; data: Record<string, unknown> } {
-    const record = getSource(selector.ref);
+    const stored = getSource(selector.ref);
+    const record = stored ? normalizedValidationSourceRecord(stored) : undefined;
     if (!record) {
         const refHint = availableRefs && availableRefs.length > 0
             ? `. Available refs: [${availableRefs.slice(0, 20).join(", ")}]`
@@ -179,7 +192,8 @@ function attachArtifactProvenance(
             return artifact;
         const uniqueRefs = [...new Set(fallbackRefs)];
         const entries = uniqueRefs.flatMap(ref => {
-            const record = getSource(ref);
+            const stored = getSource(ref);
+            const record = stored ? normalizedValidationSourceRecord(stored) : undefined;
             if (!record || (availableRefs && !availableRefs.includes(ref)))
                 return [];
             const res = sourceResult(record);
@@ -198,6 +212,24 @@ function attachArtifactProvenance(
         throw new Error("Invalid artifact sources: each entry needs a ref with optional rows and columns arrays");
     const entries = (artifact.sources as ArtifactSourceSelector[]).map(selector => validateArtifactSource(selector, getSource, availableRefs));
     return { ...artifact, provenance: mergeSourcesProvenance(entries) };
+}
+
+function validateMemoArtifact(
+    artifact: Record<string, unknown>,
+    index: number,
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs?: readonly string[],
+    fallbackRefs?: readonly string[]
+): Record<string, unknown> {
+    const validated = validateAnswerArtifact(artifact, index);
+    for (const section of validated.sections as unknown[]) {
+        const anchors = objectValue(section)?.anchors;
+        if (Array.isArray(anchors)) {
+            for (const anchor of anchors)
+                validateAnchor(anchor as AnchorSelector, getSource, availableRefs);
+        }
+    }
+    return attachArtifactProvenance(validated, getSource, availableRefs, fallbackRefs);
 }
 
 const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
@@ -336,15 +368,22 @@ export function artifactRejectionReason(artifact: Record<string, unknown>): stri
             return !Array.isArray(artifact.events) ? `"timeline" artifact has no events` : null;
         case "shot_chart":
             return !Array.isArray(artifact.zones) ? `"shot_chart" artifact has no zones` : null;
-        case "memo":
-            return Array.isArray(artifact.sections) &&
-                artifact.sections.some(s => {
-                    const sec = objectValue(s);
-                    return sec && typeof sec.heading === "string" && sec.heading !== "" &&
-                        typeof sec.body === "string" && sec.body !== "";
-                })
-                ? null
-                : `"memo" artifact has no sections with heading and body`;
+        case "memo": {
+            const sections = Array.isArray(artifact.sections) ? artifact.sections : [];
+            const hasUsableSection = sections.some(section => {
+                const entry = objectValue(section);
+                return entry && typeof entry.heading === "string" && entry.heading !== "" && typeof entry.body === "string" && entry.body !== "";
+            });
+            if (!hasUsableSection)
+                return `"memo" artifact has no sections with heading and body`;
+            try {
+                validateAnswerArtifact(artifact, 0);
+                return null;
+            }
+            catch (error) {
+                return error instanceof Error ? error.message.replace(/^Invalid memo artifact at artifacts\[0\]: /, "invalid memo artifact: ") : "invalid memo artifact";
+            }
+        }
         default:
             return null;
     }
@@ -608,29 +647,18 @@ export function validateAnswerSubmission(
         for (const block of finalBlocks)
             submitted.push(...markdownTableArtifacts(block.text));
     const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
+        const kind = typeof artifact.kind === "string" ? artifact.kind : "";
+        if (kind === "memo")
+            return [validateMemoArtifact(artifact, index, getSource, availableRefs, blockAnchorRefs)];
         const reason = artifactRejectionReason(artifact);
         if (reason) {
             artifactWarnings?.push(`dropped artifact: ${reason}`);
             return [];
         }
-        const kind = artifact.kind as string;
         if (kind === "player_card") return [resolvePlayerCard(artifact, getSource)];
         if (kind === "team_card") return [resolveTeamCard(artifact, getSource)];
         if (kind === "trade_verdict") return [resolveTradeVerdict(artifact, getSource)];
         if (kind === "cap_summary") return [resolveCapSummary(artifact, getSource)];
-        if (kind === "memo") {
-            for (const section of artifact.sections as unknown[]) {
-                const anchors = objectValue(section)?.anchors;
-                if (Array.isArray(anchors)) {
-                    for (const anchor of anchors) {
-                        if (!Value.Check(anchorSelectorSchema, anchor))
-                            throw new Error("Invalid memo section anchor: ref, row and columns required");
-                        validateAnchor(anchor, getSource, availableRefs);
-                    }
-                }
-            }
-            return [attachArtifactProvenance(artifact, getSource, availableRefs, blockAnchorRefs)];
-        }
         const validated = validateAnswerArtifact(artifact, index);
         const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
         return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
@@ -647,6 +675,91 @@ export function validateAnswerSubmission(
     };
 }
 
+const POST_REWRITE_PAYLOAD_KINDS = new Set(["table", "compare", "chart", "shot_chart", "scatter", "timeline", "memo"]);
+const POST_REWRITE_HOST_KINDS = new Set(["player_card", "team_card", "trade_verdict", "cap_summary"]);
+
+function splitHostProvenance(artifact: Record<string, unknown>): { wire: Record<string, unknown>; provenance: unknown } {
+    const wire = { ...artifact };
+    const provenance = wire.provenance;
+    delete wire.provenance;
+    return { wire, provenance };
+}
+
+function restoreHostProvenance(artifact: Record<string, unknown>, provenance: unknown): Record<string, unknown> {
+    return artifact.provenance === undefined && provenance !== undefined ? { ...artifact, provenance } : artifact;
+}
+
+function validateResolvedArtifactRefs(
+    artifact: Record<string, unknown>,
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs: readonly string[] | undefined,
+    index: number
+): Record<string, unknown> {
+    const check = (ref: unknown, row: unknown, label: string, rowRequired: boolean) => {
+        if (typeof ref !== "string" || !ref)
+            throw new Error(`resolved artifact at artifacts[${index}] is missing ${label} sourceRef`);
+        if (rowRequired && (!Number.isInteger(row) || (row as number) < 0))
+            throw new Error(`resolved artifact at artifacts[${index}] is missing ${label} sourceRow`);
+        if (rowRequired) {
+            validateArtifactSource({ ref, rows: [row as number] }, getSource, availableRefs);
+            return;
+        }
+        const stored = getSource(ref);
+        const record = stored ? normalizedValidationSourceRecord(stored) : undefined;
+        if (!record)
+            throw new Error(`Unknown artifact source ref: ${ref}`);
+        const res = sourceResult(record);
+        if (res.isError)
+            throw new Error(`Artifact source ref is an error result: ${ref}`);
+        if (!objectValue(res.structuredContent.result))
+            throw new Error(`Artifact source ref has no object data: ${ref}`);
+    };
+    const cardKind = artifact.kind === "player_card" || artifact.kind === "team_card";
+    check(artifact.sourceRef, artifact.sourceRow, "its", cardKind);
+    for (const section of Array.isArray(artifact.sections) ? artifact.sections : []) {
+        const entry = objectValue(section);
+        if (entry && (cardKind || entry.sourceRef !== undefined || entry.sourceRow !== undefined))
+            check(entry.sourceRef, entry.sourceRow, "a section", true);
+    }
+    return artifact;
+}
+
+export function validateRewrittenSubmissionArtifacts(
+    submission: AnswerSubmission,
+    getSource: (ref: string) => SourceRecord | undefined,
+    availableRefs?: readonly string[]
+): { submission: AnswerSubmission; dropped: string[] } {
+    if (!submission.artifacts)
+        return { submission, dropped: [] };
+    const dropped: string[] = [];
+    const artifacts = submission.artifacts.flatMap((rawArtifact, index) => {
+        const artifact = objectValue(rawArtifact);
+        if (!artifact) {
+            dropped.push(`dropped rewritten artifact at artifacts[${index}]: artifact is not an object`);
+            return [];
+        }
+        const kind = typeof artifact.kind === "string" ? artifact.kind : "";
+        try {
+            if (POST_REWRITE_PAYLOAD_KINDS.has(kind)) {
+                const { wire, provenance } = splitHostProvenance(artifact);
+                const validated = kind === "memo"
+                    ? validateMemoArtifact(wire, index, getSource, availableRefs)
+                    : attachArtifactProvenance(validateAnswerArtifact(wire, index), getSource, availableRefs);
+                return [restoreHostProvenance(validated, provenance)];
+            }
+            if (POST_REWRITE_HOST_KINDS.has(kind))
+                return [validateResolvedArtifactRefs(artifact, getSource, availableRefs, index)];
+            dropped.push(`dropped rewritten artifact at artifacts[${index}]: unknown or host-injected artifact kind "${kind}"`);
+            return [];
+        }
+        catch (error) {
+            dropped.push(`dropped rewritten artifact at artifacts[${index}]: ${error instanceof Error ? error.message : String(error)}`);
+            return [];
+        }
+    });
+    return { submission: { ...submission, artifacts }, dropped };
+}
+
 export function resolveSalvagedArtifacts(
     artifacts: Record<string, unknown>[],
     getSource: (ref: string) => SourceRecord | undefined,
@@ -661,6 +774,7 @@ export function resolveSalvagedArtifacts(
             else if (kind === "team_card") out.push(resolveTeamCard(artifact, getSource));
             else if (kind === "trade_verdict") out.push(resolveTradeVerdict(artifact, getSource));
             else if (kind === "cap_summary") out.push(resolveCapSummary(artifact, getSource));
+            else if (kind === "memo") out.push(validateMemoArtifact(artifact, out.length, getSource, availableRefs));
             else out.push(attachArtifactProvenance(validateAnswerArtifact(artifact, out.length), getSource, availableRefs));
         } catch {
             dropped++;
