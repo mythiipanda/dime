@@ -105,9 +105,11 @@ function compactContractType(tag: string | null | undefined): string | null {
 function MoneyWithOption({
   salary,
   option,
+  actionable = false,
 }: {
   salary: number | null | undefined;
   option?: string | null;
+  actionable?: boolean;
 }) {
   if (salary == null) {
     return (
@@ -126,7 +128,13 @@ function MoneyWithOption({
       <span
         title={option?.[0] ? `${option} option` : undefined}
         aria-hidden={option?.[0] ? undefined : true}
-        className="ml-1 w-2.5 shrink-0 text-center text-meta font-medium uppercase text-ink-3"
+        className={`ml-1 w-2.5 shrink-0 text-center text-meta font-semibold uppercase ${
+          option?.[0]
+            ? actionable
+              ? "text-accent-ink"
+              : "text-ink-2"
+            : "text-ink-3"
+        }`}
       >
         {option?.[0] ?? ""}
       </span>
@@ -1046,6 +1054,7 @@ export default function CapSheetView({
                                 <MoneyWithOption
                                   salary={year.salary}
                                   option={year.option}
+                                  actionable
                                 />
                               </button>
                             ) : (
