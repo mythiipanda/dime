@@ -31,6 +31,9 @@ test("verdict leads, constraints inline, disclaimer quiet and last", async () =>
   assert.match(verdictEl.className, /text-green/, "legal verdict is green");
   const firstRow = verdictEl.parentElement!;
   assert.ok(firstRow.textContent?.includes("NYK over apron 1"), "apron chip shares the verdict row");
+  const apronEl = [...firstRow.querySelectorAll("span")].find((el) => el.textContent === "NYK over apron 1")!;
+  assert.match(apronEl.className, /text-orange/, "legal apron caveat stays severity-legible");
+  assert.doesNotMatch(apronEl.className, /bg-orange-tint/, "legal apron caveat stays below alert emphasis");
   assert.ok(firstRow.textContent?.includes("salaries as of"), "salary date on verdict row");
   const text = region.textContent ?? "";
   assert.ok(text.indexOf("Legal trade") < text.indexOf("Estimate only"), "verdict precedes disclaimer");

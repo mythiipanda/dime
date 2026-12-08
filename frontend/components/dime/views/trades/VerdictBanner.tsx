@@ -22,7 +22,7 @@ function ApronWarning({
   const alert = hardCap != null || legal !== true;
   if (!alert) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-ui font-medium leading-tight text-ink-2 ring-1 ring-inset ring-line">
+      <span className="inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-ui font-medium leading-tight text-orange ring-1 ring-inset ring-orange/25">
         <span className="size-1.5 rounded-full bg-orange" aria-hidden="true" />
         {`${team} over ${apron2 ? "apron 2" : "apron 1"}`}
       </span>
@@ -77,7 +77,7 @@ function EvaluationBody({
         </div>
       )}
       {disclaimer && (
-        <div className="text-meta leading-snug text-ink-3 opacity-70">
+        <div className="text-balance text-meta leading-snug text-ink-3 opacity-70">
           {disclaimer}
         </div>
       )}
