@@ -249,10 +249,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
   ];
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
-      <table className="w-full min-w-[520px] table-fixed border-collapse text-meta">
-        <colgroup>
-          <col className="w-[132px]" />
-        </colgroup>
+      <table className="table-auto border-collapse text-meta">
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 z-20 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Metric</th>
@@ -662,6 +659,9 @@ export default function ScenarioSimulatorView() {
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
+        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
         <Panel title="Build the sequence">
           <div className="space-y-3">
             <SequenceTrack moves={moves} unitCount={unitCount} />
@@ -707,9 +707,6 @@ export default function ScenarioSimulatorView() {
           </div>
         </Panel>
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
-        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
-        </Panel> : null}
       </div>
       <div className="min-w-0 space-y-3">
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
