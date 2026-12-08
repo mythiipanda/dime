@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -122,72 +122,13 @@ function scalePosition(value: number, domain: readonly [number, number]): number
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 
-const useMeasuredEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-const labelClearancePx = 18;
-const labelTrackInsetPx = 4;
-
-function centeredLabelTransform(pos: number, shift: number | null): string {
-  if (shift !== null) return `translateX(calc(-50% ${shift >= 0 ? "+" : "-"} ${Math.abs(shift).toFixed(1)}px))`;
-  if (pos <= 12) return "translateX(10px)";
-  if (pos >= 88) return "translateX(calc(-100% - 10px))";
+function centeredLabelTransform(pos: number): string {
+  if (pos <= 16) return "translateX(6px)";
+  if (pos >= 84) return "translateX(calc(-100% - 6px))";
   return "translateX(-50%)";
 }
 
-function measuredLabelShifts(trackWidth: number, awayPos: number, homePos: number, awayWidth: number, homeWidth: number): { away: number; home: number } {
-  const awayX = (awayPos / 100) * trackWidth;
-  const homeX = (homePos / 100) * trackWidth;
-  const clampCenter = (x: number, width: number) => {
-    const min = width / 2 + labelTrackInsetPx;
-    const max = trackWidth - width / 2 - labelTrackInsetPx;
-    if (min > max) return trackWidth / 2;
-    return Math.min(max, Math.max(min, x));
-  };
-  let awayTarget = clampCenter(awayX, awayWidth);
-  let homeTarget = clampCenter(homeX, homeWidth);
-  const awayFirst = awayTarget <= homeTarget;
-  const left = awayFirst ? { side: "away", x: awayTarget, width: awayWidth } : { side: "home", x: homeTarget, width: homeWidth };
-  const right = awayFirst ? { side: "home", x: homeTarget, width: homeWidth } : { side: "away", x: awayTarget, width: awayWidth };
-  const required = (left.width + right.width) / 2 + labelClearancePx;
-  let needed = required - (right.x - left.x);
-  if (needed > 0) {
-    let leftX = left.x;
-    let rightX = right.x;
-    const leftBound = left.width / 2 + labelTrackInsetPx;
-    const rightBound = trackWidth - right.width / 2 - labelTrackInsetPx;
-    const firstLeft = Math.min(needed / 2, Math.max(0, leftX - leftBound));
-    leftX -= firstLeft;
-    needed -= firstLeft;
-    const firstRight = Math.min(needed, Math.max(0, rightBound - rightX));
-    rightX += firstRight;
-    needed -= firstRight;
-    if (needed > 0) {
-      const secondLeft = Math.min(needed, Math.max(0, leftX - leftBound));
-      leftX -= secondLeft;
-      needed -= secondLeft;
-    }
-    if (needed > 0) {
-      const secondRight = Math.min(needed, Math.max(0, rightBound - rightX));
-      rightX += secondRight;
-    }
-    if (left.side === "away") {
-      awayTarget = leftX;
-      homeTarget = rightX;
-    } else {
-      homeTarget = leftX;
-      awayTarget = rightX;
-    }
-  }
-  return {
-    away: awayTarget - awayX,
-    home: homeTarget - homeX,
-  };
-}
-
 function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const awayLabelRef = useRef<HTMLSpanElement>(null);
-  const homeLabelRef = useRef<HTMLSpanElement>(null);
-  const [shifts, setShifts] = useState<{ away: number; home: number } | null>(null);
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
   const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
@@ -198,36 +139,9 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const zeroPos = scalePosition(0, r.domain);
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
+  const nearCoincident = spanWidth < 4;
 
-  useMeasuredEffect(() => {
-    const measure = () => {
-      const track = trackRef.current;
-      const awayLabel = awayLabelRef.current;
-      const homeLabel = homeLabelRef.current;
-      if (!track || !awayLabel || !homeLabel) return;
-      const trackWidth = track.getBoundingClientRect().width;
-      const awayWidth = awayLabel.getBoundingClientRect().width;
-      const homeWidth = homeLabel.getBoundingClientRect().width;
-      if (!trackWidth || !awayWidth || !homeWidth) return;
-      const next = measuredLabelShifts(trackWidth, awayPos, homePos, awayWidth, homeWidth);
-      setShifts((current) => {
-        if (current && Math.abs(current.away - next.away) < 0.5 && Math.abs(current.home - next.home) < 0.5) return current;
-        return next;
-      });
-    };
-    measure();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    for (const element of [trackRef.current, awayLabelRef.current, homeLabelRef.current]) {
-      if (element) observer?.observe(element);
-    }
-    window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [awayPos, homePos]);
-
-  const marker = (pos: number, color: string | null, label: string, value: number) => (
+  const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
     <span
       key={label}
       role="meter"
@@ -235,23 +149,23 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface"
+      className={`absolute size-3 -translate-x-1/2 rounded-full border-2 border-surface ${nearCoincident ? (lane === "above" ? "bottom-1/2 mb-px" : "top-1/2 mt-px") : "top-1/2 -translate-y-1/2"}`}
       style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
     />
   );
-  const valueTag = (pos: number, color: string | null, value: string, lane: "above" | "below", leader: boolean, shift: number | null, ref: React.RefObject<HTMLSpanElement | null>) => (
+  const valueTag = (pos: number, abbr: string, value: string, lane: "above" | "below", leader: boolean) => (
     <span
-      ref={ref}
+      key={`${abbr}-${lane}`}
       aria-hidden
-      className={`absolute flex items-center gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
-        lane === "above" ? "bottom-1/2 mb-2" : "top-1/2 mt-2"
+      className={`absolute flex items-baseline gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
+        lane === "above" ? "bottom-1/2 mb-1.5" : "top-1/2 mt-1.5"
       }`}
       style={{
         left: `${pos}%`,
-        transform: centeredLabelTransform(pos, shift),
+        transform: centeredLabelTransform(pos),
       }}
     >
-      <span className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color ?? undefined }} />
+      <span className="font-bold text-ink-3">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
     </span>
   );
@@ -264,7 +178,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       </div>
       <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <div className="relative h-10 px-10">
-          <div ref={trackRef} className="relative h-full">
+          <div className="relative h-full">
             <span aria-hidden className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
             <span aria-hidden className="absolute left-full top-1/2 ml-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
             <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
@@ -280,10 +194,10 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
                 style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
               />
             )}
-            {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away)}
-            {marker(homePos, homeColor, `${bName} ${r.label}`, r.home)}
-            {valueTag(awayPos, awayColor, r.fmt(r.away), "above", awayLead, shifts?.away ?? null, awayLabelRef)}
-            {valueTag(homePos, homeColor, r.fmt(r.home), "below", homeLead, shifts?.home ?? null, homeLabelRef)}
+            {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
+            {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
+            {valueTag(awayPos, aName, r.fmt(r.away), "above", awayLead)}
+            {valueTag(homePos, bName, r.fmt(r.home), "below", homeLead)}
           </div>
         </div>
       </div>
