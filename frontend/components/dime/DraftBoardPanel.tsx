@@ -305,7 +305,7 @@ export function DraftBoardPanel({
       const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
       if (!bodyRows.length) return;
       const headerHeight = headRow?.getBoundingClientRect().height ?? 0;
-      const budget = Math.min(480, window.innerHeight - 256) - headerHeight - 2;
+      const budget = Math.min(340, window.innerHeight - 400) - headerHeight - 2;
       let used = 0;
       let count = 0;
       for (const row of bodyRows) {
@@ -410,7 +410,7 @@ export function DraftBoardPanel({
 
       <div className="overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
-      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-2">
             <tr>
