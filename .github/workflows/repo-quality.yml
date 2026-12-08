@@ -52,3 +52,7 @@ jobs:
         run: python backend/scripts/test_discovery.py
       - name: Prove the test-discovery scanner still validates globs
         run: python backend/scripts/test_discovery.py --self-test
+      - name: Enforce artifact catalog parity
+        run: python backend/scripts/artifact_catalog_parity.py
+      - name: Prove the artifact catalog scanner still detects drift
+        run: python backend/scripts/artifact_catalog_parity.py --self-test
