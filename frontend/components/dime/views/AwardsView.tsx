@@ -206,7 +206,7 @@ function ScoreValue({ score, delta, large }: { score: number; delta?: number; la
 
 const XL_EVIDENCE_COL_START = ["xl:col-start-4", "xl:col-start-5", "xl:col-start-6"];
 
-function DriverEvidence({ driver, stat, xlColIndex, tag }: { driver?: Driver; stat: string; xlColIndex?: number; tag?: string }) {
+function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: string; xlColIndex?: number }) {
   const label = stat.toLowerCase();
   const xlPlacement = xlColIndex !== undefined ? `${XL_EVIDENCE_COL_START[xlColIndex] ?? ""} xl:row-start-1 xl:self-center` : "";
   if (!driver) {
@@ -222,12 +222,9 @@ function DriverEvidence({ driver, stat, xlColIndex, tag }: { driver?: Driver; st
   return (
     <span className={`flex items-baseline gap-1 whitespace-nowrap xl:justify-end ${xlPlacement}`}>
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="flex min-w-0 flex-col xl:items-end">
-        <span className="flex items-baseline gap-1 whitespace-nowrap">
-          <span className="text-ui font-bold tabular-nums text-ink xl:text-right">{parts.value}</span>
-          <span className="inline-block w-9 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z{driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
-        </span>
-        {tag ? <span className="max-w-full truncate text-meta leading-4 text-ink-3">{tag}</span> : null}
+      <span className="flex items-baseline gap-1 whitespace-nowrap">
+        <span className="text-ui font-bold tabular-nums text-ink xl:text-right">{parts.value}</span>
+        <span className="inline-block w-9 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z{driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
       </span>
     </span>
   );
@@ -236,8 +233,8 @@ function DriverEvidence({ driver, stat, xlColIndex, tag }: { driver?: Driver; st
 function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFragment; evidenceStats: Set<string>; role: "for" | "against" }) {
   const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
   return (
-    <span className={`flex min-w-0 items-baseline whitespace-nowrap ${role === "for" ? "xl:w-48 xl:shrink-0" : "xl:border-l xl:border-line xl:pl-3"}`}>
-      <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
+    <span className={`flex min-w-0 items-baseline whitespace-nowrap ${role === "against" ? "xl:border-l xl:border-line xl:pl-3" : ""}`}>
+      <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap">
         <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>{" "}
         <span className={role === "for" ? "text-ink-2" : "text-ink-3"}>{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
       </span>
@@ -248,13 +245,6 @@ function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFra
 function evidencedColumnStats(candidate: Candidate, columns: string[]): Set<string> {
   const driverStats = new Set(candidate.drivers.map((driver) => driver.stat.toLowerCase()));
   return new Set(columns.filter((stat) => driverStats.has(stat.toLowerCase())).map((stat) => stat.toLowerCase()));
-}
-
-function evidencedForFragment(candidate: Candidate, columns: string[]): CaseFragment | null {
-  if (!candidate.case_for) return null;
-  const fragment = parseCaseFor(candidate.case_for);
-  if (!fragment) return null;
-  return evidencedColumnStats(candidate, columns).has(fragment.stat.toLowerCase()) ? fragment : null;
 }
 
 function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate; columns: string[]; className?: string }) {
@@ -268,17 +258,16 @@ function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate
     candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null,
   ];
   const [forFragment, againstFragment] = fragments;
-  const forConsumed = forFragment !== null && evidenceStats.has(forFragment.stat.toLowerCase());
   const fallback = [
     forFragment || !candidate.case_for ? "" : candidate.case_for,
     againstFragment || !candidate.case_against || repeatAverage ? "" : candidate.case_against,
   ].filter(Boolean);
-  if ((!forFragment || forConsumed) && !againstFragment && fallback.length === 0) return null;
+  if (!forFragment && !againstFragment && fallback.length === 0) return null;
   return (
-    <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 whitespace-normal text-meta leading-4 text-ink-2 xl:flex-row xl:flex-wrap xl:items-baseline xl:gap-x-3 ${className}`}>
-      {forFragment && !forConsumed ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
+    <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 whitespace-normal text-meta leading-4 text-ink-2 xl:flex-row xl:flex-nowrap xl:items-baseline xl:gap-x-3 xl:overflow-hidden ${className}`}>
+      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
       {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} role="against" /> : null}
-      {fallback.length > 0 ? <span className="min-w-0">{fallback.join(" · ")}</span> : null}
+      {fallback.length > 0 ? <span className="min-w-0 xl:truncate">{fallback.join(" · ")}</span> : null}
     </div>
   );
 }
@@ -308,8 +297,6 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
-  const consumedFor = evidencedForFragment(candidate, columns);
-  const consumedStat = consumedFor?.stat.toLowerCase() ?? null;
   return (
     <div
       className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,5.25rem)_minmax(18rem,1fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
@@ -332,7 +319,6 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
             stat={stat}
             driver={byStat.get(stat)}
             xlColIndex={index}
-            tag={consumedStat === stat.toLowerCase() && byStat.has(stat) ? consumedFor?.qualifier : undefined}
           />
         ))}
       </div>
