@@ -162,8 +162,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
             {unit ? <span className="shrink-0 font-ui font-normal normal-case tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
-      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong px-1 py-2 align-top">
-        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-end gap-0.5 whitespace-nowrap font-ui text-meta font-medium tabular-nums text-ink-3 transition-colors duration-150 motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
+      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong bg-gradient-to-r from-transparent to-inset px-1 py-2 align-top">
+        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-end gap-0.5 whitespace-nowrap font-ui text-meta font-semibold tabular-nums text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
       </th> : null}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
@@ -175,7 +175,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
           <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precisionByColumn.get(column.name) ?? null)}</span>
         </td>;
-      })}{continuationVisible ? <td aria-hidden="true" style={widthStyle(CONTINUATION_WIDTH)} className="border-b border-line px-1 py-1.5" /> : null}</tr>)}</tbody>
+      })}{continuationVisible ? <td aria-hidden="true" style={widthStyle(CONTINUATION_WIDTH)} className="bg-gradient-to-r from-transparent to-inset px-1 py-1.5" /> : null}</tr>)}</tbody>
     </table>
   </TableScrollRegion>;
 }
