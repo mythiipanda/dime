@@ -68,7 +68,7 @@ function coverageText(prospect: CompareProspect) {
 }
 
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
-  board_order: "w-12",
+  board_order: "w-16",
   position: "w-16",
   age: "w-14",
   gp: "w-12",
@@ -197,6 +197,18 @@ const boardScrollerStyles = `
 }
 .draft-board-scroller.draft-board-scroller::-webkit-scrollbar-corner {
   background: transparent;
+}
+.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
+  background-color: transparent;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
+  border-top: 0;
+}
+.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td:nth-child(3)::before {
+  content: none;
 }
 `;
 
