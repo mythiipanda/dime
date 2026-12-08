@@ -5,7 +5,7 @@ import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
-import type { Assets, Package, Pick as DraftPick } from "./trade-types";
+import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
   chipButton,
   money,
@@ -171,54 +171,23 @@ export function RosterAssets({
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-[100px] z-10 w-36">
                 <span className="absolute inset-y-0 left-1/2 w-px bg-line-soft" />
               </div>
-              {roster.players.map((player) => {
-              const picked = pkg.players.includes(player.name);
-              return (
-                <button
+              {roster.players.map((player) => (
+                <RosterPlayerRow
                   key={player.name}
-                  data-roster-row
-                  className={`${playerButton} group relative text-ink`}
-                  style={picked ? pickedRowStyle : undefined}
-                  aria-pressed={picked}
-                  title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
-                  draggable
-                  onDragStart={(event) => onAssetDrag(event, player.name)}
-                  onClick={() =>
-                    picked
-                      ? removeItem(side, "player", player.name)
-                      : addPlayer(side, player.name)
-                  }
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Headshot
-                      id={playerIds[normalizePlayerName(player.name)]}
-                      name={player.name}
-                      team={abbr}
-                      shape="row"
-                    />
-                    <span className="truncate font-medium">{player.name}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
-                    <span className="w-14 text-right text-meta tabular-nums text-ink-2">
-                      {money(player.salary)}
-                    </span>
-                    {picked ? (
-                      <span
-                        className="grid size-4 shrink-0 place-items-center rounded-sm"
-                        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
-                      >
-                        <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
-                      </span>
-                    ) : (
-                      <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line text-ink-3 transition-colors group-hover:border-ink-3 group-hover:text-ink group-focus-visible:border-ink-3 group-focus-visible:text-ink">
-                        <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-              })}
+                  player={player}
+                  side={side}
+                  abbr={abbr}
+                  pkg={pkg}
+                  sharedMaxSalary={sharedMaxSalary}
+                  playerIds={playerIds}
+                  color={color}
+                  pickedRowStyle={pickedRowStyle}
+                  pickedIconStyle={pickedIconStyle}
+                  onAssetDrag={onAssetDrag}
+                  removeItem={removeItem}
+                  addPlayer={addPlayer}
+                />
+              ))}
             </div>
             {moreCount > 0 && (
               <button
@@ -249,6 +218,80 @@ export function RosterAssets({
         )}
       </div>
     </div>
+  );
+}
+
+function RosterPlayerRow({
+  player,
+  side,
+  abbr,
+  pkg,
+  sharedMaxSalary,
+  playerIds,
+  color,
+  pickedRowStyle,
+  pickedIconStyle,
+  onAssetDrag,
+  removeItem,
+  addPlayer,
+}: {
+  player: RosterPlayer;
+  side: number;
+  abbr: string;
+  pkg: Package;
+  sharedMaxSalary: number;
+  playerIds: Record<string, number>;
+  color: string | undefined | null;
+  pickedRowStyle: { backgroundColor: string } | undefined;
+  pickedIconStyle: { color: string } | undefined;
+  onAssetDrag: (event: DragEvent, name: string) => void;
+  removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+  addPlayer: (side: number, name: string) => void;
+}) {
+  const picked = pkg.players.includes(player.name);
+  return (
+    <button
+      data-roster-row
+      className={`${playerButton} group relative text-ink`}
+      style={picked ? pickedRowStyle : undefined}
+      aria-pressed={picked}
+      title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
+      draggable
+      onDragStart={(event) => onAssetDrag(event, player.name)}
+      onClick={() =>
+        picked
+          ? removeItem(side, "player", player.name)
+          : addPlayer(side, player.name)
+      }
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <Headshot
+          id={playerIds[normalizePlayerName(player.name)]}
+          name={player.name}
+          team={abbr}
+          shape="row"
+        />
+        <span className="truncate font-medium">{player.name}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
+        <span className="w-14 text-right text-meta tabular-nums text-ink-2">
+          {money(player.salary)}
+        </span>
+        {picked ? (
+          <span
+            className="grid size-4 shrink-0 place-items-center rounded-sm"
+            style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
+          >
+            <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
+          </span>
+        ) : (
+          <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line text-ink-3 transition-colors group-hover:border-ink-3 group-hover:text-ink group-focus-visible:border-ink-3 group-focus-visible:text-ink">
+            <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
+          </span>
+        )}
+      </span>
+    </button>
   );
 }
 
