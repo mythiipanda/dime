@@ -5,6 +5,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..sources.cba_article_vii import cba_cap_lines
+from .hard_cap_fsm import evaluate_hard_cap_transition
 
 CAP = cba_cap_lines("2026-27")
 CAP_GROWTH_ASSUMPTION = 0.07
@@ -524,9 +525,9 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
         if apron not in aprons:
             aprons.append(apron)
         causes.setdefault(apron, []).append(cause)
-    line_keys = {"first apron": "apron1", "second apron": "apron2"}
-    violations = [apron for apron in aprons
-                  if payroll_after > lines[line_keys[apron]]]
+    transition = evaluate_hard_cap_transition([], aprons, payroll_after, lines)
+    fsm_violations = set(transition["trigger_violations"])
+    violations = [apron for apron in aprons if apron in fsm_violations]
     issues: list[str] = []
     if "second apron" in violations:
         second_order = ("aggregation", "sending cash",
@@ -563,11 +564,13 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
 def active_hard_cap_failure(payroll_after: int, active_hard_caps: list[str],
                             lines: dict[str, Any],
                             transaction: str = "move") -> str:
-    active = set(active_hard_caps or [])
-    if "first apron" in active and payroll_after > lines["apron1"]:
+    transition = evaluate_hard_cap_transition(
+        active_hard_caps or [], [], payroll_after, lines)
+    violations = list(transition["active_violations"])
+    if "first apron" in violations:
         return (f"post-{transaction} payroll proxy (${payroll_after:,}) exceeds "
                 f"the active first apron hard cap (${lines['apron1']:,})")
-    if "second apron" in active and payroll_after > lines["apron2"]:
+    if "second apron" in violations:
         return (f"post-{transaction} payroll proxy (${payroll_after:,}) exceeds "
                 f"the active second apron hard cap (${lines['apron2']:,})")
     return ""

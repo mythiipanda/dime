@@ -107,6 +107,7 @@ def test_typing_compare_accepts_shrinkage_removal_and_flat():
 def test_money_path_file_list_matches_audit_scope():
     assert tuple(sorted(typing_gate.MONEY_PATH_FILES)) == tuple(sorted((
         "backend/shared/tools/cap_rules.py",
+        "backend/shared/tools/hard_cap_fsm.py",
         "backend/shared/tools/signing_rules.py",
         "backend/shared/tools/signing_contract_rules.py",
         "backend/shared/tools/league/trade_legality.py",

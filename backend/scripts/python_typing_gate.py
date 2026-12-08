@@ -11,6 +11,7 @@ CONFIG = ROOT / "backend" / "mypy.ini"
 BASELINE = SCRIPT.with_name("python_typing_baseline.json")
 MONEY_PATH_FILES = (
     "backend/shared/tools/cap_rules.py",
+    "backend/shared/tools/hard_cap_fsm.py",
     "backend/shared/tools/signing_rules.py",
     "backend/shared/tools/signing_contract_rules.py",
     "backend/shared/tools/league/trade_legality.py",
