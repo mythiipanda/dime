@@ -333,7 +333,7 @@ export function DraftBoardPanel({
       </div>
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
-      <div ref={tableScrollRef} role="region" aria-label={`${season} prospect board`} tabIndex={0} className="max-h-[calc(100dvh-15rem)] overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <div ref={tableScrollRef} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
