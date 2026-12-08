@@ -203,15 +203,15 @@ function ScoreValue({ score, delta, lead, large, domain }: { score: number; delt
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={`${large ? "text-body" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
       {gap !== null ? (
-        <span className={`mt-0.5 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
+        <span className={`mt-1 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
           {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)} {lead ? "lead" : "back"}
         </span>
       ) : null}
       {fraction !== null ? (
-        <span aria-hidden="true" className={`relative mt-1 block w-full ${large ? "h-1.5" : "h-1"}`}>
+        <span aria-hidden="true" className={`relative mt-2 block w-full ${large ? "h-2" : "h-1.5"}`}>
           <span className="absolute inset-x-0 bottom-0 h-px bg-line-strong" />
           <span
-            className={`absolute bottom-0 right-0 ${large ? "h-1.5" : "h-1"}`}
+            className={`absolute bottom-0 right-0 ${large ? "h-2" : "h-1.5"}`}
             style={{
               width: `${Math.max(3, fraction * 100)}%`,
               backgroundColor: lead ? "var(--accent)" : "color-mix(in srgb, var(--ink) 58%, transparent)",
@@ -311,7 +311,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,22rem)_minmax(7rem,1fr)] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,minmax(4.75rem,5.25rem))_minmax(10rem,22rem)_minmax(7rem,1fr)] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,22rem)_minmax(7rem,1fr)] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,minmax(4.75rem,5.25rem))_minmax(10rem,22rem)_minmax(7rem,1fr)] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -452,17 +452,17 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               <span className="block text-right text-meta font-bold text-ink-2">Projection</span>
               <span
                 aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
-                className="mt-0.5 block w-full"
+                className="mt-1 block w-full"
               >
                 <span className="flex w-full items-baseline justify-between whitespace-nowrap text-meta font-medium tabular-nums text-ink-2">
                   <span>{projectionScaleFormat(scoreDomain[0])}</span>
                   <span>{projectionScaleFormat(scoreDomain[1])}</span>
                 </span>
-                <span aria-hidden="true" className="relative mt-px block h-1.5 w-full">
+                <span aria-hidden="true" className="relative mt-1 block h-2 w-full">
                   <span className="absolute inset-x-0 bottom-0 h-px bg-ink-3" />
-                  <span className="absolute bottom-0 left-0 h-1.5 w-px bg-ink-3" />
-                  <span className="absolute bottom-0 left-1/2 h-1 w-px bg-line-strong" />
-                  <span className="absolute bottom-0 right-0 h-1.5 w-px bg-ink-3" />
+                  <span className="absolute bottom-0 left-0 h-2 w-px bg-ink-3" />
+                  <span className="absolute bottom-0 left-1/2 h-1.5 w-px bg-line-strong" />
+                  <span className="absolute bottom-0 right-0 h-2 w-px bg-ink-3" />
                 </span>
               </span>
             </span>
