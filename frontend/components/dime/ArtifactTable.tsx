@@ -236,7 +236,9 @@ export default function ArtifactTable<T extends (string | number | null | number
     const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
     if (!values.length) return null;
     if (values.every(value => Number.isInteger(value))) return 0;
-    return values.every(value => Math.abs(value) < 1) ? 3 : 2;
+    if (values.every(value => Math.abs(value) < 1)) return 3;
+    const exactAt = (places: number) => values.every(value => Math.abs(value * 10 ** places - Math.round(value * 10 ** places)) < 1e-9);
+    return exactAt(1) ? 1 : 2;
   }), [columns, rows]);
 
   const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
