@@ -102,8 +102,22 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const underCapWidth = inkWidth - overCapWidth;
   const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] })).filter((tick) => Number.isFinite(tick.value));
+  const upperTicks = ticks.filter((tick) => tick.key === "cap" || tick.key === "apron1");
+  const lowerTicks = ticks.filter((tick) => tick.key === "tax" || tick.key === "apron2");
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
+      <span aria-hidden="true" className="relative mb-1 hidden h-7 w-full text-meta leading-none xl:block">
+        {upperTicks.map((tick) => (
+          <span
+            key={tick.key}
+            className="absolute bottom-0 flex w-max -translate-x-1/2 items-baseline gap-1 whitespace-nowrap"
+            style={{ left: `${pos(tick.value)}%` }}
+          >
+            <span className="text-ink-2">{tick.name}</span>
+            <span className="font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
+      </span>
       <span
         className="relative block h-3 bg-inset"
         role="meter"
@@ -131,30 +145,18 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
             }}
           />
         )}
-        {ticks.map((tick) => {
-          const lowerLane = tick.key === "tax" || tick.key === "apron2";
-          return (
-            <Fragment key={tick.key}>
-              <span className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
-              {lowerLane && (
-                <span
-                  aria-hidden="true"
-                  className="absolute hidden w-px -translate-x-1/2 bg-ink-3/50 xl:block"
-                  style={{ left: `${pos(tick.value)}%`, top: "calc(100% + 3px)", height: "34px" }}
-                />
-              )}
-            </Fragment>
-          );
-        })}
+        {ticks.map((tick) => (
+          <span key={tick.key} className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
+        ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
         )}
       </span>
-      <span aria-hidden="true" className="relative mt-1 hidden h-16 w-full text-meta leading-none xl:block">
-        {ticks.map((tick) => (
+      <span aria-hidden="true" className="relative mt-1 hidden h-8 w-full text-meta leading-none xl:block">
+        {lowerTicks.map((tick) => (
           <span
             key={tick.key}
-            className={`absolute flex w-max -translate-x-1/2 flex-col items-center whitespace-nowrap text-center ${tick.key === "tax" || tick.key === "apron2" ? "top-8" : "top-0"}`}
+            className="absolute top-0 flex w-max -translate-x-1/2 flex-col items-center whitespace-nowrap text-center"
             style={{ left: `${pos(tick.value)}%` }}
           >
             <span className="text-ink-2">{tick.name}</span>
