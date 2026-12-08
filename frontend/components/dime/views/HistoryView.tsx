@@ -449,7 +449,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       if (headH <= 0 || rowH <= 0) return;
       const budget = 288;
       const visibleRows = Math.max(4, Math.floor((budget - headH) / rowH));
-      setSeasonLogMaxH(Math.ceil(headH + visibleRows * rowH) + 4);
+      const totalH = headH + arc.length * rowH;
+      const aligned = Math.ceil(headH + visibleRows * rowH) + 4;
+      const overflows = totalH > aligned + 1;
+      setSeasonLogMaxH(overflows ? aligned + Math.round(rowH / 2) : aligned);
     };
     measure();
     const timer = window.setTimeout(measure, 350);
@@ -606,7 +609,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         xLabels={sharedSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
                         height={176}
-                        labelValues
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -617,7 +619,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
                           height={176}
-                          labelValues
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
