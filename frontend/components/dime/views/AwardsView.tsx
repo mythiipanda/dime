@@ -231,13 +231,10 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
 function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFragment; evidenceStats: Set<string>; role: "for" | "against" }) {
   const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
   return (
-    <span className={`flex min-w-0 items-baseline gap-1 whitespace-nowrap ${role === "for" ? "xl:w-48 xl:shrink-0" : ""}`}>
-      <span className={role === "for" ? "font-bold text-ink-2" : "text-ink-3"}>
-        {role === "for" ? "for" : "against"}
-      </span>
+    <span className={`flex min-w-0 items-baseline whitespace-nowrap ${role === "for" ? "xl:w-48 xl:shrink-0" : "xl:border-l xl:border-line xl:pl-3"}`}>
       <span className="min-w-0 whitespace-normal xl:whitespace-nowrap">
         <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>{" "}
-        <span className="text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+        <span className={role === "for" ? "text-ink-2" : "text-ink-3"}>{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
       </span>
     </span>
   );
