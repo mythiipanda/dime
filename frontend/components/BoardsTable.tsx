@@ -107,14 +107,15 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const unitLabel = unit !== "pct" ? unit === "usd" ? "USD" : unit === "per_game" ? "Per game" : unit || "Unit not declared" : "";
           const scale = scales[metric_id];
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
-            <div className="flex items-center justify-end gap-0.5">
-              {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
+            <div className="flex items-baseline justify-end gap-1.5">
+              {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
                 <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
                 <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
-            </div><p className="mt-0 min-h-4 text-right text-meta leading-4 text-ink-3">{unitLabel}</p>{scale ? <DataBarScale domain={scale} signed={scale[0] < 0 && scale[1] > 0} format={value => formatBoardScaleTick(value, scale, metric ? metricPresentation(metric) : presentation)} className="mt-1 w-full" /> : null}
+              {unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
+            </div>{scale ? <DataBarScale domain={scale} signed={scale[0] < 0 && scale[1] > 0} format={value => formatBoardScaleTick(value, scale, metric ? metricPresentation(metric) : presentation)} className="mt-1 w-full pt-1 text-transparent transition-colors group-hover/col:text-ink-3 group-focus-within/col:text-ink-3 group-active/col:text-ink-3 [&>span:nth-of-type(3)]:opacity-0" /> : null}
           </EvidenceTh>;
         })}
       </tr></thead>
