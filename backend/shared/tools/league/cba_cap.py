@@ -46,6 +46,7 @@ from ..cap_rules import (
 _CAP_ROW_UNITS = {
     "payroll": "usd_dollars",
     "cap_room": "usd_dollars",
+    "room_under_apron1": "usd_dollars",
     "room_under_apron2": "usd_dollars",
 }
 
@@ -887,8 +888,11 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
            "players": sorted(players, key=lambda p: p["salary"] or 0,
                              reverse=True),
            **amount_status,
+           **_room_amount_fields("room_under_apron1", lines["apron1"] - total, partial),
            **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
-           "over_tax": _threshold_state(total, lines["tax"], partial)}
+           "over_tax": _threshold_state(total, lines["tax"], partial),
+           "over_apron1": _threshold_state(total, lines["apron1"], partial),
+           "over_apron2": _threshold_state(total, lines["apron2"], partial)}
     result = {"tool": "get_cap_ledger", "ok": True,
             "rows": row,
             "units": _CAP_ROW_UNITS,
@@ -899,8 +903,8 @@ def get_cap_ledger(team: str = "") -> dict[str, Any]:
                      "cap_lines_projected": cap_resolution["projected"],
                      **_payroll_proxy_meta(),
                      **{k: v for k, v in lines.items()}}}
-    declare_money(result, ["room_under_apron2_upper_bound"])
-    return declare_money(result, ["payroll", "room_under_apron2", "salary", "remaining_guaranteed"])
+    declare_money(result, ["room_under_apron1_upper_bound", "room_under_apron2_upper_bound"])
+    return declare_money(result, ["payroll", "room_under_apron1", "room_under_apron2", "salary", "remaining_guaranteed"])
 
 
 @tool(description='League-wide payroll, tax position, and apron room for all 30 teams, ranked by payroll, on the salary-ledger basis. Exact cap/tax/apron lines are resolved for the requested season; missing coverage is reported as unavailable rather than substituted. For committed-salary audits or over-the-line scans against the projected cap/tax/apron lines, use silver_cap_room via sql_exec instead — its COMMITTED_SALARY basis differs from this payroll total. Requested-season payroll must use salary coverage for that exact season; when coverage is absent, report that season unavailable or surface salary_column_unmatched instead of substituting another year. Team-level only, no player salaries: an individual player salary lives in silver_salaries, and trade legality or matching-band math goes to get_trade_check.')
@@ -937,6 +941,7 @@ def get_cap_table(season: str | None = None) -> dict[str, Any]:
                          "dead_money": dead_total,
                          **amount_status,
                          **_room_amount_fields("cap_room", lines["cap"] - total, partial),
+                         **_room_amount_fields("room_under_apron1", lines["apron1"] - total, partial),
                          **_room_amount_fields("room_under_apron2", lines["apron2"] - total, partial),
                          "over_tax": _threshold_state(total, lines["tax"], partial),
                          "over_apron1": _threshold_state(total, lines["apron1"], partial),
@@ -958,8 +963,8 @@ def get_cap_table(season: str | None = None) -> dict[str, Any]:
                     **{k: v for k, v in lines.items()}}}
     if missing:
         res["meta"]["missing_teams"] = missing
-    declare_money(res, ["cap_room_upper_bound", "room_under_apron2_upper_bound"])
-    return declare_money(res, ["payroll", "cap_room", "room_under_apron2"])
+    declare_money(res, ["cap_room_upper_bound", "room_under_apron1_upper_bound", "room_under_apron2_upper_bound"])
+    return declare_money(res, ["payroll", "cap_room", "room_under_apron1", "room_under_apron2"])
 
 
 class _RosterIndex:

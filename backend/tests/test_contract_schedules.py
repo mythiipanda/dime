@@ -237,6 +237,7 @@ def test_cap_table_all_teams_ranked(warehouse):
     assert result['units'] == {
         'payroll': 'usd_dollars',
         'cap_room': 'usd_dollars',
+        'room_under_apron1': 'usd_dollars',
         'room_under_apron2': 'usd_dollars',
     }
     for key in ('cap', 'tax', 'apron1', 'apron2'):

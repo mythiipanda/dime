@@ -55,6 +55,7 @@ export {
 } from "./pi-runtime-policy.js";
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
+import { composeCapSheetSubmission, createCapSheetFastPath } from "./fastpath.js";
 
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -1004,7 +1005,8 @@ function wrapBridgeTools(
     stopRun: (reason: string) => void,
     question?: string,
     compositionGate?: CompositionGate,
-    evidenceCacheContext?: { cachePath?: string; warehousePath?: string }
+    evidenceCacheContext?: { cachePath?: string; warehousePath?: string },
+    observeResult?: (toolName: string, toolArgs: unknown, domain: unknown, failed: boolean, ref: string | undefined) => void
 ) {
     const traceResults = Boolean(process.env.DIME_TRACE_TOOL_RESULTS);
     const callCounts = new Map<string, { count: number; lastRef?: string; lastSuccessRef?: string; lastError?: string; blocked?: number; intercepted?: number }>();
@@ -1230,6 +1232,11 @@ function wrapBridgeTools(
                     emit({ type: "source", record: hitRecord });
                     const hitOutput = sourceResult(hitRecord);
                     const hitDomain = objectValue(hitOutput.structuredContent.result);
+                    try {
+                        observeResult?.(tool.name, args[1], hitDomain, Boolean(hitOutput.structuredContent.isError), hitOutput.structuredContent.ref);
+                    }
+                    catch {
+                    }
                     emit({
                         type: "tool_result", name: tool.name, status: "ok",
                         ...(Array.isArray(hitDomain?.rows) ? { rows: hitDomain.rows.length } : {}),
@@ -1289,6 +1296,11 @@ function wrapBridgeTools(
                 }
                 const failed = result.structuredContent.isError;
                 const error = domain?.error;
+                try {
+                    observeResult?.(tool.name, args[1], domain, Boolean(failed), result.structuredContent.ref);
+                }
+                catch {
+                }
                 if (!failed && cacheable) {
                     try {
                         const serialized = JSON.stringify(record.response);
@@ -1548,6 +1560,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     return bridgeClosePromise;
                 };
                 let kind = "configuration";
+                const capSheetFastPath = createCapSheetFastPath();
                 let providerErrorEvidence = "";
                 let bridgeCwd: string | undefined;
                 let bridgePid: number | undefined;
@@ -1747,6 +1760,7 @@ createSubmissionPreAudit({
                             connectedResultCount: () => connected.results.size,
                             startedAt,
                             setLastRejected: (rejected) => { lastRejectedSubmission = rejected; },
+                            fastPathFacts: () => capSheetFastPath.facts(),
                         })
                     );
                     const verifyTool = createVerifyAnswerNumbersTool(
@@ -1769,7 +1783,7 @@ createSubmissionPreAudit({
                             }, tracker, (reason: string) => {
                                 emit({ type: "failure", kind: "loop_stop", message: reason });
                                 controller.abort();
-                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }),
+                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }, capSheetFastPath.observe),
                             countToolCall(priorSourceTool(() => [...(start.sources ?? []), ...connected.results.values()]), tracker),
                             verifyTool,
                             countToolCall(submitTool, tracker),
@@ -2279,6 +2293,13 @@ createSubmissionPreAudit({
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (drafted) {
                             acceptedSubmission = withSalvageAudit(drafted);
+                            emitAcceptedAnswer();
+                        }
+                    }
+                    if (!answerEmitted && !acceptedSubmission && session) {
+                        const fastFacts = capSheetFastPath.facts();
+                        if (fastFacts) {
+                            acceptedSubmission = withSalvageAudit(composeCapSheetSubmission(fastFacts));
                             emitAcceptedAnswer();
                         }
                     }

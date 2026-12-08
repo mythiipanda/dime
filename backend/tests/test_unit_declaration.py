@@ -59,8 +59,8 @@ def test_projection_declares_money_units_on_scenario_outputs():
 def test_cap_ledger_declares_money_units():
     from pathlib import Path
     src = (Path(__file__).resolve().parents[2] / "backend/shared/tools/league/cba_cap.py").read_text()
-    assert 'declare_money(result, ["payroll", "room_under_apron2", "salary", "remaining_guaranteed"])' in src
-    assert 'declare_money(res, ["payroll", "cap_room", "room_under_apron2"])' in src
+    assert 'declare_money(result, ["payroll", "room_under_apron1", "room_under_apron2", "salary", "remaining_guaranteed"])' in src
+    assert 'declare_money(res, ["payroll", "cap_room", "room_under_apron1", "room_under_apron2"])' in src
 
 
 def test_cap_scenario_declares_money_units():
