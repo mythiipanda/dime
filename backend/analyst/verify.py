@@ -6,6 +6,10 @@ import sys
 import tempfile
 
 module = Path(__file__).resolve().parent
+sys.path.insert(0, str(module.parent))
+
+from shared.duration_telemetry import DurationTelemetry
+
 node = shutil.which("node")
 if not node:
     raise SystemExit("Node >=22.19.0 is required")
@@ -60,6 +64,13 @@ def node_suite(env, name, *flags):
 
 
 def run():
+    telemetry_path = os.environ.get("DIME_DURATION_TELEMETRY")
+    if telemetry_path:
+        try:
+            Path(telemetry_path).unlink(missing_ok=True)
+        except OSError as error:
+            print(f"duration telemetry reset failed: {error}", file=sys.stderr)
+    telemetry = DurationTelemetry(telemetry_path, "analyst-verify")
     npm = shutil.which("npm") or shutil.which("npm.cmd")
     if not npm:
         raise SystemExit("npm is required to build the analyst host before verifying")
@@ -104,26 +115,30 @@ def run():
                         ("narrated-submit", "narrated-submit.test.mjs"),
                         ("retry-schedule", "retry-schedule.test.mjs"),
                         ("sqlctx-slim", "sqlctx-slim.test.mjs")):
-        env = environment(name)
-        if name in {"runtime", "analyst", "host"}:
-            owned_warehouse(env)
-        node_suite(env, suite, "--test")
+        with telemetry.measure("test_file", "analyst-verify", suite):
+            env = environment(name)
+            if name in {"runtime", "analyst", "host"}:
+                owned_warehouse(env)
+            node_suite(env, suite, "--test")
 
-    node_suite(environment("object-store"), "object-store.test.mjs", "--test")
-    node_suite(environment("object-store-property"), "object-store.property.test.mjs", "--test")
-    node_suite(environment("compile-tool"), "compile-tool.test.mjs", "--test")
-    node_suite(environment("auto-compile"), "auto-compile.test.mjs", "--test")
-    node_suite(environment("boards-routes"), "boards-route.test.mjs", "--test")
-    node_suite(environment("objects-routes"), "objects-route.test.mjs", "--test")
-    node_suite(environment("route-table"), "route-table.test.mjs", "--test")
-    node_suite(environment("cap-projection-route"), "cap-projection-route.test.mjs", "--test")
+    for name, suite in (("object-store", "object-store.test.mjs"),
+                        ("object-store-property", "object-store.property.test.mjs"),
+                        ("compile-tool", "compile-tool.test.mjs"),
+                        ("auto-compile", "auto-compile.test.mjs"),
+                        ("boards-routes", "boards-route.test.mjs"),
+                        ("objects-routes", "objects-route.test.mjs"),
+                        ("route-table", "route-table.test.mjs"),
+                        ("cap-projection-route", "cap-projection-route.test.mjs")):
+        with telemetry.measure("test_file", "analyst-verify", suite):
+            node_suite(environment(name), suite, "--test")
 
-    env = environment("persistence")
-    subprocess.run([sys.executable, "-B", str(module / "persistence_fixture.py"), "prepare"],
-                   cwd=env["DIME_PI_TEST_ROOT"], env=env, check=True)
-    node_suite(env, "persistence.test.mjs")
-    subprocess.run([sys.executable, "-B", str(module / "persistence_fixture.py"), "verify"],
-                   cwd=env["DIME_PI_TEST_ROOT"], env=env, check=True)
+    with telemetry.measure("test_file", "analyst-verify", "persistence.test.mjs"):
+        env = environment("persistence")
+        subprocess.run([sys.executable, "-B", str(module / "persistence_fixture.py"), "prepare"],
+                       cwd=env["DIME_PI_TEST_ROOT"], env=env, check=True)
+        node_suite(env, "persistence.test.mjs")
+        subprocess.run([sys.executable, "-B", str(module / "persistence_fixture.py"), "verify"],
+                       cwd=env["DIME_PI_TEST_ROOT"], env=env, check=True)
 
 
 try:

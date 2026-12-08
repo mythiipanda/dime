@@ -4,6 +4,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDurationTelemetry, playwrightFileRecords } from "./duration-telemetry.mjs";
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(frontendRoot, "..");
@@ -47,7 +48,15 @@ async function run(command, args, options) {
   await new Promise((resolve, reject) => {
     const child = spawn(wrapped.command, wrapped.args, { stdio: "inherit", ...options });
     child.once("error", reject);
-    child.once("exit", code => code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} exited ${code}`)));
+    child.once("exit", code => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      const error = new Error(`${command} ${args.join(" ")} exited ${code}`);
+      error.exitCode = code;
+      reject(error);
+    });
   });
 }
 
@@ -122,6 +131,11 @@ async function main() {
   const runtimeRoot = path.join(artifactRoot, "runtime");
   await rm(artifactRoot, { recursive: true, force: true });
   await mkdir(runtimeRoot, { recursive: true });
+  const telemetry = createDurationTelemetry({
+    artifactPath: path.join(artifactRoot, "duration-telemetry.json"),
+    runner: "browser-e2e",
+    suite: tier,
+  });
 
   let warehouse = process.env.DIME_WAREHOUSE ? path.resolve(process.env.DIME_WAREHOUSE) : path.join(backendRoot, "data", "warehouse.duckdb");
   if (!process.env.DIME_WAREHOUSE && (tier === "integration" || tier === "smoke")) {
@@ -155,46 +169,64 @@ async function main() {
   let exitCode = 1;
   try {
     if (!flags.attach) {
-      await assertPortFree("backend", backendPort);
-      await assertPortFree("frontend", frontendPort);
-      await run(npmCommand, ["run", "build"], { cwd: analystRoot });
-      const manifestPath = path.join(runtimeRoot, "expected_asset_manifest.json");
-      await run(process.execPath, [path.join("analyst", "dist", "host.js"), "manifest", manifestPath], { cwd: backendRoot, env: backendEnv });
-      backend = spawn(process.execPath, [path.join("analyst", "dist", "host.js")], {
-        cwd: backendRoot,
-        env: { ...backendEnv, DIME_EXPECTED_ASSET_MANIFEST: manifestPath },
-        detached: process.platform !== "win32",
+      await telemetry.measure("phase", "backend-start", async () => {
+        await assertPortFree("backend", backendPort);
+        await assertPortFree("frontend", frontendPort);
+        await run(npmCommand, ["run", "build"], { cwd: analystRoot });
+        const manifestPath = path.join(runtimeRoot, "expected_asset_manifest.json");
+        await run(process.execPath, [path.join("analyst", "dist", "host.js"), "manifest", manifestPath], { cwd: backendRoot, env: backendEnv });
+        backend = spawn(process.execPath, [path.join("analyst", "dist", "host.js")], {
+          cwd: backendRoot,
+          env: { ...backendEnv, DIME_EXPECTED_ASSET_MANIFEST: manifestPath },
+          detached: process.platform !== "win32",
+        });
+        pipeLogs(backend, path.join(artifactRoot, "backend.log"));
+        await waitHttp("backend", `${backendUrl}/api/health`, backend, 90_000);
       });
-      pipeLogs(backend, path.join(artifactRoot, "backend.log"));
-      await waitHttp("backend", `${backendUrl}/api/health`, backend, 90_000);
 
-      const devCommand = wrapCmd(npmCommand, ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", String(frontendPort)]);
-      frontend = spawn(devCommand.command, devCommand.args, {
-        cwd: frontendRoot,
-        env: { ...process.env, NEXT_PUBLIC_BACKEND_URL: backendUrl },
-        detached: process.platform !== "win32",
+      await telemetry.measure("phase", "frontend-start", async () => {
+        const devCommand = wrapCmd(npmCommand, ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", String(frontendPort)]);
+        frontend = spawn(devCommand.command, devCommand.args, {
+          cwd: frontendRoot,
+          env: { ...process.env, NEXT_PUBLIC_BACKEND_URL: backendUrl },
+          detached: process.platform !== "win32",
+        });
+        pipeLogs(frontend, path.join(artifactRoot, "frontend.log"));
+        await waitHttp("frontend", frontendUrl, frontend, 90_000);
       });
-      pipeLogs(frontend, path.join(artifactRoot, "frontend.log"));
-      await waitHttp("frontend", frontendUrl, frontend, 90_000);
     }
 
+    const resultsJsonPath = path.join(artifactRoot, "results.json");
     const testEnv = {
       ...process.env,
       DIME_BROWSER_BACKEND_URL: backendUrl,
       DIME_BROWSER_FRONTEND_URL: frontendUrl,
       DIME_BROWSER_EVIDENCE_DIR: path.join(artifactRoot, "evidence"),
       DIME_BROWSER_TEST_OUTPUT: path.join(artifactRoot, "test-results"),
-      DIME_BROWSER_RESULTS_JSON: path.join(artifactRoot, "results.json"),
+      DIME_BROWSER_RESULTS_JSON: resultsJsonPath,
       DIME_BROWSER_HTML_REPORT: path.join(artifactRoot, "html-report"),
       ...(tier === "live" ? { DIME_BROWSER_LIVE: "1" } : {}),
     };
-    await run(npxCommand, ["playwright", "test", ...paths, ...passthrough], { cwd: frontendRoot, env: testEnv });
+    try {
+      await telemetry.measure("phase", "playwright", () => run(npxCommand, ["playwright", "test", ...paths, ...passthrough], { cwd: frontendRoot, env: testEnv }));
+    } finally {
+      try {
+        telemetry.addRecords(await playwrightFileRecords(resultsJsonPath, "browser-e2e", tier));
+      } catch (error) {
+        console.error(`duration telemetry playwright parsing failed: ${error instanceof Error ? error.message : error}`);
+      }
+    }
     exitCode = 0;
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
   } finally {
     await terminate(frontend);
     await terminate(backend);
+    try {
+      await telemetry.flush();
+    } catch (error) {
+      console.error(`duration telemetry write failed: ${error instanceof Error ? error.message : error}`);
+    }
   }
   console.log(`browser harness artifacts: ${artifactRoot}`);
   process.exitCode = exitCode;

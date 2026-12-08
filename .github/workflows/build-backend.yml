@@ -101,7 +101,23 @@ jobs:
             if [ $((h % 3)) -eq ${{ matrix.shard }} ]; then printf '%s ' "$f"; fi
           done)
           echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
+          start_ms=$(date +%s%3N)
+          set +e
           python -m pytest $files -q -m "not canonical_warehouse" -n 4
+          code=$?
+          set -e
+          finished_ms=$(date +%s%3N)
+          python3 scripts/duration_record.py --path .telemetry/backend-test-shard-${{ matrix.shard }}.json --runner github-actions --kind suite --suite backend-python --subject shard-${{ matrix.shard }} --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
+          exit "$code"
+      - name: Upload backend test duration telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-duration-telemetry-${{ matrix.shard }}-${{ github.sha }}
+          path: .telemetry/backend-test-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
   frontend:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
     needs: [changes]
@@ -129,8 +145,25 @@ jobs:
         run: npm run typecheck
         working-directory: frontend
       - name: Run the frontend test suite
-        run: npm test
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          npm test
+          code=$?
+          set -e
+          finished_ms=$(date +%s%3N)
+          python3 ../scripts/duration_record.py --path ../.telemetry/frontend-test.json --runner github-actions --kind suite --suite frontend-unit --subject npm-test --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
+          exit "$code"
         working-directory: frontend
+      - name: Upload frontend test duration telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-duration-telemetry-${{ github.sha }}
+          path: .telemetry/frontend-test.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
       - name: Build the frontend production bundle
         run: npm run build
         working-directory: frontend
@@ -299,8 +332,27 @@ jobs:
         run: npm ci --ignore-scripts --dry-run
         working-directory: backend/analyst
       - name: Run the analyst suites
-        run: npm test
+        env:
+          DIME_DURATION_TELEMETRY: ${{ github.workspace }}/.telemetry/analyst-verify.json
+        run: |
+          start_ms=$(date +%s%3N)
+          set +e
+          npm test
+          code=$?
+          set -e
+          finished_ms=$(date +%s%3N)
+          python3 ../../scripts/duration_record.py --path "${DIME_DURATION_TELEMETRY}" --runner github-actions --kind suite --suite analyst --subject npm-test --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
+          exit "$code"
         working-directory: backend/analyst
+      - name: Upload analyst duration telemetry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyst-duration-telemetry-${{ github.sha }}
+          path: .telemetry/analyst-verify.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
       - name: Reject drift in the generated tool manifest
         working-directory: backend/analyst
         run: |
