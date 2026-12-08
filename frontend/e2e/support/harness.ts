@@ -27,6 +27,23 @@ export async function installTheme(page: Page, theme: ThemeName): Promise<void> 
   }, theme);
 }
 
+export async function installBackendStub(page: Page): Promise<void> {
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    const body = url.pathname === "/api/threads"
+      ? { threads: [] }
+      : url.pathname === "/api/models"
+        ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
+        : { ok: true };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(body),
+    });
+  });
+}
+
 function evidenceRoot(): string {
   return process.env.DIME_BROWSER_EVIDENCE_DIR ?? path.join(process.cwd(), "e2e", "artifacts", "evidence");
 }
@@ -49,7 +66,9 @@ export async function settle(page: Page, ms = 250): Promise<void> {
 }
 
 export function artifactByTitle(page: Page, title: string) {
-  return page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).first();
+  const inline = page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).first();
+  const rail = page.locator(".rail-item").filter({ has: page.locator(".rail-item-title", { hasText: title }) }).first();
+  return inline.or(rail).first();
 }
 
 export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
