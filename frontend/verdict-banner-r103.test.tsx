@@ -19,8 +19,8 @@ test("verdict leads, constraints inline, disclaimer quiet and last", async () =>
       issues: [],
       disclaimer: "Estimate only, rules simplified. Skips cash and exceptions. Confirm with a cap specialist.",
       salary_date: "2026-12-02",
-      team_a: { team: "DAL", over_apron1: false, over_apron2: false },
-      team_b: { team: "NYK", over_apron1: true, over_apron2: false },
+      team_a: { team: "DAL", out: 2, players: ["Player A"], payroll: 50000000, allowed_in: 60000000, match_rule: "125%+100k", outgoing_needed: 40000000, over_apron1: false, over_apron2: false },
+      team_b: { team: "NYK", out: 1, players: ["Player B"], payroll: 45000000, allowed_in: 55000000, match_rule: "125%+100k", outgoing_needed: 35000000, over_apron1: true, over_apron2: false },
     },
   };
   await act(async () => root.render(React.createElement(VerdictBanner, { check, verdictDrift: null, snapshot: null, currentVerdict: null })));
