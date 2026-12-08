@@ -93,7 +93,7 @@ async function boot(compsFor: (season: string) => unknown) {
   return { host, root, HistoryView, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
-test("impact chart keeps the full season axis and labels raptor coverage", async () => {
+test("impact chart bounds the x-axis to raptor coverage and annotates the coverage end", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -101,9 +101,9 @@ test("impact chart keeps the full season axis and labels raptor coverage", async
     const figure = host.querySelector('figure[aria-label="impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
     const text = figure.textContent ?? "";
-    assert.match(text, /raptor coverage 1996-97/, "coverage is annotated inside the chart");
-    assert.match(text, /09-10/, "the x-axis retains seasons beyond raptor coverage");
-    assert.match(text, /Missing observations stay open/, "the open missing segment is disclosed");
+    assert.match(text, /raptor coverage 1996-97 only/, "coverage is annotated inside the chart");
+    assert.doesNotMatch(text, /09-10/, "the x-axis drops seasons beyond raptor coverage — no dead void");
+    assert.match(text, /96-97/, "covered seasons remain on the axis");
   } finally {
     await act(async () => root.unmount());
     restore();
