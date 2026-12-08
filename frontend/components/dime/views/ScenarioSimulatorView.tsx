@@ -204,7 +204,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
       <table className="w-full min-w-[704px] table-fixed border-collapse text-meta">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-20 w-36 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
+            <th scope="col" className="sticky left-0 z-20 w-32 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
             <th scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
             {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
             <th scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster slots</th>
@@ -217,7 +217,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
             return <tr key={`${seasonLabel(season)}-${seasonIndex}`}>
               <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle">
                 <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-                {hasLines ? <span className="mt-1 block text-meta font-semibold uppercase tracking-wide text-ink-3">{seasonLinesLabel(season)}</span> : null}
+                {hasLines ? <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span> : null}
               </th>
               <td className="whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle font-head text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
               {hasLines ? metrics.map(metric => {
@@ -319,13 +319,14 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" && !notice.key.includes("roster") }));
   restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
   stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
+  const uniqueChecks = checks.filter((check, index) => checks.findIndex(other => other.text === check.text && other.label === check.label) === index);
   const toneRank = (tone: ValidationCheckRow["tone"]) => tone === "red" ? 0 : tone === "orange" ? 1 : 2;
-  const orderedChecks = [...checks].sort((a, b) => toneRank(a.tone) - toneRank(b.tone));
+  const orderedChecks = [...uniqueChecks].sort((a, b) => toneRank(a.tone) - toneRank(b.tone));
   const visibleChecks = orderedChecks.slice(0, 4);
   const overflowChecks = orderedChecks.slice(4);
-  const redCount = checks.filter(check => check.tone === "red").length;
-  const orangeCount = checks.filter(check => check.tone === "orange").length;
-  const neutralCount = checks.length - redCount - orangeCount;
+  const redCount = uniqueChecks.filter(check => check.tone === "red").length;
+  const orangeCount = uniqueChecks.filter(check => check.tone === "orange").length;
+  const neutralCount = uniqueChecks.length - redCount - orangeCount;
   const counts: { count: number; label: string; numeralTone: string }[] = [];
   if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", numeralTone: "text-red" });
   if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", numeralTone: "text-orange" });
@@ -358,7 +359,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       <p className={`min-w-0 font-head text-body font-bold tracking-tight ${trade && !tradeClean ? "text-red" : trade ? "text-ink" : "text-ink-2"}`}>{evaluatorOutcome}</p>
     </div>}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {checks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
+    {uniqueChecks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
         {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
