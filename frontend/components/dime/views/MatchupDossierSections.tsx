@@ -81,25 +81,25 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     <SectionShell title="Four factors" purpose="season offense and defense" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
-          <table className="w-full min-w-[620px] border-collapse text-meta">
+          <table className="w-full max-w-2xl min-w-[620px] border-collapse text-meta">
             <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
             <thead>
               <tr className="border-b border-line text-left text-ink-3">
-                <th scope="col" className="py-2 pr-3 font-medium">Factor</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_a} offense</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_b} offense</th>
-                <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_a} defense</th>
-                <th scope="col" className="py-2 text-right font-medium">{payload.team_b} defense</th>
+                <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Factor</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} offense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} offense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} defense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} defense</th>
               </tr>
             </thead>
             <tbody>
               {FACTORS.map(([key, label]) => (
-                <tr key={key} className="border-b border-line/60 last:border-0">
-                  <th scope="row" className="py-2.5 pr-3 text-left font-medium text-ink-2">{label}</th>
-                  <td className="py-2.5 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums text-ink-3">{factorValue(a, "defense", key)}</td>
-                  <td className="py-2.5 text-right tabular-nums text-ink-3">{factorValue(b, "defense", key)}</td>
+                <tr key={key} className="odd:bg-inset">
+                  <th scope="row" className="py-2.5 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
+                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
+                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
+                  <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink-3">{factorValue(a, "defense", key)}</td>
+                  <td className="py-2.5 pl-4 pr-2 text-right tabular-nums text-ink-3">{factorValue(b, "defense", key)}</td>
                 </tr>
               ))}
             </tbody>
@@ -244,25 +244,25 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
       {!unavailable && (
         <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
-            <table className="w-full min-w-[560px] border-collapse text-meta">
+            <table className="w-full max-w-2xl min-w-[560px] border-collapse text-meta">
               <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
               <thead>
                 <tr className="border-b border-line text-left text-ink-3">
-                  <th scope="col" className="py-2 pr-3 font-medium">Zone</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_a} share</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_a} FG%</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-medium">{payload.team_b} share</th>
-                  <th scope="col" className="py-2 text-right font-medium">{payload.team_b} FG%</th>
+                  <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Zone</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} share</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} FG%</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} share</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} FG%</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(row => (
-                  <tr key={row.zone} className="border-b border-line/60 last:border-0">
-                    <th scope="row" className="py-2.5 pr-3 text-left font-medium capitalize text-ink-2">{row.zone.replaceAll("-", " ")}</th>
-                    <td className="py-2.5 pr-3 text-right tabular-nums text-ink">{pct(row.a?.share)}</td>
-                    <td className="py-2.5 pr-3 text-right tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
-                    <td className="py-2.5 pr-3 text-right tabular-nums text-ink">{pct(row.b?.share)}</td>
-                    <td className="py-2.5 text-right tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
+                  <tr key={row.zone} className="odd:bg-inset">
+                    <th scope="row" className="py-2.5 pl-2 pr-3 text-left font-medium capitalize text-ink-2">{row.zone.replaceAll("-", " ")}</th>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.b?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-2 text-right tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
                   </tr>
                 ))}
               </tbody>
