@@ -141,10 +141,10 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
       const cellTone = state === "committed"
         ? "bg-surface shadow-hairline"
         : state === "current"
-          ? "bg-accent-tint ring-1 ring-accent"
+          ? "bg-surface shadow-hairline ring-1 ring-line-strong"
           : "bg-inset border border-dashed border-line-strong";
       const numberTone = state === "committed" ? "text-ink-2" : state === "current" ? "text-accent-ink" : "text-ink-3";
-      const labelTone = state === "committed" ? "text-ink-3" : state === "current" ? "font-bold text-accent-ink" : "text-ink-3";
+      const labelTone = state === "committed" ? "text-ink-3" : state === "current" ? "text-accent-ink" : "text-ink-3";
       const stateLabel = state === "committed" ? kind : state === "current" ? "Building" : "Open";
       return <div key={index} aria-current={state === "current" ? "step" : undefined} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
         <span className="flex items-baseline gap-1.5">
