@@ -56,6 +56,7 @@ const fieldClass =
   "h-8 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
 const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
+const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
 
 function PlayerHeadshot({
   id,
@@ -968,7 +969,7 @@ export default function CapSheetView({
                   {seasons.map((season) => (
                     <col
                       key={season}
-                      className={season === sheet.season ? "bg-inset" : undefined}
+                      className={season === sheet.season ? currentSeasonTint : undefined}
                     />
                   ))}
                 </colgroup>
@@ -994,13 +995,17 @@ export default function CapSheetView({
                         <span className="block text-ui font-bold leading-4 text-ink-2">
                           {season}
                         </span>
-                        <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
-                          {sheet.lines[season]?.projected
-                            ? "projected"
-                            : season === sheet.season
-                              ? "current"
-                              : ""}
-                        </span>
+                        {sheet.lines[season]?.projected ? (
+                          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+                            projected
+                          </span>
+                        ) : season === sheet.season ? (
+                          <span className="mt-0.5 block min-h-3 text-meta font-semibold leading-3 text-accent-ink">
+                            current
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -1117,7 +1122,7 @@ export default function CapSheetView({
                   {seasons.map((season) => (
                     <col
                       key={season}
-                      className={season === sheet.season ? "bg-inset" : undefined}
+                      className={season === sheet.season ? currentSeasonTint : undefined}
                     />
                   ))}
                 </colgroup>
@@ -1161,7 +1166,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? "bg-inset" : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+                            className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
                             title={
                               partial
                                 ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
@@ -1209,7 +1214,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? "bg-inset" : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
+                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
                           >
                             <span className="flex items-baseline justify-end whitespace-nowrap">
                               <span>{moneyMillions(threshold)}</span>
