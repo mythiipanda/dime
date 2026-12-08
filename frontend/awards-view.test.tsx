@@ -137,11 +137,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const runnerUpRow = playerLine.parentElement?.parentElement;
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
-    const scaleAxis = host.querySelector<HTMLElement>('[aria-label^="Projection scale from"]');
-    assert.ok(scaleAxis, "one shared projection axis headers the whole ladder");
-    assert.ok(scaleAxis.textContent?.includes("1.05") && scaleAxis.textContent?.includes("1.42"), "the shared axis carries the projection domain endpoints");
-    assert.equal((leaderRow.textContent ?? "").includes("1.05"), false, "no row bar repeats the scale annotation");
-    assert.equal(chasePack?.textContent?.includes("1.05"), false, "the scale annotation appears once above the ladder instead of repeating through the rows");
+    assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
+    assert.ok(leaderRow.textContent?.includes("1.42"), "the leader row states its exact projection");
+    assert.ok(leaderRow.textContent?.includes("+0.31"), "the leader row states its exact margin over the chase pack");
+    assert.ok(chasePack?.textContent?.includes("1.11"), "each chase row states its exact projection");
+    assert.ok(chasePack?.textContent?.includes("−0.31"), "each chase row states its exact gap to the leader");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');

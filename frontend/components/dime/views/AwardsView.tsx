@@ -190,36 +190,14 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function projectionScaleFormat(value: number): string {
-  return value.toFixed(2);
-}
-
-function ScoreValue({ score, delta, lead, large, domain }: { score: number; delta?: number; lead?: boolean; large?: boolean; domain?: readonly [number, number] }) {
+function ScoreValue({ score, delta, large }: { score: number; delta?: number; large?: boolean }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
-  const fraction = domain && domain[1] > domain[0]
-    ? Math.min(1, Math.max(0, (score - domain[0]) / (domain[1] - domain[0])))
-    : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={`${large ? "text-body" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
       {gap !== null ? (
-        <span className={`mt-1 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
-          {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)} {lead ? "lead" : "back"}
-        </span>
-      ) : null}
-      {fraction !== null ? (
-        <span aria-hidden="true" className={`relative mt-2 block w-full ${large ? "h-2" : "h-1.5"}`}>
-          <span
-            className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2"
-            style={{ backgroundColor: "color-mix(in srgb, var(--ink) 16%, transparent)" }}
-          />
-          <span
-            className={`absolute bottom-0 left-0 ${large ? "h-2" : "h-1.5"}`}
-            style={{
-              width: `${Math.max(3, fraction * 100)}%`,
-              backgroundColor: lead ? "var(--accent)" : "color-mix(in srgb, var(--ink) 58%, transparent)",
-            }}
-          />
+        <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
+          {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)}
         </span>
       ) : null}
     </div>
@@ -302,13 +280,12 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
-function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }: {
+function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
   leaderScore: number;
   leader?: boolean;
   leadGap?: number;
-  domain?: readonly [number, number];
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
@@ -325,7 +302,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-8">
-        <ScoreValue score={candidate.score} delta={delta} lead={leader} large={leader} domain={domain} />
+        <ScoreValue score={candidate.score} delta={delta} large={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
@@ -337,17 +314,6 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
 
 function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
-}
-
-function projectionDomain(candidates: Candidate[]): readonly [number, number] {
-  const scores = candidates.map((candidate) => candidate.score).filter((score) => Number.isFinite(score));
-  const maximum = Math.max(...scores);
-  const minimum = Math.min(...scores);
-  if (!Number.isFinite(maximum) || maximum <= 0) return [0, 1];
-  const spread = maximum - minimum;
-  if (spread <= 0) return [0, maximum];
-  const floor = minimum - spread * 0.2;
-  return [Math.max(0, floor), maximum];
 }
 
 function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; leader?: boolean; gap?: number | null }) {
@@ -434,7 +400,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const leader = ranked[0];
   const chase = ranked.slice(1);
   const leaderScore = leader?.score ?? 0;
-  const scoreDomain = projectionDomain(board.candidates);
   const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   const columns = evidenceColumns(board);
   return (
@@ -451,26 +416,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               ))}
             </span>
             <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:col-start-7 xl:block">Case</span>
-            <span className="min-w-0 self-end xl:col-start-8">
-              <span className="block text-right text-meta font-bold text-ink-2">Projection</span>
-              <span
-                aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
-                className="mt-1 block w-full"
-              >
-                <span className="flex w-full items-baseline justify-between whitespace-nowrap text-meta font-medium tabular-nums text-ink-2">
-                  <span>{projectionScaleFormat(scoreDomain[0])}</span>
-                  <span>{projectionScaleFormat(scoreDomain[1])}</span>
-                </span>
-                <span aria-hidden="true" className="relative mt-1 block h-2 w-full">
-                  <span
-                    className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2"
-                    style={{ backgroundColor: "color-mix(in srgb, var(--ink) 16%, transparent)" }}
-                  />
-                  <span className="absolute bottom-0 left-0 h-2 w-px bg-ink-3" />
-                  <span className="absolute bottom-0 right-0 h-2 w-px bg-ink-3" />
-                </span>
-              </span>
-            </span>
+            <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8">Projection</span>
           </div>
           <LadderRow
             candidate={leader}
@@ -478,7 +424,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             leaderScore={leaderScore}
             leader
             leadGap={leaderGap}
-            domain={scoreDomain}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -487,7 +432,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 candidate={candidate}
                 columns={columns}
                 leaderScore={leaderScore}
-                domain={scoreDomain}
               />
             ))}
           </section>
