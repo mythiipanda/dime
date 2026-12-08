@@ -19,7 +19,7 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
-import { DataBar } from "./ds/DataBar";
+import { DataBar, DataBarScale } from "./ds/DataBar";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { SyncStatus } from "./ds/SyncStatus";
@@ -116,15 +116,9 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           <span className="whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}
-        {discriminates ? <div aria-hidden="true" className="col-span-6 grid grid-cols-subgrid pt-1.5">
-          <span /><span /><span /><span />
-          <span className="relative flex justify-between text-meta tabular-nums leading-none text-ink-3">
-            <span aria-hidden="true" className="absolute inset-x-0 -top-1.5 h-px bg-line" />
-            <span aria-hidden="true" className="absolute -top-1.5 left-0 h-[3px] w-px bg-line-strong" />
-            <span aria-hidden="true" className="absolute -top-1.5 right-0 h-[3px] w-px bg-line-strong" />
-            <span>{scaleFormat(domain[0])}</span>
-            <span>{scaleFormat(hi)}</span>
-          </span>
+        {discriminates ? <div aria-hidden="true" className="col-span-6 grid grid-cols-subgrid items-end">
+          <span className="col-span-4 min-w-0 truncate pr-2 text-right text-meta leading-none text-ink-3">{seedMetric ? `${seedMetric.label}${seedMetric.unit === "per_game" ? " per game" : ""}` : ""}</span>
+          <DataBarScale domain={domain} format={scaleFormat} className="min-w-0 pb-0.5" />
           <span />
         </div> : null}
       </div>;
