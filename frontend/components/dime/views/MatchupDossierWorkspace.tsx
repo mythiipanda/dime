@@ -32,13 +32,13 @@ function initialObjectParam() {
 
 function Selector({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (value: string) => void; options: readonly string[]; disabled?: boolean }) {
   return (
-    <label className="flex min-w-[132px] flex-1 flex-col gap-1 text-meta text-ink-3 sm:flex-none">
+    <label className="flex items-center gap-1.5 text-meta text-ink-3">
       <span>{label}</span>
       <select
         value={value}
         disabled={disabled}
         onChange={event => onChange(event.target.value)}
-        className="h-9 rounded-lg border border-line bg-field px-2 text-ui text-ink outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
+        className="h-8 rounded-lg border border-line bg-field px-1.5 text-ui text-ink outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
       >
         {options.map(option => <option key={option} value={option}>{option}</option>)}
       </select>
@@ -209,25 +209,22 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
 
   return (
     <section>
-      <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
-        <div className="min-w-0">
-          <h2 className="text-body font-medium tracking-tight text-ink">Game-prep dossier</h2>
-          <p className="mt-1 max-w-xl text-meta leading-[1.5] text-ink-3">Missing sections stay empty rather than being filled with substitute numbers.</p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="text-ui font-medium text-ink-2">Game-prep dossier</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Selector label="Team A" value={payload.team_a} onChange={team_a => updatePayload({ team_a })} options={NBA_TEAM_ABBRS} disabled={loading} />
+          <Selector label="Team B" value={payload.team_b} onChange={team_b => updatePayload({ team_b })} options={NBA_TEAM_ABBRS} disabled={loading} />
+          <Selector label="Season" value={payload.season} onChange={season => updatePayload({ season })} options={SEASONS} disabled={loading} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           <Button size="sm" variant="quiet" onClick={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</Button>
-          <Button size="sm" variant="accent" onClick={askDime} disabled={!data}>Ask Dime</Button>
+          <Button size="sm" variant="quiet" onClick={askDime} disabled={!data}>Ask Dime</Button>
           <OverflowMenu label="Export and share actions">
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportPrint} disabled={!data}>Print / PDF</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportMarkdown} disabled={!data}>Markdown</OverflowMenuItem>
           </OverflowMenu>
         </div>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Selector label="Team A" value={payload.team_a} onChange={team_a => updatePayload({ team_a })} options={NBA_TEAM_ABBRS} disabled={loading} />
-        <Selector label="Team B" value={payload.team_b} onChange={team_b => updatePayload({ team_b })} options={NBA_TEAM_ABBRS} disabled={loading} />
-        <Selector label="Season" value={payload.season} onChange={season => updatePayload({ season })} options={SEASONS} disabled={loading} />
       </div>
       {!validPair && <DataState tone="absent" label="Choose two different teams." detail="A team cannot be scouted against itself." />}
       {saveState === "error" && <DataState tone="error" label="The workspace could not be saved." detail="The matchup remains visible, but no durable object was updated." />}
