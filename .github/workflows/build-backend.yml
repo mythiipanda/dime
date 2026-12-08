@@ -229,7 +229,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install the warehouse fixture dependency
-        run: python -m pip install duckdb -q
+        run: python -m pip install -q $(grep '^duckdb' backend/requirements.txt)
       - name: Generate the disposable container-proof warehouse
         run: python scripts/build_runtime_proof_warehouse.py --replace
         working-directory: backend
