@@ -81,6 +81,12 @@ const draftWorkspaceCss = `
   min-height: max-content;
   position: relative;
 }
+.draft-workspace h1,
+.draft-workspace h2,
+.draft-workspace h3,
+.draft-workspace .font-head {
+  word-spacing: 0.1em;
+}
 .draft-board-tiers div[aria-label$="prospect board"] {
   max-height: none;
   overflow: visible;
