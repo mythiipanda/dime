@@ -133,30 +133,34 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
   const deltaText = leaderAbbr && delta >= 0.05 ? `${leaderAbbr} by ${deltaValue}${r.deltaUnit === "pp" ? " pp" : ""}` : "even";
 
-  const marker = (pos: number, label: string, value: number, lane: "above" | "below") => (
-    <span
-      key={label}
-      role="meter"
-      aria-label={label}
-      aria-valuemin={r.domain[0]}
-      aria-valuemax={r.domain[1]}
-      aria-valuenow={value}
-      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 border-ink-2 bg-surface ${lane === "above" ? "top-0" : "bottom-0"}`}
-      style={{ left: `${pos}%` }}
-    >
-      <span aria-hidden className="size-1.5 rounded-full bg-ink-2" />
-    </span>
-  );
-  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
-    <span
-      className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${
-        side === "left" ? "flex-row-reverse" : ""
-      }`}
-    >
-      <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
-      <span className="text-meta font-bold leading-none text-ink-3">{abbr}</span>
-    </span>
-  );
+  const marker = (pos: number, label: string, value: number, lane: "above" | "below", abbr: string) => {
+    const color = surfaceTeamColor(abbr) ?? "var(--ink-2)";
+    return (
+      <span
+        key={label}
+        role="meter"
+        aria-label={label}
+        aria-valuemin={r.domain[0]}
+        aria-valuemax={r.domain[1]}
+        aria-valuenow={value}
+        className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 border-surface ${lane === "above" ? "top-0" : "bottom-0"}`}
+        style={{ left: `${pos}%`, backgroundColor: color }}
+      />
+    );
+  };
+  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => {
+    const color = surfaceTeamColor(abbr);
+    return (
+      <span
+        className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${
+          side === "left" ? "flex-row-reverse" : ""
+        }`}
+      >
+        <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
+        <span className="text-meta font-bold leading-none text-ink-3" style={color ? { color: `color-mix(in oklab, ${color} 72%, var(--ink))` } : undefined}>{abbr}</span>
+      </span>
+    );
+  };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[160px_minmax(0,1fr)]">
@@ -187,8 +191,8 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
                   style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                 />
               )}
-              {marker(awayPos, `${aName} ${r.label}`, r.away, "above")}
-              {marker(homePos, `${bName} ${r.label}`, r.home, "below")}
+              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", aName)}
+              {marker(homePos, `${bName} ${r.label}`, r.home, "below", bName)}
             </div>
             <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
               <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
@@ -339,6 +343,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5">
         <div className="order-1 min-w-0">
           <div className="flex items-center gap-2">
+            <TeamDot abbr={game.away.abbr} />
             <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
@@ -374,6 +379,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-2 min-w-0 text-right sm:order-3">
           <div className="flex items-center justify-end gap-2">
             <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
+            <TeamDot abbr={game.home.abbr} />
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
