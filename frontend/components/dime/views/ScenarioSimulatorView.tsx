@@ -125,15 +125,23 @@ function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount:
   return <div className="grid grid-cols-3 gap-1.5" role="img" aria-label={`Sequence ${unitCount} of 3 transactions`}>
     {[0, 1, 2].map(index => {
       const unit = units[index];
-      const isNext = index === unitCount && unitCount < 3;
+      const isCurrent = index === unitCount && unitCount < 3;
       const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
       const name = unit?.[0]?.player?.split(" ").pop() ?? null;
       const extra = unit && unit.length > 1 ? ` +${unit.length - 1}` : "";
-      const cellTone = unit ? "bg-surface shadow-hairline" : "bg-inset";
-      return <div key={index} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
+      const state = unit ? "committed" : isCurrent ? "current" : "open";
+      const cellTone = state === "committed"
+        ? "bg-surface shadow-hairline"
+        : state === "current"
+          ? "bg-accent-tint ring-1 ring-accent"
+          : "bg-inset border border-dashed border-line-strong";
+      const numberTone = state === "committed" ? "text-ink-2" : state === "current" ? "text-accent-ink" : "text-ink-3";
+      const labelTone = state === "committed" ? "text-ink-3" : state === "current" ? "font-bold text-accent-ink" : "text-ink-3";
+      const stateLabel = state === "committed" ? kind : state === "current" ? "Building" : "Open";
+      return <div key={index} aria-current={state === "current" ? "step" : undefined} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
         <span className="flex items-baseline gap-1.5">
-          <span className={`shrink-0 text-meta font-bold tabular-nums ${unit ? "text-ink-2" : "text-ink-3"}`}>{index + 1}</span>
-          <span className={`text-meta font-semibold uppercase tracking-wide ${unit ? "text-ink-3" : isNext ? "text-ink-2" : "text-ink-3"}`}>{unit ? kind : isNext ? "Next" : "Open"}</span>
+          <span className={`shrink-0 text-meta font-bold tabular-nums ${numberTone}`}>{index + 1}</span>
+          <span className={`text-meta font-semibold uppercase tracking-wide ${labelTone}`}>{stateLabel}</span>
         </span>
         {unit ? <span className="text-ui font-semibold leading-tight text-ink">{name ?? ""}{extra}</span> : null}
       </div>;
