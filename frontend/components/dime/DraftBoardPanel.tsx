@@ -320,7 +320,9 @@ export function DraftBoardPanel({
               <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
               <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
             </span>
-          ) : null}
+          ) : (
+            <span className="text-meta text-ink-3">Select 2-4 prospects to compare</span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
@@ -334,9 +336,11 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-8 bg-inset px-2 py-1 font-normal">
-                <span className="sr-only">Compare</span>
-                {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
+              <EvidenceTh scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-inset px-2 py-1 font-normal">
+                <span className="inline-flex min-h-11 items-center gap-1.5 md:min-h-6">
+                  Compare
+                  {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
+                </span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;

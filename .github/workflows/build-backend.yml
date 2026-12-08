@@ -1,5 +1,7 @@
 name: build-backend
 on:
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       image_tag:
@@ -131,36 +133,50 @@ jobs:
         run: npm run build
         working-directory: frontend
   browser-smoke:
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true')
     needs: [changes]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      DIME_BROWSER_WORKERS: "4"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-      - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-        working-directory: frontend
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
+          node-version: "22.19.0"
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v5
         with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps --only-shell chromium
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - uses: ./.github/actions/fetch-warehouse
+        if: github.event_name == 'schedule'
+        with:
+          hf_token: ${{ secrets.HF_TOKEN }}
+      - name: Install backend, analyst, and frontend dependencies
+        run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & (cd frontend && bun install --frozen-lockfile) & wait
+      - name: Install the Chromium browser runtime
+        run: npx playwright install --with-deps chromium
         working-directory: frontend
-      - name: Run the provider-free replay browser smoke
-        run: npm run test:browser:replay
+      - name: Run provider-free browser smoke
+        if: github.event_name != 'schedule'
+        run: npm run test:browser:smoke
         working-directory: frontend
-      - name: Upload replay browser artifacts
+      - name: Run provider-free browser regression
+        if: github.event_name == 'schedule'
+        run: npm run test:browser:regression
+        working-directory: frontend
+      - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-replay-smoke
-          path: frontend/e2e/artifacts/replay-ci
+          name: browser-proof-${{ github.sha }}
+          path: frontend/e2e/artifacts
           if-no-files-found: ignore
+          retention-days: 7
   analyst:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.analyst == 'true'
     needs: [changes]
@@ -203,15 +219,47 @@ jobs:
             exit 1
           fi
   container-smoke:
-    if: github.event_name == 'pull_request' && needs.changes.outputs.container == 'true'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.container == 'true')
     needs: [changes]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Build the analyst packaging stage without publishing
-        run: docker build --target analyst-deps --progress=plain -t dime-backend-analyst-smoke:${{ github.sha }} .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the warehouse fixture dependency
+        run: python -m pip install -q $(grep '^duckdb' backend/requirements.txt)
+      - name: Generate the disposable container-proof warehouse
+        run: python scripts/build_runtime_proof_warehouse.py --replace
         working-directory: backend
+      - name: Build the full backend image without publishing
+        run: docker build --progress=plain -t dime-backend-runtime-proof:${{ github.sha }} .
+        working-directory: backend
+      - name: Boot the Node 22 container and probe health and validation
+        run: |
+          set -euo pipefail
+          container=$(docker run -d -p 127.0.0.1:18000:8000 dime-backend-runtime-proof:${{ github.sha }})
+          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          healthy=0
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:18000/api/health >/dev/null 2>&1; then
+              healthy=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$healthy" != 1 ]; then
+            docker logs "$container" >&2 || true
+            exit 1
+          fi
+          status=$(curl -sS -o "$RUNNER_TEMP/validation-response.json" -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:18000/api/sql/rerun)
+          if [ "$status" != 422 ]; then
+            cat "$RUNNER_TEMP/validation-response.json" >&2 || true
+            docker logs "$container" >&2 || true
+            exit 1
+          fi
   build:
     if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') }}
     needs: [changes, test, analyst]

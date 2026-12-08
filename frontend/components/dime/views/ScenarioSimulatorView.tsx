@@ -340,14 +340,13 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const redCount = checks.filter(check => check.tone === "red").length;
   const orangeCount = checks.filter(check => check.tone === "orange").length;
   const neutralCount = checks.length - redCount - orangeCount;
-  const counts: { count: number; label: string; dot: string }[] = [];
-  if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", dot: "bg-red" });
-  if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", dot: "bg-orange" });
-  if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", dot: "bg-ink-3" });
-  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="col-span-2 grid grid-cols-subgrid items-baseline gap-x-2.5 py-1.5">
-    <span className={`whitespace-nowrap text-meta font-bold uppercase tracking-wide ${check.alert ? "text-red" : "text-ink-3"}`}>
-      {check.label}
-    </span>
+  const counts: { count: number; label: string; numeralTone: string }[] = [];
+  if (redCount) counts.push({ count: redCount, label: redCount === 1 ? "violation" : "violations", numeralTone: "text-red" });
+  if (orangeCount) counts.push({ count: orangeCount, label: orangeCount === 1 ? "restriction" : "restrictions", numeralTone: "text-orange" });
+  if (neutralCount) counts.push({ count: neutralCount, label: neutralCount === 1 ? "note" : "notes", numeralTone: "text-ink-2" });
+  const checkDot = (check: ValidationCheckRow) => check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3";
+  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="flex gap-2 py-1.5">
+    <span aria-hidden="true" className={`mt-[5px] size-1.5 shrink-0 rounded-full ${checkDot(check)}`} />
     <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
   </li>;
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
@@ -368,21 +367,19 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
     </div>}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {checks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
-        <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-          {counts.map(entry => <span key={entry.label} className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold text-ink-2">
-            <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${entry.dot}`} />
-            <span className="tabular-nums">{entry.count}</span> {entry.label}
-          </span>)}
-        </span>
+        {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className={`font-head text-ui font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
+          <span className="text-meta font-semibold text-ink-2">{entry.label}</span>
+        </span>)}
       </div>
-      <ul className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-y border-line-soft">
+      <ul className="mt-2 divide-y divide-line-soft border-y border-line-soft">
         {visibleChecks.map(checkRow)}
       </ul>
       {overflowChecks.length ? <details>
         <summary className="cursor-pointer list-none py-1.5 text-meta font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">Show {overflowChecks.length} more</summary>
-        <ul className="grid grid-cols-[auto_minmax(0,1fr)] divide-y divide-line-soft border-y border-line-soft">
+        <ul className="divide-y divide-line-soft border-y border-line-soft">
           {overflowChecks.map(checkRow)}
         </ul>
       </details> : null}
