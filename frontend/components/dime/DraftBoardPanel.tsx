@@ -412,10 +412,10 @@ export function DraftBoardPanel({
       <div className="overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
-          <thead className="bg-inset text-meta text-ink-3">
+        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
+          <thead className="bg-inset text-meta text-ink-2">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-inset px-2 py-1 font-normal">
+              <EvidenceTh scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-inset px-2 py-1 font-semibold">
                 <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6">Compare</span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
@@ -423,7 +423,7 @@ export function DraftBoardPanel({
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
-                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-normal ${hidden}`}>
+                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-semibold ${hidden}`}>
                     <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
                       {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                       {label}
