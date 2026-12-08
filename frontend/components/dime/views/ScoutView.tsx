@@ -374,7 +374,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
                   </span>
                 </td>
-                <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
+                <td className={cn(tableCell, "text-right tabular-nums", diff != null && diff > 0 ? "text-green" : diff != null && diff < 0 ? "text-red" : "text-ink")}>{diff == null ? "-" : formatSigned(diff)}</td>
               </tr>
             );
           })}
@@ -414,7 +414,7 @@ function lineupTable(lineups: LineupRow[]) {
             <tr key={`${lineup.group}-${index}`}>
               <th scope="row" className={cn(tableCell, "max-w-0 font-normal leading-5 text-ink")}>{lineup.group}</th>
               <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-              <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+              <td className={cn(tableCell, "whitespace-nowrap text-right tabular-nums", lineup.plus_minus > 0 ? "text-green" : lineup.plus_minus < 0 ? "text-red" : "text-ink")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
               <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
               {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
             </tr>
