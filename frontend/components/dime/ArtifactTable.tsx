@@ -284,8 +284,8 @@ export default function ArtifactTable<T extends (string | number | null | number
 .artifact-table-region::-webkit-scrollbar { width: 12px; height: 12px; }
 .artifact-table-region::-webkit-scrollbar-thumb { background: var(--ink-3); border: 3px solid transparent; border-radius: var(--radius-control); background-clip: padding-box; }
 .artifact-table-region::-webkit-scrollbar-thumb:hover { background: var(--ink-2); border: 3px solid transparent; background-clip: padding-box; }`}</style>
-    {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-      <p id={hintId} className="text-meta text-ink-2">Scroll for all columns</p>
+    {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2">
+      <p id={hintId} className="sr-only">Scroll for all columns</p>
       <div className="flex gap-1">
         <Button size="icon" variant="quiet" aria-label="Scroll table left" disabled={!scroll.left} onClick={() => scrollColumns(-1)}><ArrowLeft size={14} aria-hidden="true" /></Button>
         <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
@@ -306,7 +306,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
     }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="min-w-full text-ui">
+    <table className="w-auto text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
@@ -339,7 +339,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 key={c.key}
                 className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}
                 style={{
-                  overflowWrap: "break-word", minWidth: 64, maxWidth: 260,
+                  overflowWrap: "break-word", minWidth: c.numeric || isIdKey(c.key) || isOrdinalColumn(c) ? 44 : 64, maxWidth: 260,
                 }}
               >
                 <span className={i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? "font-semibold" : ""}>{cell(row, i)}</span>
