@@ -126,6 +126,69 @@ function hexPoints(cx: number, cy: number, r: number) {
   }).join(" ");
 }
 
+type LabelBox = { x0: number; y0: number; x1: number; y1: number };
+
+function boxesOverlap(a: LabelBox, b: LabelBox, pad: number) {
+  return a.x0 - pad < b.x1 && a.x1 + pad > b.x0 && a.y0 - pad < b.y1 && a.y1 + pad > b.y0;
+}
+
+function measureLabel(text: string, fontSize: number) {
+  return text.length * fontSize * 0.62;
+}
+
+function centeredBox(cx: number, cy: number, width: number, fontSize: number): LabelBox {
+  return { x0: cx - width / 2, y0: cy - fontSize * 0.75, x1: cx + width / 2, y1: cy + fontSize * 0.25 };
+}
+
+type ZoneLabelPlan = {
+  pct?: { x: number; y: number; anchor: "middle" | "start" | "end" };
+  code?: { x: number; y: number };
+  delta?: { x: number; y: number };
+};
+
+function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, ZoneLabelPlan> {
+  const plans = new Map<number, ZoneLabelPlan>();
+  const placed: LabelBox[] = [];
+  const fontSize = 12;
+  const claim = (box: LabelBox) => {
+    if (placed.some(other => boxesOverlap(box, other, 4))) return false;
+    placed.push(box);
+    return true;
+  };
+  const order = zones.map((z, index) => ({ z, index })).sort((a, b) => b.z.r - a.z.r);
+  for (const { z, index } of order) {
+    const plan: ZoneLabelPlan = {};
+    const pctText = formatPct(z.pct);
+    const pctWidth = measureLabel(pctText, fontSize);
+    const interiorWidth = 1.6 * z.r - 6;
+    const inside = interiorWidth >= pctWidth && z.r >= 15;
+    if (inside) {
+      const box = centeredBox(z.cx, z.cy + 4, pctWidth, fontSize);
+      if (claim(box)) plan.pct = { x: z.cx, y: z.cy + 4, anchor: "middle" };
+    }
+    if (inside && z.r >= 22) {
+      const code = zoneCode(z);
+      const codeWidth = measureLabel(code, fontSize);
+      if (interiorWidth >= codeWidth) {
+        const y = z.cy - z.r * 0.42;
+        const box = centeredBox(z.cx, y, codeWidth, fontSize);
+        if (claim(box)) plan.code = { x: z.cx, y };
+      }
+    }
+    if (typeof z.delta === "number") {
+      const deltaTextValue = signedDelta(z.delta);
+      const deltaWidth = measureLabel(deltaTextValue, fontSize);
+      const y = z.cy + z.r + 13;
+      if (y + fontSize * 0.25 <= 466) {
+        const box = centeredBox(z.cx, y, deltaWidth, fontSize);
+        if (claim(box)) plan.delta = { x: z.cx, y };
+      }
+    }
+    plans.set(index, plan);
+  }
+  return plans;
+}
+
 function efficiencyFill(delta: number | null | undefined) {
   if (typeof delta !== "number") return "var(--ink)";
   const intensity = Math.round(Math.min(1, Math.abs(delta) / 8) * 100);
@@ -196,6 +259,8 @@ export default function ArtifactShotChart({
   const smallSampleExcluded = visible.some((z) => typeof z.delta === "number" && z.att < 10);
   const best = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? -Infinity) > (winner.delta ?? -Infinity) ? z : winner, reliable[0]) : null;
   const worst = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? Infinity) < (winner.delta ?? Infinity) ? z : winner, reliable[0]) : null;
+  const zoneRadii = new Map(visible.map(z => [z, 13 + Math.sqrt(z.att / maxAtt) * 16]));
+  const labelPlans = planZoneLabels(visible.map(z => ({ ...z, r: zoneRadii.get(z) ?? 13 })));
 
   return (
     <div className="px-3 py-2">
@@ -214,8 +279,8 @@ export default function ArtifactShotChart({
         <Court />
         {visible.map((z, i) => {
           const originalIndex = mapped.indexOf(z);
-          const volume = Math.sqrt(z.att / maxAtt);
-          const r = 13 + volume * 16;
+          const r = zoneRadii.get(z) ?? 13;
+          const plan = labelPlans.get(i);
           const fill = efficiencyFill(z.delta);
           const dimmed = hovered !== null && hovered !== i;
           const smallSample = z.att < 10;
@@ -238,21 +303,18 @@ export default function ArtifactShotChart({
                 strokeDasharray={smallSample ? "3 3" : undefined}
                 strokeLinejoin="round"
               />
-              {r >= 19 && (
-                <text x={z.cx} y={z.cy - r * 0.42} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+              {plan?.code && (
+                <text x={plan.code.x} y={plan.code.y} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {zoneCode(z)}
                 </text>
               )}
-              <text x={r >= 15 ? z.cx : z.cx + r + 5} y={r >= 15 ? z.cy + 4 : z.cy + 4} textAnchor={r >= 15 ? "middle" : "start"} fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
-                {formatPct(z.pct)}
-              </text>
-              {r >= 23 && (
-                <text x={z.cx} y={z.cy + r * 0.5} textAnchor="middle" fontSize={12} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
-                  {z.att}
+              {plan?.pct && (
+                <text x={plan.pct.x} y={plan.pct.y} textAnchor={plan.pct.anchor} fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+                  {formatPct(z.pct)}
                 </text>
               )}
-              {typeof z.delta === "number" && (
-                <text x={z.cx} y={z.cy + r + 13} textAnchor="middle" fontSize={12} fontWeight={Math.abs(z.delta) >= 2 ? 700 : 400} fill={Math.abs(z.delta) >= 2 ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+              {plan?.delta && typeof z.delta === "number" && (
+                <text x={plan.delta.x} y={plan.delta.y} textAnchor="middle" fontSize={12} fontWeight={Math.abs(z.delta) >= 2 ? 700 : 400} fill={Math.abs(z.delta) >= 2 ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {signedDelta(z.delta)}
                 </text>
               )}
