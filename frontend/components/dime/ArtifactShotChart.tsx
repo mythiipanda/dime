@@ -139,12 +139,48 @@ function HexSwatch({ size, fill }: { size: number; fill: string }) {
   </svg>;
 }
 
+export function shotZoneName(zone: ShotZone, index = 0) {
+  const mappedZone = { ...zone, cx: 0, cy: 0, family: zoneFamily(zone), side: zoneSide(zone) };
+  return zoneName(mappedZone, index);
+}
+
+export function ShotChartLegend() {
+  return (
+    <div className="space-y-2 text-meta text-ink-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>FG% vs league average</span>
+        <span className="flex items-end gap-1" aria-hidden>
+          <HexSwatch size={7} fill="var(--ink-3)" />
+          <HexSwatch size={11} fill="color-mix(in oklch, var(--ink) 55%, var(--ink-3))" />
+          <HexSwatch size={15} fill="var(--ink)" />
+        </span>
+        <span>hex weight is distance from average; the printed sign is direction</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="flex items-center gap-2">
+          <span className="flex items-end gap-1" aria-hidden>
+            <HexSwatch size={7} fill="var(--ink-3)" />
+            <HexSwatch size={11} fill="var(--ink-3)" />
+            <HexSwatch size={15} fill="var(--ink-3)" />
+          </span>
+          Hex area is attempt volume
+        </span>
+        <span>Hexes are region aggregates at mean shot locations</span>
+      </div>
+    </div>
+  );
+}
+
 export default function ArtifactShotChart({
   zones,
   footnote,
+  hideLegend,
+  hideTable,
 }: {
   zones: ShotZone[];
   footnote?: string;
+  hideLegend?: boolean;
+  hideTable?: boolean;
 }) {
   const [family, setFamily] = useState<ZoneFamily | "all">("all");
   const [hovered, setHovered] = useState<number | null>(null);
@@ -229,29 +265,8 @@ export default function ArtifactShotChart({
           Highest league delta{smallSampleExcluded ? " (10+ attempts)" : ""}: {zoneName(best, mapped.indexOf(best))} {signedDelta(best.delta ?? 0)} pp. Lowest: {zoneName(worst, mapped.indexOf(worst))} {signedDelta(worst.delta ?? 0)} pp.
         </p>
       )}
-      <div className="mt-3 space-y-2 text-meta text-ink-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>FG% vs league average</span>
-          <span className="flex items-end gap-1" aria-hidden>
-            <HexSwatch size={7} fill="var(--ink-3)" />
-            <HexSwatch size={11} fill="color-mix(in oklch, var(--ink) 55%, var(--ink-3))" />
-            <HexSwatch size={15} fill="var(--ink)" />
-          </span>
-          <span>hex weight is distance from average; the printed sign is direction</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="flex items-center gap-2">
-            <span className="flex items-end gap-1" aria-hidden>
-              <HexSwatch size={7} fill="var(--ink-3)" />
-              <HexSwatch size={11} fill="var(--ink-3)" />
-              <HexSwatch size={15} fill="var(--ink-3)" />
-            </span>
-            Hex area is attempt volume
-          </span>
-          <span>Hexes are region aggregates at mean shot locations</span>
-        </div>
-      </div>
-      <div className="mt-3 overflow-x-auto" role="region" aria-label="Shot zone data" tabIndex={0}>
+      {!hideLegend && <div className="mt-3"><ShotChartLegend /></div>}
+      {!hideTable && <div className="mt-3 overflow-x-auto" role="region" aria-label="Shot zone data" tabIndex={0}>
         <table className="w-full min-w-[540px] whitespace-nowrap text-meta">
           <caption className="sr-only">Shot zone accuracy, volume share and league comparison</caption>
           <thead>
@@ -282,7 +297,7 @@ export default function ArtifactShotChart({
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
       {footnote && <EvidenceFootnote text={footnote} />}
     </div>
   );
