@@ -16,8 +16,10 @@ function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: s
   </button>;
 }
 
-export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
+export function SampleSection({ detail, season, onSeasonChange, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
   detail: TableDetail;
+  season: string;
+  onSeasonChange: (season: string) => void;
   schemaDisclosure: ReactNode;
   sampleColumns: WarehouseColumn[];
   gridColumns: WarehouseColumn[];
@@ -50,6 +52,7 @@ export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise,
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {sampleColumns.length} columns</span>{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2">
+        {detail.seasons.length ? <label className="flex h-8 items-center gap-2 whitespace-nowrap text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui font-medium normal-case tracking-normal text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
         {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>
           <PopoverTrigger asChild><Button variant="quiet" size="sm">Columns <ChevronDown aria-hidden="true" width={12} height={12} className="text-ink-3" /></Button></PopoverTrigger>
           <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-44 gap-1 p-1.5" aria-label="Column display options">
