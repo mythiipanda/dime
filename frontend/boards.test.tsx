@@ -276,14 +276,16 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
   });
 }
 
-test("column sorting is reflected in semantic headers and row order", async () => {
+test("column sorting and the permanent linear column-range scale are reflected in the table", async () => {
   const m = await mount();
   try {
     await click(templateButton(m.host, "Scoring guards"));
     const saved = listBoards()[0];
     saved.cells["201939"].ppg.value = 20; saved.cells["203999"].ppg.value = 30;
     saveBoard(saved);
-    const { BoardsTable } = await import("./components/BoardsTable");
+    const { BoardsTable, boardColumnScale } = await import("./components/BoardsTable");
+    assert.deepEqual(boardColumnScale(saved, "ppg"), [20, 30]);
+    assert.equal(boardColumnScale(saved, "ts_pct"), null);
     const { sortByColumn } = await import("./lib/boards");
     function Grid() {
       const [board, setBoard] = useState(saved);
@@ -294,6 +296,8 @@ test("column sorting is reflected in semantic headers and row order", async () =
     await click(button(m.host, "Points"));
     assert.match(m.host.querySelector("tbody tr")!.textContent!, /Nikola Jokić/);
     assert.equal(m.host.querySelector('[aria-sort="descending"]')?.textContent?.includes("Points"), true);
+    assert.match(m.host.querySelector('[aria-sort="descending"]')!.textContent!, /20\.0/);
+    assert.match(m.host.querySelector('[aria-sort="descending"]')!.textContent!, /30\.0/);
   } finally { await m.cleanup(); }
 });
 
