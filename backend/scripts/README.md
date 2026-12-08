@@ -15,3 +15,15 @@ Tool schema inputs regenerate `backend/tests/tool_schema_golden.json` through `b
 
 Lane coordination, review state, and merge authorization stay outside this
 mechanical gate.
+
+`frontier_trace_report.py` analyzes archived drill SSE/meta traces and compressed DAB history without contacting a provider. From the repository root:
+
+```bash
+python backend/scripts/frontier_trace_report.py \
+  --drill-root /path/to/rc-drill \
+  --drill-battery /path/to/rc-drill/rc-drill.json \
+  --dab-history /path/to/dab-v1/history \
+  --out frontier-report.json
+```
+
+The report separates completion, exact-outcome correctness, cumulative token cost, wall-time dispersion and infrastructure-quarantined benchmark rows for cost-to-outcome routing analysis. See the [cost-to-outcome frontier analysis](../../COST-TO-OUTCOME-FRONTIER.md) for the measured routing decision.
