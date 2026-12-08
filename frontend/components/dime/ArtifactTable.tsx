@@ -248,7 +248,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       return (
         <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/?tab=history&player=${encodeURIComponent(text)}`}>
           <span className="inline-flex items-center gap-2">
-            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded-[4px] object-cover object-top" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : null}
+            {shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded object-cover object-top" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : null}
             <span>{text}</span>
           </span>
         </a>

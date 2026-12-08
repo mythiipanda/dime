@@ -38,7 +38,7 @@ function Selector({ label, value, onChange, options, disabled }: { label: string
         value={value}
         disabled={disabled}
         onChange={event => onChange(event.target.value)}
-        className="h-9 rounded-[7px] border border-line bg-field px-2 text-ui text-ink outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
+        className="h-9 rounded-lg border border-line bg-field px-2 text-ui text-ink outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
       >
         {options.map(option => <option key={option} value={option}>{option}</option>)}
       </select>
@@ -249,7 +249,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       )}
       <div className="mt-4">
         {loading ? (
-          <div className="rounded-[10px] border border-line p-6 text-ui text-ink-3">Loading warehouse matchup dossier…</div>
+          <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading warehouse matchup dossier…</div>
         ) : error && !data ? (
           <DataState tone="error" label="This matchup dossier cannot be loaded right now." detail={error} />
         ) : data ? (

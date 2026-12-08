@@ -55,7 +55,7 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span
-        className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-surface-2"
+        className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded bg-surface-2"
         style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
         aria-hidden="true"
       >
@@ -458,21 +458,21 @@ export default function PlannerView() {
       {loading && (
         <div className="mt-4" role="status" aria-label={`Projecting ${team} across four seasons`}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[108px] rounded-[10px]" />)}
+            {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[108px] rounded-control" />)}
           </div>
-          <Skeleton className="mt-6 h-[360px] rounded-[10px]" />
+          <Skeleton className="mt-6 h-[360px] rounded-control" />
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Skeleton className="h-[150px] rounded-[10px]" />
-            <Skeleton className="h-[150px] rounded-[10px]" />
+            <Skeleton className="h-[150px] rounded-control" />
+            <Skeleton className="h-[150px] rounded-control" />
           </div>
         </div>
       )}
 
       {failed && !loading && (
-        <div role="alert" className="mt-8 rounded-[10px] bg-surface p-6 shadow-hairline">
+        <div role="alert" className="mt-8 rounded-control bg-surface p-6 shadow-hairline">
           <h2 className="text-body font-bold text-ink">The projection didn&apos;t complete</h2>
           <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year projection is temporarily unavailable. No estimated figures are shown in its place.</p>
-          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-[7px] border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
+          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-lg border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
             Try again
           </button>
         </div>
@@ -481,13 +481,13 @@ export default function PlannerView() {
       {projection && grid && !loading && (
         <>
           {syncFailed && (
-            <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
+            <div className="mt-4 rounded-control border border-red/30 bg-surface px-4 py-3">
               <p className="text-ui text-red">The moves below didn&apos;t save. They project here but won&apos;t survive reload or reach the cap sheet. Remove and re-add the last move to try again.</p>
             </div>
           )}
 
           {projection.errors.length > 0 && (
-            <div className="mt-4 rounded-[10px] border border-red/30 bg-surface px-4 py-3">
+            <div className="mt-4 rounded-control border border-red/30 bg-surface px-4 py-3">
               {projection.errors.map((error, i) => (
                 <p key={i} className="text-ui text-red">
                   Move {error.move}: {error.error}
@@ -496,7 +496,7 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-4 rounded-[10px] bg-surface px-4 py-3 shadow-hairline">
+          <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
             <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
               {coveredSeasons.map((block, index) => (
                 <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
@@ -543,12 +543,12 @@ export default function PlannerView() {
             </QuietDetails>
           )}
 
-          <div className="mt-4 overflow-hidden rounded-[10px] bg-surface shadow-hairline">
+          <div className="mt-4 overflow-hidden rounded-control bg-surface shadow-hairline">
             <div
               role="region"
               aria-label="Cap planner payroll projection"
               tabIndex={0}
-              className="overflow-x-auto rounded-[10px] [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+              className="overflow-x-auto rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             >
               <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
                 <thead>
@@ -656,13 +656,13 @@ export default function PlannerView() {
           )}
 
           {moves.length > 0 && (
-            <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
+            <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Scenario moves · {moves.length}</h2>
               <div className="mt-2 space-y-1.5">
                 <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={applyMoves} reorderable={editing} numbered />
               </div>
               {editing && (share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
-                <button type="button" className="mt-3 h-7 rounded-[7px] border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
+                <button type="button" className="mt-3 h-7 rounded-lg border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
                   {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
                 </button>
               )}
@@ -687,7 +687,7 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
+          <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">Exceptions</h2>
             <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full border-collapse text-ui">
@@ -731,7 +731,7 @@ export default function PlannerView() {
           </div>
 
           {editing && projection.seasons.some((block) => (block.cap_hold_details ?? []).length > 0) && (
-            <div className="mt-4 rounded-[10px] bg-surface p-4 shadow-hairline">
+            <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Cap holds</h2>
               <div className="mt-2 space-y-2">
                 {projection.seasons
@@ -781,7 +781,7 @@ export default function PlannerView() {
           )}
 
           {projection.seasons.some((block) => (block.effects ?? []).length > 0) && (
-            <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline">
+            <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Scenario effects by season</h2>
               <div className="mt-3 space-y-3">
                 {projection.seasons

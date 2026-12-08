@@ -30,13 +30,13 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
             </span>
           </div>
           {section.kind === "pin" ? (
-            <div className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline">
+            <div className="mt-3 rounded-control bg-surface p-4 shadow-hairline">
               <p className="text-ui font-bold text-ink">{section.captured ? section.captured.title : pinTitles[index] ?? "Shared object"}</p>
               {section.captured && (
                 <p className="mt-1 text-meta leading-[1.5] text-ink-3">Frozen capture from {new Date(section.captured.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. The original belongs to the author, so this section always shows what you evaluated.</p>
               )}
               <input
-                className="mt-2 w-full rounded-[7px] border border-line bg-field px-2.5 py-1.5 text-meta text-ink-2"
+                className="mt-2 w-full rounded-lg border border-line bg-field px-2.5 py-1.5 text-meta text-ink-2"
                 placeholder="A note the recipient reads with this section"
                 maxLength={280}
                 value={section.note ?? ""}
@@ -56,7 +56,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
                 onChange={(event) => commit({ ...payload, sections: updateTextSection(sections, index, { heading: event.target.value }) })}
               />
               <textarea
-                className="w-full resize-y rounded-[7px] border border-line-soft bg-transparent px-2.5 py-1.5 text-[13px] leading-[19px] text-ink-2 outline-none placeholder:text-ink-3 focus-visible:border-line"
+                className="w-full resize-y rounded-lg border border-line-soft bg-transparent px-2.5 py-1.5 text-ui leading-[19px] text-ink-2 outline-none placeholder:text-ink-3 focus-visible:border-line"
                 rows={3}
                 maxLength={4000}
                 placeholder="Narrative the recipient reads as prose."
