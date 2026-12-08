@@ -12,15 +12,6 @@ function BestMarker() {
   return <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 rounded-none bg-accent" />;
 }
 
-function formatScaleValue(value: number, presentation?: BoardPresentation): string {
-  if (presentation?.format === "currency") return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(value);
-  return formatBoardValue(value, presentation);
-}
-
-function ScaleRange({ min, max, presentation }: { min: number; max: number; presentation?: BoardPresentation }) {
-  return <span aria-hidden="true" className="relative mt-1 flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3"><span className="absolute inset-x-0 top-0 h-px bg-line-strong" /><span className="absolute left-0 top-0 h-1 w-px bg-ink-3" /><span className="absolute left-1/2 top-0 h-1 w-px -translate-x-1/2 bg-ink-3" /><span className="absolute right-0 top-0 h-1 w-px bg-ink-3" /><span className="shrink-0">{formatScaleValue(min, presentation)}</span><span className="shrink-0">{formatScaleValue(max, presentation)}</span></span>;
-}
-
 function PlayerHeadshot({ id }: { id: number }) {
   const [failed, setFailed] = useState(false);
   const shot = playerHeadshotUrl(id);
@@ -80,14 +71,6 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   readOnly?: boolean;
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
-  const domains = Object.fromEntries(board.columns.map(({ metric_id }) => {
-    let min = Infinity, max = -Infinity;
-    for (const row of board.rows) {
-      const value = board.cells[row.player_id]?.[metric_id]?.value;
-      if (value != null && Number.isFinite(value)) { if (value < min) min = value; if (value > max) max = value; }
-    }
-    return [metric_id, min <= max ? { min, max } : null];
-  }));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
   const detailRef = useRef<HTMLElement | null>(null);
@@ -104,8 +87,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          const domain = domains[metric_id];
-          const rangePresentation = metric ? metricPresentation(metric) : presentation;
+          const unitLabel = unit !== "pct" ? unit === "usd" ? "USD" : unit === "per_game" ? "Per game" : unit || "Unit not declared" : "";
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-center justify-end gap-0.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
@@ -114,8 +96,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
-            </div><p className="mt-0 min-h-4 text-right text-meta leading-4 text-ink-3">{unit !== "pct" ? unit === "usd" ? "USD" : unit === "per_game" ? "Per game" : unit || "Unit not declared" : ""}</p>
-            {domain && domain.max > domain.min ? <><span className="sr-only">Scale {formatBoardValue(domain.min, rangePresentation)} to {formatBoardValue(domain.max, rangePresentation)}</span><ScaleRange min={domain.min} max={domain.max} presentation={rangePresentation} /></> : null}
+            </div><p className="mt-0 min-h-4 text-right text-meta leading-4 text-ink-3">{unitLabel}</p>
           </EvidenceTh>;
         })}
       </tr></thead>
