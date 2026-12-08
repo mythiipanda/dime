@@ -131,9 +131,16 @@ export function RosterAssets({
                       {money(player.salary)}
                     </span>
                     {picked ? (
-                      <Check aria-hidden="true" className={`size-4 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} />
+                      <span
+                        className="grid size-4 shrink-0 place-items-center rounded-sm"
+                        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
+                      >
+                        <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
+                      </span>
                     ) : (
-                      <Plus aria-hidden="true" className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                      <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line text-ink-3 transition-colors group-hover:border-ink-3 group-hover:text-ink group-focus-visible:border-ink-3 group-focus-visible:text-ink">
+                        <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
+                      </span>
                     )}
                   </span>
                 </button>
