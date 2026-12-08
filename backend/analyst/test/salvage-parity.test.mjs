@@ -1,0 +1,312 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createPiExecution, salvageNarrationSubmission, salvageSubmissionSource, createTerminalOutcomeGate } from "../dist/pi-execution.js";
+import { validateAnswerSubmission } from "../dist/submit-tool.js";
+
+function assistantTextMessage(text) {
+    return { role: "assistant", content: [{ type: "text", text }] };
+}
+
+const NARRATED_PAYLOAD = `Here is the answer.\n\`\`\`json
+{"blocks": [{"text": "The synthetic guard posted 42 points across the audited fixture window, a comfortable margin over the field.", "anchors": []}]}
+\`\`\``;
+
+function validatorReturning(input) {
+    const calls = [];
+    return {
+        calls,
+        validate(candidate) {
+            calls.push(candidate);
+            const obj = typeof candidate === "object" && candidate !== null ? candidate : {};
+            if (!Array.isArray(obj.blocks) || obj.blocks.length === 0)
+                return undefined;
+            if (obj.blocks.some(block => typeof block?.text !== "string" || !block.text.trim()))
+                return undefined;
+            if (JSON.stringify(candidate).includes("REJECT_ME"))
+                return undefined;
+            return { blocks: obj.blocks.map(block => ({ text: String(block.text), anchors: [] })) };
+        }
+    };
+}
+
+test("narration salvage validates the payload and carries the recovery disclosure", () => {
+    const { validate } = validatorReturning();
+    const salvaged = salvageNarrationSubmission([assistantTextMessage(NARRATED_PAYLOAD)], validate);
+    assert.ok(salvaged, "payload recovered");
+    assert.ok(salvaged.blocks[0].text.includes("42 points"));
+    assert.ok(salvaged.host_notes?.some(note => note.includes("submission recovered from a narrated submit_answer payload")), JSON.stringify(salvaged.host_notes));
+});
+
+test("narration salvage tries the newest payload first", () => {
+    const { calls, validate } = validatorReturning();
+    const older = assistantTextMessage(`\`\`\`json\n{"blocks": [{"text": "OLDER synthetic answer text that is long enough to pass the fixture floor with room to spare."}]}\n\`\`\``);
+    const newer = assistantTextMessage(`\`\`\`json\n{"blocks": [{"text": "NEWER synthetic answer text that is long enough to pass the fixture floor with room to spare."}]}\n\`\`\``);
+    const salvaged = salvageNarrationSubmission([older, newer], validate);
+    assert.ok(salvaged.blocks[0].text.startsWith("NEWER"), JSON.stringify(salvaged.blocks));
+    assert.equal(calls.length >= 1, true);
+});
+
+test("a hallucinated payload rejected by validation never reaches the answer — anchors-dropped rescue is attempted exactly once", () => {
+    const attempts = [];
+    const validate = candidate => {
+        attempts.push(JSON.stringify(candidate));
+        return undefined;
+    };
+    const payload = `\`\`\`json\n{"blocks": [{"text": "fabricated claim with a fake anchor", "anchors": [{"ref": "ghost_ref", "rows": [0]}]}]}\n\`\`\``;
+    const salvaged = salvageNarrationSubmission([assistantTextMessage(payload)], validate);
+    assert.equal(attempts.length, 2, "raw payload then anchors-stripped payload, in that order");
+    assert.ok(attempts[0].includes("ghost_ref"), "first attempt carries the hallucinated anchor");
+    assert.ok(!attempts[1].includes("ghost_ref"), "second attempt has anchors dropped");
+    if (salvaged)
+        assert.ok(salvaged.host_notes?.some(note => note.includes("composed from the run's narration")), "any fallback composition is disclosed");
+});
+
+test("anchors-dropped rescue carries its own distinct disclosure", () => {
+    const validate = candidate => {
+        const obj = candidate;
+        if (!Array.isArray(obj.blocks))
+            return undefined;
+        if (JSON.stringify(candidate).includes("anchors") && JSON.stringify(candidate).includes("ghost_ref"))
+            return undefined;
+        return { blocks: obj.blocks.map(block => ({ text: String(objectText(block)), anchors: [] })) };
+    };
+    function objectText(block) {
+        return typeof block?.text === "string" ? block.text : "";
+    }
+    const payload = `\`\`\`json\n{"blocks": [{"text": "recovered despite the ghost anchor on this sufficiently long synthetic sentence", "anchors": [{"ref": "ghost_ref"}]}]}\n\`\`\``;
+    const salvaged = salvageNarrationSubmission([assistantTextMessage(payload)], validate);
+    assert.ok(salvaged, "stripped variant validates");
+    assert.ok(salvaged.host_notes?.some(note => note.includes("anchors dropped")), JSON.stringify(salvaged.host_notes));
+});
+
+test("without a validator the composed fallback still discloses its provenance", () => {
+    const text = "The synthetic fixture shows the home team winning comfortably with 42 points in the final frame, well ahead of every alternative line in this dataset window.";
+    const salvaged = salvageNarrationSubmission([assistantTextMessage(text)]);
+    assert.ok(salvaged);
+    assert.ok(salvaged.host_notes?.some(note => note.includes("submission composed from the run's narration")), JSON.stringify(salvaged.host_notes));
+});
+
+test("salvageSubmissionSource prefers a store draft over narration and forwards the validator", () => {
+    const draftText = "A drafted synthetic answer block with more than forty characters of deterministic prose for the fixture floor.";
+    const snapshot = { draft: { blocks: [{ text: draftText }, { text: draftText }, { text: draftText }] } };
+    const pick = salvageSubmissionSource(snapshot, [assistantTextMessage(NARRATED_PAYLOAD)], () => undefined);
+    assert.ok(pick);
+    assert.equal(pick.drafted, true, "draft salvage wins over narration");
+    assert.ok(pick.submission.host_notes?.some(note => note.includes("codemode store draft")), "draft disclosure present");
+    const noDraft = salvageSubmissionSource({}, [assistantTextMessage(NARRATED_PAYLOAD)], candidate => {
+        const obj = candidate;
+        return Array.isArray(obj?.blocks) ? { blocks: obj.blocks.map(block => ({ text: String(block.text), anchors: [] })) } : undefined;
+    });
+    assert.ok(noDraft);
+    assert.equal(noDraft.drafted, false);
+    assert.ok(noDraft.submission.host_notes?.some(note => note.includes("narrated submit_answer payload")), "the forwarded validator path carries the narration disclosure");
+});
+
+test("terminal outcome gate pins first-wins ordering for any terminal pair", () => {
+    for (const pair of [["answer", "answer"], ["answer", "failure"], ["failure", "answer"], ["client_abort", "answer"]]) {
+        const gate = createTerminalOutcomeGate(() => {});
+        assert.equal(gate.accept({ type: pair[0] }), true);
+        assert.equal(gate.accept({ type: pair[1] }), false, `second terminal ${pair[1]} after ${pair[0]} is suppressed`);
+        assert.equal(gate.outcome, pair[0], "the first terminal outcome sticks");
+    }
+});
+
+function assistantMessage(text = "", stopReason = "stop", errorMessage) {
+    return {
+        role: "assistant",
+        content: text ? [{ type: "text", text }] : [],
+        stopReason,
+        ...(errorMessage ? { errorMessage } : {})
+    };
+}
+
+function validContext(cwd) {
+    return {
+        q: "Rank the synthetic pool",
+        history: [],
+        model: { provider: "fixture", model: "fixture", apiKey: "synthetic" },
+        sources: [],
+        cwd,
+        agentDir: join(cwd, "agent"),
+        bridge: { python: "python", cwd, env: {} }
+    };
+}
+
+function makeSqlBridge() {
+    const results = new Map();
+    const sqlExec = {
+        name: "sql_exec",
+        async execute(callId, args) {
+            const ref = `sql_${callId}`;
+            const payload = { ok: true, rows: [{ pts: 42 }], row_count: 1 };
+            const structuredContent = { ref, tool: "sql_exec", result: payload, isError: false };
+            results.set(ref, {
+                ref,
+                callId,
+                tool: "sql_exec",
+                args: args && typeof args === "object" ? args : {},
+                response: {
+                    content: [{ type: "text", text: JSON.stringify(payload) }],
+                    structuredContent: payload,
+                    isError: false
+                }
+            });
+            return { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent };
+        }
+    };
+    return { tools: [sqlExec], results, pid: 5252, close: async () => {} };
+}
+
+function makeSessionFactory(behavior) {
+    return async options => {
+        const session = {
+            messages: [],
+            agent: { state: { messages: [] }, steer() {} },
+            sessionManager: {
+                appendMessage() {},
+                appendCustomEntry() {},
+                getBranch() { return behavior.branch ?? []; }
+            },
+            subscribe() {},
+            async prompt(text) {
+                if (!session.driven) {
+                    session.driven = true;
+                    await behavior.prompt?.({ options, session, text });
+                }
+                if (!session.messages.some(message => message.role === "assistant"))
+                    session.messages.push(assistantMessage());
+            },
+            async abort() {},
+            dispose() {}
+        };
+        return session;
+    };
+}
+
+async function runScenario(behavior, options = {}) {
+    const root = mkdtempSync(join(tmpdir(), "dime-salvage-parity-"));
+    const keepalive = setTimeout(() => {}, 2000);
+    try {
+        const execution = createPiExecution({
+            resolveRuntime: async () => ({ runtime: { fixture: true }, model: { fixture: true } }),
+            connectTools: async () => options.bridge ?? makeSqlBridge(),
+            createSession: makeSessionFactory(behavior),
+            abortGraceMs: options.abortGraceMs ?? 30,
+            bridgeCloseTimeoutMs: 10
+        });
+        const events = [];
+        for await (const event of execution.stream(validContext(root), options.signal))
+            events.push(event);
+        return events;
+    }
+    finally {
+        clearTimeout(keepalive);
+        rmSync(root, { recursive: true, force: true });
+    }
+}
+
+test("error path validates and adopts a clean narrated payload with disclosure", async () => {
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select 42" });
+            session.messages.push({
+                role: "toolResult",
+                content: [{ type: "text", text: '{"rows":[{"pts":42}]}' }]
+            });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer stands at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
+                stopReason: "error",
+                errorMessage: "provider exploded"
+            });
+        }
+    });
+    const answer = events.find(event => event.type === "answer");
+    assert.ok(answer, "a validated narrated payload rescues the error path");
+    assert.equal(answer.path, "narration_salvage");
+    assert.ok(answer.submission?.host_notes?.some(note => note.includes("narrated submit_answer payload")), JSON.stringify(answer.submission?.host_notes));
+});
+
+test("error path never adopts a schema-invalid hallucinated payload as-is; any rescue is disclosed", async () => {
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select 42" });
+            session.messages.push({
+                role: "toolResult",
+                content: [{ type: "text", text: '{"rows":[{"pts":42}]}' }]
+            });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "", "anchors": []}], "artifacts": [{"kind": "table", "title": "fabricated", "columns": [{"key": "x"}], "rows": [{"x": 999}]}]}\n\`\`\`` }],
+                stopReason: "error",
+                errorMessage: "provider exploded"
+            });
+        }
+    });
+    const answer = events.find(event => event.type === "answer");
+    if (answer) {
+        assert.ok(!JSON.stringify(answer.submission?.artifacts ?? []).includes("fabricated"), "the hallucinated artifact never survives");
+        assert.ok(
+            answer.submission?.host_notes?.some(note => note.includes("narration")) || answer.submission?.omitted?.length > 0,
+            "any rescued content carries a disclosure", 
+        );
+    }
+});
+
+test("second submission replaces the first and exactly one answer event carries the final text", async () => {
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const submit = options.tools.find(tool => tool.name === "submit_answer");
+            await submit.execute("submit-first", { blocks: [{ text: "FIRST synthetic verified answer with no warehouse figures at all." }] });
+            await submit.execute("submit-second", { blocks: [{ text: "SECOND synthetic verified answer with no warehouse figures at all." }] });
+            session.messages.push(assistantMessage());
+        }
+    });
+    const answers = events.filter(event => event.type === "answer");
+    assert.equal(answers.length, 1, "exactly one answer event regardless of resubmission count");
+    assert.ok(answers[0].text.includes("SECOND"), `the resubmission wins: ${answers[0].text}`);
+    assert.ok(!answers[0].text.includes("FIRST"), "the superseded submission never emits");
+});
+
+test("normal end-of-turn path validates narrated payloads identically to the error path", async () => {
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select 42" });
+            session.messages.push({
+                role: "toolResult",
+                content: [{ type: "text", text: '{"rows":[{"pts":42}]}' }]
+            });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer stands at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
+                stopReason: "stop"
+            });
+        }
+    });
+    const answer = events.find(event => event.type === "answer");
+    assert.ok(answer, "normal path salvages the validated narration");
+    assert.equal(answer.path, "narration_salvage");
+    assert.ok(answer.submission?.host_notes?.some(note => note.includes("narrated submit_answer payload")), "same disclosure in both paths");
+});
+
+test("validateAnswerSubmission rejects ghost-anchor input, which is what the salvage validator enforces", () => {
+    const real = { ref: "real_ref", callId: "c", tool: "sql_exec", response: { content: [], structuredContent: { rows: [] }, isError: false } };
+    const lookup = ref => ref === "real_ref" ? real : undefined;
+    assert.throws(() => validateAnswerSubmission(
+        { blocks: [{ text: "anchored claim text that is long enough to matter for the fixture", anchors: [{ ref: "ghost_ref", row: 0, columns: ["pts"] }] }] },
+        lookup,
+        ["real_ref"],
+    ), /ghost_ref|unknown|missing|not found/i, "hallucinated anchors throw in validation");
+    const clean = validateAnswerSubmission(
+        { blocks: [{ text: "anchored claim text that is long enough to matter for the fixture", anchors: [] }] },
+        lookup,
+        ["real_ref"],
+    );
+    assert.equal(clean.blocks.length, 1);
+});

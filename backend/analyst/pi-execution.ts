@@ -59,6 +59,7 @@ export {
 } from "./pi-runtime-policy.js";
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
+import { FALLBACK_LIMIT, TOOL_FALLBACK_TABLE, fallbackSql } from "./pi-fallback-sql.js";
 import { composeCapSheetSubmission, createCapSheetFastPath } from "./fastpath.js";
 import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
 export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
@@ -302,12 +303,13 @@ export function salvageNarrationSubmission(messages: ReadonlyArray<{ role: strin
 
 export function salvageSubmissionSource(
     snapshot: Record<string, unknown>,
-    messages: ReadonlyArray<{ role: string; content?: unknown }>
+    messages: ReadonlyArray<{ role: string; content?: unknown }>,
+    validate?: (input: unknown) => AnswerSubmission | undefined
 ): { submission: AnswerSubmission; drafted: boolean } | undefined {
     const drafted = salvageDraftSubmission(snapshot);
     if (drafted)
         return { submission: drafted, drafted: true };
-    const narrated = salvageNarrationSubmission(messages);
+    const narrated = salvageNarrationSubmission(messages, validate);
     if (narrated)
         return { submission: narrated, drafted: false };
     return undefined;
@@ -781,67 +783,6 @@ function buildBreakerRecord(
 const SQL_STEER_SKIP_TOOLS = new Set(["sql_exec", "run_python", "web_search", "web_fetch", "warehouse_schema", "get_warehouse_freshness", "load_skill", "run_status"]);
 const DATA_PULL_TOOLS = new Set(["sql_exec", "run_python"]);
 const DATA_PULL_SYNTH_AT = 12;
-
-type FallbackSpec = { table: string; nameCol?: string; teamCol?: string; seasonCol?: string; seasonText?: boolean; seasonDash?: boolean; idCol?: string; orderCol?: string };
-const TOOL_FALLBACK_TABLE: Record<string, FallbackSpec> = {};
-{
-    const playerSeasons: FallbackSpec = { table: "silver_hist_player_seasons", nameCol: "player_name", teamCol: "team_abbreviation", seasonCol: "season", idCol: "player_id", orderCol: "season" };
-    for (const t of ["get_scouting_report", "get_percentiles", "get_comps", "get_player_report", "get_player_evaluation", "get_player_intel", "get_player_ratings", "get_player_rankings", "get_season_averages", "get_career_arc", "get_career_totals", "get_compare", "get_splits", "get_situational_splits", "get_roster_fit", "get_young_player_usage", "get_award_race", "get_award_results", "get_risers", "get_player_risers", "get_leaderboard_deltas", "get_leaders", "get_historical_leaders", "get_rookie_leaders", "get_clutch_stats", "get_clutch", "get_last_x", "get_trend", "get_streaks", "get_head_to_head", "get_competitive_ratings", "get_debate_card", "get_matchup_brief", "get_opponent_scout", "get_scout_pack", "get_finder", "get_wpa_leaders", "get_hustle_boards", "get_team_leaders"])
-        TOOL_FALLBACK_TABLE[t] = playerSeasons;
-    const teamSeasons: FallbackSpec = { table: "silver_hist_team_seasons", teamCol: "team_name", seasonCol: "season", orderCol: "season" };
-    for (const t of ["get_team_compare", "get_team_season_summary", "get_team_hub", "get_standings", "get_standings_deep", "get_team_splits", "get_team_trajectory", "get_team_daily_brief"])
-        TOOL_FALLBACK_TABLE[t] = teamSeasons;
-    const draftBoard: FallbackSpec = { table: "silver_draft_boards", nameCol: "PLAYER_NAME", seasonCol: "_season", seasonText: true, orderCol: "\"ORDER\"" };
-    for (const t of ["get_draft_board", "get_draft_model", "get_prospect", "get_combine"])
-        TOOL_FALLBACK_TABLE[t] = draftBoard;
-    TOOL_FALLBACK_TABLE["get_draft_capital"] = { table: "silver_future_picks", teamCol: "ORIG_TEAM", seasonCol: "DRAFT_YEAR" };
-    TOOL_FALLBACK_TABLE["get_draft_history"] = { table: "silver_hist_draft", nameCol: "PLAYER_NAME", teamCol: "TEAM_ABBREVIATION", seasonCol: "SEASON", idCol: "PERSON_ID" };
-    TOOL_FALLBACK_TABLE["get_raptor_history"] = { table: "silver_raptor_player", nameCol: "PLAYER_NAME", seasonCol: "SEASON", seasonDash: true, idCol: "PLAYER_ID", orderCol: "SEASON" };
-    const rapm: FallbackSpec = { table: "silver_rapm", nameCol: "name", seasonCol: "_season", seasonDash: true, idCol: "player_id", orderCol: "_season" };
-    for (const t of ["get_rapm", "get_rapm_prior", "get_impact_rank", "get_impact_estimate"])
-        TOOL_FALLBACK_TABLE[t] = rapm;
-}
-
-const FALLBACK_LIMIT = 25;
-
-function fallbackWhere(spec: FallbackSpec, toolArgs: unknown): string[] {
-    const args = (toolArgs && typeof toolArgs === "object" ? toolArgs : {}) as Record<string, unknown>;
-    const parts: string[] = [];
-    const esc = (v: unknown) => String(v).replace(/'/g, "''");
-    for (const [key, raw] of Object.entries(args)) {
-        const k = key.toLowerCase();
-        if (typeof raw === "number" && (k === "player_id" || k === "person_id")) {
-            if (spec.idCol)
-                parts.push(`${spec.idCol} = ${Math.trunc(raw)}`);
-            continue;
-        }
-        if (typeof raw !== "string" || !raw.trim())
-            continue;
-        const v = esc(raw.trim());
-        if (spec.nameCol && /player.*name|^name$|^player$/.test(k))
-            parts.push(`${spec.nameCol} ILIKE '%${v}%'`);
-        else if (spec.teamCol && /team(_(abbreviation|name|abbr))?$|^team$/.test(k))
-            parts.push(`${spec.teamCol} ILIKE '%${v}%'`);
-        else if (spec.seasonCol && /season|draft_year|^year$/.test(k)) {
-            const m = v.match(/^(\d{4})(?:-(\d{2}))?/);
-            if (m) {
-                const end = m[2] ? Number(m[1]) + 1 : Number(m[1]);
-                if (spec.seasonDash)
-                    parts.push(`${spec.seasonCol} = '${end - 1}-${String(end % 100).padStart(2, "0")}'`);
-                else
-                    parts.push(spec.seasonText ? `${spec.seasonCol} = '${end}'` : `${spec.seasonCol} = ${end}`);
-            }
-        }
-    }
-    return parts;
-}
-
-function fallbackSql(spec: FallbackSpec, toolArgs: unknown): string | null {
-    const parts = fallbackWhere(spec, toolArgs);
-    if (parts.length === 0)
-        return null;
-    return `SELECT * FROM ${spec.table} WHERE ${parts.join(" AND ")}${spec.orderCol ? ` ORDER BY ${spec.orderCol} DESC` : ""} LIMIT ${FALLBACK_LIMIT}`;
-}
 
 function wrapBridgeTools(
     tools: Awaited<ReturnType<typeof connectPythonTools>>["tools"],
@@ -1440,6 +1381,17 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         return submission;
                     }
                 };
+                const validateSalvagedSubmission = (candidate: unknown): AnswerSubmission | undefined => {
+                    try {
+                        const runInput = input as { sources?: readonly SourceRecord[] };
+                        const sources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
+                        const sourceMap = new Map(sources.map(source => [source.ref, source]));
+                        return validateAnswerSubmission(candidate, ref => sourceMap.get(ref), [...sourceMap.keys()]);
+                    }
+                    catch {
+                        return undefined;
+                    }
+                };
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
@@ -1992,7 +1944,7 @@ createSubmissionPreAudit({
                                 return;
                             if (!session.messages.some(message => message.role === "toolResult"))
                                 return;
-                            const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages);
+                            const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages, validateSalvagedSubmission);
                             if (!salvagePick)
                                 return;
                             let salvaged: AnswerSubmission = salvagePick.submission;
@@ -2141,22 +2093,12 @@ createSubmissionPreAudit({
                     if (!acceptedSubmission)
                         adoptNonfatalRejectedSubmission(text);
                     if (!acceptedSubmission && session) {
-                        const validateSalvaged = (input: unknown): AnswerSubmission | undefined => {
-                            try {
-                                const sources = [...(start.sources ?? []), ...connected.results.values()];
-                                const sourceMap = new Map(sources.map(s => [s.ref, s]));
-                                return validateAnswerSubmission(input, ref => sourceMap.get(ref), [...sourceMap.keys()]);
-                            }
-                            catch {
-                                return undefined;
-                            }
-                        };
                         const snapshot = mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd);
                         const drafted = salvageDraftSubmission(snapshot);
                         if (drafted)
                             adoptSalvageSubmission(drafted, "draft_salvage");
                         if (!acceptedSubmission && session.messages.some(message => message.role === "toolResult")) {
-                            const narrated = salvageNarrationSubmission(session.messages, validateSalvaged);
+                            const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
                             if (narrated)
                                 adoptSalvageSubmission(narrated, "narration_salvage");
                         }
@@ -2209,7 +2151,7 @@ createSubmissionPreAudit({
                             emitAcceptedAnswer();
                     }
                     if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
-                        const narrated = salvageNarrationSubmission(session.messages);
+                        const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
                         if (narrated && adoptSalvageSubmission(narrated, "narration_salvage"))
                             emitAcceptedAnswer();
                     }
