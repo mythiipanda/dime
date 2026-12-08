@@ -426,16 +426,16 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     { key: "apg", label: "AST", group: "Volume", fmt: v => v.toFixed(1) },
     { key: "spg", label: "STL", group: "Volume", fmt: v => v.toFixed(1) },
     { key: "bpg", label: "BLK", group: "Volume", fmt: v => v.toFixed(1) },
+    { key: "usg_pct", label: "USG%", group: "Volume", fmt: pct },
     { key: "ts_pct", label: "TS%", group: "Shooting", primary: true, fmt: pct },
     { key: "fg_pct", label: "FG%", group: "Shooting", fmt: pct },
     { key: "fg3_pct", label: "3P%", group: "Shooting", fmt: pct },
     { key: "ft_pct", label: "FT%", group: "Shooting", fmt: pct },
+    { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
+    { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
     { key: "net_rating", label: "Net", group: "Impact", primary: true, fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
     { key: "off_rating", label: "ORtg", group: "Impact", fmt: v => v.toFixed(1) },
     { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
-    { key: "usg_pct", label: "USG%", group: "Impact", fmt: pct },
-    { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
-    { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
   ];
 
   const metricValue = (player: ComparePlayer, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) => {
@@ -674,7 +674,9 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                         const contract = player?.contract.row;
                         return (
                           <div key={examplePlayer.id} className="flex items-baseline gap-2">
-                            <span className="text-ink-3">{examplePlayer.name.split(" ").at(-1)} salary</span>
+                            <PlayerSlotDot index={featuredExample.players.indexOf(examplePlayer)} className="self-center" />
+                            <span className="font-bold text-ink-2">{examplePlayer.name.split(" ").at(-1)}</span>
+                            <span className="text-ink-3">salary</span>
                             <span className="tabular-nums font-bold text-ink">{contract ? money(contract.salary) : "-"}</span>
                           </div>
                         );
