@@ -296,7 +296,6 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <DataBar
                       value={pts}
                       domain={ppgDomain}
-                      anchor="right"
                       tone="team"
                       team={teamAbbrev}
                       trackClassName="h-2"
