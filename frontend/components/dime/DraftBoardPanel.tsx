@@ -344,18 +344,24 @@ export function DraftBoardPanel({
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
+                const ptsWithScale = column.key === "pts" && maxPts > 0;
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-normal ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
-                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                      {label}
-                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                    </button>
-                    {column.key === "pts" && maxPts > 0 ? (
-                      <span className="flex justify-end">
-                        <DataBarScale domain={[0, maxPts]} format={value => String(Math.round(value))} className="mr-10 w-16" />
+                    {ptsWithScale ? (
+                      <span className="flex min-h-11 items-end justify-end gap-2 md:min-h-6">
+                        <DataBarScale domain={[0, maxPts]} format={value => String(Math.round(value))} className="w-16 shrink-0" />
+                        <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className="inline-flex min-w-8 items-center justify-end gap-1 rounded-sm pb-px pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+                          {active ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                          {label}
+                        </button>
                       </span>
-                    ) : null}
+                    ) : (
+                      <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
+                        {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                        {label}
+                        {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                      </button>
+                    )}
                   </EvidenceTh>
                 );
               })}
