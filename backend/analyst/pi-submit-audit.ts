@@ -22,6 +22,7 @@ import {
     ZERO_EVIDENCE_DATA_ASK_FLAG,
 } from "./verify-answer.js";
 import type { AnswerSubmission } from "./submit-tool.js";
+import { mergeCapSheetFastPathArtifacts, type CapSheetFacts } from "./fastpath.js";
 import type { SourceRecord } from "./python-tools.js";
 import type { AnalystContext, AnalystEvent } from "./pi-execution.js";
 
@@ -55,6 +56,7 @@ export type SubmissionPreAuditParams = {
     connectedResultCount: () => number;
     startedAt: number;
     setLastRejected: (submission: AnswerSubmission) => void;
+    fastPathFacts?: () => CapSheetFacts | undefined;
 };
 
 function compactAuditContext(text: string): string {
@@ -260,7 +262,20 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.start.q,
             params.toolArgsText.join(" ")
         );
-        const audit = mirrorArtifactsIntoSubmission(params, submission, initialAudit);
+        let audit = mirrorArtifactsIntoSubmission(params, submission, initialAudit);
+        const fastFacts = params.fastPathFacts?.();
+        if (fastFacts && (audit.missing_in_artifacts.length > 0 || audit.no_artifacts_on_artifact_ask.length > 0)) {
+            if (mergeCapSheetFastPathArtifacts(submission, fastFacts)) {
+                params.emit({ type: "tool_call", name: "fastpath_capsheet_repair", args: { team: fastFacts.team, season: fastFacts.season } });
+                params.emit({ type: "tool_result", name: "fastpath_capsheet_repair", status: "ok" });
+                audit = auditAnswerNumbers(
+                    submission,
+                    params.contextSources(),
+                    params.start.q,
+                    params.toolArgsText.join(" ")
+                );
+            }
+        }
         const flags = collectSubmissionAuditFlags(params, submission, audit);
         const zeroEvidenceOnSubmit = flags.zeroEvidenceOnSubmit;
         if (!zeroEvidenceOnSubmit && auditFlagsClean(flags))
