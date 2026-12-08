@@ -77,7 +77,7 @@ function EvaluationBody({
         </div>
       )}
       {disclaimer && (
-        <div className="text-balance text-meta leading-snug text-ink-3 opacity-70">
+        <div className="text-balance text-meta leading-snug text-ink-3">
           {disclaimer}
         </div>
       )}
