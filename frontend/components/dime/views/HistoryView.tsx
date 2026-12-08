@@ -109,7 +109,7 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
       loading="lazy"
       width={size}
       height={Math.round(size * 0.73)}
-      className="shrink-0 rounded bg-inset object-cover object-top"
+      className="relative shrink-0 rounded bg-inset object-cover object-top"
       style={{ width: size, height: Math.round(size * 0.73) }}
       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
     />
@@ -661,7 +661,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   {arc.map((row) => (
                     <tr
                       key={row.season}
-                      className={`cursor-pointer hover:bg-field ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
+                      className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
                       onClick={() => setSelectedSeason(row.season)}
                     >
                       <EvidenceTd className=" px-2 py-1 text-ink">
@@ -964,12 +964,20 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         {!leadersLoading && !leadersError && leaders?.rows && (
           <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
             {leaders.rows.map((row) => (
-              <div key={row.rank} className="flex items-center gap-2 border-b border-line/40 py-1.5 text-ui">
-                <span className="w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
+              <div key={row.rank} className="relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui">
+                {row.z > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-zbar={row.z}
+                    className="absolute inset-y-0 right-0 bg-ink/10"
+                    style={{ width: `${Math.min(row.z, 4) / 4 * 100}%` }}
+                  />
+                )}
+                <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
                 <Headshot id={row.player_id} size={22} />
-                <span className="min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
-                <span className="w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
-                <span className="w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z} z</span>
+                <span className="relative min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
+                <span className="relative w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
+                <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z} z</span>
               </div>
             ))}
           </div>
