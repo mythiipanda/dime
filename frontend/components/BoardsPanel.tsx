@@ -38,34 +38,25 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 ];
 
 function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-label="Workspace library" className="flex flex-col">
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
-      <section aria-labelledby="empty-comparisons-heading">
-        <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
-          <h2 id="empty-comparisons-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Comparisons</h2>
-          <span className="text-meta tabular-nums text-ink-3">0 workspaces</span>
-        </div>
-        <div className="border-b border-line-soft">
-          {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex w-full items-center gap-3 border-b border-line-soft px-1 py-2.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
-            <span className="min-w-0 flex-1 truncate">
-              <span className="text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
-              <span className="ml-2 text-meta text-ink-3">{meta}</span></span>
-            <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
-          </button>)}
-        </div>
-      </section>
-      <section aria-labelledby="empty-saved-boards-heading" className="lg:border-l lg:border-line-soft lg:pl-6">
-        <div className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-3">
-          <h2 id="empty-saved-boards-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Saved boards</h2>
-          <span className="text-meta tabular-nums text-ink-3">0</span>
-        </div>
-        <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+  return <section aria-labelledby="new-workspace-heading" className="mb-5 border-y border-line-soft py-2">
+    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+      <h2 id="new-workspace-heading" className="shrink-0 font-head text-body font-semibold tracking-tight text-ink lg:w-32">New workspace</h2>
+      <div className="grid flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-center justify-between gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
           <span className="min-w-0">
-            <span className="block text-body font-medium text-ink">Blank board</span>
-            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span></span>
-          <span className="flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Start blank<ArrowRight size={13} aria-hidden="true" /></span>
+            <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
+            <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
+          </span>
+          <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
+        </button>)}
+        <button type="button" onClick={onCreateBlank} className="group flex items-center justify-between gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+          <span className="min-w-0">
+            <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">Blank board</span>
+            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
+          </span>
+          <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
         </button>
-      </section>
+      </div>
     </div>
   </section>;
 }
@@ -365,7 +356,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>
       {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
         <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
-        <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
+        <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} />
       </> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
