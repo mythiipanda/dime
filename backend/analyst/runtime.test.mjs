@@ -1591,7 +1591,7 @@ test("cap/trade/scenario corpus contracts survive the real MCP round trip and fe
     env: { ...process.env, DIME_PI_TEST_ROOT: root, DIME_WAREHOUSE: process.env.DIME_WAREHOUSE },
     stdio: "inherit",
   });
-  const { checkSurfaceContract, checkBridgeContract, corpus } = await import("./test/contract-corpus-checker.mjs");
+  const { checkSurfaceContract, checkBridgeContract, corpus } = await import("./test-helpers/contract-corpus-checker.mjs");
   const { resolveTradeVerdict } = await import("./dist/trade-verdict.js");
   const bridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root,
     env: { ...process.env } });

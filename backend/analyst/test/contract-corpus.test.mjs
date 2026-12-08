@@ -7,7 +7,7 @@ import { resolveTradeVerdict } from "../dist/trade-verdict.js";
 const corpusPath = fileURLToPath(new URL("../../tests/fixtures/contract_corpus_cap_trade_scenario.json", import.meta.url));
 const corpus = JSON.parse(readFileSync(corpusPath, "utf8"));
 
-import { checkSurfaceContract, checkBridgeContract } from "./contract-corpus-checker.mjs";
+import { checkSurfaceContract, checkBridgeContract } from "../test-helpers/contract-corpus-checker.mjs";
 
 function recordFor(example) {
   return {
