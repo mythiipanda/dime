@@ -193,7 +193,7 @@ function efficiencyFill(delta: number | null | undefined) {
   if (typeof delta !== "number") return "var(--ink-3)";
   const intensity = Math.round(Math.min(1, Math.abs(delta) / 8) * 100);
   if (intensity < 12) return "var(--ink-3)";
-  const hue = delta >= 0 ? "var(--green)" : "var(--red)";
+  const hue = delta >= 0 ? "var(--accent)" : "var(--orange)";
   return `color-mix(in oklch, ${hue} ${intensity}%, var(--ink-3))`;
 }
 
@@ -214,11 +214,11 @@ export function ShotChartLegend() {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>FG% vs league average</span>
         <span className="flex items-center gap-1.5">
-          <HexSwatch size={11} fill="color-mix(in oklch, var(--green) 80%, var(--ink-3))" />
+          <HexSwatch size={11} fill="color-mix(in oklch, var(--accent) 80%, var(--ink-3))" />
           above
         </span>
         <span className="flex items-center gap-1.5">
-          <HexSwatch size={11} fill="color-mix(in oklch, var(--red) 80%, var(--ink-3))" />
+          <HexSwatch size={11} fill="color-mix(in oklch, var(--orange) 80%, var(--ink-3))" />
           below
         </span>
         <span>gray is even; saturation is distance from average</span>
