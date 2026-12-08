@@ -164,7 +164,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .rail-strip-open { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0 8px; border-radius: var(--radius-control); color: inherit; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
 .rail-strip-open:hover { background: var(--hover); color: var(--ink); }
 .rail-strip-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
-.rail-strip-label { writing-mode: vertical-rl; font-size: var(--type-meta); letter-spacing: 0.02em; line-height: 1; }
 .rail-strip-count { display: inline-flex; min-width: 20px; height: 20px; align-items: center; justify-content: center; padding-inline: 4px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); font-weight: 650; line-height: 1; }
 .rail-item { padding: 1px 0; }
 .rail-item + .rail-item { border-top: 1px solid var(--line-soft); }
