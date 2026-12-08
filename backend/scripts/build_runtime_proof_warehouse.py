@@ -48,6 +48,12 @@ def build(path):
     try:
         con.execute("CREATE TABLE silver_team_games (Team_ID BIGINT, Game_ID VARCHAR, _season VARCHAR, FGM DOUBLE, FG3M DOUBLE, FGA DOUBLE, FTA DOUBLE, TOV DOUBLE, OREB DOUBLE, DREB DOUBLE, MIN DOUBLE, PTS DOUBLE, WL VARCHAR, MATCHUP VARCHAR)")
         con.executemany("INSERT INTO silver_team_games VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows())
+        con.execute("CREATE TABLE silver_team_ratings (team_id BIGINT, _season VARCHAR, off_rating DOUBLE, def_rating DOUBLE, net_rating DOUBLE)")
+        con.executemany("INSERT INTO silver_team_ratings VALUES (?, ?, ?, ?, ?)",
+                        [(1610612700 + index, SEASON, 110.0 + index % 7, 108.0 + index % 5, 2.0 - index % 4) for index in range(TEAM_COUNT)])
+        con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+        con.execute("INSERT INTO fetch_log VALUES (?, ?, ?, ?, ?, ?)",
+                    ["silver_team_ratings", SEASON, "teamratings:overall", "proof-fixture", "proof", TEAM_COUNT])
         count = con.execute("SELECT COUNT(*) FROM silver_team_games WHERE _season = ?", [SEASON]).fetchone()[0]
     finally:
         con.close()
