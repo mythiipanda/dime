@@ -152,8 +152,13 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
   const labels = layoutTickLabels(ticks, railWidth);
   const labelRows = labels.length > 0 ? Math.max(...labels.map((label) => label.row)) + 1 : 0;
-  const labelAreaHeight = labelRows * LABEL_ROW_HEIGHT;
-  const annotationHeight = labelAreaHeight > 0 ? labelAreaHeight + LABEL_CONNECTOR_HEIGHT : LABEL_ROW_HEIGHT;
+  const payText = formatMoney(block.pay_after);
+  const payWidth = payText.length * 8.6 + 8;
+  const payIdeal = (inkWidth / 100) * (railWidth > 0 ? railWidth : 800);
+  const paySpan = railWidth > 0 ? railWidth : 800;
+  const payCenter = Math.min(paySpan - LABEL_EDGE_PX - payWidth / 2, Math.max(LABEL_EDGE_PX + payWidth / 2, payIdeal));
+  const labelAreaHeight = (labelRows + 1) * LABEL_ROW_HEIGHT;
+  const annotationHeight = labelAreaHeight + LABEL_CONNECTOR_HEIGHT;
   const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
@@ -172,6 +177,12 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
         {labels.map((label) => renderLabel(label))}
+        <span
+          className="absolute whitespace-nowrap"
+          style={{ left: payCenter, top: labelRows * LABEL_ROW_HEIGHT, transform: "translateX(-50%)" }}
+        >
+          <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{payText}</span>
+        </span>
       </span>
       <span
         ref={railRef}
@@ -242,8 +253,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
     <Fragment>
       <div className={`min-w-0 ${leftBoundary}`}>
         <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-          <h2 className="text-ui font-semibold text-ink-2">
+          <h2 className="font-head text-body font-bold tracking-tight text-ink">
             {block.season}
             {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
           </h2>
