@@ -436,8 +436,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-4">
-      <div>
       <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
         {arc.length === 0 && (
           <form
@@ -882,10 +880,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           </div>
         </section>
       )}
-      </div>
 
-      <div className="xl:sticky xl:top-6">
-      <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5 xl:mt-0">
+      <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
           <div className="ml-auto flex items-center gap-1.5 text-meta">
@@ -913,30 +909,16 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           <DataState tone="error" label={leadersError} detail="No substitute data is shown." className="mt-2" />
         )}
         {!leadersLoading && !leadersError && leaders?.rows && (
-          <div className="mt-2">
-            {(() => {
-              const categoryLabel = CATEGORIES.find(([id]) => id === category)?.[1] ?? category;
-              return (
-                <div>
-                  <div className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_40px] items-baseline gap-2 border-b border-line/60 pb-1 text-meta text-ink-3">
-                    <span aria-hidden="true" />
-                    <span aria-hidden="true" />
-                    <span aria-hidden="true" />
-                    <span className="text-right">{categoryLabel}</span>
-                    <span className="text-right">z</span>
-                  </div>
-                  {leaders.rows.map((row) => (
-                    <div key={row.rank} className="grid grid-cols-[16px_24px_minmax(0,1fr)_auto_40px] items-center gap-2 py-2 text-ui">
-                      <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
-                      <span className="flex"><Headshot id={row.player_id} size={22} /></span>
-                      <span className="min-w-0 truncate font-medium text-ink">{row.player}</span>
-                      <span className="text-right tabular-nums text-ink-2">{row.value}</span>
-                      <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
+          <div className="mt-2 columns-1 gap-x-6 border-t border-line/60 pt-1 sm:columns-2 xl:columns-3">
+            {leaders.rows.map((row) => (
+              <div key={row.rank} className="flex break-inside-avoid items-center gap-2 border-b border-line/40 py-1.5 text-ui">
+                <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{row.rank}</span>
+                <Headshot id={row.player_id} size={22} />
+                <span className="min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
+                <span className="shrink-0 tabular-nums font-medium text-ink">{row.value}</span>
+                <span className="w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z} z</span>
+              </div>
+            ))}
           </div>
         )}
         {leaders?.meta && (
@@ -951,8 +933,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           </div>
         )}
       </section>
-      </div>
-      </div>
     </div>
   );
 }
