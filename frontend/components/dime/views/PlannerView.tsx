@@ -152,12 +152,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
   const labels = layoutTickLabels(ticks, railWidth);
   const labelRows = labels.length > 0 ? Math.max(...labels.map((label) => label.row)) + 1 : 0;
-  const payText = formatMoney(block.pay_after);
-  const payWidth = payText.length * 8.6 + 8;
-  const payIdeal = (inkWidth / 100) * (railWidth > 0 ? railWidth : 800);
-  const paySpan = railWidth > 0 ? railWidth : 800;
-  const payCenter = Math.min(paySpan - LABEL_EDGE_PX - payWidth / 2, Math.max(LABEL_EDGE_PX + payWidth / 2, payIdeal));
-  const labelAreaHeight = (labelRows + 1) * LABEL_ROW_HEIGHT;
+  const labelAreaHeight = labelRows * LABEL_ROW_HEIGHT;
   const annotationHeight = labelAreaHeight + LABEL_CONNECTOR_HEIGHT;
   const renderLabel = (label: TickLabel) => (
     <span
@@ -177,12 +172,6 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
         {labels.map((label) => renderLabel(label))}
-        <span
-          className="absolute whitespace-nowrap"
-          style={{ left: payCenter, top: labelRows * LABEL_ROW_HEIGHT, transform: "translateX(-50%)" }}
-        >
-          <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{payText}</span>
-        </span>
       </span>
       <span
         ref={railRef}
@@ -258,6 +247,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
             {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
           </h2>
         </div>
+        <p className="mt-1 font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
         <p className={`mt-0.5 whitespace-nowrap text-ui font-semibold tabular-nums ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
           {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
         </p>
