@@ -177,12 +177,27 @@ function applyResolution(team: VerdictTeam, resolution: ResolvedTeam): void {
     if (resolution.outgoingMatching !== null) team.outgoingMatching = resolution.outgoingMatching;
     if (resolution.matchingMargin !== null) team.matchingMargin = resolution.matchingMargin;
     if (resolution.matchingFailed !== false) team.matchingFailed = resolution.matchingFailed;
-    if ("payroll_after_known" in resolution.partialNumeric) team.payrollAfterKnown = resolution.partialNumeric.payroll_after_known;
+    if ("payroll_after_known" in resolution.partialNumeric) {
+        team.payrollAfterKnown = resolution.partialNumeric.payroll_after_known;
+        if (resolution.payrollAfter === null) team.payrollAfter = null;
+    }
     if ("payroll_after_upper_bound" in resolution.partialNumeric) team.payrollAfterUpperBound = resolution.partialNumeric.payroll_after_upper_bound;
-    if ("cap_room_after_upper_bound" in resolution.partialNumeric) team.capRoomAfterUpperBound = resolution.partialNumeric.cap_room_after_upper_bound;
-    if ("tax_room_after_upper_bound" in resolution.partialNumeric) team.taxRoomAfterUpperBound = resolution.partialNumeric.tax_room_after_upper_bound;
-    if ("apron1_room_upper_bound" in resolution.partialNumeric) team.apron1RoomUpperBound = resolution.partialNumeric.apron1_room_upper_bound;
-    if ("apron2_room_upper_bound" in resolution.partialNumeric) team.apron2RoomUpperBound = resolution.partialNumeric.apron2_room_upper_bound;
+    if ("cap_room_after_upper_bound" in resolution.partialNumeric) {
+        team.capRoomAfterUpperBound = resolution.partialNumeric.cap_room_after_upper_bound;
+        if (resolution.capRoomAfter === null) team.capRoomAfter = null;
+    }
+    if ("tax_room_after_upper_bound" in resolution.partialNumeric) {
+        team.taxRoomAfterUpperBound = resolution.partialNumeric.tax_room_after_upper_bound;
+        if (resolution.taxRoomAfter === null) team.taxRoomAfter = null;
+    }
+    if ("apron1_room_upper_bound" in resolution.partialNumeric) {
+        team.apron1RoomUpperBound = resolution.partialNumeric.apron1_room_upper_bound;
+        if (resolution.apron1Room === null) team.apron1Room = null;
+    }
+    if ("apron2_room_upper_bound" in resolution.partialNumeric) {
+        team.apron2RoomUpperBound = resolution.partialNumeric.apron2_room_upper_bound;
+        if (resolution.apron2Room === null) team.apron2Room = null;
+    }
     if (resolution.aggregates) team.aggregates = true;
     if (resolution.capRoomAfter !== null) team.capRoomAfter = resolution.capRoomAfter;
     if (resolution.taxRoomAfter !== null) team.taxRoomAfter = resolution.taxRoomAfter;

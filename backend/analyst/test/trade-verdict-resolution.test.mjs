@@ -168,6 +168,10 @@ test("unknown payroll remains tri-state with lower sums and room ceilings", () =
   assert.equal(out.legal, null);
   const team = out.teams[0];
   assert.equal(team.matchingFailed, null);
+  assert.equal(team.payrollAfter, null);
+  assert.equal(team.capRoomAfter, null);
+  assert.equal(team.apron1Room, null);
+  assert.equal(team.apron2Room, null);
   assert.equal(team.payrollAfterKnown, 110000000);
   assert.equal(team.payrollAfterUpperBound, null);
   assert.equal(team.capRoomAfterUpperBound, 160000000 - 110000000);

@@ -61,7 +61,7 @@
       "check_invariants": 944
     },
     "backend/shared/tools/league/cap_scenario.py": {
-      "get_cap_scenario": 278
+      "get_cap_scenario": 279
     },
     "backend/shared/tools/league/cap_sheet.py": {
       "cap_sheet_rows": 182

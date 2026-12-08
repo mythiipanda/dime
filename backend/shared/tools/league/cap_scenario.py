@@ -33,7 +33,6 @@ from .cba_cap import (
 )
 from ..cap_rules import (
     allowed_incoming as _allowed_incoming,
-    apron_state as _apron_state_for_lines,
     cba_restrictions as _scenario_restrictions,
     hard_cap_consequences as _hard_cap_consequences,
     matching_election as _matching_election,
@@ -694,13 +693,7 @@ def get_cap_scenario(team: str = "", signings: str = "",
         issues, signing_validation["validations"], matching, payroll_rule_state)
     hardcap_summary = _scenario_hard_cap_fields(
         hard_cap, signing_validation["validations"], matching, payroll_rule_state)
-    res = {
-        "tool": "get_cap_scenario", "ok": True,
-        "legal": scenario_legal,
-        "salary_basis": _payroll_proxy_meta()["salary_basis"],
-        "ats_exact": False,
-        "rows": rows,
-        "summary": {
+    summary: dict[str, Any] = {
             "team": team.upper(), "season": season,
             **payroll_before_fields,
             **payroll_after_fields,
@@ -730,7 +723,14 @@ def get_cap_scenario(team: str = "", signings: str = "",
             **payroll_status,
             "payroll_rule_state": payroll_rule_state,
             "roster_before": roster_before, "roster_after": roster_after,
-        },
+        }
+    res = {
+        "tool": "get_cap_scenario", "ok": True,
+        "legal": scenario_legal,
+        "salary_basis": _payroll_proxy_meta()["salary_basis"],
+        "ats_exact": False,
+        "rows": rows,
+        "summary": summary,
         "restrictions": _scenario_restrictions(
             {**state_after, "cap_room": None if payroll_partial else cap_room_after}, season),
         "cap_hold_details": cap_hold_details,
