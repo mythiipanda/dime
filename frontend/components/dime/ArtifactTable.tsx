@@ -247,7 +247,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   };
 
   return (
-    <div className="relative min-w-0">
+    <div className="relative flex min-h-0 min-w-0 flex-col">
     <style>{`.artifact-table-region { scrollbar-color: var(--ink-3) transparent; }
 .artifact-table-region::-webkit-scrollbar { width: 12px; height: 12px; }
 .artifact-table-region::-webkit-scrollbar-thumb { background: var(--ink-3); border: 3px solid transparent; border-radius: var(--radius-control); background-clip: padding-box; }
@@ -259,8 +259,8 @@ export default function ArtifactTable<T extends (string | number | null | number
         <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
       </div>
     </div>}
-    <div className="relative min-w-0">
-    {scroll.x && scroll.right ? <div className="table-edge-fade table-edge-right" aria-hidden="true" /> : null}
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    {scroll.x && scroll.right ? <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-20 w-[22px]" style={{ background: "linear-gradient(to left, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 55%, transparent)" }} /> : null}
     {scroll.down ? <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-4" style={{ background: "linear-gradient(to top, var(--surface) 8%, color-mix(in srgb, var(--surface) 55%, transparent) 55%, transparent)" }} /> : null}
     <div ref={regionRef} data-scroll-x={scroll.x || undefined} onScroll={measureScroll} role="region" aria-label={`${title} records`} aria-describedby={scroll.left || scroll.right ? hintId : undefined} tabIndex={0} onKeyDown={event => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -273,7 +273,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="artifact-table-region max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="min-w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
@@ -322,7 +322,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="flex items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
+    <div className="flex shrink-0 items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
       <div className="min-w-0">
         {footnote && <EvidenceFootnote text={footnote} className="break-words text-meta leading-relaxed text-ink-3" />}
         <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
