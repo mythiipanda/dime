@@ -194,7 +194,7 @@ function ScoreValue({ score, delta, large }: { score: number; delta?: number; la
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={`${large ? "text-body" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
+      <span className={`${large ? "font-head text-title" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
           {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)}
@@ -234,7 +234,7 @@ function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFra
   const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
   return (
     <span className={`flex min-w-0 items-baseline whitespace-nowrap ${role === "against" ? "xl:border-l xl:border-line xl:pl-3" : ""}`}>
-      <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap">
+      <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap" style={{ wordSpacing: "0.14em" }}>
         <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>{" "}
         <span className={role === "for" ? "text-ink-2" : "text-ink-3"}>{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
       </span>

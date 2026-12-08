@@ -881,24 +881,35 @@ export default function CapSheetView({
                 const capRoomVal = lines.cap - totals.payroll;
                 const a1 = lines.apron1 - totals.payroll;
                 const a2 = lines.apron2 - totals.payroll;
-                const stats: { label: string; value: string }[] = [
+                const stats: { label: string; value: string; delta?: number }[] = [
                   { label: `${cur} payroll`, value: moneyMillions(totals.payroll) },
-                  { label: "Cap room", value: fmtDelta(capRoomVal) },
-                  { label: "1st-apron room", value: fmtDelta(a1) },
-                  { label: "2nd-apron room", value: fmtDelta(a2) },
+                  { label: "Cap room", value: fmtDelta(capRoomVal), delta: capRoomVal },
+                  { label: "1st-apron room", value: fmtDelta(a1), delta: a1 },
+                  { label: "2nd-apron room", value: fmtDelta(a2), delta: a2 },
                 ];
                 return (
                   <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="grid grid-cols-2 gap-px sm:grid-cols-4">
-                    {stats.map((stat) => (
-                      <div key={stat.label} className="min-w-0 bg-surface px-4 py-3">
-                        <dt className="text-meta font-bold uppercase tracking-wide text-ink-3">
-                          {stat.label}
-                        </dt>
-                        <dd className="mt-0.5 font-head text-xl font-bold leading-none tabular-nums text-ink">
-                          {stat.value}
-                        </dd>
-                      </div>
-                    ))}
+                    {stats.map((stat) => {
+                      const over = stat.delta != null && stat.delta < 0;
+                      return (
+                        <div
+                          key={stat.label}
+                          className={`min-w-0 px-4 py-3 ${over ? "bg-red/10" : "bg-surface"}`}
+                        >
+                          <dt className={`text-meta font-bold uppercase tracking-wide ${over ? "text-red" : "text-ink-3"}`}>
+                            {stat.label}
+                          </dt>
+                          <dd className={`mt-0.5 font-head text-xl font-bold leading-none tabular-nums ${over ? "text-red" : "text-ink"}`}>
+                            {stat.value}
+                            {over && (
+                              <span className="ml-2 align-middle text-meta font-bold uppercase tracking-wide">
+                                over
+                              </span>
+                            )}
+                          </dd>
+                        </div>
+                      );
+                    })}
                   </dl>
                 );
               })()}

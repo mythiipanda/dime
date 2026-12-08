@@ -571,6 +571,52 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   </>
                 );
               })()}
+              {raptorRows.length > 0 && arc.length > 1 && (() => {
+                const arcSeasonIndex = new Map(arc.map((row, i) => [row.season, i]));
+                const coverages = [
+                  { key: "scoring", rows: ptsRows },
+                  { key: "impact", rows: raptorRows },
+                ].map((entry) => ({
+                  key: entry.key,
+                  first: arcSeasonIndex.get(entry.rows[0]?.season ?? "") ?? -1,
+                  last: arcSeasonIndex.get(entry.rows[entry.rows.length - 1]?.season ?? "") ?? -1,
+                  firstSeason: entry.rows[0]?.season ?? "",
+                  lastSeason: entry.rows[entry.rows.length - 1]?.season ?? "",
+                })).filter((entry) => entry.first >= 0 && entry.last >= 0);
+                if (coverages.length < 2) return null;
+                if (coverages[0].first === coverages[1].first && coverages[0].last === coverages[1].last) return null;
+                const span = arc.length - 1;
+                const pos = (i: number) => (i / span) * 100;
+                return (
+                  <div className="px-3 pb-1.5 lg:col-span-2" data-testid="domain-comparison">
+                    <div className="space-y-0.5">
+                      {coverages.map((entry) => (
+                        <div key={entry.key} className="flex items-center gap-2" aria-label={`${entry.key} covers ${entry.firstSeason} through ${entry.lastSeason}`}>
+                          <span className="w-12 shrink-0 text-meta text-ink-3">{entry.key}</span>
+                          <div className="relative h-[20px] min-w-0 flex-1">
+                            <div aria-hidden="true" className="absolute inset-x-0 top-[3px] h-px bg-line" />
+                            <div aria-hidden="true" className="absolute top-[1px] h-[5px] bg-ink-2" style={{ left: `${pos(entry.first)}%`, width: `${pos(entry.last) - pos(entry.first)}%` }} />
+                            {Array.from(new Set([entry.first, entry.last])).map((idx) => (
+                              <div key={`cap-${idx}`} aria-hidden="true" className="absolute top-0 h-[7px] w-px bg-ink" style={{ left: `${pos(idx)}%` }} />
+                            ))}
+                            {[{ idx: entry.first, season: entry.firstSeason }, { idx: entry.last, season: entry.lastSeason }]
+                              .filter((end, i) => i === 0 || end.idx !== entry.first)
+                              .map((end) => {
+                                const p = pos(end.idx);
+                                const anchor = p <= 6 ? "" : p >= 94 ? "-translate-x-full" : "-translate-x-1/2";
+                                return (
+                                  <span key={`label-${end.idx}`} className={`absolute top-[8px] whitespace-nowrap text-meta tabular-nums text-ink-3 ${anchor}`} style={{ left: `${p}%` }}>
+                                    {compactSeasonLabel(end.season)}
+                                  </span>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
             <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2">
               <h3 className="text-ui font-bold text-ink">Season log</h3>
