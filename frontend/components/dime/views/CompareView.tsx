@@ -205,7 +205,7 @@ function PairedMetricBars({
           <Fragment key={index}>
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
               <PlayerSlotDot index={index} className="self-center" />
-              <span className={`max-w-28 truncate text-meta leading-none ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
+              <span className={`max-w-28 truncate text-meta leading-none ${leader ? "font-bold text-ink" : "text-ink-3"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
             </span>
             <DataBar
               value={numericValues[index]}
@@ -264,10 +264,9 @@ function MetricCompareRows({
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                 {comparison != null && !comparison.tied ? (
-                  <span className="flex items-center gap-1.5 whitespace-nowrap leading-tight">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap leading-tight" title={`${shortPlayerName(playerNames[comparison.leaderIndex] ?? "")} leads by ${metricMarginLabel(metric.key, comparison.margin)}`}>
                     <PlayerSlotDot index={comparison.leaderIndex} />
-                    <span className="font-bold text-ink">{shortPlayerName(playerNames[comparison.leaderIndex] ?? "")}</span>
-                    <span className="tabular-nums text-ink-2">by {metricMarginLabel(metric.key, comparison.margin)}</span>
+                    <span className="tabular-nums text-meta text-ink-3">+{metricMarginLabel(metric.key, comparison.margin)}</span>
                   </span>
                 ) : (
                   <span className="whitespace-nowrap leading-tight text-ink-3">{comparison?.tied ? "Even" : "-"}</span>
