@@ -579,7 +579,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
 
   return (
-    <div className="workspace-page">
+    <div className="workspace-page relative">
       <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ds-page-title font-head">{matchupTitle}</h1>
