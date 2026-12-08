@@ -115,7 +115,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   }))), [columns, widths]);
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: rows, getRowId });
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
-  return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth}>
+  return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} clampY={false}>
     <table className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "w-full table-fixed" : "w-max min-w-full"}`}>
       <thead className="sticky top-0 z-20 bg-page">{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;

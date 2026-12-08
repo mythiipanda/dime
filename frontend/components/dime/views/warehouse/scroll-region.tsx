@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useOverflowEdges } from "./use-overflow";
 
-export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, children }: { label: string; maxHeight: string; version?: unknown; fadeStart?: number; children: React.ReactNode }) {
+export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, clampY = true, children }: { label: string; maxHeight: string; version?: unknown; fadeStart?: number; clampY?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
   const edges = useOverflowEdges(ref, version);
   useEffect(() => {
+    if (!clampY) return undefined;
     const el = ref.current;
     if (!el) return undefined;
     const measure = () => {
@@ -17,7 +18,7 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [version]);
+  }, [version, clampY]);
   const horizontal = edges.maxScroll > 1;
   const thumbWidth = horizontal ? Math.max(44, (edges.clientWidth / edges.scrollWidth) * edges.clientWidth) : 44;
   const keyboardStep = Math.max(1, Math.round(edges.clientWidth / 8));
@@ -35,8 +36,8 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
     /> : null}
     <div
       ref={ref}
-      style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) var(--inset)", maxHeight: fillHeight ? `${fillHeight}px` : undefined }}
-      className={`${fillHeight ? "" : maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-scrollbar]:h-2! [&::-webkit-scrollbar]:w-2! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!`}
+      style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) var(--inset)", maxHeight: clampY && fillHeight ? `${fillHeight}px` : undefined }}
+      className={`${clampY ? (fillHeight ? "" : maxHeight) : ""} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-scrollbar]:h-2! [&::-webkit-scrollbar]:w-2! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!`}
       role="region"
       aria-label={label}
       tabIndex={0}
