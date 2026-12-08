@@ -311,8 +311,8 @@ export function DraftBoardPanel({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched{statsMissing ? ` (${statsMissing} missing)` : ""}</span>
           {maxPts > 0 ? <DataBarLegend domain={[0, maxPts]} unit="PTS" tone="accent" /> : null}
           {selectionActive ? (
@@ -335,7 +335,7 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-1.5 font-normal">
+              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-1 font-normal">
                 <span className="flex items-center gap-1.5 whitespace-nowrap">
                   Compare
                   {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
@@ -346,8 +346,8 @@ export function DraftBoardPanel({
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
-                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1.5 font-normal ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-7 ${column.numeric ? "justify-end" : "justify-start"}`}>
+                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-normal ${hidden}`}>
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
                       {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                       {label}
                       {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
@@ -363,8 +363,8 @@ export function DraftBoardPanel({
               const disabled = !checked && selected.length >= 4;
               return (
                 <tr key={row.name} aria-selected={checked} onClick={() => { if (!disabled) toggleProspect(row.name); }} className={`group transition-colors duration-150 ${disabled ? "" : "cursor-pointer"} ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
-                  <EvidenceTd className="px-2 py-1.5 align-middle">
-                    <label onClick={event => event.stopPropagation()} className={`relative -my-1.5 flex size-11 items-center justify-center md:size-7 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                  <EvidenceTd className="px-2 py-1 align-middle">
+                    <label onClick={event => event.stopPropagation()} className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
                       <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
                       <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent transition-colors duration-150 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
                         <Check className="size-3" strokeWidth={3} />
@@ -377,10 +377,10 @@ export function DraftBoardPanel({
                     const showPtsBar = column.key === "pts" && typeof row.pts === "number" && maxPts > 0;
                     const showMissingStats = column.key === "pts" && row.stats_available === false;
                     return (
-                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
+                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
-                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" labelPosition="hidden" />
+                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
                             <span className="w-8 text-right tabular-nums font-semibold text-ink">{value}</span>
                           </span>
                         ) : showMissingStats ? (
@@ -398,7 +398,7 @@ export function DraftBoardPanel({
         </table>
       </div>
 
-      <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-2 border-t border-line pt-5">
+      <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-2 border-t border-line pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 id="prospect-comparison-heading" className="text-ui font-bold text-ink">Prospect comparison</h4>
