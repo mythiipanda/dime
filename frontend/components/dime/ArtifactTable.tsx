@@ -417,7 +417,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                     : Number(value.toFixed(tickDecimals)).toLocaleString("en-US");
                 return (
                   <div className="flex items-end justify-end gap-3 pb-1.5">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 border-t border-line-strong">
                       <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} />
                     </span>
                     <span aria-hidden="true" className="shrink-0" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined} />
@@ -457,7 +457,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                             size="dense"
                             labelPosition="hidden"
                             className="w-full"
-                            barClassName={leader ? undefined : "opacity-60"}
+                            barClassName={leader ? undefined : "opacity-80"}
                             ariaLabel={emphasisBarScale.lo > 0 ? `${c.label} ${barValue}, column range ${emphasisBarScale.lo} to ${emphasisBarScale.max}` : `${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
                           />
                         </span>
@@ -483,7 +483,7 @@ export default function ArtifactTable<T extends (string | number | null | number
           <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
           <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDown size={14} aria-hidden="true" /></Button>
         </div> : null}
-        {registerExport ? null : <Button size="xs" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}>CSV</Button>}
+        {registerExport ? null : <Button size="xs" variant="secondary" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}>CSV</Button>}
       </div>
     </div>
     </div>
