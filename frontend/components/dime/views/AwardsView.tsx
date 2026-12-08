@@ -412,11 +412,11 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span className="text-meta font-bold text-ink-2">Player</span>
             <span className="grid grid-cols-3 gap-x-3 xl:contents" aria-label="Evidence">
               {columns.map((stat, index) => (
-                <span key={stat} className={`min-w-0 truncate text-meta font-bold text-ink-2 xl:text-right ${XL_EVIDENCE_COL_START[index] ?? ""}`}>{stat.toLowerCase()}</span>
+                <span key={stat} className={`min-w-0 truncate text-meta font-bold text-ink-2 xl:row-start-1 xl:text-right ${XL_EVIDENCE_COL_START[index] ?? ""}`}>{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8">Projection</span>
-            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:col-start-7 xl:block">Case</span>
+            <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8 xl:row-start-1">Projection</span>
+            <span className="hidden min-w-0 truncate self-end text-meta font-bold text-ink-2 xl:col-start-7 xl:row-start-1 xl:block">Case</span>
           </div>
           <LadderRow
             candidate={leader}
