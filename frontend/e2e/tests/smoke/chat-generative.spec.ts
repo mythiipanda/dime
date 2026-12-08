@@ -21,6 +21,18 @@ const expectedArtifacts = [
   "Illustrative scouting memo",
 ];
 
+test("chat replay removes artifact motion under reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installTheme(page, "dark");
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(artifactByTitle(page, "Illustrative player snapshot")).toBeVisible();
+  const actions = page.locator(".artifact-actions").first();
+  await expect(actions).toBeAttached();
+  const duration = await actions.evaluate(node => getComputedStyle(node).transitionDuration);
+  expect(["0s", ""]).toContain(duration);
+});
+
 for (const entry of matrix) {
   test(`chat replay renders artifacts ${entry.name}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
