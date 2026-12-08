@@ -848,17 +848,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             <div className={`grid gap-4 ${players.length === 2 ? "sm:grid-cols-2" : players.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
               {players.map((player, playerIndex) => {
                 const team = player.season_line.row?.team ?? "";
-                const color = team ? teamColor(team) : null;
                 return (
                 <div key={player.player_id}>
                   <div className="flex items-center gap-2 border-b border-line/70 px-3 pb-2">
                     <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-md" />
                     <p className="flex min-w-0 items-center gap-1.5 truncate text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} />{player.name}</p>
                     {team && (
-                      <p className="flex shrink-0 items-center gap-1 text-meta leading-none text-ink-3">
-                        {color && <span aria-hidden="true" className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-                        {team}
-                      </p>
+                      <p className="shrink-0 text-meta leading-none text-ink-3">{team}</p>
                     )}
                   </div>
                   {player.zones.ok && player.zones.zones?.length
