@@ -1,0 +1,238 @@
+{
+  "mutants": [
+    {
+      "id": "va-const-money-expand-threshold",
+      "lane": "verify-answer",
+      "file": "backend/analyst/verify-answer.ts",
+      "kind": "constant-perturbation",
+      "find": "else if (Math.abs(num) >= 100_000)",
+      "replace": "else if (Math.abs(num) >= 1_000)",
+      "rationale": "lowering the bare-large-number million-expansion threshold mis-scales five-figure salary claims"
+    },
+    {
+      "id": "va-comp-percent-range-upper",
+      "lane": "verify-answer",
+      "file": "backend/analyst/verify-answer.ts",
+      "kind": "comparator-inversion",
+      "find": "if (!Number.isInteger(num) && num >= -100 && num <= 100)",
+      "replace": "if (!Number.isInteger(num) && num >= -100 && num < 100)",
+      "rationale": "boundary tightening drops the decimal-as-percent expansion exactly at 100"
+    },
+    {
+      "id": "va-tolerance-payroll-margin",
+      "lane": "verify-answer",
+      "file": "backend/analyst/verify-answer.ts",
+      "kind": "tolerance-perturbation",
+      "find": "Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.02)",
+      "replace": "Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.5)",
+      "rationale": "widening the payroll/margin tolerance 25x lets unrelated figures satisfy the threshold filter"
+    },
+    {
+      "id": "va-const-rounding-band",
+      "lane": "verify-answer",
+      "file": "backend/analyst/verify-answer.ts",
+      "kind": "constant-perturbation",
+      "find": "if (rel >= 0.05 && rel <= 0.20)",
+      "replace": "if (rel >= 0.05 && rel <= 0.10)",
+      "rationale": "narrowing the rounding-explanation band misclassifies figures 10-20 percent off as unsupported"
+    },
+    {
+      "id": "va-cond-raw-dashdot",
+      "lane": "verify-answer",
+      "file": "backend/analyst/verify-answer.ts",
+      "kind": "condition-removal",
+      "find": "|| raw === \"-.\")",
+      "replace": ")",
+      "rationale": "dropping the '-.' literal guard lets a degenerate numeric token flow into Number parsing"
+    },
+    {
+      "id": "fp-comp-cap-tax-ordering",
+      "lane": "fastpath",
+      "file": "backend/analyst/fastpath.ts",
+      "kind": "comparator-inversion",
+      "find": "if (cap !== null && tax !== null && cap >= tax)",
+      "replace": "if (cap !== null && tax !== null && cap > tax)",
+      "rationale": "inverting the cap/tax equality rejection admits a degenerate cap frame into the fast path"
+    },
+    {
+      "id": "fp-arith-apron-room",
+      "lane": "fastpath",
+      "file": "backend/analyst/fastpath.ts",
+      "kind": "arithmetic-perturbation",
+      "find": "roomUnderApron1Row !== apron1 - payroll",
+      "replace": "roomUnderApron1Row !== apron1 + payroll",
+      "rationale": "sign flip breaks the room-under-apron consistency proof against row values"
+    },
+    {
+      "id": "fp-cond-roster-completeness",
+      "lane": "fastpath",
+      "file": "backend/analyst/fastpath.ts",
+      "kind": "condition-removal",
+      "find": "rowsExpected > 0 && rowsPresent < rowsExpected",
+      "replace": "rowsExpected > 0",
+      "rationale": "removing the shortfall comparison marks fully populated rosters as partial payroll"
+    },
+    {
+      "id": "fp-comp-payroll-positive",
+      "lane": "fastpath",
+      "file": "backend/analyst/fastpath.ts",
+      "kind": "comparator-inversion",
+      "find": "if (payroll === null || payroll <= 0)",
+      "replace": "if (payroll === null || payroll < 0)",
+      "rationale": "boundary inversion admits a zero-payroll row into the cap-sheet fast path"
+    },
+    {
+      "id": "fp-comp-payroll-semantics",
+      "lane": "fastpath",
+      "file": "backend/analyst/fastpath.ts",
+      "kind": "comparator-inversion",
+      "find": "semantics !== \"exact\"",
+      "replace": "semantics === \"exact\"",
+      "rationale": "inverting the semantics check disqualifies exact payrolls and admits estimated ones"
+    },
+    {
+      "id": "psa-comp-rejection-cap",
+      "lane": "pi-submit-audit",
+      "file": "backend/analyst/pi-submit-audit.ts",
+      "kind": "comparator-inversion",
+      "find": "const capReached = state.submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS;",
+      "replace": "const capReached = state.submitAuditRejections > SUBMIT_AUDIT_MAX_REJECTIONS;",
+      "rationale": "boundary inversion delays repair-budget exhaustion acceptance by one rejection"
+    },
+    {
+      "id": "psa-comp-stalled-signature",
+      "lane": "pi-submit-audit",
+      "file": "backend/analyst/pi-submit-audit.ts",
+      "kind": "comparator-inversion",
+      "find": "gapSignature !== \"\" && gapSignature === state.lastAuditSignature",
+      "replace": "gapSignature !== \"\" && gapSignature !== state.lastAuditSignature",
+      "rationale": "inverting the stalled-repair equality treats progressing repair as stalled and vice versa"
+    },
+    {
+      "id": "psa-const-flag-cap",
+      "lane": "pi-submit-audit",
+      "file": "backend/analyst/pi-submit-audit.ts",
+      "kind": "constant-perturbation",
+      "find": "return flags.length > 4 ? [...flags.slice(0, 4)",
+      "replace": "return flags.length > 4 ? [...flags.slice(0, 3)",
+      "rationale": "truncating the audit gap list one flag earlier drops a repair instruction from the rejection payload"
+    },
+    {
+      "id": "psa-comp-zero-evidence",
+      "lane": "pi-submit-audit",
+      "file": "backend/analyst/pi-submit-audit.ts",
+      "kind": "comparator-inversion",
+      "find": "params.dataToolCalls() === 0",
+      "replace": "params.dataToolCalls() !== 0",
+      "rationale": "inverting the zero-data-call check flags evidence-backed submissions as evidence-free"
+    },
+    {
+      "id": "psa-comp-resubmission-cap",
+      "lane": "pi-submit-audit",
+      "file": "backend/analyst/pi-submit-audit.ts",
+      "kind": "comparator-inversion",
+      "find": "if (state.submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS) {",
+      "replace": "if (state.submitAuditRejections > SUBMIT_AUDIT_MAX_REJECTIONS) {",
+      "rationale": "boundary inversion in the identical-resubmission branch changes when the budget-exhaustion path triggers"
+    },
+    {
+      "id": "cr-const-low-tier-cushion",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "constant-perturbation",
+      "find": "low = outgoing * 2 + 250_000",
+      "replace": "low = outgoing * 2 + 500_000",
+      "rationale": "doubling the low-tier TPE cushion overstates allowed incoming for small outgoing salaries"
+    },
+    {
+      "id": "cr-arith-high-tier",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "arithmetic-perturbation",
+      "find": "high = outgoing * 5 // 4 + 250_000",
+      "replace": "high = outgoing * 4 // 5 + 250_000",
+      "rationale": "inverting the 125 percent tier arithmetic understates allowed incoming above the mid max"
+    },
+    {
+      "id": "cr-comp-lowmax-tier",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "comparator-inversion",
+      "find": "matched = int(max(min(low, middle), high))\n    if outgoing <= band[\"low_max\"]:",
+      "replace": "matched = int(max(min(low, middle), high))\n    if outgoing < band[\"low_max\"]:",
+      "rationale": "boundary inversion mislabels the matching rule exactly at the low max"
+    },
+    {
+      "id": "cr-comp-transition-window",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "comparator-inversion",
+      "find": "and incoming <= outgoing * 11 // 10",
+      "replace": "and incoming >= outgoing * 11 // 10",
+      "rationale": "inverting the 110 percent transitional matching test flips which trades the transition rule covers"
+    },
+    {
+      "id": "cr-tolerance-nearest-thousand",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "tolerance-perturbation",
+      "find": "return int((value + 500) / 1000) * 1000",
+      "replace": "return int((value + 100) / 1000) * 1000",
+      "rationale": "shifting the rounding half-step mis-rounds scaled expanded-TPE cushions for future seasons"
+    },
+    {
+      "id": "cr-arith-witness-high-tier",
+      "lane": "cap-rules",
+      "file": "backend/shared/tools/cap_rules.py",
+      "kind": "arithmetic-perturbation",
+      "find": "return incoming * 4 <= outgoing * 5 + TPE_CUSHION * 4",
+      "replace": "return incoming * 4 <= outgoing * 5 + TPE_CUSHION * 5",
+      "rationale": "scaling the cushion term loosens the 125 percent witness inequality beyond the CBA allowance"
+    },
+    {
+      "id": "tl-const-tpe-cushion",
+      "lane": "trade-legality",
+      "file": "backend/shared/tools/league/trade_legality.py",
+      "kind": "constant-perturbation",
+      "find": "_TPE_CUSHION = 250_000",
+      "replace": "_TPE_CUSHION = 500_000",
+      "rationale": "doubling the traded-player cushion admits salaries $250k beyond the legal match"
+    },
+    {
+      "id": "tl-comp-stepien-window",
+      "lane": "trade-legality",
+      "file": "backend/shared/tools/league/trade_legality.py",
+      "kind": "comparator-inversion",
+      "find": "return season_start < year <= season_start + _STEPIEN_WINDOW",
+      "replace": "return season_start <= year <= season_start + _STEPIEN_WINDOW",
+      "rationale": "boundary inversion extends the Stepien window one season backwards"
+    },
+    {
+      "id": "tl-comp-bird-raise",
+      "lane": "trade-legality",
+      "file": "backend/shared/tools/league/trade_legality.py",
+      "kind": "comparator-inversion",
+      "find": "bird_type_raise = new_salary * 5 > prior_salary * 6",
+      "replace": "bird_type_raise = new_salary * 5 >= prior_salary * 6",
+      "rationale": "boundary inversion flips the 120 percent bird-raise test exactly at the boundary"
+    },
+    {
+      "id": "tl-const-weekday-cutoff",
+      "lane": "trade-legality",
+      "file": "backend/shared/tools/league/trade_legality.py",
+      "kind": "constant-perturbation",
+      "find": "while day.weekday() >= 5 or day in _federal_holidays(day.year):",
+      "replace": "while day.weekday() >= 6 or day in _federal_holidays(day.year):",
+      "rationale": "shifting the weekend cutoff stops skipping Saturdays when rolling business-day deadlines"
+    },
+    {
+      "id": "tl-cond-tpe-cushion-active",
+      "lane": "trade-legality",
+      "file": "backend/shared/tools/league/trade_legality.py",
+      "kind": "condition-removal",
+      "find": "cushion = 0 if over_apron1 or not active else _TPE_CUSHION",
+      "replace": "cushion = 0 if over_apron1 else _TPE_CUSHION",
+      "rationale": "removing the active-status condition grants the TPE cushion to expired exceptions"
+    }
+  ]
+}
