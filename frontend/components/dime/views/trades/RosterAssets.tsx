@@ -128,26 +128,7 @@ export function RosterAssets({
         {roster?.state === "ready" ? `· ${roster.season}` : ""}
       </div>
       <div role="region" aria-label={`${abbr} roster`}>
-        {roster?.state === "loading" && (
-          <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-[20px]" />
-            ))}
-          </div>
-        )}
-        {roster?.state === "error" && (
-          <div className="px-3 py-2 text-meta text-red">
-            {roster.error}{" "}
-            <button className="underline" onClick={() => loadAssets(abbr)}>
-              Try again
-            </button>
-          </div>
-        )}
-        {roster?.state === "ready" && roster.players.length === 0 && (
-          <div className="px-3 py-2 text-meta text-ink-3">
-            No salary records for {TRADE_SEASON}.
-          </div>
-        )}
+        <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {roster?.state === "ready" && roster.players.length > 0 && (
           <div ref={scrollWrapRef}>
           <ScrollContinuation
@@ -219,6 +200,30 @@ export function RosterAssets({
       </div>
     </div>
   );
+}
+
+function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined; abbr: string; loadAssets: (abbr: string) => void }) {
+  if (roster?.state === "loading") return (
+    <div className="space-y-2 px-3 py-2" role="status" aria-label="Loading roster">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Skeleton key={i} className="h-[20px]" />
+      ))}
+    </div>
+  );
+  if (roster?.state === "error") return (
+    <div className="px-3 py-2 text-meta text-red">
+      {roster.error}{" "}
+      <button className="underline" onClick={() => loadAssets(abbr)}>
+        Try again
+      </button>
+    </div>
+  );
+  if (roster?.state === "ready" && roster.players.length === 0) return (
+    <div className="px-3 py-2 text-meta text-ink-3">
+      No salary records for {TRADE_SEASON}.
+    </div>
+  );
+  return null;
 }
 
 function RosterPlayerRow({
