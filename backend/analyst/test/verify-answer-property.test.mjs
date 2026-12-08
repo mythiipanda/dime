@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { auditAnswerNumbers } from "../dist/verify-answer.js";
 import fc from "fast-check";
-import { numbersClose, claimValueMatchesEvidence, classifyClaimScale, resolveMirrorValue, claimSupportedByEntries } from "../dist/verify-numeric.js";
+import { numbersClose, resolveMirrorValue, claimSupportedByEntries } from "../dist/verify-numeric.js";
 const finiteNum = fc.double({ min: -1e8, max: 1e8, noNaN: true });
 
 test("prop: exact-scale identity always matches for every scale class", () => {
     fc.assert(fc.property(finiteNum, value => {
-        for (const scaleClass of ["money", "percent", "bare"])
-            assert.equal(claimValueMatchesEvidence(scaleClass, value, value), true);
+        for (const raw of [String(value), `${value}%`, `$${value}`])
+            assert.equal(claimSupportedByEntries({ values: [value], raw, context: "the figure" }, [{ value }]), true);
     }), { numRuns: 200 });
 });
 
@@ -25,7 +25,7 @@ test("prop: bare-class matching never accepts x1e3 or x1e6 scale-shifted evidenc
         const shifted = value * shift;
         if (numbersClose(value, shifted))
             return;
-        assert.equal(claimValueMatchesEvidence("bare", value, shifted), false,
+        assert.equal(claimSupportedByEntries({ values: [value], raw: String(value), context: "the figure" }, [{ value: shifted }]), false,
             `bare ${value} must not match ${shifted}`);
     }), { numRuns: 300 });
 });
@@ -33,14 +33,14 @@ test("prop: bare-class matching never accepts x1e3 or x1e6 scale-shifted evidenc
 test("prop: money-class matching accepts the x1e6 suffix shift by construction", () => {
     const dollars = fc.double({ min: 1, max: 200, noNaN: true });
     fc.assert(fc.property(dollars, millions => {
-        assert.equal(claimValueMatchesEvidence("money", millions, millions * 1e6), true);
+        assert.equal(claimSupportedByEntries({ values: [millions], raw: `$${millions}M`, context: "the figure" }, [{ value: millions * 1e6 }]), true);
     }), { numRuns: 100 });
 });
 
 test("prop: percent-class matching accepts the ratio-to-percent conversion", () => {
     const ratio = fc.double({ min: 0.05, max: 0.95, noNaN: true });
     fc.assert(fc.property(ratio, value => {
-        assert.equal(claimValueMatchesEvidence("percent", value * 100, value), true);
+        assert.equal(claimSupportedByEntries({ values: [value * 100], raw: `${value * 100}%`, context: "the figure" }, [{ value }]), true);
     }), { numRuns: 100 });
 });
 
@@ -72,14 +72,14 @@ test("prop: cross-metric rejection holds for any points evidence against a rebou
     }), { numRuns: 100 });
 });
 
-test("prop: classifyClaimScale is total over arbitrary tokens", () => {
+test("prop: scale classification is total over arbitrary tokens and percent-driven", () => {
     fc.assert(fc.property(fc.string({ maxLength: 30 }), raw => {
-        const scaleClass = classifyClaimScale(raw);
-        assert.ok(["money", "percent", "bare"].includes(scaleClass));
+        const entries = [{ value: 0.5 }];
+        const supported = claimSupportedByEntries({ values: [50], raw, context: "the figure" }, entries);
         if (raw.includes("%"))
-            assert.equal(scaleClass, "percent");
-        else if (raw.includes("$"))
-            assert.equal(scaleClass, "money");
+            assert.equal(supported, true, "percent-bearing tokens convert x100 against ratio evidence");
+        else
+            assert.equal(supported, false, "bare and money tokens never convert x100");
     }), { numRuns: 300 });
 });
 

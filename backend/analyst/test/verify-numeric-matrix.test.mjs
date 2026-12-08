@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditAnswerNumbers } from "../dist/verify-answer.js";
-import { NUMERIC_AUDIT_POLICY, numbersClose, claimValueMatchesEvidence, classifyClaimScale, resolveMirrorValue, metricFamilyOfColumnKey, metricFamiliesInContext, claimSupportedByEntries } from "../dist/verify-numeric.js";
+import { numbersClose, resolveMirrorValue, claimSupportedByEntries } from "../dist/verify-numeric.js";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error } = {}) {
     const result = error !== undefined ? { rows, error } : { rows };
@@ -24,14 +24,6 @@ function auditText(text, rows) {
 function rawList(audit) {
     return audit.unsupported.map(claim => claim.raw);
 }
-
-test("policy taxonomy documents supported and rejected collision classes", () => {
-    assert.ok(NUMERIC_AUDIT_POLICY.supported_collisions.length >= 5);
-    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.length >= 3);
-    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("bare-scale-shift")));
-    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("cross-metric")));
-    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("cross-entity")));
-});
 
 test("wrong-metric collision: a points figure attributed to rebounds is rejected", () => {
     const rows = [{ player: "Luka Doncic", pts: 33.9, reb: 8.1 }];
@@ -77,17 +69,19 @@ test("wrong-unit mutation proof: the money-bearing figure verifies against the s
 });
 
 test("bare-scale-shift: unit-less figures reject x1e3/x1e6 shifted evidence", () => {
-    assert.equal(claimValueMatchesEvidence("bare", 19.5, 19512195), false);
-    assert.equal(claimValueMatchesEvidence("bare", 76, 76000), false);
-    assert.equal(claimValueMatchesEvidence("money", 19.5, 19512195), true, "money class keeps the suffix-shift tolerance");
-    assert.equal(claimValueMatchesEvidence("percent", 63.7, 0.637), true, "percent class keeps the x100 tolerance");
-    assert.equal(claimValueMatchesEvidence("bare", 33.9, 33.9), true, "exact-scale always matches");
+    const entry = value => [{ value }];
+    assert.equal(claimSupportedByEntries({ values: [19.5], raw: "19.5", context: "the figure 19.5" }, entry(19512195)), false);
+    assert.equal(claimSupportedByEntries({ values: [76], raw: "76", context: "the figure 76" }, entry(76000)), false);
+    assert.equal(claimSupportedByEntries({ values: [19.5], raw: "$19.5M", context: "the figure $19.5M" }, entry(19512195)), true, "money class keeps the suffix-shift tolerance");
+    assert.equal(claimSupportedByEntries({ values: [63.7], raw: "63.7%", context: "the figure 63.7%" }, entry(0.637)), true, "percent class keeps the x100 tolerance");
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "the figure 33.9" }, entry(33.9)), true, "exact-scale always matches");
 });
 
 test("scale classification is driven by the raw token's unit signal", () => {
-    assert.equal(classifyClaimScale("63.7%"), "percent");
-    assert.equal(classifyClaimScale("$19.5M"), "money");
-    assert.equal(classifyClaimScale("33.9"), "bare");
+    const entries = [{ value: 0.637 }];
+    assert.equal(claimSupportedByEntries({ values: [63.7], raw: "63.7%", context: "a 63.7% figure" }, entries), true, "percent-bearing prose matches ratio-scale evidence");
+    assert.equal(claimSupportedByEntries({ values: [63.7], raw: "63.7", context: "a 63.7 figure" }, entries), false, "bare prose never shifts x100");
+    assert.equal(claimSupportedByEntries({ values: [63.7], raw: "$63.7", context: "a $63.7 figure" }, entries), false, "money prose only shifts by K/M/B magnitudes");
 });
 
 test("tolerance boundary: rounding within 0.051 absolute is one figure, beyond is not", () => {
@@ -118,10 +112,11 @@ test("percent-conversion mutation: a tenfold-off percent figure is rejected", ()
 });
 
 test("metric family extraction binds known columns and prose tokens", () => {
-    assert.equal(metricFamilyOfColumnKey("pts"), "points");
-    assert.equal(metricFamilyOfColumnKey("ts_pct"), "true_shooting");
-    assert.equal(metricFamilyOfColumnKey("some_random_column"), null);
-    assert.ok(metricFamiliesInContext("he grabbed 8 boards and 33.9 points").has("points"));
+    const ptsEntry = [{ value: 33.9, key: "pts" }];
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "he scored 33.9 points" }, ptsEntry), true, "the pts column backs a points-claiming context");
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "he grabbed 33.9 rebounds" }, ptsEntry), false, "the pts column cannot back a rebounds-claiming context");
+    const tsEntry = [{ value: 58.9, key: "ts_pct" }];
+    assert.equal(claimSupportedByEntries({ values: [58.9], raw: "58.9", context: "his field goal percentage was 58.9" }, tsEntry), false, "true shooting columns cannot back a field-goal-percentage claim");
 });
 
 test("unbound claims stay supported: context without a metric family cannot be cross-metric rejected", () => {

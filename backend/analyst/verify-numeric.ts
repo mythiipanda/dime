@@ -1,29 +1,12 @@
 import { sourceResult, type SourceRecord } from "./python-tools.js";
 
-export type ScaleClass = "money" | "percent" | "bare";
+type ScaleClass = "money" | "percent" | "bare";
 
 export type EvidenceEntry = {
     value: number;
     key?: string;
     rowText?: string;
 };
-
-export const NUMERIC_AUDIT_POLICY = {
-    supported_collisions: [
-        "rounding-tolerance: exact-scale figures within 0.051 absolute or 0.2 percent relative are one figure",
-        "percent-encoding: percent-bearing prose matches ratio-or-percent-scale evidence through the explicit num and num/100 expansion",
-        "money-suffix: dollar-bearing prose matches K/M/B-suffix-expanded evidence magnitudes",
-        "unattributed-evidence: values with no column or row provenance cannot be semantically disproven and match by value alone",
-        "unbound-claim: claims whose context names no known metric family cannot be cross-metric rejected",
-        "unknown-column: evidence columns outside the metric taxonomy cannot be cross-metric rejected",
-        "entityless-evidence: entity binding only constrains matches when the claimed entity appears in some evidence row"
-    ],
-    rejected_collisions: [
-        "bare-scale-shift: unit-less figures never verify against evidence at a x100/x1e3/x1e6-shifted scale",
-        "cross-metric: the claim context names a metric family and the only matching evidence column is a different known family",
-        "cross-entity: the claim names an entity present in evidence rows but the only matching values sit in rows labeled by a different proper-name entity"
-    ]
-} as const;
 
 export function numbersClose(a: number, b: number): boolean {
     const diff = Math.abs(a - b);
@@ -32,7 +15,7 @@ export function numbersClose(a: number, b: number): boolean {
     return diff <= Math.max(Math.abs(a), Math.abs(b)) * 0.002;
 }
 
-export function classifyClaimScale(raw: string): ScaleClass {
+function classifyClaimScale(raw: string): ScaleClass {
     if (/%/.test(raw))
         return "percent";
     if (/\$/.test(raw))
@@ -57,7 +40,7 @@ export function numbersCloseScaled(a: number, b: number): boolean {
     return false;
 }
 
-export function claimValueMatchesEvidence(scaleClass: ScaleClass, claimValue: number, evidenceValue: number): boolean {
+function claimValueMatchesEvidence(scaleClass: ScaleClass, claimValue: number, evidenceValue: number): boolean {
     if (numbersClose(claimValue, evidenceValue))
         return true;
     if (claimValue === 0 || evidenceValue === 0)
@@ -98,7 +81,7 @@ const METRIC_FAMILIES: MetricFamily[] = [
     { family: "plus_minus", keyRe: /^(?:plus_minus|pm|plusminus)/i, textRe: /\bplus[- ]minus\b/i }
 ];
 
-export function metricFamilyOfColumnKey(key: string): string | null {
+function metricFamilyOfColumnKey(key: string): string | null {
     const normalized = key.toLowerCase().replace(/[\s-]+/g, "_");
     for (const metric of METRIC_FAMILIES)
         if (metric.keyRe.test(normalized))
@@ -106,7 +89,7 @@ export function metricFamilyOfColumnKey(key: string): string | null {
     return null;
 }
 
-export function metricFamiliesInContext(context: string): Set<string> {
+function metricFamiliesInContext(context: string): Set<string> {
     const families = new Set<string>();
     for (const metric of METRIC_FAMILIES)
         if (metric.textRe.test(context))
