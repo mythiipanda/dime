@@ -318,8 +318,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                       domain={ppgDomain}
                       tone="team"
                       team={teamAbbrev}
-                      trackClassName="h-2"
-                      barClassName="opacity-75"
+                      trackClassName="h-2 bg-line-strong"
                       labelPosition="hidden"
                       format={(value) => value.toFixed(0)}
                       className="w-full"
@@ -419,8 +418,7 @@ function shotProfile(zones: ShotZone[], opponent?: string) {
             domain={[0, 1]}
             tone="team"
             team={opponent}
-            trackClassName="h-2"
-            barClassName="opacity-80"
+            trackClassName="h-2 bg-line-strong"
             labelPosition="hidden"
             format={(value) => `${(value * 100).toFixed(0)}%`}
             className="w-full"
