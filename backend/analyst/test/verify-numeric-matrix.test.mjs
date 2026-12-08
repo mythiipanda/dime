@@ -1,0 +1,176 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { auditAnswerNumbers } from "../dist/verify-answer.js";
+import { NUMERIC_AUDIT_POLICY, numbersClose, claimValueMatchesEvidence, classifyClaimScale, resolveMirrorValue, metricFamilyOfColumnKey, metricFamiliesInContext, claimSupportedByEntries } from "../dist/verify-numeric.js";
+
+function makeSourceRecord(ref, { rows = [], isError = false, error } = {}) {
+    const result = error !== undefined ? { rows, error } : { rows };
+    return {
+        ref,
+        callId: "call-" + ref,
+        tool: "sql_exec",
+        response: {
+            content: [{ type: "text", text: JSON.stringify(result) }],
+            structuredContent: result,
+            isError
+        }
+    };
+}
+
+function auditText(text, rows) {
+    return auditAnswerNumbers({ blocks: [{ text }], artifacts: [] }, [makeSourceRecord("src-1", { rows })]);
+}
+
+function rawList(audit) {
+    return audit.unsupported.map(claim => claim.raw);
+}
+
+test("policy taxonomy documents supported and rejected collision classes", () => {
+    assert.ok(NUMERIC_AUDIT_POLICY.supported_collisions.length >= 5);
+    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.length >= 3);
+    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("bare-scale-shift")));
+    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("cross-metric")));
+    assert.ok(NUMERIC_AUDIT_POLICY.rejected_collisions.some(entry => entry.startsWith("cross-entity")));
+});
+
+test("wrong-metric collision: a points figure attributed to rebounds is rejected", () => {
+    const rows = [{ player: "Luka Doncic", pts: 33.9, reb: 8.1 }];
+    const audit = auditText("Luka Doncic grabbed 33.9 rebounds per game this season.", rows);
+    assert.ok(rawList(audit).includes("33.9"), "33.9 as rebounds must not verify off the pts column");
+});
+
+test("wrong-metric mutation proof: the same figure attributed to points verifies", () => {
+    const rows = [{ player: "Luka Doncic", pts: 33.9, reb: 8.1 }];
+    const audit = auditText("Luka Doncic scored 33.9 points per game this season.", rows);
+    assert.ok(!rawList(audit).includes("33.9"), "33.9 as points verifies against the pts column");
+});
+
+test("wrong-entity collision: a figure from another player's row is rejected", () => {
+    const rows = [
+        { player: "Luka Doncic", ts_pct: 0.637 },
+        { player: "LeBron James", ts_pct: 0.512 }
+    ];
+    const audit = auditText("Luka Doncic posted 51.2% true shooting this season.", rows);
+    assert.ok(rawList(audit).includes("51.2%"), "51.2 belongs to LeBron's row, not Luka's");
+});
+
+test("wrong-entity mutation proof: the figure verifies for the correct entity", () => {
+    const rows = [
+        { player: "Luka Doncic", ts_pct: 0.637 },
+        { player: "LeBron James", ts_pct: 0.512 }
+    ];
+    const audit = auditText("LeBron James posted 51.2% true shooting this season.", rows);
+    assert.ok(!rawList(audit).includes("51.2%"));
+});
+
+test("wrong-unit scale collision: a bare small integer never verifies off a millions-scale salary", () => {
+    const rows = [{ player: "Luka Doncic", salary: 72000000 }];
+    const audit = auditText("Luka Doncic played 72 games this season.", rows);
+    assert.ok(rawList(audit).includes("72"), "72 games must not verify against a 72,000,000 salary");
+});
+
+test("wrong-unit mutation proof: the money-bearing figure verifies against the same salary", () => {
+    const rows = [{ player: "Luka Doncic", salary: 72000000, gp: 72 }];
+    const audit = auditText("Luka Doncic earned $72M and played 72 games this season.", rows);
+    assert.ok(!rawList(audit).includes("72"), "72 games verifies against gp verbatim");
+    assert.ok(!rawList(audit).includes("$72M"), "$72M verifies through money suffix expansion");
+});
+
+test("bare-scale-shift: unit-less figures reject x1e3/x1e6 shifted evidence", () => {
+    assert.equal(claimValueMatchesEvidence("bare", 19.5, 19512195), false);
+    assert.equal(claimValueMatchesEvidence("bare", 76, 76000), false);
+    assert.equal(claimValueMatchesEvidence("money", 19.5, 19512195), true, "money class keeps the suffix-shift tolerance");
+    assert.equal(claimValueMatchesEvidence("percent", 63.7, 0.637), true, "percent class keeps the x100 tolerance");
+    assert.equal(claimValueMatchesEvidence("bare", 33.9, 33.9), true, "exact-scale always matches");
+});
+
+test("scale classification is driven by the raw token's unit signal", () => {
+    assert.equal(classifyClaimScale("63.7%"), "percent");
+    assert.equal(classifyClaimScale("$19.5M"), "money");
+    assert.equal(classifyClaimScale("33.9"), "bare");
+});
+
+test("tolerance boundary: rounding within 0.051 absolute is one figure, beyond is not", () => {
+    assert.equal(numbersClose(33.9, 33.95), true);
+    assert.equal(numbersClose(33.9, 34.0), false);
+    assert.equal(numbersClose(1000, 1001.5), true, "0.2 percent relative tolerance");
+    assert.equal(numbersClose(1000, 1003), false);
+});
+
+test("comparator mutation proof: claims outside tolerance stay unsupported", () => {
+    const rows = [{ player: "Luka Doncic", pts: 33.9 }];
+    const near = auditText("Luka Doncic scored 33.95 points per game.", rows);
+    assert.ok(!rawList(near).includes("33.95"), "within rounding tolerance");
+    const far = auditText("Luka Doncic scored 34.1 points per game.", rows);
+    assert.ok(rawList(far).includes("34.1"), "34.1 is outside tolerance and must be rejected");
+});
+
+test("percent encoding: ratio-scale evidence supports percent prose and vice versa", () => {
+    const rows = [{ player: "Luka Doncic", ts_pct: 0.637 }];
+    const audit = auditText("Luka Doncic posted 63.7% true shooting this season.", rows);
+    assert.ok(!rawList(audit).includes("63.7%"), "the explicit num/100 expansion is a supported collision");
+});
+
+test("percent-conversion mutation: a tenfold-off percent figure is rejected", () => {
+    const rows = [{ player: "Luka Doncic", ts_pct: 0.637 }];
+    const audit = auditText("Luka Doncic posted 6.37% true shooting this season.", rows);
+    assert.ok(rawList(audit).includes("6.37%"), "6.37% is a corrupt conversion of 0.637 and must not verify");
+});
+
+test("metric family extraction binds known columns and prose tokens", () => {
+    assert.equal(metricFamilyOfColumnKey("pts"), "points");
+    assert.equal(metricFamilyOfColumnKey("ts_pct"), "true_shooting");
+    assert.equal(metricFamilyOfColumnKey("some_random_column"), null);
+    assert.ok(metricFamiliesInContext("he grabbed 8 boards and 33.9 points").has("points"));
+});
+
+test("unbound claims stay supported: context without a metric family cannot be cross-metric rejected", () => {
+    const entries = [{ value: 33.9, key: "pts", rowText: "Luka Doncic" }];
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "the figure 33.9 appears here" }, entries), true);
+});
+
+test("unknown columns stay supported: cross-metric rejection requires both sides known", () => {
+    const entries = [{ value: 33.9, key: "custom_metric_z", rowText: "Luka Doncic" }];
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "33.9 rebounds" }, entries), true);
+});
+
+test("entityless evidence stays supported: entity binding needs the entity in evidence rows", () => {
+    const entries = [{ value: 0.589, key: "ts_pct", rowText: "" }];
+    assert.equal(claimSupportedByEntries({ values: [58.9, 0.589], raw: "58.9%", context: "Luka Doncic posted 58.9% true shooting" }, entries), true);
+});
+
+test("cross-metric mutation proof at the matcher level: known key family mismatch skips the entry", () => {
+    const entries = [{ value: 33.9, key: "pts", rowText: "Luka Doncic" }];
+    assert.equal(claimSupportedByEntries({ values: [33.9], raw: "33.9", context: "Luka Doncic grabbed 33.9 rebounds" }, entries), false);
+});
+
+test("resolveMirrorValue picks the verbatim scale coherent with sibling cells", () => {
+    assert.equal(resolveMirrorValue([63.7, 0.637], [0.612, 0.598], true), 0.637, "ratio-scale column takes the ratio form");
+    assert.equal(resolveMirrorValue([63.7, 0.637], [61.2, 59.8], true), 63.7, "percent-scale column takes the percent form");
+    assert.equal(resolveMirrorValue([63.7, 0.637], [], true), 63.7, "empty column falls back to first verbatim deterministically");
+});
+
+test("resolveMirrorValue refuses wrong-scale injection for percent claims when conversion is not verbatim", () => {
+    assert.equal(resolveMirrorValue([63.7], [0.612, 0.598], true), null, "injecting 63.7 into a ratio column is the 63.7 vs 0.637 regression");
+    assert.equal(resolveMirrorValue([0.637], [61.2, 59.8], true), null, "injecting 0.637 into a percent column is the inverse regression");
+    assert.equal(resolveMirrorValue([2.1], [0.8, 1.2], false), 2.1, "non-percent claims keep injecting at their own scale");
+});
+
+test("filter mutation proof: meta-context figures stay excluded while stat figures surface", () => {
+    const rows = [{ player: "Luka Doncic", pts: 33.9 }];
+    const stat = auditText("Luka Doncic scored 41.2 points per game.", rows);
+    assert.ok(stat.unsupported_claims.join("\n").includes("41.2"), "the unsupported stat figure is reported");
+    const meta = auditText("The run hit a 429 rate limit during retrieval and recovered.", rows);
+    assert.ok(!meta.unsupported_claims.join("\n").includes("429"), "infrastructure figures are filtered out of unsupported_claims");
+});
+
+test("small-integer counts in cohort phrasing do not verify off shifted scale", () => {
+    const rows = [{ player: "Luka Doncic", salary: 5000000, gp: 5 }];
+    const audit = auditText("Luka Doncic played 5 games this season.", rows);
+    assert.ok(!rawList(audit).includes("5"), "verbatim small integer verifies exactly");
+    const shifted = auditAnswerNumbers(
+        { blocks: [{ text: "Luka Doncic played 5 games this season." }], artifacts: [] },
+        [makeSourceRecord("src-2", { rows: [{ player: "Luka Doncic", salary: 5000000 }] })]
+    );
+    assert.ok(rawList(shifted).includes("5"), "5 games must not verify off a 5,000,000 salary");
+});

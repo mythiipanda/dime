@@ -54,6 +54,54 @@ test("unidentifiable metric column flags instead of guessing", () => {
     assert.equal(result.mirrored, 0);
 });
 
+const pctClaim = (values, context) => ({ values, raw: `${values[0]}%`, context });
+
+test("percent mirror picks the ratio form when sibling cells are ratio-scale — 63.7 vs 0.637 regression pin", () => {
+    const artifacts = tableArtifact([
+        { player: "Giannis Antetokounmpo" },
+        { player: "Other Player", ts: 0.612, fga: 300 }
+    ]);
+    const input = { blocks: [], artifacts };
+    const missing = [pctClaim([63.7, 0.637], "Giannis Antetokounmpo posted 63.7% true shooting")];
+    const result = autoMirrorArtifacts(input, missing, [63.7, 0.637, 359]);
+    assert.equal(result.mirrored, 1);
+    assert.equal(result.artifacts[0].rows[0].ts, 0.637, "ratio-scale column must receive 0.637, never 63.7");
+});
+
+test("percent mirror picks the percent form when sibling cells are percent-scale", () => {
+    const artifacts = tableArtifact([
+        { player: "Giannis Antetokounmpo" },
+        { player: "Other Player", ts: 61.2, fga: 300 }
+    ]);
+    const input = { blocks: [], artifacts };
+    const missing = [pctClaim([63.7, 0.637], "Giannis Antetokounmpo posted 63.7% true shooting")];
+    const result = autoMirrorArtifacts(input, missing, [63.7, 0.637, 359]);
+    assert.equal(result.mirrored, 1);
+    assert.equal(result.artifacts[0].rows[0].ts, 63.7);
+});
+
+test("percent mirror refuses injection when only the wrong-scale form is verbatim", () => {
+    const artifacts = tableArtifact([
+        { player: "Giannis Antetokounmpo" },
+        { player: "Other Player", ts: 0.612, fga: 300 }
+    ]);
+    const input = { blocks: [], artifacts };
+    const missing = [pctClaim([63.7, 0.637], "Giannis Antetokounmpo posted 63.7% true shooting")];
+    const result = autoMirrorArtifacts(input, missing, [63.7, 359]);
+    assert.equal(result.mirrored, 0, "injecting 63.7 into a ratio column is the regression — flag instead");
+    assert.equal(result.artifacts[0].rows[0].ts, undefined);
+});
+
+test("percent mirror is deterministic when the column has no sibling values", () => {
+    const artifacts = tableArtifact([{ player: "Giannis Antetokounmpo" }]);
+    const input = { blocks: [], artifacts };
+    const missing = [pctClaim([63.7, 0.637], "Giannis Antetokounmpo posted 63.7% true shooting")];
+    const first = autoMirrorArtifacts(input, missing, [63.7, 0.637]);
+    const second = autoMirrorArtifacts(input, missing, [63.7, 0.637]);
+    assert.equal(first.mirrored, 1);
+    assert.equal(first.artifacts[0].rows[0].ts, second.artifacts[0].rows[0].ts);
+});
+
 test("collectVerbatimRowNumbers reads only rows payloads, not metadata", () => {
     const record = {
         ref: "r1", tool: "sql_exec",
