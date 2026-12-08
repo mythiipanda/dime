@@ -11,6 +11,7 @@ from .common import (
     sanitize_for_wire,
 )
 from .errors import enrich_error
+from .python_preflight import ast_import_violations
 from .sql_hints import grain_warning_for_sql, schema_hint_for_sql_empty, schema_hint_for_sql_failure
 
 
@@ -72,7 +73,7 @@ _RUN_PYTHON_RULES = [
      "dime_analyst is not a package in this sandbox",
      "preloaded: con, pl, np, math, statistics; scientific imports "
      "(scipy, statsmodels, sklearn, matplotlib, duckdb, polars) allowed"),
-    (r"(?:import|from)\s+(subprocess|socket|requests|urllib|http)\b",
+    (r"(?:import|from)\s+(subprocess|ctypes|multiprocessing|socket|requests|urllib|http)\b",
      "network/process imports are unavailable in the sandbox",
      "allowed imports: scipy, statsmodels, sklearn, matplotlib, duckdb, "
      "polars, json, pathlib + stdlib"),
@@ -93,6 +94,10 @@ def _run_python_violations(code: str) -> list[dict[str, Any]]:
                 violations.append({"line": i, "rule": rule, "fix": fix,
                                    "code": line.strip()[:200]})
                 break
+    for violation in ast_import_violations(code):
+        key = (violation["line"], violation["rule"])
+        if key not in {(row["line"], row["rule"]) for row in violations}:
+            violations.append(violation)
     return violations
 
 
