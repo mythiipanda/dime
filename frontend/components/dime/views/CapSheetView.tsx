@@ -820,12 +820,12 @@ export default function CapSheetView({
                     {sheet.team} payroll estimate by season
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
                 {moves.length === 0 && (
-                  <>
+                  <div className="flex items-center gap-1">
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="accent"
                       className="rounded-full"
                       aria-expanded={signingOpen}
                       onClick={() => setSigningOpen((open) => !open)}
@@ -836,13 +836,13 @@ export default function CapSheetView({
                     <Button
                       size="sm"
                       variant="quiet"
-                      className="rounded-full text-ink-2"
+                      className="text-ink-2"
                       onClick={loadFromBoard}
                     >
                       Load saved scenario
                     </Button>
-                    <span aria-hidden="true" className="mx-2 h-4 w-px bg-line-strong" />
-                  </>
+                    <span aria-hidden="true" className="mx-1.5 h-4 w-px bg-line-strong" />
+                  </div>
                 )}
                 <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
                 <input
