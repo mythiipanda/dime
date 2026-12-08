@@ -15,7 +15,7 @@ from .league import (
     _get_warehouse_schema,
     rerun_sql,
 )
-from .season_semantics import annotate_result, annotate_schema, decode_season_value
+from .season_semantics import annotate_result, annotate_schema, decode_season_value, table_has_declared_season_columns
 from .scope_evidence import scope_evidence_meta
 
 TOOL = "sql_exec"
@@ -511,17 +511,169 @@ def _casefolded_mapping_value(mapping: Any, wanted: str) -> Any:
     return None
 
 
-def _season_encoding(schema: dict[str, Any], table: str, column: str) -> str | None:
+def _table_season_encodings(schema: dict[str, Any], table: str) -> dict[str, tuple[str, str]]:
     tables = schema.get("tables") if isinstance(schema, dict) else None
     table_schema = _casefolded_mapping_value(tables, table)
-    metadata = _casefolded_mapping_value(table_schema, column)
-    if not isinstance(metadata, dict):
-        return None
-    semantics = metadata.get("season_semantics")
-    if not isinstance(semantics, dict):
-        return None
-    encoding = semantics.get("encoding")
-    return str(encoding) if isinstance(encoding, str) and encoding else None
+    if not isinstance(table_schema, dict):
+        return {}
+    encodings: dict[str, tuple[str, str]] = {}
+    for column, metadata in table_schema.items():
+        if not isinstance(metadata, dict):
+            continue
+        semantics = metadata.get("season_semantics")
+        if not isinstance(semantics, dict):
+            continue
+        encoding = semantics.get("encoding")
+        if isinstance(encoding, str) and encoding:
+            encodings[str(column).casefold()] = (str(column), encoding)
+    return encodings
+
+
+def _table_has_column(schema: dict[str, Any], table: str, column: str) -> bool:
+    tables = schema.get("tables") if isinstance(schema, dict) else None
+    table_schema = _casefolded_mapping_value(tables, table)
+    if not isinstance(table_schema, dict):
+        return False
+    wanted = column.casefold()
+    return any(str(name).casefold() == wanted for name in table_schema)
+
+
+def _certify_uniform_season_with_reason(
+    scope: dict[str, Any],
+    schema: dict[str, Any],
+    tables: list[str],
+) -> tuple[dict[str, Any] | None, str]:
+    if any(str(table).lower() == "silver_cap_room" for table in tables):
+        return None, "cap_room_lineage_unsupported"
+    lineage = scope.get("season_lineage")
+    if not isinstance(lineage, dict):
+        return None, "missing_lineage"
+    if lineage.get("status") != "traced":
+        reason = lineage.get("reason")
+        return None, str(reason or "uncertain_lineage")
+    if lineage.get("unscoped_rows") is True:
+        return None, "unscoped_row_lineage"
+    sources = lineage.get("sources")
+    constraints = lineage.get("constraints")
+    if not isinstance(sources, list) or not isinstance(constraints, list):
+        return None, "malformed_lineage"
+    if not sources:
+        return None, "no_source_lineage"
+    if len(sources) > 64 or len(constraints) > 64:
+        return None, "lineage_cap"
+    source_tables = {
+        source.get("id"): source.get("table")
+        for source in sources if isinstance(source, dict)
+    }
+    deferred = lineage.get("deferred_constraints") or []
+    if not isinstance(deferred, list):
+        return None, "malformed_deferred_constraint"
+    for item in deferred:
+        if not isinstance(item, dict) or not isinstance(item.get("column"), str):
+            return None, "malformed_deferred_constraint"
+        refs = item.get("refs")
+        if not isinstance(refs, list) or not refs:
+            return None, "unresolved_season_constraint"
+        valid: list[dict[str, Any]] = []
+        for ref in refs:
+            if not isinstance(ref, dict) or not isinstance(ref.get("source"), str) or not isinstance(ref.get("column"), str):
+                return None, "malformed_deferred_constraint"
+            table = source_tables.get(ref["source"])
+            if isinstance(table, str) and _table_has_column(schema, table, item["column"]):
+                valid.append(ref)
+        if len(valid) != 1:
+            return None, "ambiguous_unqualified_column" if valid else "unresolved_season_constraint"
+        target = valid[0]
+        table = source_tables.get(target["source"])
+        resolved_constraint = {
+            "clause": item.get("clause"),
+            "operator": item.get("operator"),
+            "table": table,
+            "column": target["column"],
+            "literal": item.get("literal"),
+            "source": target["source"],
+        }
+        constraints.append(resolved_constraint)
+        public_constraint = {key: value for key, value in resolved_constraint.items() if key != "source"}
+        public_constraints = scope.setdefault("season_constraints", [])
+        if isinstance(public_constraints, list) and public_constraint not in public_constraints:
+            public_constraints.append(public_constraint)
+    lineage.pop("deferred_constraints", None)
+    by_source: dict[str, list[dict[str, Any]]] = {}
+    for item in constraints:
+        if not isinstance(item, dict) or not isinstance(item.get("source"), str):
+            return None, "malformed_lineage_constraint"
+        by_source.setdefault(item["source"], []).append(item)
+    decoded_first: tuple[dict[str, Any], str, str] | None = None
+    decoded_count = 0
+    labels: list[str] = []
+    carrier_sources: set[str] = set()
+    for source in sources:
+        if not isinstance(source, dict):
+            return None, "malformed_lineage_source"
+        source_id = source.get("id")
+        table = source.get("table")
+        if not isinstance(source_id, str) or not isinstance(table, str) or not table:
+            return None, "malformed_lineage_source"
+        encodings = _table_season_encodings(schema, table)
+        if not encodings:
+            if table_has_declared_season_columns(table):
+                return None, "missing_season_schema"
+            continue
+        entries = by_source.get(source_id, [])
+        if not entries:
+            return None, f"unconstrained_source:{table}"
+        if len(entries) > 8:
+            return None, "constraint_cap"
+        source_labels: set[str] = set()
+        for item in entries:
+            column = item.get("column")
+            operator = item.get("operator")
+            if not isinstance(column, str) or operator not in {"eq", "in_single"}:
+                return None, "unsupported_constraint_operator"
+            if str(item.get("table") or "").casefold() != table.casefold():
+                return None, "constraint_table_mismatch"
+            encoded = encodings.get(column.casefold())
+            if encoded is None:
+                return None, "unknown_season_encoding"
+            encoding = encoded[1]
+            if encoding not in {"canonical_label", "end_year_numeric", "nba_season_id_start_year"}:
+                return None, "unknown_season_encoding"
+            label = decode_season_value(encoding, item.get("literal"))
+            if label is None:
+                return None, "undecodable_season_literal"
+            source_labels.add(label)
+            decoded_count += 1
+            if decoded_first is None:
+                decoded_first = (item, encoding, label)
+        if len(source_labels) != 1:
+            return None, "contradictory_source_seasons"
+        labels.append(next(iter(source_labels)))
+        carrier_sources.add(source_id)
+    if decoded_first is None or not labels:
+        return None, "no_season_bearing_source"
+    if len(set(labels)) != 1:
+        return None, "mixed_source_seasons"
+    row_lineage = lineage.get("row_lineage")
+    if not isinstance(row_lineage, list) or not row_lineage:
+        return None, "missing_row_lineage"
+    for row in row_lineage:
+        if not isinstance(row, list) or not all(isinstance(source_id, str) for source_id in row):
+            return None, "malformed_row_lineage"
+        if not any(source_id in carrier_sources for source_id in row):
+            return None, "seasonless_row_lineage"
+    first, encoding, label = decoded_first
+    certified = {
+        "season_label": label,
+        "basis": "enforced_sql_filter",
+        "table": str(first.get("table") or ""),
+        "column": str(first["column"]),
+        "encoding": encoding,
+        "operator": str(first["operator"]),
+    }
+    if decoded_count > 1:
+        certified["constraint_count"] = decoded_count
+    return certified, "certified"
 
 
 def _certify_uniform_season(
@@ -529,46 +681,71 @@ def _certify_uniform_season(
     schema: dict[str, Any],
     tables: list[str],
 ) -> dict[str, Any] | None:
-    if len(tables) != 1 or tables[0].lower() == "silver_cap_room":
-        return None
-    if scope.get("season_constraint_reasons"):
-        return None
-    constraints = scope.get("season_constraints")
-    if not isinstance(constraints, list) or not constraints or len(constraints) > 8:
-        return None
-    table = tables[0]
-    decoded: list[tuple[dict[str, Any], str, str]] = []
-    for item in constraints:
+    return _certify_uniform_season_with_reason(scope, schema, tables)[0]
+
+
+def _certify_output_column_lineage(
+    lineage: dict[str, Any],
+    schema: dict[str, Any],
+    result_columns: list[Any],
+) -> None:
+    output_columns = lineage.get("output_columns")
+    if not isinstance(output_columns, list):
+        return
+    actual = {str(column).casefold() for column in result_columns if isinstance(column, str)}
+    output_columns[:] = [
+        item for item in output_columns
+        if not isinstance(item, dict) or item.get("wildcard") is not True
+        or str(item.get("column") or "").casefold() in actual
+    ]
+    sources = lineage.get("sources")
+    source_tables = {
+        source.get("id"): source.get("table")
+        for source in sources if isinstance(source, dict)
+    } if isinstance(sources, list) else {}
+    decodable = {"canonical_label", "end_year_numeric", "nba_season_id_start_year"}
+    for item in output_columns:
         if not isinstance(item, dict):
-            return None
-        column = item.get("column")
-        operator = item.get("operator")
-        if not isinstance(column, str) or operator not in {"eq", "in_single"}:
-            return None
-        if str(item.get("table") or "").casefold() != table.casefold():
-            return None
-        encoding = _season_encoding(schema, table, column)
-        if encoding not in {"canonical_label", "end_year_numeric", "nba_season_id_start_year"}:
-            return None
-        label = decode_season_value(encoding, item.get("literal"))
-        if label is None:
-            return None
-        decoded.append((item, encoding, label))
-    labels = {label for _item, _encoding, label in decoded}
-    if len(labels) != 1:
-        return None
-    first, encoding, label = decoded[0]
-    certified = {
-        "season_label": label,
-        "basis": "enforced_sql_filter",
-        "table": table,
-        "column": str(first["column"]),
-        "encoding": encoding,
-        "operator": str(first["operator"]),
-    }
-    if len(decoded) > 1:
-        certified["constraint_count"] = len(decoded)
-    return certified
+            continue
+        if item.get("status") != "direct":
+            item["status"] = "unknown"
+            if not isinstance(item.get("reason"), str):
+                item["reason"] = "expression_output_lineage_unknown"
+            continue
+        refs = item.get("refs")
+        if not isinstance(refs, list) or not refs or len(refs) > 8:
+            item["status"] = "unknown"
+            item["reason"] = "output_column_ref_cap"
+            continue
+        encodings: set[str] = set()
+        first_table = None
+        first_column = None
+        uncertain = None
+        for ref in refs:
+            if not isinstance(ref, dict):
+                uncertain = "malformed_output_column_ref"
+                break
+            table = source_tables.get(ref.get("source"))
+            column = ref.get("column")
+            if not isinstance(table, str) or not isinstance(column, str):
+                uncertain = "malformed_output_column_ref"
+                break
+            encoded = _table_season_encodings(schema, table).get(column.casefold())
+            if encoded is None or encoded[1] not in decodable:
+                uncertain = "unknown_season_encoding"
+                break
+            encodings.add(encoded[1])
+            if first_table is None:
+                first_table = table
+                first_column = encoded[0]
+        if uncertain is not None or len(encodings) != 1:
+            item["status"] = "unknown"
+            item["reason"] = uncertain or "mixed_output_column_encodings"
+            continue
+        item["status"] = "certified"
+        item["table"] = first_table
+        item["source_column"] = first_column
+        item["encoding"] = next(iter(encodings))
 
 @tool("sql_exec", description="Run one agent-written read-only analytical query over the warehouse.\n\nSingle SELECT or WITH over the declared silver tables — writes, stacked statements and undeclared tables are refused before execution. DESCRIBE <table>, SHOW COLUMNS, SHOW TABLES and information_schema queries answer from the schema catalog with column types, units and season notes. Results cap at 200 rows, 30s timeout; a valid 0-row query returns ok=True, rows=[], row_count=0, meta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1). Name the primary numeric column for what it measures (a percentage answers as TS_PCT, a count as `n`) — the aliased column is what a citation binds to.\n\nColumn casing: silver_hist_* tables are lowercase snake_case; the rest follow raw feed casing (silver_salaries PLAYER_NAME/TEAM, silver_lineups GROUP_ID/TEAM_ABBREVIATION, silver_boxscores camelCase teamTricode/firstName/familyName, minutes 'MM:SS' text). Invented or wrong-case columns are the most common first-query failure — when unsure run DESCRIBE <table> instead of guessing. Named traps: silver_hist_player_seasons carries season (int end-year) + _season (label), no season_type column; silver_hist_shots records makes in shot_result ('Made'/'Missed') — no shot_made_flag exists — seasons in season_type_id int (2 regular, 4 playoffs); silver_hist_possessions keys teams by offense_team_id/defense_team_id, players as ids in off_player_1..5, count_as_possession text 'true'; silver_lineups multiplexes groupings in GROUP_SET — always filter it.\n\nHot table shapes — query directly instead of probing:\nsilver_hist_lineups (lowercase): season int end-year + season_type, group_set (required filter), group_id/group_name, team_abbreviation, gp, min, off_rating/def_rating/net_rating, efg_pct, ts_pct, pace, pie, ast_pct, reb_pct, fgm/fga/fg_pct family, per-stat _rank columns.\nsilver_boxscores (camelCase): GAME_ID, PLAYER_ID, teamTricode, firstName/familyName, minutes 'MM:SS' text, fieldGoalsMade/fieldGoalsAttempted/fieldGoalsPercentage, threePointers*, freeThrows*, reboundsOffensive/reboundsDefensive/reboundsTotal, assists, remaining counting stats.\nsilver_hist_shots (lowercase): game_id, season int, period, clock, person_id, player_name, action_type, sub_type, shot_result, shot_value, shot_distance, x_legacy/y_legacy, season_type_id (2 regular, 4 playoffs).\nsilver_hist_gamelogs (lowercase): season int + season_type, game_id, game_date, matchup, wl, min, fgm/fga/fg_pct, fg3m/fg3a/fg3_pct, ftm/fta/ft_pct, oreb/dreb/reb, ast, stl, blk, tov, pf, pts, plus_minus.\nsilver_hist_possessions (lowercase): game_id, period, offense_team_id/defense_team_id, points, start/end_seconds_remaining, count_as_possession text 'true', off_player_1..5 / def_player_1..5 ids, fg2m/fg2a, fg3m/fg3a, ftm/fta, oreb/dreb/tov.\n\nEvery ok result carries meta.basis and meta.profile. For contributor counts of an expression such as AVG, or distinct-value counts, add COUNT(metric) or COUNT(DISTINCT x) columns to the query.")
 async def sql_exec(sql: str) -> dict[str, Any]:
@@ -704,7 +881,17 @@ async def sql_exec(sql: str) -> dict[str, Any]:
                 schema_tables[name] = columns[name.lower()]
     annotated_schema = annotate_schema({"tables": schema_tables})
     annotated = annotate_result(result, annotated_schema)
-    uniform = _certify_uniform_season(meta["scope"], annotated_schema, tables)
+    uniform, lineage_reason = _certify_uniform_season_with_reason(meta["scope"], annotated_schema, tables)
+    scope = annotated["meta"]["scope"]
+    lineage = scope.get("season_lineage")
+    if isinstance(lineage, dict):
+        _certify_output_column_lineage(lineage, annotated_schema, out_columns)
+        if uniform is not None:
+            lineage["status"] = "certified_uniform"
+        else:
+            lineage["status"] = "unknown"
+            if not isinstance(lineage.get("reason"), str):
+                lineage["reason"] = lineage_reason
     if uniform is not None:
-        annotated["meta"]["scope"]["uniform_season"] = uniform
+        scope["uniform_season"] = uniform
     return annotated

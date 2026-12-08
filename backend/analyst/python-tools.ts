@@ -157,6 +157,7 @@ const SCOPE_TEXT_KEYS = ["where", "having", "limit_sql", "reason", "note"] as co
 const SCOPE_NUMBER_KEYS = ["limit", "where_chars", "having_chars", "limit_sql_chars"] as const;
 const SCOPE_BOOLEAN_KEYS = ["where_truncated", "having_truncated", "limit_sql_truncated"] as const;
 const UNIFORM_SEASON_ENCODINGS = new Set(["canonical_label", "end_year_numeric", "nba_season_id_start_year"]);
+const SEASON_LINEAGE_STATUSES = new Set(["traced", "unknown", "certified_uniform"]);
 function validSeasonLabel(value: unknown): value is string {
     if (typeof value !== "string")
         return false;
@@ -220,6 +221,27 @@ function scopeEvidence(meta: Record<string, unknown> | undefined, state: { trunc
         out[key] = values;
         if (Array.isArray(raw) && raw.length > values.length)
             state.truncated = true;
+    }
+    const lineage = objectValue(scope.season_lineage);
+    if (lineage && typeof lineage.status === "string" && SEASON_LINEAGE_STATUSES.has(lineage.status)) {
+        const compactLineage: Record<string, JsonValue> = { status: lineage.status };
+        if (typeof lineage.reason === "string" && lineage.reason)
+            compactLineage.reason = clipText(lineage.reason, 160);
+        const outputColumns = Array.isArray(lineage.output_columns) ? lineage.output_columns : [];
+        const compactColumns = outputColumns.slice(0, 8).map(objectValue).filter((item): item is Record<string, unknown> => item !== undefined).map(item => {
+            const column: Record<string, JsonValue> = {};
+            for (const key of ["column", "status", "encoding", "table", "source_column", "reason"] as const) {
+                const value = item[key];
+                if (typeof value === "string" && value)
+                    column[key] = clipText(value, 120);
+            }
+            return column;
+        }).filter(item => typeof item.column === "string" && typeof item.status === "string");
+        if (compactColumns.length)
+            compactLineage.output_columns = compactColumns;
+        if (outputColumns.length > compactColumns.length)
+            state.truncated = true;
+        out.season_lineage = compactLineage;
     }
     const uniform = uniformSeasonEvidence(scope.uniform_season);
     if (uniform)
