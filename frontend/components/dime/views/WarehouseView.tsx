@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { TextField } from "@/components/ds/TextField";
 import { PAGE_SIZE, tableMatches } from "./warehouse/format";
 import { WarehouseTableList } from "./warehouse/table-list";
+import { WarehouseTableStrip } from "./warehouse/table-strip";
 import { WarehouseDetailPanel, type DetailState } from "./warehouse/detail-panel";
 
 const LAYERS = ["all", "silver", "gold"] as const;
@@ -92,9 +93,8 @@ export default function WarehouseView() {
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
     <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
-      <div className="min-w-48 flex-1">
-        <h2 className="font-head text-body font-bold text-ink">Warehouse explorer</h2>
-      </div>
+      <h2 className="font-head text-body font-bold text-ink">Warehouse explorer</h2>
+      {catalog ? <div className="w-full sm:mr-auto sm:w-64"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
       <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} />
       <div className="relative w-full sm:w-72">
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
@@ -104,7 +104,7 @@ export default function WarehouseView() {
 
     {catalogState.status === "error" ? <CatalogError onRetry={() => setAttempt(value => value + 1)} /> : catalogState.status === "loading" || !catalog ? <CatalogLoading /> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
-        <WarehouseTableList catalog={catalog} visibleTables={visibleTables} selected={selected} layer={layer} onSelect={selectTable} />
+        {selected ? null : <WarehouseTableList catalog={catalog} visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
         <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
           <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={query} page={page} onPageChange={setPage} />
         </div>

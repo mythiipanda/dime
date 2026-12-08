@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
 
@@ -55,6 +56,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
   const groups = useMemo(() => groupTables(tables), [tables]);
   const selectedDomain = useMemo(() => groups.find(group => group.tables.some(table => table.name === selected))?.label ?? groups[0]?.label ?? "", [groups, selected]);
   const [domainChoice, setDomainChoice] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => { setDomainChoice(selectedDomain); }, [selectedDomain]);
   const activeGroup = groups.find(group => group.label === domainChoice) ?? groups.find(group => group.label === selectedDomain) ?? groups[0];
   useEffect(() => {
@@ -67,28 +69,40 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
     }
     const activeTop = active.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
     el.scrollTop = Math.max(0, activeTop - (el.clientHeight - active.clientHeight) / 2);
-  }, [selected, activeGroup?.label, tables.length]);
+  }, [selected, activeGroup?.label, tables.length, open]);
   if (!activeGroup) return null;
-  return <div className="px-3 pb-1.5 pt-1" role="region" aria-label="Warehouse table list">
-    <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
-      {groups.map(group => {
-        const active = group.label === activeGroup.label;
-        return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-7 touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
-          <span>{group.label || "All tables"}</span>
-          <span className="tabular-nums text-ink-3">{group.tables.length}</span>
-        </button>;
-      })}
-    </div>
-    <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="mt-1 grid max-h-16 grid-cols-2 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
-      {activeGroup.tables.map(table => {
-        const active = table.name === selected;
-        return <li key={table.name}>
-          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-7 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
-            <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{active ? table.name : stripLayerPrefix(table)}</span>
-            {active ? <Check aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-accent-ink" /> : null}
-          </button>
-        </li>;
-      })}
-    </ul>
-  </div>;
+  const chooseTable = (name: string) => {
+    setOpen(false);
+    onSelect(name);
+  };
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <button type="button" aria-label={`Warehouse table: ${selected ?? "none selected"}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <span className="min-w-0 truncate font-mono text-meta font-semibold">{selected ?? "Select table"}</span>
+        <ChevronDown aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
+      </button>
+    </PopoverTrigger>
+    <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[42rem] gap-3 p-3" aria-label="Warehouse table list">
+      <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
+        {groups.map(group => {
+          const active = group.label === activeGroup.label;
+          return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-7 touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+            <span>{group.label || "All tables"}</span>
+            <span className="tabular-nums text-ink-3">{group.tables.length}</span>
+          </button>;
+        })}
+      </div>
+      <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
+        {activeGroup.tables.length ? activeGroup.tables.map(table => {
+          const active = table.name === selected;
+          return <li key={table.name}>
+            <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+              <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{active ? table.name : stripLayerPrefix(table)}</span>
+              {active ? <Check aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-accent-ink" /> : null}
+            </button>
+          </li>;
+        }) : <li className="px-2 py-6 text-meta text-ink-2 sm:col-span-2 lg:col-span-3">No tables match this search</li>}
+      </ul>
+    </PopoverContent>
+  </Popover>;
 }
