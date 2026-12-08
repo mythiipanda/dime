@@ -27,6 +27,8 @@ const TEAMS = NBA_TEAM_ABBRS;
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
+const scenarioFieldClass = "ds-field h-12 w-full px-4 text-ui font-medium text-ink";
+const scenarioSearchClass = "[&_.bg-field]:h-12 [&_.bg-field]:border-[color:var(--control-edge)] [&_.bg-field]:bg-surface [&_.bg-field]:px-5 [&_input]:h-12 [&_input]:text-ui [&_input]:font-medium";
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -38,7 +40,7 @@ function realignPartnerForTeam(current: string, team: string): string {
 
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <span className="mb-1 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
+  return <span className="mb-1.5 flex items-center gap-1.5 text-ui font-semibold text-ink">{children}</span>;
 }
 
 function ScenarioFact({ label, children }: { label: string; children: ReactNode }) {
@@ -622,50 +624,50 @@ export default function ScenarioSimulatorView() {
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
-    <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+    <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
-              <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className={scenarioFieldClass} value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+              <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className={scenarioFieldClass} type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
-              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4" />
+              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><select className="ds-field w-full" value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
-            {moveType === "trade" && <div className="space-y-3">
+            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><select className={scenarioFieldClass} value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            {moveType === "trade" && <div className="space-y-4">
               <div>
                 <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
-                <PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
               <div>
                 <FieldLabel><TeamDot team={partner} />Players {team} receives</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
-                <PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} />
+                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
             </div>}
-            {moveType !== "trade" && <div className="space-y-3">
+            {moveType !== "trade" && <div className="space-y-4">
               <div>
                 <FieldLabel>Player</FieldLabel>
                 {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
-                {!player ? <PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /> : null}
+                {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /></div> : null}
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
-                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className="w-full" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
-                <label className="block"><FieldLabel>Years</FieldLabel><select className="ds-field w-full" value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
+                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className={scenarioFieldClass} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><select className={scenarioFieldClass} value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
               </div>}
               {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
-                <label className="block"><FieldLabel>Mechanism</FieldLabel><select className="ds-field w-full" value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
-                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className="w-full" inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
+                <label className="block"><FieldLabel>Mechanism</FieldLabel><select className={scenarioFieldClass} value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className={scenarioFieldClass} inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
             <div className={draftReady ? "border-t border-line-soft pt-2.5" : "pt-1"}>
-              <Button variant={draftReady ? "accent" : "quiet"} size={draftReady ? "md" : "sm"} className={`w-full rounded-control disabled:opacity-45 ${draftReady ? "font-semibold" : "text-ink-3"}`} onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+              <Button variant={draftReady ? "accent" : "secondary"} size="md" className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
             </div>
           </div>
         </Panel>
