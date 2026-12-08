@@ -127,6 +127,9 @@ jobs:
       - name: Run the frontend test suite
         run: npm test
         working-directory: frontend
+      - name: Build the frontend production bundle
+        run: npm run build
+        working-directory: frontend
   analyst:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.analyst == 'true'
     needs: [changes]
@@ -159,6 +162,15 @@ jobs:
       - name: Run the analyst suites
         run: npm test
         working-directory: backend/analyst
+      - name: Reject drift in the generated tool manifest
+        working-directory: backend/analyst
+        run: |
+          node gen-manifest.mjs
+          if ! git diff --quiet -- tool-manifest.generated.ts; then
+            echo "::error::tool-manifest.generated.ts is stale. Run 'node gen-manifest.mjs' in backend/analyst and commit the result."
+            git diff -- tool-manifest.generated.ts
+            exit 1
+          fi
   container-smoke:
     if: github.event_name == 'pull_request' && needs.changes.outputs.container == 'true'
     needs: [changes]
