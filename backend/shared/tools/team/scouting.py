@@ -1,4 +1,5 @@
 import asyncio as _asyncio
+import logging as _logging
 import os
 import sys
 import time
@@ -10,6 +11,9 @@ from ..league._helpers import _warehouse_tables
 
 def _pkg():
     return sys.modules[__package__]
+
+
+_LOG = _logging.getLogger(__name__)
 
 
 @tool(description='One-call dossier: record, roster, top lineup only, leaders context. For the full qualifying-unit set use get_lineups or get_lineup_stats.')
@@ -154,8 +158,8 @@ async def get_injury_impact(team: str = "", season: str | None = None) -> dict[s
     try:
         inj = await get_injuries.ainvoke({"team": abbr, "season": season})
         out, questionable = pkg._injury_status_lists(inj.get("rows", []) or [])
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.debug("injury impact injury feed failed for %s %s: %r", abbr, season, exc)
     try:
         rat = await get_ratings.ainvoke({"season": season})
         row = next((x for x in rat.get("rows", []) or []
@@ -165,16 +169,16 @@ async def get_injury_impact(team: str = "", season: str | None = None) -> dict[s
         except (TypeError, ValueError):
             net = None
         rank = row.get("NET_RATING_RANK")
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.debug("injury impact ratings feed failed for %s %s: %r", abbr, season, exc)
     try:
         sp = pkg.get_team_splits.invoke({"team": abbr, "season": season})
         l10 = next((x for x in sp.get("rows", []) or []
                     if x.get("split") == pkg._TRAILING_SPLIT), {})
         if l10:
             last10 = f"{l10.get('W')}-{l10.get('L')}"
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.debug("injury impact team-split feed failed for %s %s: %r", abbr, season, exc)
     try:
         below = net is not None and float(net) < 0
     except (TypeError, ValueError):

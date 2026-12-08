@@ -38,10 +38,7 @@ def unit_complete(season: str) -> bool:
     except Exception:
         return False
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     return row is not None and row[0] is not None and int(row[0]) >= 0
 
 def record_failure(season: str) -> None:
@@ -61,8 +58,8 @@ def record_failure(season: str) -> None:
             except Exception:
                 try:
                     con.execute("ROLLBACK")
-                except Exception:
-                    pass
+                except Exception as rollback_exc:
+                    print(f"rollback failed for {TABLE} {season}: {rollback_exc}", file=sys.stderr)
                 raise
     finally:
         con.close()
@@ -123,10 +120,7 @@ def table_count(season: str) -> int:
     except Exception:
         return 0
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()

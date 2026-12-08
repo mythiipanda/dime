@@ -1,5 +1,6 @@
 import csv
 import io
+import logging
 import re
 import unicodedata
 
@@ -9,6 +10,7 @@ from .base import FetchMeta, FetchResult, safe
 
 SOURCE = "hoopshype:datadavis-mirror"
 SEASON = "1984-2021"
+_LOG = logging.getLogger(__name__)
 
 SALARIES_URLS = (
     "https://raw.githubusercontent.com/carlosfrev123/CS3-NBA_3_pointers/main/DATA/salaries_1985to2018.csv",
@@ -164,8 +166,8 @@ def _run() -> pl.DataFrame:
     for url in SPOTRAC_URLS:
         try:
             rows.extend(parse_spotrac_rows(_fetch((url,)), name_to_id))
-        except Exception:
-            pass
+        except Exception as exc:
+            _LOG.warning("optional Spotrac salary source unavailable: %s: %r", url, exc)
     return pl.DataFrame(rows, infer_schema_length=None)
 
 

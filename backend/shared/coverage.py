@@ -283,10 +283,7 @@ def _read_table_names(path: Path) -> frozenset[str]:
         return frozenset(
             row[0] for row in connection.execute("SHOW TABLES").fetchall())
     finally:
-        try:
-            connection.close()
-        except Exception:
-            pass
+        connection.close()
 
 def warehouse_tables() -> frozenset[str]:
     try:
@@ -328,10 +325,7 @@ def _read_table_seasons(path: Path, table: str) -> frozenset[str]:
         rows = connection.execute(
             f"SELECT DISTINCT _season FROM {table}{where}").fetchall()
     finally:
-        try:
-            connection.close()
-        except Exception:
-            pass
+        connection.close()
     return frozenset(row[0] for row in rows if row and row[0])
 
 def table_seasons(table: str) -> frozenset[str]:
@@ -388,10 +382,7 @@ def _read_league_seasons(
             f'FROM "{table}" WHERE _season IS NOT NULL {extra} '
             f'GROUP BY 1 ORDER BY 1').fetchall()
     finally:
-        try:
-            connection.close()
-        except Exception:
-            pass
+        connection.close()
     return tuple(
         str(season) for season, teams in rows
         if season and int(teams or 0) >= int(league_size))

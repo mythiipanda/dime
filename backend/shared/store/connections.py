@@ -1,3 +1,4 @@
+import logging
 import os
 import shutil
 import sys
@@ -69,6 +70,21 @@ def _connect_backoff_s() -> float:
 _pool_state = threading.local()
 _pool_lock = threading.Lock()
 _pool_registry: list = []
+_LOG = logging.getLogger(__name__)
+
+
+def _close_pool_connection(con) -> None:
+    try:
+        con.close()
+    except Exception as exc:
+        _LOG.warning("warehouse pool connection close failed: %r", exc)
+
+
+def _clear_table_cache(pkg) -> None:
+    try:
+        pkg.warehouse_tables_cache_clear()
+    except Exception as exc:
+        _LOG.warning("warehouse table cache clear failed: %r", exc)
 
 
 class _PooledConnection:
@@ -91,42 +107,24 @@ class _PooledConnection:
 
 def _pool_drop():
     entry = getattr(_pool_state, "entry", None)
-    try:
-        _pool_state.entry = None
-    except Exception:
-        pass
+    _pool_state.entry = None
     if entry is not None:
-        try:
-            with _pool_lock:
-                try:
-                    _pool_registry.remove(entry[1])
-                except ValueError:
-                    pass
-        except Exception:
-            pass
-        try:
-            entry[1].close()
-        except Exception:
-            pass
+        with _pool_lock:
+            try:
+                _pool_registry.remove(entry[1])
+            except ValueError:
+                pass
+        _close_pool_connection(entry[1])
 
 
 def _pool_evict_all():
     pkg = _pkg()
-    try:
-        pkg.warehouse_tables_cache_clear()
-    except Exception:
-        pass
-    try:
-        with _pool_lock:
-            cons = list(_pool_registry)
-            del _pool_registry[:]
-    except Exception:
-        return
+    _clear_table_cache(pkg)
+    with _pool_lock:
+        cons = list(_pool_registry)
+        del _pool_registry[:]
     for con in cons:
-        try:
-            con.close()
-        except Exception:
-            pass
+        _close_pool_connection(con)
 
 
 def _pool_acquire():
@@ -139,10 +137,7 @@ def _pool_acquire():
         return None
     if pkg._warehouse_freshness_key(pkg.DB_PATH) != entry[2]:
         _pool_drop()
-        try:
-            pkg.warehouse_tables_cache_clear()
-        except Exception:
-            pass
+        _clear_table_cache(pkg)
         return None
     try:
         entry[1].execute("SELECT 1").fetchall()
@@ -162,8 +157,8 @@ def _pool_store(con):
         with _pool_lock:
             if con not in _pool_registry:
                 _pool_registry.append(con)
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.warning("warehouse pool registration failed: %r", exc)
     return _PooledConnection(con)
 
 
@@ -234,11 +229,8 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
             return _pool_store(pkg._connect_once(True))
         except _LOCK_ERRORS as exc:
             last = exc
-            try:
-                if isinstance(exc, duckdb.ConnectionException) and "different configuration" in str(exc):
-                    _pool_evict_all()
-            except Exception:
-                pass
+            if isinstance(exc, duckdb.ConnectionException) and "different configuration" in str(exc):
+                _pool_evict_all()
             time.sleep(_connect_backoff_s() * (2 ** attempt))
         except duckdb.BinderException as exc:
             if "already attached" not in str(exc):

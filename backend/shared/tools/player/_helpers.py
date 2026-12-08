@@ -34,8 +34,8 @@ def _display_name(raw: object) -> str:
         hit = _pl_static.find_player_by_id(int(txt))
         if hit and hit.get("full_name"):
             return str(hit["full_name"])
-    except Exception:
-        pass
+    except ImportError:
+        return txt
     return txt
 
 
@@ -206,6 +206,6 @@ def _season_line(player_id: object, season: str) -> dict[str, Any] | None:
             slim = {k: v for k, v in row.items() if v is not None}
             if slim.get("PPG") is not None and slim.get("GP") is not None:
                 return slim
-    except Exception:
-        pass
+    except Exception as exc:
+        _logger.debug("career-arc season line fallback failed for %s %s: %r", player_id, season, exc)
     return None
