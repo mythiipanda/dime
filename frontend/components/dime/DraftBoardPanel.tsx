@@ -415,11 +415,8 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-inset px-2 py-1 font-normal">
-                <span className="inline-flex min-h-11 items-center gap-1.5 md:min-h-6">
-                  Compare
-                  {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
-                </span>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-8 whitespace-nowrap bg-inset px-1 py-1 font-normal">
+                <span className="sr-only">Compare prospects</span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
@@ -446,7 +443,7 @@ export function DraftBoardPanel({
                   <EvidenceTd className="px-2 py-1 align-middle">
                     <label onClick={event => event.stopPropagation()} className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
                       <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
-                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent transition-colors duration-150 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
+                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent transition-colors duration-150 group-hover:border-accent/70 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
                         <Check className="size-3" strokeWidth={3} />
                       </span>
                     </label>
