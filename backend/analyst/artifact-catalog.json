@@ -5,32 +5,170 @@
     "table": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Sortable multi-row evidence table with typed numeric columns and source footnotes."
+      "summary": "Sortable multi-row evidence table with typed numeric columns and source footnotes.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "columns",
+          "columns[].key",
+          "columns[].label",
+          "rows",
+          "sources[].ref"
+        ],
+        "optional": [
+          "columns[].numeric",
+          "columns[].sparkline",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "compare": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Head-to-head normalized bar comparison between exactly two entities."
+      "summary": "Head-to-head normalized bar comparison between exactly two entities.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "aName",
+          "bName",
+          "rows",
+          "rows[].label",
+          "rows[].a",
+          "rows[].b",
+          "sources[].ref"
+        ],
+        "optional": [
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "chart": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Line/bar/percentile series over ordered x labels with unit, tone, marks and annotations."
+      "summary": "Line/bar/percentile series over ordered x labels with unit, tone, marks and annotations.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "series",
+          "series[].name",
+          "series[].values",
+          "marks[].value",
+          "marks[].label",
+          "annotations[].index",
+          "annotations[].text",
+          "sources[].ref"
+        ],
+        "optional": [
+          "subtitle",
+          "variant",
+          "series[].valueLabels",
+          "series[].tone",
+          "series[].rollingAverageWindow",
+          "unit",
+          "xLabels",
+          "xLabel",
+          "yLabel",
+          "marks",
+          "annotations",
+          "labelValues",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "shot_chart": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Court zones with attempt counts and shooting percentages versus league average."
+      "summary": "Court zones with attempt counts and shooting percentages versus league average.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "zones",
+          "zones[].x",
+          "zones[].y",
+          "zones[].att",
+          "zones[].pct",
+          "sources[].ref"
+        ],
+        "optional": [
+          "zones[].makes",
+          "zones[].delta",
+          "zones[].delta_pp",
+          "zones[].league_pct",
+          "zones[].zone",
+          "zones[].label",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "scatter": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Two continuous variables with quadrant midlines and focal point highlighting."
+      "summary": "Two continuous variables with quadrant midlines and focal point highlighting.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "xLabel",
+          "yLabel",
+          "points",
+          "points[].label",
+          "points[].x",
+          "points[].y",
+          "sources[].ref"
+        ],
+        "optional": [
+          "xMid",
+          "yMid",
+          "points[].highlight",
+          "points[].labelFew",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "timeline": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Complete chronological enumeration of dated rarity or record events."
+      "summary": "Complete chronological enumeration of dated rarity or record events.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "events",
+          "events[].date",
+          "events[].label",
+          "sources[].ref"
+        ],
+        "optional": [
+          "xLabel",
+          "yLabel",
+          "events[].value",
+          "events[].valueLabel",
+          "events[].detail",
+          "events[].highlight",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "player_card": {
       "emission": "host-resolved",
@@ -44,8 +182,29 @@
     },
     "memo": {
       "emission": "payload",
-      "typeboxSchema": false,
-      "summary": "Titled multi-section document deliverable with per-section citation anchors."
+      "typeboxSchema": true,
+      "summary": "Titled multi-section document deliverable with per-section citation anchors.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "sections",
+          "sections[].heading",
+          "sections[].body",
+          "sections[].anchors[].ref",
+          "sections[].anchors[].row",
+          "sections[].anchors[].columns",
+          "sources[].ref"
+        ],
+        "optional": [
+          "subtitle",
+          "sections[].anchors",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
     },
     "trade_verdict": {
       "emission": "ref-only",

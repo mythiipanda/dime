@@ -83,6 +83,18 @@ export const artifactSourceSelectorSchema = Type.Object({
     columns: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }))
 }, { additionalProperties: false });
 
+export const artifactAnchorSelectorSchema = Type.Object({
+    ref: Type.String({ minLength: 1 }),
+    row: Type.Integer({ minimum: 0 }),
+    columns: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })
+}, { additionalProperties: false });
+
+const memoSectionSchema = Type.Object({
+    heading: label,
+    body: label,
+    anchors: Type.Optional(Type.Array(artifactAnchorSelectorSchema, { minItems: 1 }))
+}, { additionalProperties: false });
+
 const optionalSources = Type.Optional(Type.Array(artifactSourceSelectorSchema, { minItems: 1 }));
 
 const artifactSchemas = {
@@ -142,6 +154,14 @@ const artifactSchemas = {
         xLabel: optionalLabel,
         yLabel: optionalLabel,
         events: Type.Array(timelineEventSchema, { minItems: 1 }),
+        footnote: optionalLabel,
+        sources: optionalSources
+    }, { additionalProperties: false }),
+    memo: Type.Object({
+        kind: Type.Literal("memo"),
+        title: label,
+        subtitle: optionalLabel,
+        sections: Type.Array(memoSectionSchema, { minItems: 1 }),
         footnote: optionalLabel,
         sources: optionalSources
     }, { additionalProperties: false })
