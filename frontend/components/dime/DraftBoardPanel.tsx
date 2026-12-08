@@ -10,7 +10,6 @@ import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
 import PinButton from "./PinButton";
-import { useScrollContinuation } from "./scroll-continuation";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -271,7 +270,6 @@ export function DraftBoardPanel({
   const [compareError, setCompareError] = useState<string | null>(null);
   const [creatingBoard, setCreatingBoard] = useState(false);
   const tableScrollRef = useRef<HTMLDivElement>(null);
-  const continuation = useScrollContinuation();
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
@@ -295,7 +293,6 @@ export function DraftBoardPanel({
 
   function assignScroller(node: HTMLDivElement | null) {
     tableScrollRef.current = node;
-    continuation.ref(node);
   }
 
   useEffect(() => {
@@ -315,7 +312,7 @@ export function DraftBoardPanel({
         used += height;
         count += 1;
       }
-      setAlignedHeight(Math.floor(headerHeight + used + 2));
+      setAlignedHeight(Math.floor(headerHeight + used));
     };
     const updateRange = () => {
       const bounds = node.getBoundingClientRect();
@@ -324,7 +321,8 @@ export function DraftBoardPanel({
       let last = -1;
       bodyRows.forEach((row, index) => {
         const rect = row.getBoundingClientRect();
-        if (rect.bottom > bounds.top + 1 && rect.top < bounds.bottom - 1) {
+        const visiblePx = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
+        if (visiblePx >= Math.min(rect.height, 12)) {
           if (first === -1) first = index + 1;
           last = index + 1;
         }
@@ -407,7 +405,6 @@ export function DraftBoardPanel({
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
       <div className="overflow-hidden rounded-lg border border-line">
-      <div className="relative">
       <style>{boardScrollerStyles}</style>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
@@ -469,14 +466,12 @@ export function DraftBoardPanel({
           </tbody>
         </table>
       </div>
-      <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-11 bg-gradient-to-t from-surface via-surface/70 to-transparent transition-opacity duration-200 ${continuation.edges.down ? "opacity-100" : "opacity-0"}`} />
       </div>
       {visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
-        <div className="border-t border-line bg-inset px-3 py-1 text-meta tabular-nums text-ink-3">
+        <div className="px-1 text-meta tabular-nums text-ink-3">
           Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}
         </div>
       ) : null}
-      </div>
 
       {selectedRows.length > 0 && (
       <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-2 border-t border-line pt-3">
