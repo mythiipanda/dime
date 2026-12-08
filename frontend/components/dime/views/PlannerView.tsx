@@ -19,7 +19,7 @@ import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { QuietDetails } from "@/components/ds/QuietDetails";
+import { ChevronDown, Plus } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { playerInitials } from "@/lib/player-initials";
 
@@ -575,8 +575,15 @@ export default function PlannerView() {
           </div>
 
           {editing && (
-            <QuietDetails label={<span className="text-ui">Sign a free agent</span>}>
-              <div className="grid gap-3 pb-2 pt-1 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
+            <details className="group mt-4 rounded-control bg-surface shadow-hairline">
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-control px-4 py-3 transition-colors duration-100 hover:bg-surface-2/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-ink text-page" aria-hidden="true">
+                  <Plus width={14} height={14} strokeWidth={2.6} />
+                </span>
+                <span className="text-ui font-bold text-ink">Sign a free agent</span>
+                <ChevronDown width={14} height={14} strokeWidth={2.2} className="ml-auto -rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" aria-hidden="true" />
+              </summary>
+              <div className="grid gap-3 border-t border-line/70 px-4 pb-4 pt-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
                 <label className="min-w-0">
                   <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
                   <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -603,7 +610,7 @@ export default function PlannerView() {
                   Add signing
                 </Button>
               </div>
-            </QuietDetails>
+            </details>
           )}
 
           <div className="mt-4 overflow-hidden rounded-control bg-surface shadow-hairline">
