@@ -205,43 +205,43 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
-function marginScaleTickLabel(key: keyof SeasonLine, value: number) {
-  if (value === 0) return "0";
-  const scaled = key.endsWith("_pct") ? value * 100 : value;
-  return `+${Math.round(scaled * 10) / 10}`;
-}
-
-function marginEdges(values: (number | null)[], direction: "higher" | "lower"): (number | null)[] {
+function anchoredValueDomain(values: (number | null)[], scale: number): [number, number] {
   const present = values.filter((value): value is number => value != null);
-  if (present.length < 2) return values.map(() => null);
-  const worst = direction === "lower" ? Math.max(...present) : Math.min(...present);
-  return values.map(value => (value == null ? null : direction === "lower" ? worst - value : value - worst));
+  if (present.length === 0) return [0, scale];
+  const min = Math.min(...present);
+  const max = Math.max(...present);
+  const span = max - min;
+  const pad = Math.max(span * 0.6, scale * 0.06);
+  const lo = min >= 0 ? Math.max(0, min - pad) : min - pad;
+  const hi = max + pad * 0.3;
+  if (hi - lo < scale * 0.15) return [lo, lo + scale * 0.15];
+  return [lo, hi];
 }
 
 function PairedMetricBars({
   entries,
   playerNames,
-  direction,
   leaderIndex,
   tied,
   emphasis,
   metricKey,
+  fmtTick,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   playerNames: string[];
-  direction: "higher" | "lower";
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
   metricKey: keyof SeasonLine;
+  fmtTick: (value: number) => string;
 }) {
   const scale = metricMarginScale(metricKey);
-  const edges = marginEdges(entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null)), direction);
+  const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
+  const domain = anchoredValueDomain(numericValues, scale);
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
-        const edge = edges[index];
         return (
           <Fragment key={index}>
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
@@ -249,8 +249,8 @@ function PairedMetricBars({
               <span className={`text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
             </span>
             <DataBar
-              value={edge != null && edge > 0 ? edge : null}
-              domain={[0, scale]}
+              value={numericValues[index]}
+              domain={domain}
               anchor="left"
               tone={playerBarTone(index)}
               team={entry.team}
@@ -265,7 +265,7 @@ function PairedMetricBars({
         );
       })}
       <span aria-hidden="true" />
-      <DataBarScale domain={[0, scale]} format={value => marginScaleTickLabel(metricKey, value)} unit={metricKey.endsWith("_pct") ? "pp" : undefined} className="min-w-0" />
+      <DataBarScale domain={domain} format={fmtTick} className="min-w-0" />
       <span aria-hidden="true" />
     </div>
   );
@@ -307,11 +307,11 @@ function MetricCompareRows({
               <PairedMetricBars
                 entries={entriesFor(metric)}
                 playerNames={playerNames}
-                direction={metric.direction ?? "higher"}
                 leaderIndex={comparison?.leaderIndex ?? null}
                 tied={comparison?.tied ?? false}
                 emphasis={metric.primary}
                 metricKey={metric.key}
+                fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
               />
             </div>
           </Fragment>
