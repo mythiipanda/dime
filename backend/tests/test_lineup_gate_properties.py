@@ -1,11 +1,9 @@
-import sys
 import tempfile
 from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import importlib.util as iu
 
 spec = iu.spec_from_file_location(

@@ -6,7 +6,6 @@ from pathlib import Path
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import refresh_warehouse as rw
 
@@ -300,7 +299,6 @@ def test_resolve_seeder_arg_prior_and_current():
 def test_boxscores_seeder_covers_completed_season():
     entry = [s for s in rw.SEEDERS if s[0] == "boxscores_incremental"][0]
     assert "{PRIOR_AND_CURRENT}" in entry[2]
-
 
 
 def test_check_uniqueness_flags_duplicate_shot_events(tmp_path):
@@ -1046,7 +1044,6 @@ def test_main_preflight_skipped_for_skip_seed_and_dry_run(tmp_path, monkeypatch)
              "--work-dir", str(tmp_path / "w1")])
     rw.main(["--from-local", "--dry-run", "--work-dir", str(tmp_path / "w2")])
     assert seen == []
-
 
 
 def _seed_lineup_recon(con, season_ratios, nteams=20):

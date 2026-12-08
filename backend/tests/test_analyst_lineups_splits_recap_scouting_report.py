@@ -9,8 +9,6 @@ import threading
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 from analyst import python_tools  # noqa: E402
 import shared.tools.player as player_module  # noqa: E402
@@ -106,8 +104,6 @@ UPSTREAM_SCHEMAS = {
     "get_recap": team_module.get_recap.args_schema.model_json_schema(),
     "get_scouting_report": team_module.get_scouting_report.args_schema.model_json_schema(),
 }
-
-
 
 
 def _without_descriptions(node):

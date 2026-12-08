@@ -1,9 +1,6 @@
 import datetime as dt
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import backfill
 from shared.tools._core import completed_season_for_date

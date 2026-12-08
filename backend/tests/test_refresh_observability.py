@@ -1,12 +1,8 @@
-import sys
 import time
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from net_retry import is_transient, retry_call
 from warehouse_meta import collect_inventory, write_meta

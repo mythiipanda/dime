@@ -1,13 +1,11 @@
 import asyncio
 import json
 import os
-import sys
 import warnings
 import pytest
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import shared.tools.lineup as lineup_module
 import shared.tools.team.lineups_rotations as rotations_module

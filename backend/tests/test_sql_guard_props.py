@@ -1,9 +1,6 @@
 import re
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hypothesis import given, settings, assume
 import hypothesis.strategies as st

@@ -5,10 +5,6 @@ from pathlib import Path
 import duckdb
 import pytest
 
-BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
-sys.path.insert(0, str(BACKEND / "scripts"))
 
 import build_data_dictionary as bdd
 import publish_warehouse as pw

@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.transactions import get_transactions
 

@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.league import get_pick_value
 from shared.tools.league.pick_value import _parse_slots, _evening_slot

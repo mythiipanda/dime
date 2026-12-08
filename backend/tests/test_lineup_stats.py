@@ -1,9 +1,3 @@
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared import tools
 from shared.tools.lineup import (
     _apply_sample_floor,

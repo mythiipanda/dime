@@ -1,13 +1,11 @@
 import json
 import math
 import sys
-from pathlib import Path
 
 import pytest
 from hypothesis import given, settings, assume
 from hypothesis import strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.shots.chart import _zones_for, _region_clause
 from shared.tools.shots import zones as zmod

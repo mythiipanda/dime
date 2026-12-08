@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts import seed_free_agents as sf
 from scripts import vendor_cap as vc

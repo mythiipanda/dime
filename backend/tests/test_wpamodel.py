@@ -1,11 +1,7 @@
-
-import sys
 import time
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.wpamodel import (
     fit_logistic,
