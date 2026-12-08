@@ -14,6 +14,7 @@ import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl } from "@/lib/team-colors";
 import { TeamDot } from "../TeamDot";
+import { ScrollContinuation } from "../scroll-continuation";
 
 type ArcSeason = {
   season: string;
@@ -594,7 +595,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
-            <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-1.5 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <ScrollContinuation label={`${player} career season table`} className="mt-1.5 max-h-72 overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
@@ -640,7 +641,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollContinuation>
             {(() => {
               const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
               const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
