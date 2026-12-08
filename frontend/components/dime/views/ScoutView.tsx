@@ -585,6 +585,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       max = min + 4;
     }
     if ((max - min) % 2 !== 0) max += 1;
+    if (min >= 0) min = -Math.max(1, Math.ceil(max / 4));
+    else if (max <= 0) max = Math.max(1, Math.ceil(-min / 4));
     edgeDomain = [min, max];
   }
   const shownTeam = dataTarget?.team ?? team;
@@ -708,7 +710,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         domain={edgeDomain}
                         signed
                         unit="per 100"
-                        format={(value) => `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
+                        format={(value) => value === 0 ? "0 · league avg" : `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
                         className="w-full"
                       />
                     </div>
