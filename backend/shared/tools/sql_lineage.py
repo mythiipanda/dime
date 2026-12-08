@@ -486,6 +486,15 @@ def _star_relation(
     return None
 
 
+def _capped_rows(rows: list[frozenset[str]]) -> list[frozenset[str]]:
+    capped: list[frozenset[str]] = []
+    for row in rows:
+        if len(capped) >= _MAX_ROW_LINEAGE:
+            break
+        capped.append(row)
+    return capped
+
+
 def _combined_provenance(
     relations: list[dict[str, Any]],
     state: dict[str, Any],
@@ -503,7 +512,7 @@ def _combined_provenance(
         rows = sorted(combined, key=lambda item: tuple(sorted(item)))
         if len(rows) > _MAX_ROW_LINEAGE:
             _lineage_unknown(state, "row_lineage_cap")
-            return rows[:_MAX_ROW_LINEAGE]
+            return _capped_rows(rows)
     return rows
 
 
@@ -517,7 +526,7 @@ def _union_provenance(
         key=lambda item: tuple(sorted(item)))
     if len(rows) > _MAX_ROW_LINEAGE:
         _lineage_unknown(state, "row_lineage_cap")
-        return rows[:_MAX_ROW_LINEAGE]
+        return _capped_rows(rows)
     return rows
 
 

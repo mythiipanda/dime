@@ -3,6 +3,7 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
+from .season_semantics import table_has_declared_season_columns
 from .sql_lineage import _lineage_payload
 
 _BASIS = "executed_sql_syntax"
@@ -122,7 +123,14 @@ def scope_evidence_meta(sql: str) -> dict[str, Any]:
             out["season_constraints"] = constraints
         if constraint_reasons:
             out["season_constraint_reasons"] = constraint_reasons
-        out["season_lineage"] = lineage
+        season_bearing_source = any(
+            isinstance(source, dict) and table_has_declared_season_columns(str(source.get("table") or ""))
+            for source in lineage.get("sources") or [])
+        if (
+            constraints or constraint_reasons or nested or season_bearing_source
+            or lineage.get("deferred_constraints") or lineage.get("output_columns")
+            or lineage.get("status") != "traced"):
+            out["season_lineage"] = lineage
         if isinstance(tree, exp.Select):
             where = tree.args.get("where")
             if isinstance(where, exp.Where) and where.this is not None:
