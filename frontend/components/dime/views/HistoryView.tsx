@@ -587,22 +587,16 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             })()}
             <div className={`mt-2 grid gap-2 ${raptorRows.length > 0 ? "lg:grid-cols-2" : ""}`}>
               {(() => {
-                const sharedSeasons = arc.map((s) => s.season);
+                const ptsSeasons = ptsRows.map((s) => s.season);
+                const raptorSeasons = raptorRows.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
                 const raptorBySeason = new Map(raptorRows.map((s) => [s.season, s.raptor]));
-                const firstRaptorSeason = raptorRows[0]?.season;
-                const lastRaptorSeason = raptorRows[raptorRows.length - 1]?.season;
-                const raptorCoverageNote = firstRaptorSeason && lastRaptorSeason && arc.some((row) => row.raptor == null)
-                  ? firstRaptorSeason === lastRaptorSeason
-                    ? `raptor coverage ${firstRaptorSeason} only`
-                    : `raptor coverage ${firstRaptorSeason} to ${lastRaptorSeason}`
-                  : undefined;
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
                       <ArtifactChart
-                        series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
-                        xLabels={sharedSeasons.map(compactSeasonLabel)}
+                        series={[{ name: "points per game", values: ptsSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
+                        xLabels={ptsSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
                         height={176}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
@@ -611,8 +605,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
-                          series={[{ name: "raptor impact", values: sharedSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
-                          xLabels={sharedSeasons.map(compactSeasonLabel)}
+                          series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
+                          xLabels={raptorSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
                           height={176}
                           marks={[
@@ -620,11 +614,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                             { value: 0, label: "league 0" },
                           ]}
                         />
-                        {raptorCoverageNote && (
-                          <p className="mt-0.5 text-meta tabular-nums text-ink-3">
-                            {raptorCoverageNote}
-                          </p>
-                        )}
                       </div>
                     )}
                   </>

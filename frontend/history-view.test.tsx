@@ -93,7 +93,7 @@ async function boot(compsFor: (season: string) => unknown) {
   return { host, root, HistoryView, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
-test("impact chart shares the scoring chart x-domain and annotates the coverage end", async () => {
+test("each trajectory chart keeps its own honest data domain — no stretched empty seasons", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -101,15 +101,15 @@ test("impact chart shares the scoring chart x-domain and annotates the coverage 
     const figure = host.querySelector('figure[aria-label="impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
     const region = figure.parentElement?.textContent ?? "";
-    assert.match(region, /raptor coverage 1996-97 only/, "coverage is annotated within the chart anatomy");
+    assert.doesNotMatch(region, /raptor coverage/, "coverage is carried by the honest x-axis itself, not a footnote");
     const text = figure.textContent ?? "";
-    assert.match(text, /09-10/, "the x-axis spans the full career so both panels share one scale — missing coverage reads as absence, not a different range");
+    assert.doesNotMatch(text, /09-10/, "uncovered seasons must not stretch the impact axis into dead space");
     assert.match(text, /96-97/, "covered seasons remain on the axis");
     const scoringFigure = host.querySelector('figure[aria-label="scoring trajectory"]');
     assert.ok(scoringFigure, "scoring chart renders");
-    const impactTicks = Array.from(figure.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick text")).map((node) => node.textContent);
-    const scoringTicks = Array.from(scoringFigure.querySelectorAll(".recharts-xAxis .recharts-cartesian-axis-tick text")).map((node) => node.textContent);
-    assert.deepEqual(impactTicks, scoringTicks, "both trajectory panels tick the identical season axis");
+    const scoringText = scoringFigure.textContent ?? "";
+    assert.match(scoringText, /09-10/, "the scoring axis spans its own full honest domain");
+    assert.doesNotMatch(scoringText, /career 5\.1/, "scoring panel never carries the impact series — each chart owns exactly its honest domain");
   } finally {
     await act(async () => root.unmount());
     restore();
