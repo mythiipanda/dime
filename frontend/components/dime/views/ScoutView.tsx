@@ -261,7 +261,10 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
             <th scope="col" className={tableHeadNumeric}>MPG</th>
             <th scope="col" className={cn(tableHeadNumeric, "w-40 align-top")}>
               PPG
-              <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="mt-1 w-full" />
+              <span className="mt-1 grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
+                <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="w-full" />
+                <span aria-hidden="true" />
+              </span>
             </th>
             <th scope="col" className={tableHeadNumeric}>On/off</th>
           </tr>
