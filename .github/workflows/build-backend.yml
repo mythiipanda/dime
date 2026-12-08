@@ -353,6 +353,8 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 14
+      - name: Enforce the TypeScript strictness ratchet
+        run: python3 backend/scripts/ts_strictness_gate.py
       - name: Reject drift in the generated tool manifest
         working-directory: backend/analyst
         run: |

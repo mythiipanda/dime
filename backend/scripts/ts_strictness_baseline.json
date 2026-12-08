@@ -1,0 +1,32 @@
+{
+  "files": {
+    "analyst.ts": 7,
+    "artifact-coherence.ts": 15,
+    "artifact-ordering.ts": 9,
+    "artifact-schemas.ts": 3,
+    "behavior-eval-runner.ts": 8,
+    "construction.ts": 3,
+    "context-compaction.ts": 3,
+    "direct-data.ts": 1,
+    "evidence-cache.ts": 3,
+    "host.ts": 1,
+    "http.ts": 26,
+    "lane-gate.ts": 1,
+    "memory.ts": 8,
+    "pi-context.ts": 1,
+    "pi-execution.ts": 28,
+    "pi-submit-audit.ts": 2,
+    "plan-ledger.ts": 2,
+    "product-store.ts": 2,
+    "providers.ts": 1,
+    "python-tools.ts": 2,
+    "run-journal.ts": 2,
+    "scenario-simulator.ts": 6,
+    "season-grammar.ts": 7,
+    "semantic-evidence.ts": 7,
+    "submit-tool.ts": 26,
+    "verify-answer.ts": 43,
+    "verify-demand.ts": 3,
+    "verify-numeric.ts": 5
+  }
+}
