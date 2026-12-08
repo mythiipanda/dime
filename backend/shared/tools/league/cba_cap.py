@@ -6,40 +6,23 @@ from typing import Any
 from langchain_core.tools import tool
 
 from ...contracts import (
-    canonical_team_abbr,
-    contract_details,
-    dead_money_row_predicate,
-    is_dead_money_row,
-    normalize_name,
-    normalized_row_kind,
-    resolve_salary_column,
-    row_kind_column,
-    salary_records,
+    canonical_team_abbr, contract_details, dead_money_row_predicate, is_dead_money_row, normalize_name, 
+    normalized_row_kind, resolve_salary_column, row_kind_column, salary_records,
 )
 from .._core import coerce_team_id, team_error_message, warehouse_identity_meta
 from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cap_lines import resolve_cap_lines
 from .cba_two_way import (
-    _case_insensitive_value,
-    _salary_column_season,
-    merge_dead_rows,
-    payroll_evidence_season,
-    salary_row_cap_status,
-    two_way_state_for_record,
-    two_way_states_for_records,
+    _case_insensitive_value, _salary_column_season, merge_dead_rows, payroll_evidence_season, 
+    salary_row_cap_status, two_way_state_for_record, two_way_states_for_records,
 )
 
 from ..cap_rules import (
-    CAP,
-    allowed_incoming as _allowed_incoming,
-    apron_state as _apron_state,
-    hard_cap_consequences as _hard_cap_consequences,
-    matching_election as _matching_election,
-    operative_match_rule as _operative_match_rule,
-    outgoing_needed as _seasoned_outgoing_needed,
-    payroll_proxy_meta as _payroll_proxy_meta,
-    used_expanded_matching as _used_expanded_matching,
+    CAP, allowed_incoming as _allowed_incoming, apron_state as _apron_state, 
+    hard_cap_consequences as _hard_cap_consequences, matching_election as _matching_election, 
+    operative_match_rule as _operative_match_rule, outgoing_needed as _seasoned_outgoing_needed, 
+    payroll_proxy_meta as _payroll_proxy_meta, used_expanded_matching as _used_expanded_matching,
 )
 
 
