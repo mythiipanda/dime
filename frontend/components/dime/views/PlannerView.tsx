@@ -88,7 +88,7 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason; domain: DataBarDomain; team: string }) {
+function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -96,7 +96,11 @@ function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason;
   const pos = (value: number) => clampPercent(((value - domain[0]) / span) * 100);
   const payPos = pos(block.pay_after);
   const inkWidth = payPos;
-  const color = teamColor(team);
+  const capPos = pos(lines.cap);
+  const violation = Boolean(block.hard_cap_violation) || block.pay_after > lines.apron2;
+  const overCapWidth = Math.max(0, inkWidth - capPos);
+  const underCapWidth = inkWidth - overCapWidth;
+  const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] }))
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
@@ -110,12 +114,22 @@ function PayrollThresholdBar({ block, domain, team }: { block: ProjectionSeason;
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
-        {inkWidth > 0 && (
+        {underCapWidth > 0 && (
           <span
             className="absolute inset-y-0 left-0"
             style={{
-              width: `${inkWidth}%`,
-              backgroundColor: color ? `color-mix(in srgb, ${color} 45%, transparent)` : `color-mix(in srgb, var(--ink-2) 40%, transparent)`,
+              width: `${underCapWidth}%`,
+              backgroundColor: `color-mix(in srgb, var(--ink-2) 40%, transparent)`,
+            }}
+          />
+        )}
+        {overCapWidth > 0 && (
+          <span
+            className="absolute inset-y-0"
+            style={{
+              left: `${capPos}%`,
+              width: `${overCapWidth}%`,
+              backgroundColor: `color-mix(in srgb, ${overageColor} 75%, transparent)`,
             }}
           />
         )}
@@ -173,10 +187,10 @@ function SeasonSummary({ block, domain, wide, team }: { block: ProjectionSeason;
           {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
         </h2>
       </div>
-      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${violation ? "text-red" : "text-ink-2"}`}>
+      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
         {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
       </p>
-      <PayrollThresholdBar block={block} domain={domain} team={team} />
+      <PayrollThresholdBar block={block} domain={domain} />
       <div className="mt-1 flex flex-wrap gap-1">
         {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
         {(block.exception_usage ?? []).map((ex) => (
