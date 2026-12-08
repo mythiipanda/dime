@@ -313,6 +313,28 @@ function Headline({ text, playerIds }: { text: string; playerIds: Record<string,
   return <>{parts}</>;
 }
 
+function tradeSides(text: string): { outgoing: string[]; incoming: string[] } | null {
+  const at = text.indexOf(" for ");
+  if (at <= 0 || text.indexOf(" for ", at + 1) >= 0) return null;
+  const splitNames = (side: string) => side.split(", ").map(name => name.trim()).filter(Boolean);
+  const outgoing = splitNames(text.slice(0, at));
+  const incoming = splitNames(text.slice(at + 5));
+  return outgoing.length && incoming.length ? { outgoing, incoming } : null;
+}
+
+function PlayerIdentity({ name, id }: { name: string; id?: number }) {
+  return <span className="inline-flex items-center gap-2">
+    <HeadshotImg id={id} name={name} boxClass="size-8" fontSize="10px" />
+    <span className="whitespace-nowrap font-head text-xl font-bold tracking-tight text-ink">{name}</span>
+  </span>;
+}
+
+function PlayerSide({ names, playerIds }: { names: string[]; playerIds: Record<string, number> }) {
+  return <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    {names.map(name => <PlayerIdentity key={name} name={name} id={playerIds[name]} />)}
+  </span>;
+}
+
 function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; playerIds: Record<string, number> }) {
   const errors = stepErrors(step);
   const badge = stepBadge(step);
@@ -357,11 +379,17 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
     <span aria-hidden="true" className={`mt-[5px] size-1.5 shrink-0 rounded-full ${checkDot(check)}`} />
     <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
   </li>;
+  const headline = headlineText(stepLabel, stepKind);
+  const sides = stepKind === "trade" ? tradeSides(headline) : null;
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-      <h3 className="flex min-w-0 items-center gap-2 font-head text-body font-bold leading-tight tracking-tight text-ink">
+      <h3 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
         <span aria-label={`Move ${moveNumber}`} className="flex size-6 shrink-0 items-center justify-center rounded-control bg-inset text-meta font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
-        <span className="min-w-0"><Headline text={headlineText(stepLabel, stepKind)} playerIds={playerIds} /></span>
+        {sides ? <>
+          <PlayerSide names={sides.outgoing} playerIds={playerIds} />
+          <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">for</span>
+          <PlayerSide names={sides.incoming} playerIds={playerIds} />
+        </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
       </h3>
       <span className="flex shrink-0 items-center gap-2 pt-1.5">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
