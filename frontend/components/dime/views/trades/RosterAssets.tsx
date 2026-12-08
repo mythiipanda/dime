@@ -317,50 +317,41 @@ function PickChips({
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPick: (side: number, id: string) => void;
 }) {
-  const years = [...new Set(picks.map((pick) => pick.year))].sort((a, b) => a - b);
+  const sorted = picks
+    .slice()
+    .sort((a, b) => a.year - b.year || a.round - b.round || a.orig.localeCompare(b.orig));
   return (
     <div className="border-t border-line-soft px-3 py-2">
       <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
         Draft picks (no salary value)
       </div>
-      <div className="space-y-1">
-        {years.map((year) => (
-          <div key={year} className="flex items-baseline gap-2">
-            <span className="w-8 shrink-0 text-meta tabular-nums font-medium text-ink-2">
-              {year}
-            </span>
-            <div className="flex flex-wrap gap-1">
-              {picks
-                .filter((pick) => pick.year === year)
-                .sort((a, b) => a.round - b.round || a.orig.localeCompare(b.orig))
-                .map((pick) => {
-                  const id = pickKey(pick);
-                  const picked = pkg.picks.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      className={`${chipButton} inline-flex items-baseline gap-1`}
-                      style={picked ? pickedRowStyle : undefined}
-                      aria-pressed={picked}
-                      draggable
-                      onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
-                      onClick={() =>
-                        picked ? removeItem(side, "pick", id) : addPick(side, id)
-                      }
-                      title={pick.summary || pickLabel(pick)}
-                    >
-                      <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
-                      {pick.orig ? (
-                        <span className="text-ink-3">
-                          {pick.orig}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        ))}
+      <div className="flex flex-wrap gap-1">
+        {sorted.map((pick) => {
+          const id = pickKey(pick);
+          const picked = pkg.picks.includes(id);
+          return (
+            <button
+              key={id}
+              className={`${chipButton} inline-flex items-baseline gap-1`}
+              style={picked ? pickedRowStyle : undefined}
+              aria-pressed={picked}
+              draggable
+              onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
+              onClick={() =>
+                picked ? removeItem(side, "pick", id) : addPick(side, id)
+              }
+              title={pick.summary || pickLabel(pick)}
+            >
+              <span className="tabular-nums text-ink-3">&apos;{String(pick.year).slice(2)}</span>
+              <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
+              {pick.orig ? (
+                <span className="text-ink-3">
+                  {pick.orig}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
