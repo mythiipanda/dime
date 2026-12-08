@@ -194,3 +194,61 @@ test("prop: ordered prefixes, boundaries, remapping, and evaluation scope hold f
     assert.ok(out.disclosures.some(disclosure => disclosure.includes("2026-12-15")));
   }), { numRuns: 50 });
 });
+
+test("prop: projection prefixes grow monotonically and validation scopes never shrink across steps", async () => {
+  await fc.assert(fc.asyncProperty(scenarioArbitrary, async units => {
+    const { calls, flat } = await runScenario(units);
+    const projections = calls.filter(call => call.name === "product_cap_projection");
+    for (let index = 1; index < projections.length; index++) {
+      const previous = projections[index - 1].payload.payload.moves;
+      const current = projections[index].payload.payload.moves;
+      assert.ok(current.length >= previous.length, "projection move lists never shrink");
+      assert.deepEqual(current.slice(0, previous.length), previous, `projection ${index} must extend projection ${index - 1} as a strict prefix`);
+    }
+    assert.deepEqual(projections[0].payload.payload.moves, [], "the baseline projection carries no moves");
+    assert.deepEqual(projections.at(-1).payload.payload.moves, flat.moves, "the final projection covers every move exactly once");
+
+    const validations = calls.filter(call => call.name === "product_cap_scenario_eval");
+    let highestSourceIndex = -1;
+    for (const validation of validations) {
+      const positions = validation.payload.payload.moves
+        .map((move, position) => ({ move, position }))
+        .filter(entry => entry.move.kind !== "transaction_boundary");
+      const boundaryPositions = validation.payload.payload.moves
+        .map((move, position) => ({ move, position }))
+        .filter(entry => entry.move.kind === "transaction_boundary");
+      for (const boundary of boundaryPositions) {
+        const before = validation.payload.payload.moves[boundary.position - 1];
+        const after = validation.payload.payload.moves[boundary.position + 1];
+        assert.ok(before && (before.kind === "trade_in" || before.kind === "trade_out"), "a boundary always follows a trade move");
+        assert.ok(!after || after.kind === "trade_in" || after.kind === "trade_out", "a boundary is never followed by a non-trade move");
+      }
+      const moves = validation.payload.payload.moves;
+      for (let index = 0; index < moves.length; index++) {
+        if (moves[index].kind !== "transaction_boundary") continue;
+        assert.ok(index > 0, "a boundary is never the first validated move");
+        assert.ok(moves[index + 1]?.kind !== "transaction_boundary", "boundaries never cluster");
+      }
+      const tradeLikeCount = moves.filter(move => move.kind === "trade_in" || move.kind === "trade_out").length;
+      assert.ok(boundaryPositions.length <= Math.max(0, tradeLikeCount - 1), "boundaries never outnumber the trade moves they separate");
+      highestSourceIndex = Math.max(highestSourceIndex, positions.length - 1);
+    }
+  }), { numRuns: 50 });
+});
+
+test("prop: composed move coverage is lossless — step indices partition the flattened move list", async () => {
+  await fc.assert(fc.asyncProperty(scenarioArbitrary, async units => {
+    const { out, flat } = await runScenario(units);
+    const allIndices = out.steps.flatMap(step => step.move_indices).sort((a, b) => a - b);
+    assert.deepEqual(allIndices, flat.moves.map((_move, index) => index), "steps partition the move list with no drops and no duplicates");
+    out.steps.forEach((step, stepIndex) => {
+      const kinds = new Set(step.move_indices.map(moveIndex => flat.moves[moveIndex].kind));
+      const groups = new Set(step.move_indices.map(moveIndex => flat.moves[moveIndex].group).filter(Boolean));
+      assert.ok(groups.size <= 1, `step ${stepIndex} never mixes trade groups`);
+      if (step.kind === "trade") {
+        assert.ok([...kinds].every(kind => kind === "trade_in" || kind === "trade_out"), `trade step ${stepIndex} only holds trade moves`);
+        assert.ok(kinds.has("trade_in") && kinds.has("trade_out"), `trade step ${stepIndex} keeps both sides atomic`);
+      }
+    });
+  }), { numRuns: 50 });
+});
