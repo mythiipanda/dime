@@ -88,7 +88,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [scroll, setScroll] = useState({ left: false, right: false, x: false, down: false, y: false });
+  const [scroll, setScroll] = useState({ left: false, right: false, x: false, up: false, down: false, y: false });
   const [visibleRange, setVisibleRange] = useState<[number, number] | null>(null);
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
@@ -97,6 +97,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       left: region.scrollLeft > 1,
       right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1,
       x: region.scrollWidth > region.clientWidth + 1,
+      up: region.scrollTop > 1,
       down: region.scrollHeight > region.clientHeight + 1 && region.scrollTop + region.clientHeight < region.scrollHeight - 1,
       y: region.scrollHeight > region.clientHeight + 1,
     });
@@ -155,6 +156,11 @@ export default function ArtifactTable<T extends (string | number | null | number
   const scrollColumns = (direction: number) => {
     const region = regionRef.current;
     region?.scrollBy({ left: direction * region.clientWidth * 0.75, behavior: "auto" });
+  };
+
+  const scrollRows = (direction: number) => {
+    const region = regionRef.current;
+    region?.scrollBy({ top: direction * region.clientHeight * 0.75, behavior: "auto" });
   };
 
   const sorted = useMemo(() => {
@@ -391,6 +397,10 @@ export default function ArtifactTable<T extends (string | number | null | number
       {footnote && <EvidenceFootnote text={footnote} className="min-w-0 break-words text-meta leading-normal text-ink-3" />}
       <div className={`flex min-w-0 items-center gap-2 ${footnote ? "justify-end text-right" : "col-span-2 justify-between"}`}>
         <p className="min-w-0 font-medium text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+        {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
+          <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
+          <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDown size={14} aria-hidden="true" /></Button>
+        </div> : null}
         {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
       </div>
     </div>
