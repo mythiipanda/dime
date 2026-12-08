@@ -111,9 +111,11 @@ function MoneyWithOption({
 }) {
   if (salary == null) {
     return (
-      <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
-        <span className="text-meta leading-5 text-ink-3 opacity-50">–</span>
-        <span aria-hidden="true" className="ml-1 w-3 shrink-0" />
+      <span
+        aria-hidden="true"
+        className="inline-flex w-full items-baseline justify-end whitespace-nowrap"
+      >
+        <span className="ml-1 w-3 shrink-0" />
       </span>
     );
   }
