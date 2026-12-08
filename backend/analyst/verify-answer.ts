@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 import { claimSupportedByEntries, collectSourceEvidenceEntries, numbersClose, numbersCloseScaled, resolveMirrorValue } from "./verify-numeric.js";
+import { auditDroppedRetrievedFigures } from "./verify-demand.js";
 
 export type NumericClaim = {
     values: number[];
@@ -25,7 +26,12 @@ export type NumericAudit = {
     unevidenced_asks: string[];
     missing_entities: string[];
     season_misalignments: string[];
+    dropped_retrieved_figures: string[];
 };
+
+function mergedUnsupportedClaims(dropped: readonly string[], unsupported: readonly string[]): string[] {
+    return [...dropped, ...unsupported].slice(0, 10);
+}
 
 const SEASON_RE = /\b(?:19|20)\d{2}\s*[-/–—]\s*\d{2,4}\b/g;
 const MONEY_RE = /\$\s*([-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([MBKmbk](?:illion|ILLION)?)?/g;
@@ -1602,7 +1608,7 @@ export function auditAnswerNumbers(
     const unsupported_claims = unsupported
         .filter(claim => !META_CONTEXT_RE.test(claim.context))
         .filter(claim => !echoesQuestion(claim))
-        .filter(claim => /%|\$/.test(claim.raw) || claim.values.some(value => !Number.isInteger(value) || Math.abs(value) >= 100))
+        .filter(claim => /%|\$/.test(claim.raw) || claim.values.some(value => !Number.isInteger(value) || Math.abs(value) >= 100) || (question !== undefined && /\bhow\s+many\b/i.test(question) && cohortCountClaim(claim)))
         .filter(claim => {
             const key = claim.values.map(value => value.toFixed(6)).join(",");
             if (unsupportedSeen.has(key))
@@ -1639,7 +1645,8 @@ export function auditAnswerNumbers(
     season_misalignments.push(...impossible_games_played);
     season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources));
     season_misalignments.push(...directional_inversions);
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims, unevidenced_asks, missing_entities, season_misalignments };
+    const dropped_retrieved_figures = question ? auditDroppedRetrievedFigures(question, input, numericEvidenceSources) : [];
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims), unevidenced_asks, missing_entities, season_misalignments, dropped_retrieved_figures };
 }
 
 export function unauditedGapDisclosures(
