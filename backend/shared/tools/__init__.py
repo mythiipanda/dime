@@ -103,7 +103,6 @@ from .shots.leaders import get_shot_zone_leaders
 from .zone import get_team_shot_zones
 from .zonedelta import get_zone_deltas
 from .team import (
-    get_boxscore,
     get_games_on_date,
     get_injury_impact,
     get_lineups,
@@ -140,7 +139,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_team_hub,
     get_team_game_log,
     get_games_on_date,
-    get_boxscore,
     get_standings,
     get_team_trajectory,
     get_playoffs,

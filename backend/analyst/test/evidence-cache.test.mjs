@@ -80,7 +80,7 @@ test("eviction bounds the entry count by least-recently-hit", () => {
 test("non-deterministic and state-bearing tools are excluded, warehouse reads are eligible", () => {
     for (const tool of ["run_python", "web_search", "web_fetch", "get_today", "get_morning_briefing", "get_team_daily_brief", "get_news_feed", "get_warehouse_freshness", "get_watchlist", "get_playoff_sim"])
         assert.equal(evidenceCacheEligible(tool), false, `${tool} excluded`);
-    for (const tool of ["get_leaders", "get_standings", "get_injuries", "get_boxscore", "get_scouting_report"])
+    for (const tool of ["get_leaders", "get_standings", "get_injuries", "get_scouting_report"])
         assert.equal(evidenceCacheEligible(tool), false, `network tool ${tool} excluded`);
     for (const tool of ["sql_exec", "warehouse_schema", "get_comps", "get_cap_table", "get_head_to_head", "get_salary_history"])
         assert.equal(evidenceCacheEligible(tool), true, `${tool} eligible`);

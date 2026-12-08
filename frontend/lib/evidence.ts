@@ -115,7 +115,6 @@ const CAPABILITY_LABELS: Record<string, string> = {
   get_advanced: "Advanced stats",
   get_award_race: "Award races",
   get_award_results: "Award results",
-  get_boxscore: "Box scores",
   get_briefing: "Briefing",
   get_cap_ledger: "Cap sheet",
   get_cap_table: "League cap table",

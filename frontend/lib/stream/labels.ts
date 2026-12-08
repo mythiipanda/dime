@@ -126,7 +126,6 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   get_matchup_brief: { running: "Building matchup brief", done: "Built matchup brief" },
   get_watchlist: { running: "Pulling watchlist", done: "Pulled watchlist" },
   get_games_on_date: { running: "Pulling date scoreboard", done: "Pulled date scoreboard" },
-  get_boxscore: { running: "Pulling box score", done: "Pulled box score" },
   four_factors: { running: "Computing four factors", done: "Computed four factors" },
   team_four_factors: { running: "Computing team four factors", done: "Computed team four factors" },
   matchup_brief: { running: "Building matchup brief", done: "Built matchup brief" },

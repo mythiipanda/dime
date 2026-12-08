@@ -4420,37 +4420,6 @@
         "type": "object"
       }
     },
-    "get_boxscore": {
-      "name": "get_boxscore",
-      "description": "Traditional boxscore player stats for one game id. Warehouse-backed with live fallback.",
-      "args_schema": {
-        "properties": {
-          "game_id": {
-            "description": "nba_api game id, e.g. '0042500401'.",
-            "title": "Game Id",
-            "type": "string"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "required": [
-          "game_id"
-        ],
-        "title": "get_boxscore",
-        "type": "object"
-      }
-    },
     "get_award_race": {
       "name": "get_award_race",
       "description": "Award race top 5 for MVP/DPOY/ROY/6MOY/MIP.\n\nThe formula is computed from warehouse stats only and listed in meta.",
