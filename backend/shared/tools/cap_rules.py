@@ -71,6 +71,23 @@ def parse_league_evaluation_date(value: Any) -> tuple[date | None, str | None]:
         return None, "evaluation_date must be YYYY-MM-DD"
 
 
+def materialize_league_evaluation_date(value: Any) -> dict[str, Any]:
+    evaluation_day, evaluation_error = parse_league_evaluation_date(value)
+    materialized = (evaluation_day.isoformat()
+                    if evaluation_day is not None else None)
+    inputs = ["warehouse_sha256", "implementation_revision"]
+    if value in (None, ""):
+        inputs.append("league_date")
+    return {
+        "materialized_args": {"evaluation_date": materialized},
+        "implicit": value in (None, ""),
+        "cacheable": evaluation_error is None,
+        "validation_error": evaluation_error,
+        "timezone": "America/New_York",
+        "invalidation_inputs": inputs,
+    }
+
+
 def transition_tpe_active(season: str, evaluation_day: date | None) -> bool:
     return (str(season or "") == "2023-24" and evaluation_day is not None
             and date(2023, 7, 1) <= evaluation_day <= date(2024, 4, 14))
