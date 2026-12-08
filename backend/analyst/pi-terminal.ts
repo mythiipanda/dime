@@ -76,6 +76,7 @@ export function submissionAuditContentKey(submission: { blocks: unknown; artifac
 }
 
 const FATAL_AUDIT_GAP_KEYS = new Set([
+    "limitation_challenges",
     "no_evidence_on_data_ask",
     "season_misalignments",
     "surrender_with_evidence",
@@ -83,10 +84,14 @@ const FATAL_AUDIT_GAP_KEYS = new Set([
     "unsupported_claims",
 ]);
 
+export function fatalAuditGapKeys(gaps: Record<string, unknown> | undefined): string[] {
+    return Object.keys(gaps ?? {}).filter(key => FATAL_AUDIT_GAP_KEYS.has(key)).sort();
+}
+
 export function auditGapsAreFatal(gaps: Record<string, unknown> | undefined): boolean {
     if (!gaps)
         return true;
-    return Object.keys(gaps).some(key => FATAL_AUDIT_GAP_KEYS.has(key));
+    return fatalAuditGapKeys(gaps).length > 0;
 }
 
 export async function closeBridgeProcess(input: {

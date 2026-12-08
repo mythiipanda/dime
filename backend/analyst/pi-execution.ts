@@ -1839,7 +1839,8 @@ createSubmissionPreAudit({
                             dataToolCalls: () => dataToolCalls,
                             connectedResultCount: () => connected.results.size,
                             startedAt,
-                            setLastRejected: (rejected) => { lastRejectedSubmission = rejected; markRejectedAuditContent(rejected, auditGapsAreFatal(auditState.lastAuditGaps)); },
+                            setLastRejected: (rejected) => { lastRejectedSubmission = rejected; },
+                            markFatalRejected: (rejected) => markRejectedAuditContent(rejected, true),
                             fastPathFacts: () => capSheetFastPath.facts(),
                         })
                     );
