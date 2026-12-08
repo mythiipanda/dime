@@ -252,7 +252,7 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             state.submitAuditRejections += 1;
             params.emit({ type: "tool_call", name: "submit_answer_audit" });
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
-            return `Not submitted — this submission is byte-identical to the one the honesty audit just rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, or keep it only with an explicit in-prose caveat plus an entry in omitted. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; repair the flagged values narrowly, then submit the REVISED answer.`;
+            return `Not submitted — this submission is byte-identical to the one the honesty audit already rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand, or keep it only with an explicit in-prose caveat plus an entry in omitted. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; repair the flagged values narrowly, then submit the REVISED answer.`;
         }
         const initialAudit = auditAnswerNumbers(
             submission,

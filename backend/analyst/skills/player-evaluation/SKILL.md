@@ -31,7 +31,7 @@ GROUP BY age ORDER BY age
 |---|---|---|
 | `get_career_arc` | A player's season-by-season trajectory — production, efficiency, minutes across all seasons. | Any "is he getting better/worse", "prime year", or trajectory question. The backbone of multi-season claims. |
 | `get_impact_rank` | Where a player ranks by BPM, rapm-lite, or RAPTOR for a season. | Calibrating "is he actually a star" and comparing players to each other or to replacement level. |
-| `get_raptor_history` | Multi-season RAPM-family impact ratings. | A trend view on impact that `get_impact_rank` gives for one season — use it to see the slope, not just the level. |
+| `get_raptor_history` | Multi-season RAPM-family impact ratings. | A trend view on impact that `get_impact_rank` gives for one season — use it to see the slope, not only the level. |
 | `get_shot_zones` / `get_shot_compare` / `search_shots` | Where shots come from, eFG by zone, player-vs-player or player-vs-league shot diets. | Skill-profile and "is the shooting real" questions; splits like wins/losses, home/away are also reachable via `sql_exec` on `silver_hist_shots`. |
 | `get_splits` / `get_situational_splits` | A player's stats split by context (clutch, opponent, situation). | "How does he perform when it matters" or matchup-dependent claims. |
 | `get_contract_value` | Production-vs-salary surplus per player — who outperforms or underperforms their contract. | Any value/contract question; also the fastest way to rank a team's books. |
@@ -62,7 +62,7 @@ A single-season number is a snapshot; the trend is usually the claim.
   `sql_exec` split on `silver_hist_shots` by season): a player trading
   mid-range for rim/threes can hold efficiency while usage drops — that
   is adaptation, not loss of skill.
-- Breakouts need confirmation, not just the number. `get_regression_check`
+- Breakouts need confirmation, not only the number. `get_regression_check`
   tests whether a current stretch is unusual against the player's own
   baseline; a confirmed breakout plus an upward multi-season impact slope
   is real development; either alone is weaker.
@@ -71,7 +71,7 @@ A single-season number is a snapshot; the trend is usually the claim.
 
 - `get_contract_value` computes production-vs-salary surplus for a season.
   It grades the *contract*, not the *player*: a max player graded
-  "negative" can still be the team's best player — the contract just
+  "negative" can still be the team's best player — the contract
   leaves no surplus. Cross-check with `get_impact_rank`: surplus-negative
   + top-20 rank = expensive star; surplus-negative + rank ~150 = the
   actual problem contract.
@@ -191,7 +191,7 @@ the better player, the better contract, and when those differ, why.
 
 *"He's washed" claims.*
 `get_career_arc` → is the slope real or a minutes/role artifact;
-`get_impact_rank` latest season vs prior → rank movement, not just raw
+`get_impact_rank` latest season vs prior → rank movement, not only raw
 stats; `get_shot_zones` or a shots-split query → whether the scoring dip
 is diet-driven (fixable) or across-the-board; `get_comps` → similar
 profiles whose aging arcs need a separate check. Answer says which

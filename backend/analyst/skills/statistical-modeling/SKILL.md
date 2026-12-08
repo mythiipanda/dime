@@ -98,7 +98,7 @@ When a question asks for an empirical-Bayes estimate rather than a hand-picked p
 3. Attempt-weighted sample variance $s^2 = \frac{\sum n_i (p_i - \mu)^2}{\sum n_i}$; subtract the binomial sampling noise $\frac{\mu(1-\mu)}{\bar n}$ (with $\bar n$ the mean attempts) to get the true between-player variance $\tau^2 = s^2 - \mu(1-\mu)/\bar n$; then
 $$M = \frac{\mu(1-\mu)}{\tau^2} - 1$$
 A negative `tau^2` means the pool has less spread than binomial noise — fall back to the fixed prior above.
-4. Shrink each player on the full qualifying cohort ($\text{FG3A} \ge 40$): $\hat\theta = \frac{\text{FG3M} + M\mu}{\text{FG3A} + M}$. Report the shift, not just the shrunk value — the biggest movers are the low-volume players, and stating who moved most carries more meaning than a re-sorted leaderboard.
+4. Shrink each player on the full qualifying cohort ($\text{FG3A} \ge 40$): $\hat\theta = \frac{\text{FG3M} + M\mu}{\text{FG3A} + M}$. Report the shift, not only the shrunk value — the biggest movers are the low-volume players, and stating who moved most carries more meaning than a re-sorted leaderboard.
 
 ---
 
@@ -162,7 +162,7 @@ def bootstrap_rate_gap(counts, seed, draws):
     return np.std(gaps, ddof=1), np.percentile(gaps, [2.5, 97.5]).tolist(), len(gaps)
 ```
 
-Compute the observed gap on original totals. Report the seed, cluster count, requested and usable draws, bootstrap SE, and percentile interval. If many draws lack a denominator, flag the sparse comparison rather than treating the interval as robust. An interval excluding zero need not imply a decision-relevant difference.
+Compute the observed gap on original totals. Report the seed, cluster count, requested and usable draws, bootstrap SE, and percentile interval. If many draws lack a denominator, flag the sparse comparison rather than treating the interval as conclusive. An interval excluding zero need not imply a decision-relevant difference.
 
 ## Regularized adjusted plus-minus
 
@@ -179,7 +179,7 @@ Compute the observed gap on original totals. Report the seed, cluster count, req
 ## Explain what changes the decision
 
 - For lineup and on/off gaps, compare possession counts and note teammate, opponent, and game-state mix. A small sample or a different rotation assignment can reverse the apparent ranking. Before recommending a rotation change, distinguish a testable adjustment such as staggering creators from a claim that the raw split proves it would work.
-- For shot mix and trends, separate changes in opportunity share from conversion within each group. Describe the most material phase or inflection, not just the endpoints. A threshold or quadrant partitions the observed cohort; it isn't evidence of a natural cutoff.
+- For shot mix and trends, separate changes in opportunity share from conversion within each group. Describe the most material phase or inflection, not only the endpoints. A threshold or quadrant partitions the observed cohort; it isn't evidence of a natural cutoff.
 - State the most useful next check when it would alter the decision: a wider sample, a matched comparison, or sensitivity to a plausible filter or model choice. Don't add a model to a descriptive request merely to produce an interval.
 The output can then be directly cited in `submit_answer` and visualized in a `table` or `scatter` artifact.
 
