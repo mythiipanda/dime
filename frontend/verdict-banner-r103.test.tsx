@@ -37,7 +37,7 @@ test("verdict leads, constraints inline, disclaimer quiet and last", async () =>
   assert.ok(firstRow.textContent?.includes("salaries as of"), "salary date on verdict row");
   const text = region.textContent ?? "";
   assert.ok(text.indexOf("Legal trade") < text.indexOf("Estimate only"), "verdict precedes disclaimer");
-  const disclaimerEl = [...region.querySelectorAll("div")].find((d) => d.textContent?.startsWith("Estimate only"))!;
+  const disclaimerEl = [...region.querySelectorAll("div")].find((d) => d.textContent === "Estimate only, rules simplified. Skips cash and exceptions. Confirm with a cap specialist.")!;
   assert.match(disclaimerEl.className, /text-ink-3/, "disclaimer is quiet ink-3");
   assert.doesNotMatch(disclaimerEl.className, /font-semibold/, "disclaimer carries no emphasis");
   await act(async () => root.unmount());

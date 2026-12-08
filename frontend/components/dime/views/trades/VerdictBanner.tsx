@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import type { CheckState, ScenarioSnapshot } from "./trade-types";
 
 type VerdictBannerProps = {
@@ -58,6 +59,10 @@ function EvaluationBody({
   disclaimer?: string;
   salaryDate?: string;
 }) {
+  const failure = legal === false;
+  const inlineIssues = failure ? issues : [];
+  const detailIssues = failure ? [] : issues;
+  const hasDetails = detailIssues.length > 0 || Boolean(disclaimer);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -69,17 +74,38 @@ function EvaluationBody({
           </div>
         )}
       </div>
-      {issues.length > 0 && (
+      {inlineIssues.length > 0 && (
         <div className="space-y-0.5 text-meta font-medium leading-snug text-ink-2">
-          {issues.map((issue, index) => (
+          {inlineIssues.map((issue, index) => (
             <div key={index}>{issue}</div>
           ))}
         </div>
       )}
-      {disclaimer && (
-        <div className="text-balance text-meta leading-snug text-ink-3">
-          {disclaimer}
-        </div>
+      {hasDetails && (
+        <details className="group">
+          <summary className="-mx-1 flex w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 py-0 text-meta font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 [&::-webkit-details-marker]:hidden">
+            <ChevronDown
+              width={11}
+              height={11}
+              strokeWidth={2.2}
+              aria-hidden="true"
+              className="-rotate-90 transition-transform duration-150 group-open:rotate-0"
+            />
+            {detailIssues.length > 0 ? "Caveats & method" : "Method"}
+          </summary>
+          {detailIssues.length > 0 && (
+            <div className="mt-0.5 space-y-0.5 pl-4 text-meta font-medium leading-snug text-ink-2">
+              {detailIssues.map((issue, index) => (
+                <div key={index}>{issue}</div>
+              ))}
+            </div>
+          )}
+          {disclaimer && (
+            <div className="mt-0.5 text-balance pl-4 text-meta leading-snug text-ink-3">
+              {disclaimer}
+            </div>
+          )}
+        </details>
       )}
     </div>
   );
