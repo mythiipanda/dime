@@ -583,6 +583,7 @@ def _clean_subprocess_env(workspace: _Path, db_path: _Path, result_path: _Path) 
         "USERPROFILE": str(workspace),
         "TEMP": str(workspace),
         "TMP": str(workspace),
+        "PWD": str(workspace),
         "OPENBLAS_NUM_THREADS": "1",
         "OMP_NUM_THREADS": "1",
         "POLARS_MAX_THREADS": "1",

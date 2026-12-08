@@ -276,13 +276,12 @@ def test_child_environment_is_exactly_the_explicit_allowlist(sandboxed_workspace
         "OPENBLAS_NUM_THREADS",
         "PATH",
         "POLARS_MAX_THREADS",
+        "PWD",
         "PYTHONDONTWRITEBYTECODE",
         "TEMP",
         "TMP",
         "USERPROFILE",
     ]
-    if res["meta"]["python_sandbox"]["backend"] == "bwrap":
-        expected.insert(10, "PWD")
     assert res["rows"]["out"] == expected
 
 
