@@ -105,7 +105,14 @@ async function main() {
   await rm(artifactRoot, { recursive: true, force: true });
   await mkdir(runtimeRoot, { recursive: true });
 
-  const warehouse = process.env.DIME_WAREHOUSE ? path.resolve(process.env.DIME_WAREHOUSE) : path.join(backendRoot, "data", "warehouse.duckdb");
+  let warehouse = process.env.DIME_WAREHOUSE ? path.resolve(process.env.DIME_WAREHOUSE) : path.join(backendRoot, "data", "warehouse.duckdb");
+  if (!process.env.DIME_WAREHOUSE && tier === "smoke") {
+    warehouse = path.join(runtimeRoot, "warehouse.duckdb");
+    await run(process.env.DIME_PI_PYTHON ?? "python", [path.join(analystRoot, "python_fixture.py")], {
+      cwd: analystRoot,
+      env: { ...process.env, DIME_PI_TEST_ROOT: runtimeRoot, DIME_WAREHOUSE: warehouse, PYTHONDONTWRITEBYTECODE: "1" },
+    });
+  }
   if ((tier === "regression" || tier === "live") && !existsSync(warehouse)) {
     throw new Error(`warehouse not found at ${warehouse}; copy the local warehouse into backend/data or set DIME_WAREHOUSE`);
   }
