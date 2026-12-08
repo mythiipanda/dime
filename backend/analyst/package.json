@@ -10,7 +10,9 @@
     "check": "node check-import-cycles.mjs && tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "prebuild": "node gen-manifest.mjs",
-    "precheck": "node gen-manifest.mjs"
+    "precheck": "node gen-manifest.mjs",
+    "routing-catalog": "node gen-routing-catalog.mjs",
+    "routing-catalog:check": "node gen-routing-catalog.mjs --check"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.4.0",
