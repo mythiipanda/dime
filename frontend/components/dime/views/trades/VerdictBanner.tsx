@@ -27,19 +27,9 @@ function ApronWarning({
 }
 
 function verdictClass(legal: boolean | null) {
-  const base = "font-head text-body font-bold leading-tight tracking-tight";
+  const base = "font-head text-title font-bold leading-tight tracking-tight";
   if (legal === null) return `${base} text-ink`;
   return legal ? `${base} text-green` : `${base} text-red`;
-}
-
-function splitDisclaimer(text: string): { lead: string; rest: string } {
-  const boundary = text.indexOf(". ");
-  if (boundary < 0) return { lead: text, rest: "" };
-  return { lead: text.slice(0, boundary + 1), rest: text.slice(boundary + 2) };
-}
-
-function splitSentences(text: string): string[] {
-  return text.split(/(?<=\.)\s+/).filter(Boolean);
 }
 
 function EvaluationBody({
@@ -57,49 +47,26 @@ function EvaluationBody({
   disclaimer?: string;
   salaryDate?: string;
 }) {
-  const parts = disclaimer ? splitDisclaimer(disclaimer) : null;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <div className={verdictClass(legal)}>{verdict}</div>
+        {constraints}
         {salaryDate && (
           <div className="ml-auto text-meta text-ink-3">
             salaries as of {salaryDate.slice(0, 10)}
           </div>
         )}
       </div>
-      {(constraints || parts) && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {constraints}
-          {parts && (
-            <div className="text-meta font-semibold leading-snug text-ink-2">
-              {parts.lead}
-            </div>
-          )}
-        </div>
-      )}
-      {parts?.rest && (
-        <div className="flex flex-col gap-0.5">
-          {splitSentences(parts.rest).map((sentence, index, all) => (
-            <div
-              key={index}
-              className={
-                index === all.length - 1 && all.length > 1
-                  ? "text-meta font-medium leading-snug text-ink-2"
-                  : "text-meta leading-snug text-ink-3"
-              }
-            >
-              {sentence}
-            </div>
-          ))}
-        </div>
-      )}
       {issues.length > 0 && (
-        <div className="space-y-0.5 text-meta leading-snug text-ink-2">
+        <div className="space-y-0.5 text-meta font-medium leading-snug text-ink-2">
           {issues.map((issue, index) => (
             <div key={index}>{issue}</div>
           ))}
         </div>
+      )}
+      {disclaimer && (
+        <div className="text-meta leading-snug text-ink-3">{disclaimer}</div>
       )}
     </div>
   );
