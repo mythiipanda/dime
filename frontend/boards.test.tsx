@@ -52,15 +52,14 @@ const button = (host: ParentNode, text: string) => [...host.querySelectorAll("bu
 const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use ${title} template"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 
-test("empty workspaces consolidate comparison and saved-board creation", async () => {
+test("empty workspaces collapse into one compact creation rail", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.match(m.host.textContent!, /Comparisons/);
-    assert.match(m.host.textContent!, /Saved boards/);
+    assert.match(m.host.textContent!, /New workspace/);
     assert.match(m.host.textContent!, /Compare players/);
-    assert.match(m.host.textContent!, /Start blank/);
-    assert.doesNotMatch(m.host.textContent!, /No comparison workspaces yet|No saved boards yet/);
+    assert.match(m.host.textContent!, /Blank board/);
+    assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
 });
 
