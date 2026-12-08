@@ -26,3 +26,11 @@ blocks, inline code, HTML comments and meta files that define the vocabulary
 terms in leverage-index and shooting contexts, though the explicit-file mode
 still flags them for generated answers. Passing file paths lints those files
 with the full slop-tell and density rules instead of scanning the repo.
+
+`backend/scripts/ts_strictness_gate.py` ratchets the TypeScript strictness of
+`backend/analyst` beyond the `strict` baseline: `tsconfig.strict.json` enables
+`noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, and the gate compares
+per-file error counts against `ts_strictness_baseline.json`. Counts may only shrink;
+a grown count or a file missing from the baseline fails the analyst CI lane. When
+fixes land, regenerate the ledger with `python backend/scripts/ts_strictness_gate.py --write-baseline`
+and commit the shrunken baseline in the same PR.
