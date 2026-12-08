@@ -10,7 +10,7 @@ import { columnPercentiles, metricPresentation, type Board, type BoardCell, type
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 
 function BestMarker() {
-  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 rounded-none bg-accent" />;
+  return <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-none bg-accent" />;
 }
 
 function PlayerHeadshot({ id }: { id: number }) {
@@ -59,7 +59,7 @@ function BoardValue({ cell, metric, column, player, best = false, scale }: { cel
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
     <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-9 min-h-9 w-full justify-end px-0 tabular-nums [&>span]:w-full" + (best && cell.value != null ? " font-bold! text-accent-ink" : " font-semibold!")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
-      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-3.5 shrink-0 items-center justify-center">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
+      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
       <div className="flex items-center gap-2 text-ui font-bold"><Database width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
@@ -151,7 +151,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const label = metric?.label || presentation?.label || column.metric_id;
         return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
           <p className="text-meta text-ink-3">{label}</p>
-          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-3.5 shrink-0 items-center">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
+          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
         </div>;
       })}
     </div>
