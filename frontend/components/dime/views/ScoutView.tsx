@@ -260,12 +260,19 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
           <span
-            className="absolute inset-y-0 opacity-40"
+            className="absolute inset-y-0 opacity-60"
             style={{ left: `${lo}%`, width: `${hi - lo}%`, backgroundColor: leaderColor ?? undefined }}
             aria-hidden="true"
           />
         ) : null}
       </span>
+      {min < 0 && max > 0 ? (
+        <span
+          className="absolute top-1/2 h-5 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong"
+          style={{ left: `${position(0)}%` }}
+          aria-hidden="true"
+        />
+      ) : null}
       {entries.map(({ side, pos }) => {
         const color = teamColor(side.abbrev);
         const upper = side !== leader;
@@ -575,11 +582,20 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const edgeGap = edgeTeams && edgeTeams.a.net_rating != null && edgeTeams.b.net_rating != null
     ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)
     : null;
-  const edgeAbsMax = edgeTeams
-    ? Math.max(Math.abs(Number(edgeTeams.a.net_rating)), Math.abs(Number(edgeTeams.b.net_rating)))
-    : 0;
-  const edgeBound = Math.max(10, Math.ceil(edgeAbsMax / 5) * 5);
-  const edgeDomain: DataBarDomain = [-edgeBound, edgeBound];
+  let edgeDomain: DataBarDomain = [-10, 10];
+  if (edgeTeams) {
+    const lo = Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating));
+    const hi = Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating));
+    const pad = Math.max(1, (hi - lo) * 0.5);
+    let min = Math.floor(lo - pad);
+    let max = Math.ceil(hi + pad);
+    if (max - min < 4) {
+      const mid = (min + max) / 2;
+      min = Math.floor(mid - 2);
+      max = min + 4;
+    }
+    edgeDomain = [min, max];
+  }
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
   const statusMessage = loading && data && team !== opponent
@@ -688,9 +704,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {edgeTeams ? (
                 <div className="mt-3 border-y border-line py-4">
                   <div className="grid gap-3">
-                    {edgeGap != null ? (
-                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                        <span className="flex items-center gap-2">
+                    <div className="grid items-center gap-x-8 gap-y-3 lg:grid-cols-[auto_minmax(0,1fr)]">
+                      {edgeGap != null ? (
+                        <span className="flex items-center gap-2 whitespace-nowrap">
                           <TeamColorDot abbrev={edgeGap === 0 ? undefined : edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
                           <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
                             {edgeGap === 0
@@ -699,16 +715,16 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                           </span>
                           <span className="text-meta font-bold text-ink-3">net-rating edge</span>
                         </span>
+                      ) : null}
+                      <div className="min-w-0">
+                        <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
+                        <DataBarScale
+                          domain={edgeDomain}
+                          signed
+                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
+                          className="w-full"
+                        />
                       </div>
-                    ) : null}
-                    <div className="px-8 sm:px-12">
-                      <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
-                      <DataBarScale
-                        domain={edgeDomain}
-                        signed
-                        format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
-                        className="w-full"
-                      />
                     </div>
                     <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
                     {edgeTeams.thin.length > 0 ? (
