@@ -3,14 +3,14 @@ import { fileURLToPath } from "node:url";
 
 const corpusPath = fileURLToPath(new URL("../../tests/fixtures/contract_corpus_cap_trade_scenario.json", import.meta.url));
 export const corpus = JSON.parse(readFileSync(corpusPath, "utf8"));
-export { corpusPath };
+
 
 const MISSING = Symbol("missing");
 
-export { MISSING };
 
 
-export function resolvePath(value, path) {
+
+function resolvePath(value, path) {
   if (!path) return value;
   let current = [value];
   for (const rawToken of String(path).split(".")) {
@@ -40,19 +40,19 @@ export function resolvePath(value, path) {
   return current;
 }
 
-export function scopedPath(scope, root, path) {
+function scopedPath(scope, root, path) {
   if (String(path).startsWith("root.")) return resolvePath(root, String(path).slice(5));
   return resolvePath(scope, path);
 }
 
-export function whenMatches(cond, scope, root) {
+function whenMatches(cond, scope, root) {
   if (!cond) return true;
   const target = String(cond.path).startsWith("root.") ? resolvePath(root, cond.path.slice(5)) : resolvePath(scope, cond.path);
   if (target === MISSING) return false;
   return target === cond.eq;
 }
 
-export function foreachScopes(result, foreach) {
+function foreachScopes(result, foreach) {
   const scopes = [];
   for (const path of String(foreach).split(",")) {
     const resolved = resolvePath(result, path.trim());
@@ -63,7 +63,7 @@ export function foreachScopes(result, foreach) {
   return scopes;
 }
 
-export function checkLinear(result, relation, errors) {
+function checkLinear(result, relation, errors) {
   const scopes = relation.foreach ? foreachScopes(result, relation.foreach).map(scope => [scope, result]) : [[result, result]];
   for (const [scope, root] of scopes) {
     if (!whenMatches(relation.when, scope, root)) continue;
@@ -88,7 +88,7 @@ export function checkLinear(result, relation, errors) {
   }
 }
 
-export function checkRelation(result, relation, errors) {
+function checkRelation(result, relation, errors) {
   const kind = relation.kind;
   if (kind === "linear") return checkLinear(result, relation, errors);
   if (kind === "legal_iff_no_issues") {
