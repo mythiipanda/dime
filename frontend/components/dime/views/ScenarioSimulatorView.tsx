@@ -203,13 +203,13 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
   ];
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
-      <table className="w-full min-w-[704px] table-fixed border-collapse text-meta">
+      <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-20 w-32 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
-            <th scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
-            {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
-            <th scope="col" className="border-b border-line-strong px-3 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster slots</th>
+            <th scope="col" className="sticky left-0 z-20 w-28 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
+            <th scope="col" className="w-20 border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
+            {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
+            <th scope="col" className="w-16 border-b border-line-strong px-1.5 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster slots</th>
           </tr>
         </thead>
         <tbody>
@@ -221,12 +221,12 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
                 <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
                 {hasLines ? <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span> : null}
               </th>
-              <td className="whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle font-head text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
+              <td className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle font-head text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
               {hasLines ? metrics.map(metric => {
                 const tone = metric.tone?.(season) ?? "text-ink-2";
-                return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;
-              }) : <td colSpan={metrics.length} className="border-t border-line px-3 py-2 text-left align-middle font-normal text-ink-3">Lines not projected</td>}
-              <td className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
+                return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;
+              }) : <td colSpan={metrics.length} className="border-t border-line px-2 py-2 text-left align-middle font-normal text-ink-3">Lines not projected</td>}
+              <td className={`whitespace-nowrap border-t border-line px-1.5 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
             </tr>;
           })}
         </tbody>
