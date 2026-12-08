@@ -273,15 +273,7 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
           </span>
         );
       })}
-      {hi - lo >= 8 ? (
-        <span
-          className="absolute top-10 whitespace-nowrap text-ui font-bold tabular-nums"
-          style={{ left: `${(lo + hi) / 2}%`, transform: "translateX(-50%)", color: leaderColor ?? undefined }}
-          aria-hidden="true"
-        >
-          {formatSigned(Math.abs(aNet - bNet))}
-        </span>
-      ) : null}
+
       <span className="absolute inset-x-0 top-7 h-3" aria-hidden="true">
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
@@ -578,9 +570,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const edgeGap = edgeTeams && edgeTeams.a.net_rating != null && edgeTeams.b.net_rating != null
     ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)
     : null;
-  const edgeScaleMin = edgeTeams ? Math.floor(Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5 : 0;
-  const edgeScaleMax = edgeTeams ? Math.max(edgeScaleMin + 5, Math.ceil(Math.max(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating)) / 5) * 5) : 5;
-  const edgeDomain: DataBarDomain = [edgeScaleMin, edgeScaleMax];
+  const edgeAbsMax = edgeTeams
+    ? Math.max(Math.abs(Number(edgeTeams.a.net_rating)), Math.abs(Number(edgeTeams.b.net_rating)))
+    : 0;
+  const edgeBound = Math.max(10, Math.ceil(edgeAbsMax / 5) * 5);
+  const edgeDomain: DataBarDomain = [-edgeBound, edgeBound];
   const shownTeam = dataTarget?.team ?? team;
   const shownOpponent = dataTarget?.opponent ?? opponent;
   const statusMessage = loading && data && team !== opponent
