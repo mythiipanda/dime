@@ -9,7 +9,7 @@
     "backend/shared/tools/league/cap_sheet.py": 1330,
     "backend/shared/tools/league/cba_cap.py": 1150,
     "backend/shared/tools/league/cba_two_way.py": 1161,
-    "backend/shared/tools/league/trade_legality.py": 1915,
+    "backend/shared/tools/league/trade_legality.py": 1902,
     "backend/shared/tools/league/trade_value.py": 1158,
     "backend/shared/tools/signing_rules.py": 1123,
     "frontend/components/dime/views/CapSheetView.tsx": 1698,
