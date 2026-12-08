@@ -231,6 +231,11 @@ def _run_with_timeout(con, sql: str, timeout_s: float,
     th.start()
     th.join(timeout_s)
     if th.is_alive():
+        try:
+            con.interrupt()
+        except Exception:
+            pass
+        th.join(min(5.0, timeout_s))
         con.close()
         raise TimeoutError(f"query exceeded {timeout_s:g}s")
     if "error" in out:

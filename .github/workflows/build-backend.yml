@@ -89,9 +89,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: backend/requirements.txt
+          cache-dependency-glob: |
+            backend/requirements.txt
+            backend/requirements-test.txt
       - name: Install backend dependencies
-        run: uv pip install --system -r backend/requirements.txt pytest pytest-xdist hypothesis -q
+        run: uv pip install --system -r backend/requirements.txt -r backend/requirements-test.txt -q
       - name: Run backend test suite
         run: |
           files=$(for f in backend/tests/test_*.py; do
@@ -151,7 +153,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: backend/requirements.txt
+          cache-dependency-glob: |
+            backend/requirements.txt
+            backend/requirements-test.txt
       - uses: ./.github/actions/fetch-warehouse
         if: github.event_name == 'schedule'
         with:
@@ -194,7 +198,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: backend/requirements.txt
+          cache-dependency-glob: |
+            backend/requirements.txt
+            backend/requirements-test.txt
       - name: Cache bun install cache
         uses: actions/cache@v4
         with:
@@ -219,7 +225,7 @@ jobs:
             exit 1
           fi
   container-smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.container == 'true')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.container == 'true') || (github.event_name == 'push' && needs.changes.outputs.container == 'true')
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -261,8 +267,8 @@ jobs:
             exit 1
           fi
   build:
-    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') }}
-    needs: [changes, test, analyst]
+    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') && (needs.container-smoke.result == 'success' || needs.container-smoke.result == 'skipped') }}
+    needs: [changes, test, analyst, container-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -280,4 +286,6 @@ jobs:
           context: backend
           push: true
           build-args: DIME_REVISION=${{ github.sha }}
-          tags: ghcr.io/mythiipanda/dime-backend:${{ inputs.image_tag || 'latest' }}
+          tags: |
+            ghcr.io/mythiipanda/dime-backend:${{ inputs.image_tag || 'latest' }}
+            ghcr.io/mythiipanda/dime-backend:sha-${{ github.sha }}

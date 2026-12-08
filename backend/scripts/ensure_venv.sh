@@ -26,7 +26,7 @@ if [ ! -x "$VENV_HOME/bin/python" ]; then
   echo "creating venv at $VENV_HOME" >&2
   mkdir -p "$(dirname "$VENV_HOME")"
   python3 -m venv "$VENV_HOME"
-  "$VENV_HOME/bin/pip" install -q -r "$(dirname "$LINK")/requirements.txt" pytest hypothesis 2>&1 | tail -1
+  "$VENV_HOME/bin/pip" install -q -r "$(dirname "$LINK")/requirements.txt" -r "$(dirname "$LINK")/requirements-test.txt" 2>&1 | tail -1
 fi
 
 ln -sfn "$VENV_HOME" "$LINK"
