@@ -217,25 +217,40 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeTeamContext({ a, b }: { a: EdgeSide; b: EdgeSide }) {
+function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
+  const headCell = "pb-1.5 pr-5 text-right text-meta font-bold text-ink-3 last:pr-0";
+  const numCell = "py-0.5 pr-5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
   return (
-    <div className="flex flex-wrap gap-x-6 gap-y-1">
-      {[a, b].map((side) => {
-        const off = typeof side.off_rating === "number" ? side.off_rating : null;
-        const def = typeof side.def_rating === "number" ? side.def_rating : null;
-        return (
-          <span key={side.abbrev} className="flex min-w-0 items-baseline gap-2 whitespace-nowrap text-meta tabular-nums text-ink-3">
-            <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
-              <TeamColorDot abbrev={side.abbrev} />
-              {side.abbrev}
-            </span>
-            <span>
-              {side.record}{typeof side.net_rating === "number" ? ` · net ${formatSigned(side.net_rating)}` : ""}{side.net_rank != null ? ` (#${side.net_rank})` : ""}{off != null ? ` · ${off.toFixed(1)} off` : ""}{def != null ? ` · ${def.toFixed(1)} def` : ""}
-            </span>
-          </span>
-        );
-      })}
-    </div>
+    <table className="border-collapse tabular-nums">
+      <thead>
+        <tr>
+          <th scope="col" className="pb-1.5 pr-5 text-left"><span className="sr-only">Team</span></th>
+          <th scope="col" className={headCell}>Net</th>
+          <th scope="col" className={headCell}>Record</th>
+          <th scope="col" className={headCell}>Off</th>
+          <th scope="col" className={headCell}>Def</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[a, b].map((side) => (
+          <tr key={side.abbrev}>
+            <th scope="row" className="py-0.5 pr-5 text-left">
+              <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
+                <TeamColorDot abbrev={side.abbrev} />
+                {side.abbrev}
+              </span>
+            </th>
+            <td className="py-0.5 pr-5 text-right align-baseline tabular-nums text-ui font-bold text-ink last:pr-0">
+              {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
+              {side.net_rank != null ? <span className="ml-1 text-meta font-normal text-ink-3">#{side.net_rank}</span> : null}
+            </td>
+            <td className={numCell}>{side.record ?? "-"}</td>
+            <td className={numCell}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
+            <td className={numCell}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -599,15 +614,17 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-4 border-y border-line py-2.5">
+            <section className="mt-4 border-y border-line py-4">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-                  <span className="flex items-baseline gap-2 tabular-nums">
-                    {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} className="self-center" />}
-                    <span className="text-meta font-bold text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</span>
-                    <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</span>
-                  </span>
-                  <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
+                <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+                  <div className="flex items-center gap-3">
+                    {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />}
+                    <div className="tabular-nums">
+                      <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
+                      <div className="mt-1.5 text-meta font-bold leading-none text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</div>
+                    </div>
+                  </div>
+                  <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
                   {edgeTeams.thin.length > 0 ? (
                     <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
                   ) : null}
