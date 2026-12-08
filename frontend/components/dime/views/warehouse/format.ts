@@ -21,12 +21,35 @@ export function fmtDate(iso: string | null): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(ms);
 }
 
-export function fmtCell(value: unknown): string {
+export function fmtCell(value: unknown, decimals?: number | null): string {
   if (value === null || value === undefined) return "-";
-  if (typeof value === "number") return Number.isInteger(value) ? value.toLocaleString("en-US") : String(Number(value.toPrecision(5)));
+  if (typeof value === "number") {
+    if (decimals != null) return value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    return Number.isInteger(value) ? value.toLocaleString("en-US") : String(Number(value.toPrecision(5)));
+  }
   if (typeof value === "boolean") return value ? "True" : "False";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
+}
+
+function decimalsNeeded(value: number): number {
+  if (Number.isInteger(value)) return 0;
+  for (let digits = 1; digits <= 4; digits += 1) {
+    if (Math.abs(value - Number(value.toFixed(digits))) < 1e-9) return digits;
+  }
+  return 4;
+}
+
+export function columnDecimalPrecision(values: unknown[]): number | null {
+  let precision = 0;
+  let sawFraction = false;
+  values.forEach(value => {
+    if (typeof value !== "number" || !Number.isFinite(value)) return;
+    const needed = decimalsNeeded(value);
+    if (needed > 0) sawFraction = true;
+    precision = Math.max(precision, needed);
+  });
+  return sawFraction ? precision : null;
 }
 
 export function isNumericType(type: string): boolean {
