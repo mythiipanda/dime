@@ -313,8 +313,8 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
             sideA = entries.find(entry => entry.side === "team_a") ?? null;
             sideB = entries.find(entry => entry.side === "team_b") ?? null;
             if (!sideA && !sideB && entries.length >= 2) {
-                sideA = entries[0];
-                sideB = entries[1];
+                sideA = entries[0] ?? null;
+                sideB = entries[1] ?? null;
             }
             legal = data.legal === true ? true : data.legal === false ? false : undefined;
             if (legal === undefined && sideA)
