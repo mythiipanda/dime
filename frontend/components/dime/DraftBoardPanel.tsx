@@ -9,6 +9,8 @@ import { draftSortColumns, formatDraftValue, formatHeightInches, rankedBoardEntr
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
+import PinButton from "./PinButton";
+import type { DimeArtifact } from "@/lib/dime-stream";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
 type CompareBoard = { ORDER?: number; POSITION?: string | null; SCHOOL?: string | null; HEIGHT?: string | null; WEIGHT_LBS?: number | null; CLASS_YEAR?: string | null; AGE?: number | null; BOARD?: string };
@@ -229,6 +231,7 @@ export function DraftBoardPanel({
   orderSemantics,
   error,
   onSeasonChange,
+  pinArtifact,
 }: {
   rows: DraftBoardRow[];
   season: string;
@@ -238,6 +241,7 @@ export function DraftBoardPanel({
   orderSemantics?: "rank" | "pick";
   error?: string;
   onSeasonChange: (season: string) => void;
+  pinArtifact?: DimeArtifact;
 }) {
   const [sort, setSort] = useState<DraftSort>({ key: "board_order", direction: "asc" });
   const [selected, setSelected] = useState<string[]>([]);
@@ -320,7 +324,8 @@ export function DraftBoardPanel({
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {pinArtifact ? <PinButton artifact={pinArtifact} /> : null}
           <Button size="sm" variant="ghost" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
             {creatingBoard ? "Creating board…" : "Create ranked board"}
           </Button>
