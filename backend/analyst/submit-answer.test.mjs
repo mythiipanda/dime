@@ -1695,6 +1695,34 @@ test("fatal audit gaps reject lexical omission and late-budget leniency and neve
   assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
 });
 
+test("fatal surrender gaps reject late-budget leniency and never enter rescue", () => {
+  const source = makeSourceRecord("surrender-evidence", { rows: [{ rating: 30.5 }] });
+  const events = [];
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "What happened in the second half?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({ blocks: [{ text: "I was not able to retrieve the data." }] });
+  assert.ok(rejection);
+  assert.match(rejection, /surrender_with_evidence/);
+  assert.match(rejection, /fatal correctness gaps/);
+  assert.equal(rescued.length, 0);
+  assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
+});
+
 test("nonfatal rejected drafts enter rescue only with structured disclosure", () => {
   const source = makeSourceRecord("nonfatal-evidence", { rows: [{ player: "Giannis", ts: 41.2 }] });
   const rescued = [];
