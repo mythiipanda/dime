@@ -1,9 +1,9 @@
-import { useEffect, useRef, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
-import { Check, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick } from "./trade-types";
 import {
@@ -29,21 +29,41 @@ type RosterAssetsProps = {
   addPick: (side: number, id: string) => void;
 };
 
+const MORE_CUE_HEIGHT = 24;
+
+function rosterScrollEl(wrap: HTMLDivElement | null) {
+  return wrap?.querySelector<HTMLElement>('[role="region"]') ?? null;
+}
+
 function snapRosterPeek(wrap: HTMLDivElement | null) {
   if (!wrap) return;
-  const scrollEl = wrap.querySelector<HTMLElement>('[role="region"]');
+  const scrollEl = rosterScrollEl(wrap);
   if (!scrollEl) return;
-  const row = scrollEl.querySelector<HTMLElement>("button");
+  const rows = scrollEl.querySelectorAll<HTMLElement>("[data-roster-row]");
+  const row = rows[0];
   if (!row) return;
   const rowH = row.getBoundingClientRect().height;
   if (!rowH) return;
-  const header = scrollEl.querySelector<HTMLElement>(".sticky");
+  const header = scrollEl.querySelector<HTMLElement>("[data-scale-header]");
   const headerH = header ? header.getBoundingClientRect().height : 0;
   const budget = Math.max(224, window.innerHeight - 496);
-  const visible = budget - headerH;
+  const overflows = headerH + rows.length * rowH > budget;
+  const cueH = overflows ? MORE_CUE_HEIGHT : 0;
+  const visible = budget - headerH - cueH;
   const fullRows = Math.max(2, Math.floor((visible - 2) / rowH));
-  const snapped = headerH + fullRows * rowH;
+  const snapped = headerH + fullRows * rowH + cueH;
   scrollEl.style.maxHeight = `${Math.min(snapped, budget)}px`;
+  scrollEl.style.scrollbarColor = "var(--ink-3) transparent";
+}
+
+function countHiddenRows(scrollEl: HTMLElement) {
+  const rows = scrollEl.querySelectorAll<HTMLElement>("[data-roster-row]");
+  const bottom = scrollEl.getBoundingClientRect().bottom;
+  let hidden = 0;
+  rows.forEach((row) => {
+    if (row.getBoundingClientRect().bottom > bottom + 1) hidden += 1;
+  });
+  return hidden;
 }
 
 export function RosterAssets({
@@ -60,16 +80,37 @@ export function RosterAssets({
   addPick,
 }: RosterAssetsProps) {
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
+  const [moreCount, setMoreCount] = useState(0);
   const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   useEffect(() => {
     const wrap = scrollWrapRef.current;
     if (!wrap || playerCount === 0) return;
-    const apply = () => snapRosterPeek(wrap);
-    const frame = requestAnimationFrame(apply);
-    window.addEventListener("resize", apply);
+    const apply = () => {
+      snapRosterPeek(wrap);
+      const scrollEl = rosterScrollEl(wrap);
+      if (scrollEl) setMoreCount(countHiddenRows(scrollEl));
+    };
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(apply);
+    };
+    schedule();
+    window.addEventListener("resize", schedule);
+    const onScroll = (event: Event) => {
+      const target = event.target as HTMLElement;
+      if (target.getAttribute("aria-label")?.includes("salaries")) {
+        setMoreCount(countHiddenRows(target));
+      }
+    };
+    wrap.addEventListener("scroll", onScroll, true);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(wrap, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", apply);
+      window.removeEventListener("resize", schedule);
+      wrap.removeEventListener("scroll", onScroll, true);
+      mutations.disconnect();
     };
   }, [abbr, playerCount, sharedMaxSalary]);
   const color = teamColor(abbr);
@@ -114,7 +155,7 @@ export function RosterAssets({
             className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           >
             {sharedMaxSalary > 0 && (
-              <div className="sticky top-0 z-10 flex justify-end border-b border-line-soft bg-surface px-3 pt-1.5 pb-1">
+              <div data-scale-header className="sticky top-0 z-10 flex justify-end border-b border-line-soft bg-surface px-3 pt-1.5 pb-1">
                 <span className="flex items-center gap-2">
                   <DataBarScale
                     domain={[0, sharedMaxSalary]}
@@ -135,6 +176,7 @@ export function RosterAssets({
               return (
                 <button
                   key={player.name}
+                  data-roster-row
                   className={`${playerButton} group relative text-ink`}
                   style={picked ? pickedRowStyle : undefined}
                   aria-pressed={picked}
@@ -178,6 +220,19 @@ export function RosterAssets({
               );
               })}
             </div>
+            {moreCount > 0 && (
+              <button
+                type="button"
+                className="sticky bottom-0 z-20 flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                onClick={() => {
+                  const scrollEl = rosterScrollEl(scrollWrapRef.current);
+                  if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
+                }}
+              >
+                <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
+                {moreCount} more {moreCount === 1 ? "player" : "players"}
+              </button>
+            )}
           </ScrollContinuation>
           </div>
         )}
