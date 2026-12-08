@@ -447,12 +447,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       const headH = head.getBoundingClientRect().height;
       const rowH = row.getBoundingClientRect().height;
       if (headH <= 0 || rowH <= 0) return;
-      const budget = 288;
+      const budget = 232;
       const visibleRows = Math.max(4, Math.floor((budget - headH) / rowH));
       const totalH = headH + arc.length * rowH;
-      const aligned = Math.ceil(headH + visibleRows * rowH) + 8;
-      const overflows = totalH > aligned + 1;
-      setSeasonLogMaxH(overflows ? aligned + Math.round(rowH / 2) : aligned);
+      const rowsH = headH + visibleRows * rowH;
+      const bottomPad = parseFloat(window.getComputedStyle(node).paddingBottom) || 0;
+      const overflows = totalH > rowsH + 1;
+      setSeasonLogMaxH(Math.ceil(rowsH + bottomPad + (overflows ? rowH / 2 : 0)));
     };
     measure();
     const timer = window.setTimeout(measure, 350);
@@ -472,7 +473,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <section className="rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+      <section className="rounded-control bg-surface p-4 shadow-hairline sm:px-5 sm:py-4">
         {arc.length === 0 && (
           <form
             className="flex flex-wrap items-center gap-1.5"
@@ -607,7 +608,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: ptsSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
                         xLabels={ptsSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
-                        height={176}
+                        height={144}
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -623,7 +624,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
-                          height={176}
+                          height={144}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
@@ -635,7 +636,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 );
               })()}
             </div>
-            <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2.5">
+            <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2">
               <h3 className="text-ui font-bold text-ink">Season log</h3>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
@@ -933,7 +934,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         </section>
       )}
 
-      <section className="mt-3 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+      <section className="mt-2 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
           <div className="ml-auto flex items-center gap-1.5 text-meta">
