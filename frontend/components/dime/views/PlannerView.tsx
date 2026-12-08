@@ -88,7 +88,7 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-function PayrollThresholdBar({ block, domain, className = "", namesInLabels = true }: { block: ProjectionSeason; domain: DataBarDomain; className?: string; namesInLabels?: boolean }) {
+function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -132,17 +132,29 @@ function PayrollThresholdBar({ block, domain, className = "", namesInLabels = tr
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-3" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
         ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
         )}
       </span>
-      <span className="mt-2 grid w-full max-w-lg grid-cols-4 gap-x-3 text-meta leading-none">
-        {LINE_TICKS.map((tick) => (
-          <span key={tick.key} className="flex min-w-0 flex-col gap-1 whitespace-nowrap">
-            {namesInLabels && <span className="text-ink-3">{tick.name}</span>}
-            <span className="font-semibold tabular-nums text-ink-2">{formatMoney(lines[tick.key])}</span>
+      <span aria-hidden="true" className="relative mt-1 hidden h-16 w-full text-meta leading-none xl:block">
+        {ticks.map((tick) => (
+          <span
+            key={tick.key}
+            className={`absolute flex w-max -translate-x-1/2 flex-col items-center whitespace-nowrap text-center ${tick.key === "tax" || tick.key === "apron2" ? "top-8" : "top-0"}`}
+            style={{ left: `${pos(tick.value)}%` }}
+          >
+            <span className="text-ink-2">{tick.name}</span>
+            <span className="mt-1 font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
+      </span>
+      <span aria-hidden="true" className="mt-2 flex w-full flex-wrap gap-x-4 gap-y-1 text-meta leading-none xl:hidden">
+        {ticks.map((tick) => (
+          <span key={tick.key} className="flex items-baseline gap-1 whitespace-nowrap">
+            <span className="text-ink-2">{tick.name}</span>
+            <span className="font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
           </span>
         ))}
       </span>
@@ -171,7 +183,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   );
 }
 
-function SeasonSummary({ block, domain, separator, namesInLabels = true }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; namesInLabels?: boolean }) {
+function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   const leftBoundary = separator ? "border-t border-line/70 pt-3" : "";
@@ -209,7 +221,7 @@ function SeasonSummary({ block, domain, separator, namesInLabels = true }: { blo
           </p>
         ))}
       </div>
-      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} namesInLabels={namesInLabels} />
+      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} />
     </Fragment>
   );
 }
@@ -497,7 +509,7 @@ export default function PlannerView() {
           <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
             <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
               {coveredSeasons.map((block, index) => (
-                <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} namesInLabels={index === 0} />
+                <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
               ))}
               {coveredSeasons.length > 0 && (
                 <Fragment>
