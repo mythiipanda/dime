@@ -108,10 +108,21 @@ test("large ranked tables do not duplicate rank with a positional index column",
     dom.window.close();
 });
 
-test("ordinal columns do not claim the proportional data-bar emphasis", () => {
+test("numeric emphasis stays typographic without unscaled proportional bars", () => {
     const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows} />));
     const firstRow = dom.window.document.querySelector("tbody tr")!;
-    assert.equal(firstRow.children[0].querySelector(".bg-accent"), null);
-    assert.ok(firstRow.children[2].querySelector(".bg-accent"));
+    assert.equal(firstRow.querySelector(".bg-accent"), null);
+    assert.match(firstRow.children[2].textContent!, /30/);
+    dom.window.close();
+});
+
+test("table provenance owns a full footer row below the record count", () => {
+    const footnote = "Source: Dime warehouse, 2026-27 regular season; qualification 500+ total minutes.";
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows.slice(0, 1)} footnote={footnote} />));
+    const count = [...dom.window.document.querySelectorAll("p")].find(node => node.textContent === "1 record")!;
+    const source = [...dom.window.document.querySelectorAll("p")].find(node => node.textContent === footnote)!;
+    assert.notEqual(source.parentElement, count.parentElement);
+    assert.equal(source.classList.contains("flex-1"), false);
+    assert.equal(source.classList.contains("basis-64"), false);
     dom.window.close();
 });
