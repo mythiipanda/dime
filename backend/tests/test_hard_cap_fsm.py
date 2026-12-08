@@ -79,6 +79,57 @@ def transition_row(state, event):
                 if row.state_before == state and row.event == event)
 
 
+def canonical_state(aprons):
+    first = FIRST in aprons
+    second = SECOND in aprons
+    if first and second:
+        return "first_and_second_apron"
+    if first:
+        return "first_apron"
+    if second:
+        return "second_apron"
+    return "uncapped"
+
+
+def test_every_materialized_transition_row_matches_specification():
+    state_aprons = {
+        "uncapped": (),
+        "first_apron": (FIRST,),
+        "second_apron": (SECOND,),
+        "first_and_second_apron": (FIRST, SECOND),
+    }
+    trigger_aprons = {
+        "none": (), "first": (FIRST,), "second": (SECOND,),
+        "both": (FIRST, SECOND),
+    }
+    payroll_flags = {
+        "within_both": (False, False),
+        "over_first_only": (True, False),
+        "over_second_only": (False, True),
+        "over_both": (True, True),
+    }
+    checked = 0
+    for row in HARD_CAP_TRANSITIONS:
+        trigger_part, payroll_part = row.event.split("_", 1)
+        active = state_aprons[row.state_before]
+        triggered = trigger_aprons[trigger_part]
+        over_first, over_second = payroll_flags[payroll_part]
+        over = {FIRST: over_first, SECOND: over_second}
+        active_violations = tuple(apron for apron in active if over[apron])
+        trigger_violations = tuple(apron for apron in triggered if over[apron])
+        legal = not active_violations and not trigger_violations
+        activated = tuple(apron for apron in triggered if apron not in active) if legal else ()
+        after = tuple(dict.fromkeys(active + activated)) if legal else active
+        assert row.transaction_legal is legal
+        assert row.activated_aprons == activated
+        assert row.persistent_aprons == active
+        assert row.active_violations == active_violations
+        assert row.trigger_violations == trigger_violations
+        assert row.state_after == canonical_state(after)
+        checked += 1
+    assert checked == 64
+
+
 def test_exact_transition_rows_pin_trigger_illegal_persistence_and_composition():
     row = transition_row("uncapped", "first_within_both")
     assert (row.state_after, row.transaction_legal, row.activated_aprons,
