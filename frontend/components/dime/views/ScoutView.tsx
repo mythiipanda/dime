@@ -221,7 +221,7 @@ function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
   const headCell = "pb-1.5 pr-5 text-right text-meta font-bold text-ink-3 last:pr-0";
   const numCell = "py-0.5 pr-5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
   return (
-    <table className="border-collapse tabular-nums">
+    <table className="w-full border-collapse tabular-nums">
       <thead>
         <tr>
           <th scope="col" className="pb-1.5 pr-5 text-left"><span className="sr-only">Team</span></th>
@@ -634,20 +634,19 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {data.edge && (
             <section className="mt-4 border-y border-line py-4">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-                  <div className="flex items-center gap-3">
-                    {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />}
-                    <div className="tabular-nums">
-                      <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
-                      <div className="mt-1.5 text-meta font-bold leading-none text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</div>
-                    </div>
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+                  <div className="tabular-nums">
+                    <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
+                    <div className="mt-1.5 text-meta font-bold leading-none text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</div>
                   </div>
-                  <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
+                  <div className="w-full max-w-md min-w-0">
+                    <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
+                  </div>
                   {edgeTeams.thin.length > 0 ? (
                     <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
                   ) : null}
                   {data.provenance ? (
-                    <QuietDetails className="ml-auto text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
+                    <QuietDetails className="text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
                       <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
                         {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
                         {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
