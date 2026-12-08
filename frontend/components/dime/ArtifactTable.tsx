@@ -229,7 +229,10 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (/season|year/.test(key) || /season|year/.test(label)) return null;
     const range = rangeByColumn[emphasisCol];
     if (!range || range.min < 0 || range.max <= 0) return null;
-    return range;
+    const spread = range.max - range.min;
+    const compressed = range.min / range.max > 0.55;
+    const lo = compressed ? range.min - spread * 0.25 : 0;
+    return { lo, hi: range.max, max: range.max };
   }, [columns, emphasisCol, rangeByColumn]);
 
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
@@ -271,7 +274,11 @@ export default function ArtifactTable<T extends (string | number | null | number
       return String(value).length;
     };
     return columns.map((column, i) => {
-      if (i === flexCol) return null;
+      if (i === flexCol) {
+        let measure = (column.label ?? "").length;
+        for (const row of rows) measure = Math.max(measure, lenOf(row[i], i));
+        return `calc(${Math.min(measure, 10)}ch + 132px)`;
+      }
       let widest = (column.label ?? "").length;
       for (const row of rows) widest = Math.max(widest, lenOf(row[i], i));
       const key = (column.key ?? "").toLowerCase();
@@ -381,7 +388,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
               {i === emphasisCol && emphasisBarScale ? (
-                <DataBarScale domain={[0, emphasisBarScale.max]} className="pb-1.5" />
+                <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} className="pb-1.5" />
               ) : null}
             </EvidenceTh>
           );})}
@@ -411,7 +418,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                         <span className="text-right font-semibold">{cell(row, i)}</span>
                         <DataBar
                           value={barValue}
-                          domain={[0, emphasisBarScale.max]}
+                          domain={[emphasisBarScale.lo, emphasisBarScale.hi]}
                           anchor="right"
                           tone={leader ? "accent" : "ink"}
                           size="dense"
