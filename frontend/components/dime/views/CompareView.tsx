@@ -12,7 +12,7 @@ import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBloc
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
-import ArtifactShotChart from "../ArtifactShotChart";
+import ArtifactShotChart, { ShotChartLegend, shotZoneName } from "../ArtifactShotChart";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
@@ -558,6 +558,28 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     return { name: player.name, values: ageLabels.map(age => byAge.get(age) ?? null) };
   });
 
+  const sharedZoneRows = useMemo(() => {
+    const rows = new Map<string, { name: string; leaguePct: number | null; cells: (Zone | null)[] }>();
+    const ordered: string[] = [];
+    const allZones = canonicalZoneSort(players.flatMap(player => player.zones.zones ?? []));
+    for (const zone of allZones) {
+      const name = shotZoneName(zone);
+      if (rows.has(name)) continue;
+      ordered.push(name);
+      rows.set(name, {
+        name,
+        leaguePct: typeof zone.league_pct === "number" ? zone.league_pct : null,
+        cells: players.map(player => (player.zones.zones ?? []).find(candidate => shotZoneName(candidate) === name) ?? null),
+      });
+    }
+    return ordered.map(name => rows.get(name)!);
+  }, [players]);
+
+  const sharedZoneLeague = useMemo(() => {
+    const seasons = new Set(players.map(player => player.season));
+    return seasons.size <= 1 && sharedZoneRows.some(row => row.leaguePct != null);
+  }, [players, sharedZoneRows]);
+
   const lineCite = players.find(player => player.season_line.ok)?.season_line.provenance ?? players[0]?.season_line.provenance;
   const impactCite = players.find(player => player.impact.ok)?.impact.provenance ?? players[0]?.impact.provenance;
   const zonesCite = players.find(player => player.zones.ok)?.zones.provenance ?? players[0]?.zones.provenance;
@@ -859,12 +881,59 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     )}
                   </div>
                   {player.zones.ok && player.zones.zones?.length
-                    ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones)} footnote={`${player.name} · ${player.season} · fg% vs league`} />
+                    ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones)} hideLegend hideTable />
                     : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
                 </div>
                 );
               })}
             </div>
+            {sharedZoneRows.length > 0 && (
+              <div className="mt-4 px-3">
+                <ShotChartLegend />
+                <div className="mt-3 overflow-x-auto" role="region" aria-label="Paired shot zone data" tabIndex={0}>
+                  <table className="w-full min-w-[540px] whitespace-nowrap text-meta">
+                    <caption className="sr-only">Shot zone accuracy and volume compared across players</caption>
+                    <thead>
+                      <tr className="border-b border-line/70 text-left text-ink-3">
+                        <th className="py-1.5 pr-3 font-bold">Zone</th>
+                        {sharedZoneLeague && <th className="py-1.5 pr-4 text-right font-bold">League</th>}
+                        {players.map((player, playerIndex) => (
+                          <th key={player.player_id} colSpan={3} className="py-1.5 pr-3 text-right font-bold last:pr-0">
+                            <span className="inline-flex items-center gap-1.5 text-ink"><PlayerSlotDot index={playerIndex} />{shortPlayerName(player.name)}</span>
+                          </th>
+                        ))}
+                      </tr>
+                      <tr className="border-b border-line/70 text-ink-3">
+                        <th className="pb-1 pr-3 text-left text-meta font-normal">{" "}</th>
+                        {sharedZoneLeague && <th className="pb-1 pr-4" />}
+                        {players.map(player => (
+                          <Fragment key={player.player_id}>
+                            <th className="pb-1 pr-2 text-right font-normal">FG%</th>
+                            <th className="pb-1 pr-2 text-right font-normal">vs lg</th>
+                            <th className="pb-1 pr-6 text-right font-normal last:pr-0">Shots</th>
+                          </Fragment>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sharedZoneRows.map(row => (
+                        <tr key={row.name} className="border-b border-line/50 last:border-b-0">
+                          <td className="py-1.5 pr-3 text-ink">{row.name}</td>
+                          {sharedZoneLeague && <td className="py-1.5 pr-4 text-right tabular-nums text-ink-3">{row.leaguePct != null ? `${row.leaguePct.toFixed(1)}%` : "—"}</td>}
+                          {row.cells.map((cell, cellIndex) => (
+                            <Fragment key={players[cellIndex]?.player_id ?? cellIndex}>
+                              <td className={`py-1.5 pr-2 text-right tabular-nums ${cell ? "font-bold text-ink" : "text-ink-3"}`}>{cell ? `${cell.pct.toFixed(1)}` : "—"}</td>
+                              <td className={`py-1.5 pr-2 text-right tabular-nums ${cell && typeof cell.delta_pp === "number" && Math.abs(cell.delta_pp) >= 2 ? "font-bold text-ink" : "text-ink-2"}`}>{cell && typeof cell.delta_pp === "number" ? `${cell.delta_pp > 0 ? "+" : ""}${cell.delta_pp.toFixed(1)}` : ""}</td>
+                              <td className="py-1.5 pr-6 text-right tabular-nums text-ink-2 last:pr-0">{cell ? (cell.makes !== undefined ? `${cell.makes}/${cell.att}` : cell.att) : ""}</td>
+                            </Fragment>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </Section>
 
           <Section title="Age curve: points per game" cite={arcCite} wide>
