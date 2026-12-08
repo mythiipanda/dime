@@ -16,15 +16,15 @@ export type DetailState =
   | { status: "ready"; detail: TableDetail };
 
 function ProvenanceItem({ label, value }: { label: string; value: string }) {
-  return <div className="flex min-w-0 flex-col gap-0.5">
-    <dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</dt>
-    <dd className="text-ui font-medium leading-snug text-ink">{value}</dd>
+  return <div className="flex min-w-0 items-baseline gap-1.5">
+    <dt className="shrink-0 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</dt>
+    <dd className="truncate text-meta font-medium text-ink-2">{value}</dd>
   </div>;
 }
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
   const source = detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
-  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2">
+  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-1">
     <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} />
     <ProvenanceItem label="Data through" value={detail.freshness.data_through || "Not recorded"} />
     <ProvenanceItem label="Coverage" value={coverageText(detail)} />
@@ -87,15 +87,12 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   return <>
     <div className="border-b border-line px-4 py-2 lg:px-5">
       <h3 className="sr-only">{selectedSummary.name}</h3>
-      {detail ? <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1.5">
-        <ProvenanceStrip detail={detail} />
-        {detail.seasons.length ? <label className="ml-auto flex h-8 items-center gap-2 whitespace-nowrap text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui font-medium normal-case tracking-normal text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
-      </div> : null}
+      {detail ? <ProvenanceStrip detail={detail} /> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-3 lg:px-5">
-      <SampleSection detail={detail} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
 }
