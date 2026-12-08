@@ -80,7 +80,7 @@ export function RosterAssets({
         {roster?.state === "ready" && roster.players.length > 0 && (
           <ScrollRegion
             label={`${abbr} player salaries`}
-            className="max-h-[34vh] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            className="max-h-[max(18rem,calc(100dvh-19rem))] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           >
             {sharedMaxSalary > 0 && (
               <div className="sticky top-0 z-10 flex justify-end border-b border-line-soft bg-surface px-3 pt-1.5 pb-1">
