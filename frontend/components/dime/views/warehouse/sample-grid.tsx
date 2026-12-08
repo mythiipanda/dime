@@ -4,14 +4,12 @@ import { useMemo } from "react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
-import { DataBar } from "@/components/ds/DataBar";
 import { columnFullLabel, columnLabel, fmtCell, isIdColumn, isNumericType } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
 export type WarehouseRow = Record<string, unknown>;
 
 export type SampleShape = {
-  maxima: Map<string, number>;
   playerIdCol: string | null;
   playerNameCol: string | null;
   teamCols: Set<string>;
@@ -136,12 +134,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const column = meta?.warehouseColumn ?? columns[columnIndex];
         const numeric = meta?.numeric ?? false;
         const raw = cell.getValue();
-        const max = shape.maxima.get(column.name) ?? 0;
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
-        const barValue = raw != null && numeric && typeof raw === "number" && max > 0 ? Math.abs(raw) : null;
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
-          {barValue != null ? <DataBar value={barValue} domain={[0, max]} anchor="right" labelPosition="hidden" className="pointer-events-none absolute inset-x-1.5 bottom-0" trackClassName="h-0.5" barClassName="bg-ink/20" /> : null}
           <span className="relative">{cellContent(raw, column, row.original, shape, numeric)}</span>
         </td>;
       })}</tr>)}</tbody>
