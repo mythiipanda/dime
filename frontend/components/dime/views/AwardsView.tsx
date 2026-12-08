@@ -5,7 +5,6 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -176,28 +175,16 @@ function projectionScaleFormat(value: number): string {
   return value.toFixed(2);
 }
 
-function ScoreBar({ score, domain, delta, lead }: { score: number; domain: readonly [number, number]; delta?: number; lead?: boolean }) {
+function ScoreValue({ score, delta, lead }: { score: number; delta?: number; lead?: boolean }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
-    <div className="w-full min-w-20">
-      <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-baseline">
-        <span className="text-right text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
-        <span className={`whitespace-nowrap text-right text-meta leading-none tabular-nums ${gap !== null && lead ? "font-bold text-accent" : "font-normal text-ink-2"}`}>
-          {gap !== null ? `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(2)}` : ""}
+    <div className="flex w-full min-w-0 flex-col items-end">
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{score.toFixed(2)}</span>
+      {gap !== null ? (
+        <span className={`mt-0.5 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
+          {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)} {lead ? "lead" : "back"}
         </span>
-      </div>
-      <DataBar
-        value={Number.isFinite(score) ? score : null}
-        domain={domain}
-        anchor="left"
-        tone="accent"
-        barClassName={lead ? undefined : "bg-accent/40"}
-        trackClassName="h-1.5"
-        labelPosition="hidden"
-        format={projectionScaleFormat}
-        ariaLabel={`${score.toFixed(2)} on a ${projectionScaleFormat(domain[0])} to ${projectionScaleFormat(domain[1])} projection scale`}
-        className="mt-1 w-full"
-      />
+      ) : null}
     </div>
   );
 }
@@ -251,10 +238,9 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
-function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadGap }: {
+function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   candidate: Candidate;
   columns: string[];
-  scoreDomain: readonly [number, number];
   leaderScore: number;
   leader?: boolean;
   leadGap?: number;
@@ -263,7 +249,7 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_6.5rem] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -274,7 +260,7 @@ function LadderRow({ candidate, columns, scoreDomain, leaderScore, leader, leadG
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
-        <ScoreBar score={candidate.score} domain={scoreDomain} delta={delta} lead={leader} />
+        <ScoreValue score={candidate.score} delta={delta} lead={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
@@ -388,7 +374,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
       <h2 className="px-1 pt-1 font-head text-title font-bold leading-none tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h2>
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
@@ -397,26 +383,19 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2">{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="min-w-0 self-end">
-              <span className="block text-right text-meta font-bold text-ink-2">Projection</span>
+            <span className="min-w-0 self-end text-right">
+              <span className="block text-meta font-bold text-ink-2">Projection</span>
               <span
                 aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
-                className="mt-0.5 block"
+                className="mt-0.5 block whitespace-nowrap text-meta font-normal tabular-nums text-ink-3"
               >
-                <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="text-meta font-normal text-ink-3" />
+                {projectionScaleFormat(scoreDomain[0])} – {projectionScaleFormat(scoreDomain[1])}
               </span>
             </span>
-          </div>
-          <div
-            aria-hidden="true"
-            className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:hidden"
-          >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-meta font-normal text-ink-3" />
           </div>
           <LadderRow
             candidate={leader}
             columns={columns}
-            scoreDomain={scoreDomain}
             leaderScore={leaderScore}
             leader
             leadGap={leaderGap}
@@ -427,20 +406,10 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
-                scoreDomain={scoreDomain}
                 leaderScore={leaderScore}
               />
             ))}
           </section>
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-1 w-[6.75rem] lg:w-[10.5rem]">
-            {[0, 50, 100].map((position) => (
-              <span
-                key={position}
-                className={`absolute inset-y-0 w-px bg-line-soft ${position === 100 ? "-translate-x-full" : position === 50 ? "-translate-x-1/2" : ""}`}
-                style={{ left: `${position}%` }}
-              />
-            ))}
-          </div>
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
