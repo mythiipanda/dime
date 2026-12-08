@@ -93,11 +93,21 @@ def _finish_team(entry: dict[str, Any], row: dict[str, Any], hard_cap: str | Non
     entry["outgoing_matching"] = outgoing_matching
     incoming = entry.get("_incoming")
     allowed_incoming = entry.get("_allowed_incoming")
-    if incoming is not None and allowed_incoming is not None:
+    if (incoming is not None and allowed_incoming is not None
+            and row.get("payroll_rule_state") != "unknown_partial_payroll"):
         entry["matching_margin"] = allowed_incoming - incoming
     else:
         entry["matching_margin"] = None
     payroll_after = entry["payroll_after"]
+    payroll_known = _first_num(row, "payroll_after_known")
+    if payroll_known is None:
+        payroll_known = payroll_after
+    partial = (row.get("amount_unknown") is True
+               or row.get("payroll_rule_state") == "unknown_partial_payroll"
+               or (payroll_after is None and payroll_known is not None))
+    if partial:
+        entry["payroll_after_known"] = payroll_known
+        entry["payroll_after_upper_bound"] = row.get("payroll_after_upper_bound")
     declared_keys = {
         "cap_room_after": "cap_room_after",
         "tax_room_after": "tax_room_after",
@@ -113,22 +123,32 @@ def _finish_team(entry: dict[str, Any], row: dict[str, Any], hard_cap: str | Non
             entry[key] = declared
         else:
             entry[key] = cap_lines[line_key] - payroll_after
+        if partial and cap_lines is not None and payroll_known is not None:
+            declared_upper = _num(row.get(declared_keys[key] + "_upper_bound"))
+            entry[key + "_upper_bound"] = (declared_upper if declared_upper is not None
+                                           else cap_lines[line_key] - payroll_known)
     lines: list[dict[str, Any]] = []
-    if cap_lines is not None and payroll_after is not None:
+    payroll_basis = payroll_after if payroll_after is not None else (payroll_known if partial else None)
+    if cap_lines is not None and payroll_basis is not None:
+        violation_state = row.get("hard_cap_violation_state")
+        violations_unknown = row.get("hard_cap_violations") is None or violation_state == "unknown_partial_payroll"
         violations = set(_string_list(row.get("hard_cap_violations")))
         declared = _declared_causes(row)
         for apron in _hard_cap_aprons(hard_cap):
             amount = cap_lines["apron1"] if apron == "first apron" else cap_lines["apron2"]
-            room = amount - payroll_after
+            room = amount - payroll_after if payroll_after is not None else None
             causes = declared.get(apron)
             if causes is None:
                 causes = _inferred_causes(row, apron, entry["aggregates"])
+            violated = None if violations_unknown else (apron in violations if violations else room is not None and room < 0)
             line: dict[str, Any] = {
                 "apron": apron,
                 "amount": amount,
                 "room": room,
-                "violated": apron in violations if violations else room < 0,
+                "violated": violated,
             }
+            if room is None:
+                line["room_upper_bound"] = amount - payroll_basis
             if causes:
                 line["causes"] = causes
             lines.append(line)
@@ -151,6 +171,16 @@ def _trade_check_sides(rows: Any) -> tuple[dict[str, Any] | None, dict[str, Any]
     return None, None
 
 
+def _simple_matching_failed(incoming: float | int | None,
+                            allowed_incoming: float | int | None,
+                            rule_state: Any) -> bool | None:
+    if incoming is None or allowed_incoming is None:
+        return None if rule_state == "unknown_partial_payroll" else False
+    if incoming > allowed_incoming:
+        return True
+    return None if rule_state == "unknown_partial_payroll" else False
+
+
 def _check_team(side: dict[str, Any], other: dict[str, Any],
                 cap_lines: dict[str, Any] | None) -> dict[str, Any]:
     outgoing = _first_num(side, "outgoing", "out")
@@ -166,8 +196,8 @@ def _check_team(side: dict[str, Any], other: dict[str, Any],
     entry: dict[str, Any] = {
         "team": str(side.get("team") or ""),
         "payroll_after": payroll_after,
-        "matching_failed": bool(
-            incoming is not None and allowed_incoming is not None and incoming > allowed_incoming),
+        "matching_failed": _simple_matching_failed(
+            incoming, allowed_incoming, side.get("payroll_rule_state")),
         "aggregates": len(players_out) > 1,
         "_incoming": incoming,
         "_allowed_incoming": allowed_incoming,
@@ -182,7 +212,8 @@ def _legality_team(row: dict[str, Any], cap_lines: dict[str, Any] | None) -> dic
     entry: dict[str, Any] = {
         "team": str(row.get("team") or ""),
         "payroll_after": _num(row.get("payroll_after")),
-        "matching_failed": row.get("matching_ok") is False,
+        "matching_failed": (row.get("matching_ok") is False
+                            if row.get("matching_ok") is not None else None),
         "aggregates": row.get("aggregates") is True,
         "_incoming": incoming,
         "_allowed_incoming": allowed_incoming,
@@ -197,8 +228,8 @@ def _decisive_margin(teams: list[dict[str, Any]], rows_meta: list[dict[str, Any]
     for entry, meta in zip(teams, rows_meta):
         incoming = meta.get("incoming")
         allowed_incoming = meta.get("allowed_incoming")
-        if incoming is not None and allowed_incoming is not None:
-            margin = allowed_incoming - incoming
+        margin = entry.get("matching_margin")
+        if incoming is not None and allowed_incoming is not None and margin is not None:
             if margin >= 0 or entry["matching_failed"] is True:
                 candidates.append({
                     "team": entry["team"],

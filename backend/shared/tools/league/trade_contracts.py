@@ -95,25 +95,63 @@ def evaluate_row_contracts(row: dict[str, Any],
     def fail(message: str) -> None:
         violations.append(f"{team}: {message}")
 
-    pay_before = int(row.get("payroll_before") or 0)
-    pay_after = int(row.get("payroll_after") or 0)
+    amount_partial = bool(row.get("amount_unknown"))
+    before_known = int(row.get("payroll_before_known")
+                       or row.get("payroll_before") or 0)
+    after_known = int(row.get("payroll_after_known")
+                      or row.get("payroll_after") or 0)
+    pay_before = before_known
+    pay_after = after_known
     outgoing = int(row.get("outgoing") or 0)
     incoming = int(row.get("incoming") or 0)
+    if amount_partial:
+        for key, known in (("payroll_before", before_known),
+                           ("payroll_after", after_known)):
+            if row.get(key) is not None:
+                fail(f"{key} must be null while salary amounts are unknown")
+            if int(row.get(key + "_known") or -1) != known:
+                fail(f"{key}_known does not carry the partial lower sum")
+            if row.get(key + "_upper_bound") is not None:
+                fail(f"{key}_upper_bound must be null for unbounded unknown salary")
+    else:
+        for key, known in (("payroll_before", before_known),
+                           ("payroll_after", after_known)):
+            if key + "_known" in row or key + "_upper_bound" in row:
+                if row.get(key) != known or row.get(key + "_upper_bound") != known:
+                    fail(f"{key}, {key}_known, and {key}_upper_bound diverge for exact payroll")
     if pay_after != pay_before - outgoing + incoming:
         fail(f"payroll arithmetic broken: {pay_before} - {outgoing} + "
              f"{incoming} != {pay_after}")
     apron1 = int(lines["apron1"])
     apron2 = int(lines["apron2"])
-    if bool(row.get("over_apron1")) != (pay_after > apron1):
-        fail(f"over_apron1 flag inconsistent with payroll {pay_after} "
+    expected_rule = ("exact" if not amount_partial or pay_after > apron2
+                     else "unknown_partial_payroll")
+    if row.get("payroll_rule_state", "exact") != expected_rule:
+        fail(f"payroll_rule_state {row.get('payroll_rule_state')!r} inconsistent "
+             f"with partial payroll {pay_after} vs apron2 {apron2}")
+    rule_unknown = expected_rule == "unknown_partial_payroll"
+
+    def expected_threshold(total: int, line: int) -> bool | None:
+        if total > line:
+            return True
+        return None if rule_unknown else False
+
+    if row.get("over_apron1") != expected_threshold(pay_after, apron1):
+        fail(f"over_apron1 flag inconsistent with payroll lower bound {pay_after} "
              f"vs apron1 {apron1}")
-    if bool(row.get("over_apron2")) != (pay_after > apron2):
-        fail(f"over_apron2 flag inconsistent with payroll {pay_after} "
+    if row.get("over_apron2") != expected_threshold(pay_after, apron2):
+        fail(f"over_apron2 flag inconsistent with payroll lower bound {pay_after} "
              f"vs apron2 {apron2}")
-    if bool(row.get("over_apron1_before")) != (pay_before > apron1):
-        fail("over_apron1_before flag inconsistent with payroll_before")
-    if bool(row.get("over_apron2_before")) != (pay_before > apron2):
-        fail("over_apron2_before flag inconsistent with payroll_before")
+    if row.get("over_apron1_before") != expected_threshold(pay_before, apron1):
+        fail("over_apron1_before flag inconsistent with payroll_before lower bound")
+    if row.get("over_apron2_before") != expected_threshold(pay_before, apron2):
+        fail("over_apron2_before flag inconsistent with payroll_before lower bound")
+    if amount_partial:
+        for key, line in (("room_apron1", apron1), ("room_apron2", apron2)):
+            if row.get(key) is not None:
+                fail(f"{key} must be null while salary amounts are unknown")
+            if int(row.get(key + "_upper_bound") or 0) != line - pay_after:
+                fail(f"{key}_upper_bound inconsistent with payroll lower bound")
     if row.get("over_apron2") and not row.get("over_apron1"):
         fail("over_apron2 without over_apron1 violates apron monotonicity")
     aprons = [part for part in str(row.get("hard_cap") or "").split("+")
@@ -124,19 +162,38 @@ def evaluate_row_contracts(row: dict[str, Any],
     if row.get("aggregates") and "second apron" not in aprons:
         fail("aggregation is a second-apron transaction but "
              f"hard_cap is {row.get('hard_cap')!r}")
-    declared_violations = list(row.get("hard_cap_violations") or [])
+    raw_violations = row.get("hard_cap_violations")
+    violation_state = row.get("hard_cap_violation_state", "exact")
+    if rule_unknown and violation_state == "exact":
+        fail("hard-cap violation state cannot be exact for unresolved partial payroll")
+    if raw_violations is None:
+        if violation_state != "unknown_partial_payroll":
+            fail("null hard_cap_violations without unknown violation state")
+        if row.get("hard_cap_nonviolation_provable") is not False:
+            fail("unknown hard-cap state must not prove non-violation")
+        declared_violations = []
+    else:
+        declared_violations = list(raw_violations)
+        if violation_state != "exact":
+            fail("materialized hard_cap_violations without exact violation state")
     for apron in declared_violations:
         if apron not in aprons:
             fail(f"hard-cap violation {apron!r} is not a triggered apron "
                  f"{aprons}")
     line_keys = {"first apron": apron1, "second apron": apron2}
-    for apron, line in line_keys.items():
-        exceeded = pay_after > line
-        if (apron in declared_violations) != (exceeded and apron in aprons):
-            fail(f"hard-cap violation membership for {apron} "
-                 f"inconsistent: payroll {pay_after}, line {line}, "
-                 f"triggered {apron in aprons}, declared "
-                 f"{apron in declared_violations}")
+    expected_lower = [apron for apron, line in line_keys.items()
+                      if pay_after > line and apron in aprons]
+    if violation_state == "unknown_partial_payroll":
+        if list(row.get("hard_cap_violations_lower_bound") or []) != expected_lower:
+            fail("hard_cap_violations_lower_bound does not carry every certain lower-bound violation")
+    if violation_state == "exact":
+        for apron, line in line_keys.items():
+            exceeded = pay_after > line
+            if (apron in declared_violations) != (exceeded and apron in aprons):
+                fail(f"hard-cap violation membership for {apron} "
+                     f"inconsistent: payroll lower bound {pay_after}, line {line}, "
+                     f"triggered {apron in aprons}, declared "
+                     f"{apron in declared_violations}")
     for key in ("outgoing", "incoming", "cash_out", "cash_in",
                 "tpe_used", "allowed_incoming", "outgoing_matching"):
         if int(row.get(key) or 0) < 0:
@@ -160,8 +217,10 @@ def evaluate_row_contracts(row: dict[str, Any],
         fail("tpe_used positive with no active traded player exceptions")
     if tpe_used > sum(int(item.get("amount") or 0) for item in active_tpes):
         fail("tpe_used exceeds the sum of active exception amounts")
-    if not row.get("matching_ok") and incoming <= 0:
+    if row.get("matching_ok") is False and incoming <= 0:
         fail("matching failed with no incoming salary to match")
+    if row.get("matching_ok") is None and not rule_unknown:
+        fail("matching_ok is null without unknown partial payroll")
     return violations
 
 
@@ -172,10 +231,17 @@ def evaluate_result_contracts(result: dict[str, Any]) -> list[str]:
     lines = (result.get("meta") or {}).get("cap_lines") or {}
     rows = list(result.get("rows") or [])
     issues = list(result.get("issues") or [])
-    if bool(result.get("legal")) != (not issues):
-        violations.append(
-            f"legal flag {result.get('legal')} inconsistent with "
-            f"{len(issues)} issues")
+    legal = result.get("legal")
+    payroll_unknown = any(row.get("payroll_rule_state") == "unknown_partial_payroll"
+                          for row in rows)
+    if legal is True and issues:
+        violations.append("legal true despite emitted issues")
+    elif legal is False and not issues:
+        violations.append("legal false without emitted issues")
+    elif legal is None and (issues or not payroll_unknown):
+        violations.append("legal null without unresolved partial payroll")
+    elif legal not in (True, False, None):
+        violations.append(f"legal flag {legal!r} is not tri-state")
     for row in rows:
         violations.extend(evaluate_row_contracts(row, lines))
     has_snt = any(check.get("rule") == "sign-and-trade"
@@ -195,7 +261,7 @@ def evaluate_result_contracts(result: dict[str, Any]) -> list[str]:
                 f"!= total cash out {total_cash_out}")
     for row in rows:
         team = row.get("team", "?")
-        if not row.get("matching_ok"):
+        if row.get("matching_ok") is False:
             if not any("takes back too much" in issue and team in issue
                        for issue in issues):
                 violations.append(

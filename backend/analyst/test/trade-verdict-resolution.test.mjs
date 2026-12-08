@@ -146,3 +146,36 @@ test("oracle and host agree across a randomized sweep of legality rows", () => {
     });
   }
 });
+
+test("unknown payroll remains tri-state with lower sums and room ceilings", () => {
+  const rows = legalityRows();
+  rows[0] = {
+    ...rows[0],
+    payroll_before: null,
+    payroll_before_known: 110000000,
+    payroll_before_upper_bound: null,
+    payroll_after: null,
+    payroll_after_known: 110000000,
+    payroll_after_upper_bound: null,
+    amount_unknown: true,
+    payroll_rule_state: "unknown_partial_payroll",
+    matching_ok: null,
+    hard_cap_violations: null,
+    hard_cap_violation_state: "unknown_partial_payroll",
+  };
+  const result = attachVerdict({ legal: null, rows, issues: [], meta: META }, "get_trade_legality");
+  const out = resolveWith(result, "get_trade_legality");
+  assert.equal(out.legal, null);
+  const team = out.teams[0];
+  assert.equal(team.matchingFailed, null);
+  assert.equal(team.matchingMargin, null);
+  assert.equal(team.payrollAfter, null);
+  assert.equal(team.capRoomAfter, null);
+  assert.equal(team.apron1Room, null);
+  assert.equal(team.apron2Room, null);
+  assert.equal(team.payrollAfterKnown, 110000000);
+  assert.equal(team.payrollAfterUpperBound, null);
+  assert.equal(team.capRoomAfterUpperBound, 160000000 - 110000000);
+  assert.equal(team.apron1RoomUpperBound, 205000000 - 110000000);
+  assert.equal(team.apron2RoomUpperBound, 215000000 - 110000000);
+});
