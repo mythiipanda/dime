@@ -123,7 +123,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           <span className="h-[19px] w-[26px] overflow-hidden rounded-[4px]">{shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
           <span className="min-w-0 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           <span className="flex items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
-          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="min-w-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : <span />}
+          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="min-w-0" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : <span />}
           <span className="whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}
