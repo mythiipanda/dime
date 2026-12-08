@@ -82,10 +82,10 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
 const LINE_TICKS = [
-  { key: "cap" as const, name: "cap" },
-  { key: "tax" as const, name: "tax" },
-  { key: "apron1" as const, name: "apron 1" },
-  { key: "apron2" as const, name: "apron 2" },
+  { key: "cap" as const, name: "cap", color: "var(--ink-2)" },
+  { key: "tax" as const, name: "tax", color: "var(--accent)" },
+  { key: "apron1" as const, name: "apron 1", color: "var(--orange)" },
+  { key: "apron2" as const, name: "apron 2", color: "var(--red)" },
 ];
 
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
@@ -132,7 +132,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] w-px -translate-x-1/2 bg-ink-3" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />
         ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
@@ -163,7 +163,10 @@ function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
           {LINE_TICKS.map((tick) => (
             <tr key={tick.key}>
               <th scope="row" className="pr-4 pt-1 text-left font-semibold text-ink-2">
-                {tick.name}
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
+                  {tick.name}
+                </span>
               </th>
               {linedBlocks.map((block) => (
                 <td key={block.season} className="px-2 pt-1 text-right font-semibold tabular-nums text-ink">
