@@ -1089,13 +1089,11 @@ export default function CapSheetView({
                             ? payrollPartial(totals)
                             : committedPartial(totals);
                         const amount = (
-                          <span className="flex items-baseline justify-end gap-1 leading-4">
-                            <span>{moneyMillions(value)}</span>
-                            {partial && (
-                              <span className="font-sans text-meta font-normal normal-case text-ink-3">
-                                partial
-                              </span>
-                            )}
+                          <span className="flex items-baseline justify-end leading-4">
+                            <span>
+                              {moneyMillions(value)}
+                              {partial ? "\u2217" : ""}
+                            </span>
                           </span>
                         );
                         return (
@@ -1142,6 +1140,7 @@ export default function CapSheetView({
                         const totals = yearTotals(season);
                         const threshold = lines?.[line];
                         const breached =
+                          line !== "cap" &&
                           threshold != null &&
                           totals != null &&
                           totals.payroll > threshold;
@@ -1163,6 +1162,15 @@ export default function CapSheetView({
             <ContinuationFade edge="down" visible={gridContinuation.edges.down} tone="page" />
             </div>
             <div className="mt-1 text-meta leading-4 text-ink-3">
+              {seasons.some((season) => {
+                const totals = yearTotals(season);
+                return payrollPartial(totals) || committedPartial(totals);
+              }) && (
+                <p className="mb-0.5">
+                  ∗ partial known sum; incomplete or unknown salary components
+                  make these totals a floor, not exact apron team salary
+                </p>
+              )}
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-4 text-ink-3" />
               {unavailableTypeCount > 0 && (
                 <p className="mt-0.5">
