@@ -217,7 +217,7 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
+function EdgeComparisonTable({ a, b, winner }: { a: EdgeSide; b: EdgeSide; winner?: string }) {
   const headCell = "pb-1 text-right text-meta font-bold text-ink-3";
   const numCell = "py-0.5 text-right align-baseline tabular-nums text-ui text-ink-2";
   return (
@@ -225,32 +225,40 @@ function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
       <thead>
         <tr>
           <th scope="col" className="w-14 pb-1 text-left"><span className="sr-only">Team</span></th>
-          <th scope="col" className={headCell}>Net</th>
+          <th scope="col" className={cn(headCell, "text-ink-2")}>Net</th>
           <th scope="col" className={headCell}>Record</th>
           <th scope="col" className={headCell}>Off</th>
           <th scope="col" className={headCell}>Def</th>
         </tr>
       </thead>
       <tbody>
-        {[a, b].map((side) => (
-          <tr key={side.abbrev} className="border-t border-line">
-            <th scope="row" className="py-1.5 text-left">
-              <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
-                <TeamColorDot abbrev={side.abbrev} />
-                {side.abbrev}
-              </span>
-            </th>
-            <td className="py-1.5 text-right align-baseline tabular-nums text-ui font-bold text-ink">
-              <span className="inline-flex items-baseline justify-end">
-                <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
-                <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
-              </span>
-            </td>
-            <td className={cn(numCell, "py-1.5")}>{side.record ?? "-"}</td>
-            <td className={cn(numCell, "py-1.5")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
-            <td className={cn(numCell, "py-1.5")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-          </tr>
-        ))}
+        {[a, b].map((side) => {
+          const isWinner = winner != null && side.abbrev === winner;
+          const tint = isWinner ? teamColor(side.abbrev) : null;
+          return (
+            <tr
+              key={side.abbrev}
+              className="border-t border-line"
+              style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
+            >
+              <th scope="row" className="py-1.5 text-left">
+                <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
+                  <TeamColorDot abbrev={side.abbrev} />
+                  {side.abbrev}
+                </span>
+              </th>
+              <td className="py-1.5 text-right align-baseline tabular-nums text-ui font-bold text-ink">
+                <span className="inline-flex items-baseline justify-end">
+                  <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
+                  <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
+                </span>
+              </td>
+              <td className={cn(numCell, "py-1.5")}>{side.record ?? "-"}</td>
+              <td className={cn(numCell, "py-1.5")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
+              <td className={cn(numCell, "py-1.5")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -634,19 +642,31 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {data.edge && (
             <section className="mt-2 border-y border-line py-2">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                  <div className="tabular-nums">
-                    <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
-                    <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
-                      {Number(edgeTeams.a.net_rating) !== Number(edgeTeams.b.net_rating) ? (
-                        <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
-                      ) : null}
-                      {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}
-                    </div>
-                  </div>
-                  <div className="min-w-0 w-full max-w-md flex-1 sm:min-w-80">
-                    <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
-                  </div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  {(() => {
+                    const tied = Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating);
+                    const winnerSide = tied ? null : Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a : edgeTeams.b;
+                    const winnerColor = winnerSide ? teamColor(winnerSide.abbrev) : null;
+                    return (
+                      <>
+                        <div className="tabular-nums">
+                          <div
+                            className="font-head text-title font-bold leading-none tracking-tight text-ink"
+                            style={winnerColor ? { color: winnerColor } : undefined}
+                          >
+                            {formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
+                            {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
+                            {tied ? "Net-rating edge" : `${winnerSide?.abbrev} net-rating edge`}
+                          </div>
+                        </div>
+                        <div className="min-w-0 w-full max-w-md flex-1 sm:min-w-80">
+                          <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} winner={winnerSide?.abbrev} />
+                        </div>
+                      </>
+                    );
+                  })()}
                   {edgeTeams.thin.length > 0 || data.provenance ? (
                     <div className="ml-auto flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
                       {edgeTeams.thin.length > 0 ? (
