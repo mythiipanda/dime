@@ -17,7 +17,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, type DataBarDomain, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, DataBarScale, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -98,26 +98,26 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
-const SEASON_METRIC_DOMAINS: Partial<Record<keyof SeasonLine, DataBarDomain>> = {
-  gp: [0, 82],
-  mpg: [0, 48],
-  ppg: [0, 40],
-  rpg: [0, 20],
-  apg: [0, 15],
-  spg: [0, 4],
-  bpg: [0, 4],
-  fg_pct: [0.35, 0.65],
-  fg3_pct: [0.2, 0.5],
-  ft_pct: [0.55, 1],
-  ts_pct: [0.4, 0.8],
-  usg_pct: [0.1, 0.4],
-  off_rating: [95, 130],
-  def_rating: [95, 130],
-  net_rating: [-20, 20],
+const METRIC_MARGIN_SCALES: Partial<Record<keyof SeasonLine, number>> = {
+  gp: 20,
+  mpg: 8,
+  ppg: 10,
+  rpg: 5,
+  apg: 5,
+  spg: 1,
+  bpg: 1,
+  fg_pct: 0.06,
+  fg3_pct: 0.08,
+  ft_pct: 0.1,
+  ts_pct: 0.07,
+  usg_pct: 0.08,
+  off_rating: 8,
+  def_rating: 8,
+  net_rating: 10,
 };
 
-function metricDomain(key: keyof SeasonLine): DataBarDomain {
-  return SEASON_METRIC_DOMAINS[key] ?? [0, 1];
+function metricMarginScale(key: keyof SeasonLine): number {
+  return METRIC_MARGIN_SCALES[key] ?? 1;
 }
 
 function shortPlayerName(name: string) {
@@ -205,42 +205,48 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
-function axisTickLabel(key: keyof SeasonLine, value: number) {
-  if (key.endsWith("_pct")) return `${Math.round(value * 100)}%`;
-  return `${value}`;
+function marginScaleTickLabel(key: keyof SeasonLine, value: number) {
+  if (value === 0) return "0";
+  const scaled = key.endsWith("_pct") ? value * 100 : value;
+  return `+${Math.round(scaled * 10) / 10}`;
+}
+
+function marginEdges(values: (number | null)[], direction: "higher" | "lower"): (number | null)[] {
+  const present = values.filter((value): value is number => value != null);
+  if (present.length < 2) return values.map(() => null);
+  const worst = direction === "lower" ? Math.max(...present) : Math.min(...present);
+  return values.map(value => (value == null ? null : direction === "lower" ? worst - value : value - worst));
 }
 
 function PairedMetricBars({
   entries,
-  domain,
-  signed,
+  direction,
   leaderIndex,
   tied,
   emphasis,
   metricKey,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
-  domain: DataBarDomain;
-  signed: boolean;
+  direction: "higher" | "lower";
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
   metricKey: keyof SeasonLine;
 }) {
+  const scale = metricMarginScale(metricKey);
+  const edges = marginEdges(entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null)), direction);
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
-        const numeric = typeof entry.value === "number" && Number.isFinite(entry.value);
+        const edge = edges[index];
         return (
           <Fragment key={index}>
             <PlayerSlotDot index={index} className="self-center" />
             <DataBar
-              value={numeric ? (entry.value as number) : null}
-              domain={domain}
-              signed={signed}
-              anchor="right"
-              baseline
+              value={edge != null && edge > 0 ? edge : null}
+              domain={[0, scale]}
+              anchor="left"
               tone={playerBarTone(index)}
               team={entry.team}
               trackClassName="h-1.5"
@@ -254,10 +260,7 @@ function PairedMetricBars({
         );
       })}
       <span aria-hidden="true" />
-      <div aria-hidden="true" className="flex justify-between text-meta leading-none tabular-nums text-ink-2">
-        <span>{axisTickLabel(metricKey, domain[0])}</span>
-        <span>{axisTickLabel(metricKey, domain[1])}</span>
-      </div>
+      <DataBarScale domain={[0, scale]} format={value => marginScaleTickLabel(metricKey, value)} unit={metricKey.endsWith("_pct") ? "pp" : undefined} className="min-w-0" />
       <span aria-hidden="true" />
     </div>
   );
@@ -298,8 +301,7 @@ function MetricCompareRows({
               </div>
               <PairedMetricBars
                 entries={entriesFor(metric)}
-                domain={metricDomain(metric.key)}
-                signed={metric.key === "net_rating"}
+                direction={metric.direction ?? "higher"}
                 leaderIndex={comparison?.leaderIndex ?? null}
                 tied={comparison?.tied ?? false}
                 emphasis={metric.primary}
