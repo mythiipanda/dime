@@ -808,13 +808,13 @@ export default function CapSheetView({
               <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
                 <div>
                   <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
-                    {sheet.team} payroll estimate by season
+                    <span className="mr-1">{sheet.team}</span> payroll estimate by season
                     <span className="ml-2 text-meta font-normal text-ink-3">
                       {sheet.players.length} players
                     </span>
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2" role="group" aria-label="Cap sheet controls">
                 <div className="flex items-center gap-2 text-ui">
                   <label className="text-meta text-ink-3" htmlFor="cap-team">
                     Team
@@ -845,29 +845,27 @@ export default function CapSheetView({
                   </select>
                 </div>
                 {moves.length === 0 && (
-                  <>
-                    <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-expanded={signingOpen}
-                        onClick={() => setSigningOpen((open) => !open)}
-                      >
-                        <Plus aria-hidden="true" className="size-4" />
-                        Add signing
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={loadFromBoard}
-                      >
-                        Load saved scenario
-                      </Button>
-                    </div>
-                  </>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="font-medium text-ink-2 hover:text-ink"
+                      aria-expanded={signingOpen}
+                      onClick={() => setSigningOpen((open) => !open)}
+                    >
+                      <Plus aria-hidden="true" className="size-3.5" />
+                      Add signing
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      className="font-medium text-ink-2 hover:text-ink"
+                      onClick={loadFromBoard}
+                    >
+                      Load saved scenario
+                    </Button>
+                  </div>
                 )}
-                <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
                 <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
                 <input
                   type="checkbox"
@@ -895,15 +893,14 @@ export default function CapSheetView({
                 const lines = sheet.lines[cur];
                 if (!totals || !lines) return null;
                 const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${moneyMillions(Math.abs(v))}`;
-                const roomTone = (v: number) => (v >= 0 ? "text-green" : "text-red");
                 const capRoomVal = lines.cap - totals.payroll;
                 const a1 = lines.apron1 - totals.payroll;
                 const a2 = lines.apron2 - totals.payroll;
-                const stats: { label: string; value: string; tone: string }[] = [
-                  { label: `${cur} payroll`, value: moneyMillions(totals.payroll), tone: "text-ink" },
-                  { label: "Cap room", value: fmtDelta(capRoomVal), tone: roomTone(capRoomVal) },
-                  { label: "1st-apron room", value: fmtDelta(a1), tone: roomTone(a1) },
-                  { label: "2nd-apron room", value: fmtDelta(a2), tone: roomTone(a2) },
+                const stats: { label: string; value: string }[] = [
+                  { label: `${cur} payroll`, value: moneyMillions(totals.payroll) },
+                  { label: "Cap room", value: fmtDelta(capRoomVal) },
+                  { label: "1st-apron room", value: fmtDelta(a1) },
+                  { label: "2nd-apron room", value: fmtDelta(a2) },
                 ];
                 return (
                   <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="grid grid-cols-2 gap-px sm:grid-cols-4">
@@ -912,7 +909,7 @@ export default function CapSheetView({
                         <dt className="text-meta font-bold uppercase tracking-wide text-ink-3">
                           {stat.label}
                         </dt>
-                        <dd className={`mt-0.5 font-head text-xl font-bold leading-none tabular-nums ${stat.tone}`}>
+                        <dd className="mt-0.5 font-head text-xl font-bold leading-none tabular-nums text-ink">
                           {stat.value}
                         </dd>
                       </div>
