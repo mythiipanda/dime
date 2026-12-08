@@ -112,15 +112,7 @@ function MoneyWithOption({
   actionable?: boolean;
 }) {
   if (salary == null) {
-    return (
-      <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
-        <span aria-hidden="true" className="text-ink-3 opacity-40">
-          {"\u2013"}
-        </span>
-        <span className="sr-only">not under contract</span>
-        <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
-      </span>
-    );
+    return <span className="sr-only">not under contract</span>;
   }
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
@@ -959,7 +951,10 @@ export default function CapSheetView({
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
                   {seasons.map((season) => (
-                    <col key={season} />
+                    <col
+                      key={season}
+                      className={season === sheet.season ? "bg-inset" : undefined}
+                    />
                   ))}
                 </colgroup>
                 <thead>
