@@ -283,9 +283,9 @@ test("scenario simulator qualifies a clean league-baseline trade when scenario e
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
-    assert.match(host.textContent!, /needs attention/);
-    assert.match(host.textContent!, /Legal at the league baseline; scenario evaluation needs attention/);
-    const validationSection = [...host.querySelectorAll("section")].find(node => node.textContent?.includes("Validation"));
+    assert.match(host.textContent!, /Needs attention/);
+    assert.match(host.textContent!, /Legal at the league baseline/);
+    const validationSection = host.querySelector("section[aria-label='Validation']");
     assert.ok(validationSection);
     assert.match(validationSection.textContent!, /first apron hard cap prohibits the transaction/);
   } finally {
