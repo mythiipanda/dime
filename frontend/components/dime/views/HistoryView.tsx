@@ -466,6 +466,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   };
   const avgPts = careerAvg(arc, "pts");
   const avgRaptor = careerAvg(arc, "raptor");
+  const lastRaptorRow = raptorRows[raptorRows.length - 1];
+  const lastPtsRow = ptsRows[ptsRows.length - 1];
+  const impactTruncated = lastRaptorRow != null && lastPtsRow != null && lastRaptorRow.end_year < lastPtsRow.end_year;
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
@@ -610,7 +613,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     </div>
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
-                        <h4 className="px-3 pt-1 text-ui font-bold text-ink">impact trajectory</h4>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 pt-1">
+                          <h4 className="text-ui font-bold text-ink">impact trajectory</h4>
+                          {impactTruncated && (
+                            <span className="text-meta tabular-nums text-ink-3">{`impact data ends ${lastRaptorRow?.season} — later seasons unavailable`}</span>
+                          )}
+                        </div>
                         <ArtifactChart
                           series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
@@ -680,7 +688,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 font-medium text-ink">{fmt(row.raptor)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 font-medium text-ink" title={row.raptor == null ? "impact data unavailable for this season" : undefined}>{fmt(row.raptor)}</EvidenceTd>
                     </tr>
                   ))}
                 </tbody>
