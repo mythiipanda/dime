@@ -24,8 +24,8 @@ const heatDomain = {
     meta: {
         source: "silver_salaries",
         season: "2026-27",
-        cap: 154647000,
-        tax: 187895000,
+        cap: 164961000,
+        tax: 200428000,
         apron1: 209015000,
         apron2: 221686000,
     },

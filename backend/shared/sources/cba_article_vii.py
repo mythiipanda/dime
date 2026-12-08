@@ -1,3 +1,5 @@
+import math as _math
+
 CAP_LINE_KEYS = ("cap", "tax", "apron1", "apron2")
 EXCEPTION_KEYS = ("ntmle", "tmle", "bae", "room_exception")
 CBA_ARTICLE_VII_SEASONS = ("2023-24", "2024-25", "2025-26", "2026-27")
@@ -69,6 +71,56 @@ CBA_ARTICLE_VII = {
         "release_url": "https://pr.nba.com/2026-27-salary-cap/",
     },
 }
+
+
+def _round_half_up_thousands(value: float) -> int:
+    return int(_math.floor(value / 1000 + 0.5) * 1000)
+
+
+def validate_cba_article_vii(table: dict | None = None) -> list[str]:
+    source = CBA_ARTICLE_VII if table is None else table
+    problems: list[str] = []
+    base = source.get(TMLE_BASE_SEASON)
+    base_cap = base.get("cap") if isinstance(base, dict) else None
+    for season in CBA_ARTICLE_VII_SEASONS:
+        row = source.get(season)
+        if not isinstance(row, dict):
+            problems.append(f"{season}: missing Article VII entry")
+            continue
+        incomplete = False
+        for key in CAP_LINE_KEYS + EXCEPTION_KEYS:
+            value = row.get(key)
+            if not isinstance(value, int) or value <= 0:
+                problems.append(f"{season}: {key} missing or non-positive")
+                incomplete = True
+        if incomplete:
+            continue
+        cap, tax, apron1, apron2 = (row[key] for key in CAP_LINE_KEYS)
+        if not (cap < tax <= apron1 < apron2):
+            problems.append(
+                f"{season}: violates cap < tax <= apron1 < apron2 ordering")
+        if row["ntmle"] != _round_half_up_thousands(cap * NTMLE_CAP_RATE):
+            problems.append(
+                f"{season}: ntmle disagrees with Art. VII §6(e)(1) 9.12% of cap")
+        if row["bae"] != _round_half_up_thousands(cap * BAE_CAP_RATE):
+            problems.append(
+                f"{season}: bae disagrees with Art. VII §6(d)(1) 3.32% of cap")
+        if row["room_exception"] != _round_half_up_thousands(cap * ROOM_EXCEPTION_CAP_RATE):
+            problems.append(
+                f"{season}: room exception disagrees with Art. VII §6(g)(1) 5.678% of cap")
+        if isinstance(base_cap, int) and base_cap > 0:
+            expected_tmle = _round_half_up_thousands(TMLE_BASE_AMOUNT * cap / base_cap)
+            if row["tmle"] != expected_tmle:
+                problems.append(
+                    f"{season}: tmle disagrees with Art. VII §6(f)(1) cap-growth scaling")
+    return problems
+
+
+_VALIDATION_PROBLEMS = validate_cba_article_vii()
+if _VALIDATION_PROBLEMS:
+    raise RuntimeError(
+        "CBA Article VII constants failed validation: "
+        + "; ".join(_VALIDATION_PROBLEMS))
 
 
 def cba_article_vii_entry(season: str) -> dict:
