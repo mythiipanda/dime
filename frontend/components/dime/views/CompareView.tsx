@@ -185,6 +185,7 @@ function PairedMetricBars({
   metricKey,
   fmtTick,
   hideScale,
+  marginLabel,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
   playerNames: string[];
@@ -194,6 +195,7 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
   fmtTick: (value: number) => string;
   hideScale?: boolean;
+  marginLabel?: string | null;
 }) {
   const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
   const domain = zeroAnchoredValueDomain(numericValues, metricKey);
@@ -223,6 +225,7 @@ function PairedMetricBars({
             />
             <span className={`whitespace-nowrap text-right tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}>
               {entry.formatted}
+              {leader && marginLabel && <span className="ml-1.5 text-meta font-normal text-ink-3" title={`Leads by ${marginLabel}`}>+{marginLabel}</span>}
             </span>
           </Fragment>
         );
@@ -279,14 +282,6 @@ function MetricCompareRows({
             <div className="min-w-0 border-b border-line/70 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
-                {comparison != null && !comparison.tied ? (
-                  <span className="flex items-center gap-1.5 whitespace-nowrap leading-tight" title={`${shortPlayerName(playerNames[comparison.leaderIndex] ?? "")} leads by ${metricMarginLabel(metric.key, comparison.margin)}`}>
-                    <PlayerSlotDot index={comparison.leaderIndex} />
-                    <span className="tabular-nums text-meta text-ink-3">+{metricMarginLabel(metric.key, comparison.margin)}</span>
-                  </span>
-                ) : (
-                  <span className="whitespace-nowrap leading-tight text-ink-3">{comparison?.tied ? "Even" : "-"}</span>
-                )}
               </div>
               <PairedMetricBars
                 entries={entriesFor(metric)}
@@ -297,6 +292,7 @@ function MetricCompareRows({
                 metricKey={metric.key}
                 fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
                 hideScale={sharesDomainWithNext(metricIndex)}
+                marginLabel={comparison != null && !comparison.tied ? metricMarginLabel(metric.key, comparison.margin) : null}
               />
             </div>
           </Fragment>
