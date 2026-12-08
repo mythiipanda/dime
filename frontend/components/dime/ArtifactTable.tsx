@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-reac
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 
@@ -378,6 +378,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                 <span className="min-w-0 break-words">{c.label}</span>
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
+              {i === emphasisCol && emphasisBarScale ? (
+                <DataBarScale domain={[0, emphasisBarScale.max]} className="pb-1.5" />
+              ) : null}
             </EvidenceTh>
           );})}
         </tr>
