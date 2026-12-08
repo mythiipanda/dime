@@ -217,6 +217,17 @@ function axisTickLabel(key: keyof SeasonLine, value: number) {
   return `${value}`;
 }
 
+function barEndPosition(value: number, domain: DataBarDomain, signed: boolean): number {
+  const [min, max] = domain;
+  const span = max - min;
+  if (!Number.isFinite(span) || span <= 0) return 0;
+  const clamped = Math.min(max, Math.max(min, value));
+  const position = ((clamped - min) / span) * 100;
+  if (!signed) return position;
+  const zero = Math.min(100, Math.max(0, ((0 - min) / span) * 100));
+  return Math.max(position, zero);
+}
+
 function PairedMetricBars({
   entries,
   domain,
@@ -235,28 +246,37 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5.5rem)_minmax(0,1fr)_3.5rem] items-center gap-x-2.5 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5.5rem)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1.5 pr-10">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
+        const numeric = typeof entry.value === "number" && Number.isFinite(entry.value);
+        const end = numeric ? barEndPosition(entry.value as number, domain, signed) : 0;
         return (
           <Fragment key={index}>
             <span className="flex min-w-0 items-center gap-1.5 text-meta leading-none text-ink-2">
               <PlayerSlotDot index={index} />
               <span className="min-w-0 truncate">{shortPlayerName(entry.name)}</span>
             </span>
-            <DataBar
-              value={typeof entry.value === "number" ? entry.value : null}
-              domain={domain}
-              signed={signed}
-              anchor="left"
-              baseline
-              tone={playerBarTone(index)}
-              team={entry.team}
-              trackClassName="h-1.5"
-              className="w-full"
-              labelPosition="hidden"
-            />
-            <span className={`text-right tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}>{entry.formatted}</span>
+            <span className="relative block min-w-0">
+              <DataBar
+                value={numeric ? (entry.value as number) : null}
+                domain={domain}
+                signed={signed}
+                anchor="left"
+                baseline
+                tone={playerBarTone(index)}
+                team={entry.team}
+                trackClassName="h-1.5"
+                className="w-full"
+                labelPosition="hidden"
+              />
+              <span
+                className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap tabular-nums leading-none ${emphasis ? "text-ui" : "text-meta"} ${leader ? "font-bold text-ink" : emphasis ? "text-ink" : "text-ink-2"}`}
+                style={{ left: `calc(${end}% + 8px)` }}
+              >
+                {entry.formatted}
+              </span>
+            </span>
           </Fragment>
         );
       })}
@@ -265,7 +285,6 @@ function PairedMetricBars({
         <span>{axisTickLabel(metricKey, domain[0])}</span>
         <span>{axisTickLabel(metricKey, domain[1])}</span>
       </div>
-      <span aria-hidden="true" />
     </div>
   );
 }
