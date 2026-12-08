@@ -106,11 +106,9 @@ function compactContractType(tag: string | null | undefined): string | null {
 function MoneyWithOption({
   salary,
   option,
-  actionable = false,
 }: {
   salary: number | null | undefined;
   option?: string | null;
-  actionable?: boolean;
 }) {
   if (salary == null) {
     return (
@@ -118,7 +116,7 @@ function MoneyWithOption({
         <span className="sr-only">not under contract</span>
         <span
           aria-hidden="true"
-          className="inline-flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
+          className="flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
         >
           <span>—</span>
           <span className="ml-1 w-2.5 shrink-0" />
@@ -127,18 +125,12 @@ function MoneyWithOption({
     );
   }
   return (
-    <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
+    <span className="flex w-full items-baseline justify-end whitespace-nowrap">
       <span>{moneyMillions(salary)}</span>
       <span
         title={option?.[0] ? `${option} option` : undefined}
         aria-hidden={option?.[0] ? undefined : true}
-        className={`ml-1 w-2.5 shrink-0 text-center text-meta font-semibold uppercase ${
-          option?.[0]
-            ? actionable
-              ? "text-accent-ink"
-              : "text-ink-2"
-            : "text-ink-3"
-        }`}
+        className="ml-1 w-2.5 shrink-0 text-center text-meta font-medium uppercase text-ink-3"
       >
         {option?.[0] ?? ""}
       </span>
@@ -482,13 +474,6 @@ export default function CapSheetView({
   const unavailableTypeCount = useMemo(() => {
     if (!sheet?.players?.length) return 0;
     return sheet.players.filter((p) => contractTypeLine(p.contract_type) === null).length;
-  }, [sheet]);
-
-  const hasOptionMarkers = useMemo(() => {
-    if (!sheet?.players?.length) return false;
-    return sheet.players.some((p) =>
-      p.years.some((y) => y.option != null && y.salary != null),
-    );
   }, [sheet]);
 
   function optionToggled(player: CapPlayer, season: string) {
@@ -979,9 +964,7 @@ export default function CapSheetView({
                       <span className="block text-ui font-bold leading-4 text-ink-2">
                         Player
                       </span>
-                      <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
-                        {hasOptionMarkers ? "P player option · T team option" : ""}
-                      </span>
+                      <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
                     </th>
                     {seasons.map((season) => (
                       <th
@@ -1090,7 +1073,6 @@ export default function CapSheetView({
                                 <MoneyWithOption
                                   salary={year.salary}
                                   option={year.option}
-                                  actionable
                                 />
                               </button>
                             ) : (
