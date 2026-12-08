@@ -244,6 +244,20 @@ export default function ArtifactTable<T extends (string | number | null | number
     return exactAt(1) ? 1 : 2;
   }), [columns, rows]);
 
+  const emphasisValueCh = useMemo(() => {
+    if (emphasisCol < 0 || !emphasisBarScale) return 0;
+    let widest = 0;
+    for (const row of rows) {
+      const value = numericValue(row[emphasisCol], columns[emphasisCol]?.numeric);
+      if (value == null) continue;
+      const precision = precisionByColumn[emphasisCol] ?? (Number.isInteger(value) ? 0 : 2);
+      const fixed = Math.abs(value).toFixed(precision);
+      const intLen = fixed.split(".")[0].length;
+      widest = Math.max(widest, fixed.length + Math.floor((intLen - 1) / 3) + (value < 0 ? 1 : 0));
+    }
+    return widest;
+  }, [columns, rows, emphasisCol, emphasisBarScale, precisionByColumn]);
+
   const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
 
   const visibleColIdx = useMemo(() => {
@@ -388,7 +402,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
               {i === emphasisCol && emphasisBarScale ? (
-                <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} className="pb-1.5" />
+                <span className="block" style={emphasisValueCh ? { paddingRight: `calc(${emphasisValueCh}ch + 8px)` } : undefined}>
+                  <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} className="pb-1.5" />
+                </span>
               ) : null}
             </EvidenceTh>
           );})}
@@ -414,8 +430,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                   if (barValue != null && emphasisBarScale) {
                     const leader = barValue === emphasisBarScale.max;
                     return (
-                      <span className="flex flex-col items-stretch gap-1">
-                        <span className="text-right font-semibold">{cell(row, i)}</span>
+                      <span className="flex items-center justify-end gap-2">
                         <DataBar
                           value={barValue}
                           domain={[emphasisBarScale.lo, emphasisBarScale.hi]}
@@ -423,10 +438,11 @@ export default function ArtifactTable<T extends (string | number | null | number
                           tone={leader ? "accent" : "ink"}
                           size="dense"
                           labelPosition="hidden"
-                          className="w-full"
+                          className="min-w-0 flex-1"
                           barClassName={leader ? undefined : "opacity-45"}
                           ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
                         />
+                        <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
                       </span>
                     );
                   }
