@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
-import { fmtRows, freshnessLabel } from "./format";
+import { freshnessLabel } from "./format";
 
 const DOMAINS: { label: string; keys: string[] }[] = [
-  { label: "Cap & contracts", keys: ["cap", "contract", "free_agent", "exception", "apron", "luxury", "salary"] },
+  { label: "Player impact", keys: ["advanced", "impact", "leader", "rapm", "raptor_player", "preseason_projection", "player_dimension", "player_season", "hist_player_season"] },
+  { label: "Game logs", keys: ["boxscore", "bbref_gamelog", "clutch", "four_factors", "gamelog"] },
+  { label: "Shooting & tracking", keys: ["shot", "hustle", "tracking", "playtype", "defense", "zone_split"] },
+  { label: "Lineups & possessions", keys: ["lineup", "on_off", "onoff", "wowy", "possession", "pbp"] },
+  { label: "Cap & contracts", keys: ["cap", "contract", "free_agent", "exception", "apron", "luxury", "salar", "rookie_extension", "transaction", "stint"] },
   { label: "Draft & prospects", keys: ["draft", "combine", "pick", "prospect"] },
-  { label: "Player performance", keys: ["advanced", "boxscore", "bbref", "clutch", "four_factors", "shot", "hustle", "tracking", "playtype", "defense", "synergy", "gamelog", "lineup", "on_off", "onoff", "player"] },
-  { label: "Team & league", keys: ["team", "coach", "standing", "schedule", "game", "roster", "franchise", "league", "injur", "award"] },
+  { label: "Team & league", keys: ["team", "coach", "standing", "schedule", "game", "roster", "franchise", "league", "injur", "award", "playoff", "scoreboard", "news", "official"] },
 ];
 
 function stripLayerPrefix(table: WarehouseTableSummary) {
@@ -34,7 +37,7 @@ function groupTables(tables: WarehouseTableSummary[]): TableGroup[] {
     list.push(table);
     buckets.set(index, list);
   }
-  const displayRank = new Map<string, number>([["Player performance", 0], ["Cap & contracts", 1], ["Draft & prospects", 2], ["Team & league", 3]]);
+  const displayRank = new Map<string, number>(DOMAINS.map((domain, index) => [domain.label, index]));
   const groups: TableGroup[] = [];
   for (let index = 0; index < DOMAINS.length; index += 1) {
     const list = buckets.get(index);
@@ -47,27 +50,43 @@ function groupTables(tables: WarehouseTableSummary[]): TableGroup[] {
 }
 
 export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: WarehouseTableSummary[]; selected: string | null; onSelect: (name: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLUListElement>(null);
   const groups = useMemo(() => groupTables(tables), [tables]);
+  const selectedDomain = useMemo(() => groups.find(group => group.tables.some(table => table.name === selected))?.label ?? groups[0]?.label ?? "", [groups, selected]);
+  const [domainChoice, setDomainChoice] = useState<string | null>(null);
+  useEffect(() => { setDomainChoice(selectedDomain); }, [selectedDomain]);
+  const activeGroup = groups.find(group => group.label === domainChoice) ?? groups.find(group => group.label === selectedDomain) ?? groups[0];
   useEffect(() => {
     const el = ref.current;
-    const active = el?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!el || !active) return;
+    if (!el) return;
+    const active = el.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!active) {
+      el.scrollTop = 0;
+      return;
+    }
     const activeTop = active.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
     el.scrollTop = Math.max(0, activeTop - (el.clientHeight - active.clientHeight) / 2);
-  }, [selected, tables.length]);
-  return <div ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="max-h-20 overflow-y-auto overscroll-contain px-2 pb-1 pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" role="region" aria-label="Warehouse table list" tabIndex={0}>
-    {groups.map(group => <div key={group.label || "all"} className="px-0.5 py-0.5">
-      {group.label ? <div className="px-2 pt-1 text-meta font-medium uppercase tracking-wide text-ink-3">{group.label}</div> : null}
-      <ul className="flex flex-wrap items-center gap-1 py-0.5">{group.tables.map(table => {
+  }, [selected, activeGroup?.label, tables.length]);
+  if (!activeGroup) return null;
+  return <div className="px-3 pb-2 pt-1.5" role="region" aria-label="Warehouse table list">
+    <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
+      {groups.map(group => {
+        const active = group.label === activeGroup.label;
+        return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-8 touch-manipulation items-center gap-2 rounded-full px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+          <span>{group.label || "All tables"}</span>
+          <span className={`tabular-nums ${active ? "text-accent-ink/75" : "text-ink-3"}`}>{group.tables.length}</span>
+        </button>;
+      })}
+    </div>
+    <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="mt-1 grid max-h-32 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
+      {activeGroup.tables.map(table => {
         const active = table.name === selected;
         return <li key={table.name}>
-          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex min-h-8 touch-manipulation items-baseline gap-2 rounded-control px-2.5 py-1 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink hover:bg-hover/70"}`}>
-            <span className="whitespace-nowrap font-mono text-meta font-semibold leading-snug">{stripLayerPrefix(table)}</span>
-            <span className={`shrink-0 text-meta tabular-nums ${active ? "text-accent-ink/80" : "text-ink-3"}`}>{fmtRows(table.row_count)}</span>
+          <button type="button" onClick={() => onSelect(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-accent-tint text-accent-ink shadow-hairline" : "text-ink hover:bg-hover/70"}`}>
+            <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{stripLayerPrefix(table)}</span>
           </button>
         </li>;
-      })}</ul>
-    </div>)}
+      })}
+    </ul>
   </div>;
 }
