@@ -1,6 +1,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { objectValue, type SourceRecord } from "./python-tools.js";
-import { canonicalArgsKey, normalizeLoopArgs, type AnalystEvent } from "./pi-execution.js";
+import type { AnalystEvent } from "./pi-events.js";
+import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { exactBytesHash, sqlCacheIdentity } from "./evidence-cache.js";
 
 export type CompositionGate = {
