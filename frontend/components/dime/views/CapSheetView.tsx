@@ -841,7 +841,7 @@ export default function CapSheetView({
           aria-busy={loading}
         >
           <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
-            <div className="border-b border-line-strong pb-4">
+            <div className="border-b border-line-strong pb-3">
               <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
                 <div>
                   <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
@@ -889,6 +889,7 @@ export default function CapSheetView({
               {moves.length === 0 && saveState && (
                 <p className="mt-2 text-meta text-ink-2">{saveState}</p>
               )}
+              <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -906,13 +907,13 @@ export default function CapSheetView({
                   { label: "2nd-apron room", value: fmtDelta(a2), tone: roomTone(a2) },
                 ];
                 return (
-                  <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
+                  <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="flex flex-wrap items-end gap-x-8 gap-y-2">
                     {stats.map((stat) => (
                       <div key={stat.label} className="min-w-0">
                         <dt className="text-meta font-bold uppercase tracking-wide text-ink-3">
                           {stat.label}
                         </dt>
-                        <dd className={`mt-1 font-head text-[26px] font-bold leading-none tabular-nums sm:text-[30px] ${stat.tone}`}>
+                        <dd className={`mt-0.5 font-head text-xl font-bold leading-none tabular-nums ${stat.tone}`}>
                           {stat.value}
                         </dd>
                       </div>
@@ -928,23 +929,13 @@ export default function CapSheetView({
                       Boolean(sheet.meta.salary_basis) ||
                       payrollPartial(yearTotals(sheet.season));
                     return (
-                      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
-                        <div className="flex items-center divide-x divide-line">
-                          {(
-                            [
-                              ["Tax", state.over_tax],
-                              ["First apron", state.over_apron1],
-                              ["Second apron", state.over_apron2],
-                            ] as const
-                          ).map(([label, over]) => (
-                            <span key={label} className="flex items-center gap-1.5 px-3 first:pl-0">
-                              <span className="text-ink-2">{label}</span>
-                              <StatusPill tone={over ? "red" : "green"}>
-                                {over ? "over" : "under"}
-                              </StatusPill>
-                            </span>
-                          ))}
-                        </div>
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-0.5 text-meta">
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-ink-2">Tax</span>
+                          <StatusPill tone={state.over_tax ? "red" : "green"}>
+                            {state.over_tax ? "over" : "under"}
+                          </StatusPill>
+                        </span>
                         {estimated && (
                           <span className="text-ink-3">
                             Screening estimate from the salary ledger; not a
@@ -958,9 +949,10 @@ export default function CapSheetView({
                   <DataState
                     tone="absent"
                     label="Apron state unavailable."
-                    className="mt-4"
+                    className="pb-0.5"
                   />
                 ))}
+              </div>
             </div>
             <div
               id="cap-grid-scroll-hint"
@@ -969,7 +961,7 @@ export default function CapSheetView({
               <span>Swipe sideways for all seasons</span>
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
-            <div className="mt-3 flex items-center justify-between gap-3 text-meta text-ink-3">
+            <div className="mt-2 flex items-center justify-between gap-3 text-meta text-ink-3">
               <span className="tabular-nums text-ink-2">
                 {sheet.players.length} players
               </span>
@@ -980,7 +972,7 @@ export default function CapSheetView({
               )}
             </div>
             <div className="relative">
-            <div ref={gridOverflows.ref} className="mt-2 max-h-[max(18rem,calc(100dvh-21rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={gridOverflows.ref} className="mt-2 max-h-[max(18rem,calc(100dvh-16rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
