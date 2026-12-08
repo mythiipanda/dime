@@ -360,16 +360,17 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">Trade evaluator</span>
       <p className={`min-w-0 font-head text-body font-bold tracking-tight ${trade && !tradeClean ? "text-red" : trade ? "text-ink" : "text-ink-2"}`}>{evaluatorOutcome}</p>
     </div>}
-    {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {uniqueChecks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+    {uniqueChecks.length ? <section aria-label="Validation" className="mt-3 border-b border-line-soft pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Validation</span>
-        {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <span className={`font-head text-ui font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
-          <span className="text-meta font-semibold text-ink-2">{entry.label}</span>
-        </span>)}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className={`font-head text-body font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
+            <span className="text-meta font-semibold text-ink-2">{entry.label}</span>
+          </span>)}
+        </div>
       </div>
-      <ul className="mt-2 divide-y divide-line-soft border-y border-line-soft">
+      <ul className="mt-2.5 divide-y divide-line-soft border-y border-line-soft">
         {visibleChecks.map(checkRow)}
       </ul>
       {overflowChecks.length ? <details>
@@ -379,6 +380,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
         </ul>
       </details> : null}
     </section> : null}
+    {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {trade && rows.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2.5 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
       {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
