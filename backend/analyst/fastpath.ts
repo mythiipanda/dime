@@ -38,6 +38,12 @@ function capFrameOrdered(cap: number | null, tax: number | null, apron1: number 
 function partialPayrollSignals(row: Record<string, unknown>): boolean {
     if (row.amount_unknown === true)
         return true;
+    if (row.population_complete === false || row.supports_team_total === false)
+        return true;
+    const rowsPresent = finiteNumber(row.roster_rows_present);
+    const rowsExpected = finiteNumber(row.roster_rows_expected);
+    if (rowsPresent !== null && rowsExpected !== null && rowsExpected > 0 && rowsPresent < rowsExpected)
+        return true;
     const semantics = row.payroll_semantics;
     if (typeof semantics === "string" && semantics !== "exact")
         return true;
