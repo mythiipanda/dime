@@ -56,15 +56,9 @@ def _hist_on_off_rows(pid: int, tid: int, season: str) -> list[dict[str, Any]]:
             [tid, tid, pid, tid, pid, season, tid, tid],
         ).fetchall()
     except Exception:
-        try:
-            con.close()
-        except Exception:
-            pass
-        return []
-    try:
         con.close()
-    except Exception:
-        pass
+        return []
+    con.close()
     by_floor = {r[0]: r for r in rows}
     on, off = by_floor.get("on"), by_floor.get("off")
     if not on or not off or not on[3] or not off[3]:

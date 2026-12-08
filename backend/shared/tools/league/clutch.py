@@ -661,16 +661,10 @@ def get_clutch(scope: str = "player", season: str | None = None,
                     "FGA", "FTA", "PTS"]
             dicts = [dict(zip(cols, r)) for r in board_rows]
         except Exception as exc:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
             return {"tool": "get_clutch", "ok": False, "rows": [],
                     "error": f"silver_clutch unavailable: {exc}"[:240]}
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
         board, pool_size = _clutch_league_board(dicts, min_fga, int(limit or 30))
         return {"tool": "get_clutch", "ok": True, "rows": board,
                 "row_count": len(board), "pool_size": pool_size,

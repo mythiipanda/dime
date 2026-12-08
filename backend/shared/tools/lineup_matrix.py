@@ -298,8 +298,8 @@ def _team_abbr(tid: int, raw: object) -> str:
         for t in _static_teams.get_teams():
             if t.get("id") == tid:
                 return str(t.get("abbreviation") or raw)
-    except Exception:
-        pass
+    except ImportError:
+        return str(raw)
     return str(raw)
 
 def _lineup_names(team_id: int, season: str) -> tuple[dict[UnitKey, str], dict[str, Any]]:

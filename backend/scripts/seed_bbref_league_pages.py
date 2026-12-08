@@ -83,10 +83,7 @@ def loaded_seasons(table: str = TABLE) -> set[str]:
     except Exception:
         return set()
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def build_per_game_rows(pg: pd.DataFrame, nm: dict) -> list[dict]:
     staged: list[dict] = []

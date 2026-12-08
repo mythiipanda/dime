@@ -41,10 +41,7 @@ def _competitive_lineup_nets(
             [team_id, team_id, team_id, season, team_id, team_id, team_id],
         ).fetchall()
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     if not pros:
         return None
     agg: dict[tuple[int, ...], list[float]] = {}

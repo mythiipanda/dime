@@ -1,7 +1,10 @@
 import hashlib
+import logging
 import os
 import pickle
 import tempfile
+
+_LOG = logging.getLogger(__name__)
 
 
 def _cache_file(namespace: str, key_parts) -> str | None:
@@ -52,5 +55,5 @@ def disk_write(path: str | None, value) -> None:
         with open(tmp, "wb") as handle:
             pickle.dump(value, handle)
         os.replace(tmp, path)
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.debug("disk cache write failed for %s: %r", path, exc)

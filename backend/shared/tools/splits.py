@@ -186,13 +186,8 @@ def _id_to_name() -> dict:
     return _ID_TO_NAME
 
 def _resolve_name(pid: int, fallback: str) -> str:
-    try:
-        name = _id_to_name().get(pid)
-        if name:
-            return name
-    except Exception:
-        pass
-    return fallback
+    name = _id_to_name().get(pid)
+    return str(name) if name else fallback
 
 def _clamp_n(n: object, default: int = 15) -> int:
     try:

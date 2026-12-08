@@ -608,10 +608,7 @@ def _execute_with_timeout(con, sql: str, timeout_s: float):
         except Exception:
             pass
         th.join(min(5.0, timeout_s))
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
         raise TimeoutError(f"query exceeded {timeout_s:g}s")
     if "error" in out:
         raise out["error"]
@@ -701,10 +698,7 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
     except Exception as exc:
         return {"tool": "rerun_sql", "ok": False, **_sql_execution_fields(exc)}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
     con = pkg.store.connect(read_only=True)
     t0 = _time.time()
@@ -718,10 +712,7 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
     except Exception as exc:
         return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT * FROM (")}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     duplicate = _duplicate_output_name(names)
     if duplicate is not None:
         return {"tool": "rerun_sql", "ok": False,
@@ -755,27 +746,18 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
     try:
         tables = _warehouse_tables(con)
     except Exception as exc:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
         return {"tool": "rerun_sql", "ok": False,
                 "error": str(exc)[:160]}
     present = tables & set(pkg._SQL_TABLES)
     if not present:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
         return {"tool": "rerun_sql", "ok": False,
                 "error": "warehouse empty"}
     try:
         sql, validated_tables = pkg._validate_readonly_sql(sql, present)
     except ValueError as vexc:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
         return {"tool": "rerun_sql", "ok": False, "error": str(vexc)[:160]}
     t0 = _time.time()
     try:
@@ -784,10 +766,7 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
         return {"tool": "rerun_sql", "ok": False, "error": str(exc)[:160],
                 "sql": sql}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     duplicate = _duplicate_output_name(names)
     if duplicate is not None:
         return {"tool": "rerun_sql", "ok": False,

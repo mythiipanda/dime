@@ -27,8 +27,8 @@ def _norm_player(entity_id: object) -> tuple[str, int | None]:
         for p in _players.get_players():
             if p.get("id") == pid:
                 return str(p.get("full_name") or raw), pid
-    except Exception:
-        pass
+    except ImportError:
+        return raw, pid
     return raw, pid
 
 def _norm_team(entity_id: object) -> tuple[str, int | None]:
@@ -47,8 +47,8 @@ def _norm_team(entity_id: object) -> tuple[str, int | None]:
         for t in _teams.get_teams():
             if t.get("id") == tid:
                 return str(t.get("abbreviation") or raw).upper(), tid
-    except Exception:
-        pass
+    except ImportError:
+        return raw.upper(), tid
     return raw.upper(), tid
 
 def _ensure_table(con: Any) -> None:

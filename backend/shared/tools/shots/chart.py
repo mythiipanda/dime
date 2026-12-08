@@ -34,8 +34,9 @@ def _static_teams() -> list:
             from nba_api.stats.static import teams as _st
             for t in _st.get_teams():
                 _TEAM_STATIC[int(t["id"])] = (str(t["abbreviation"]), str(t["full_name"]))
-        except Exception:
-            pass
+        except ImportError:
+            _TEAM_STATIC["loaded"] = True
+            return []
         _TEAM_STATIC["loaded"] = True
     return [k for k in _TEAM_STATIC if isinstance(k, int)]
 
@@ -282,7 +283,4 @@ def get_shot_chart(
             "meta": meta,
         }
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()

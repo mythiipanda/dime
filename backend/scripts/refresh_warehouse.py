@@ -485,8 +485,8 @@ def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
                 scon.execute(
                     "CREATE TABLE fetch_log AS SELECT * FROM mainwh.fetch_log "
                     "WHERE dataset = 'silver_stints'")
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"stints slice {i}: fetch_log copy unavailable: {exc}")
             scon.execute("DETACH mainwh")
         finally:
             scon.close()

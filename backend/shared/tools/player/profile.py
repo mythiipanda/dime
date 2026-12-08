@@ -157,8 +157,8 @@ def get_player_intel(player_id: str | int, season: str | None = None) -> dict[st
         _note = _pin(int(player_id), season, _rname4(int(player_id), str(player_id)))
         if _note:
             out["inactive_note"] = _note
-    except Exception:
-        pass
+    except Exception as exc:
+        pkg._logger.debug("inactive-note enrichment failed for %s %s: %r", player_id, season, exc)
     return out
 
 
@@ -479,8 +479,8 @@ def get_advanced(player: str | int, season: str | None = None) -> dict[str, Any]
         if res.ok and res.frame.height:
             try:
                 pkg.store.save_frame("silver_advanced", res, "player-advanced")
-            except Exception:
-                pass
+            except Exception as exc:
+                pkg._logger.debug("silver_advanced cache write failed for %s: %r", season, exc)
             rows = [r for r in res.frame.to_dicts() if str(r.get("PLAYER_ID")) == str(player_id)][:1]
     else:
         rows = rows[:1]

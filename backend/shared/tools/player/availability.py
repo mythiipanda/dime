@@ -322,7 +322,4 @@ def get_availability_impact(player: str = "", season: str | None = None,
             out["meta"]["note"] = "player appeared for multiple teams; splits are per team in row order"
         return out
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()

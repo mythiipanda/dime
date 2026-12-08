@@ -44,10 +44,7 @@ def _rows(sql: str, params: list) -> list[dict[str, Any]]:
         except Exception:
             return []
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def raptor_end_year() -> int | None:
     if "silver_raptor_player" not in _tables():
@@ -65,10 +62,7 @@ def _columns(table: str) -> set[str]:
             return {r[1] for r in con.execute(
                 f"PRAGMA table_info({table})").fetchall()}
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
     except Exception:
         return set()
 
@@ -302,10 +296,7 @@ def get_career_arc(player: str = "", player_id: int = 0) -> dict[str, Any]:
         except Exception:
             pass
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
 
     if not ident:
         return {

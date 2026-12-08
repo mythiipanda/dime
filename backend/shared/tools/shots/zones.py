@@ -57,10 +57,7 @@ def _shots_seasons() -> list[str]:
         try:
             rows = con.execute("SELECT DISTINCT _season FROM silver_shots").fetchall()
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
     except Exception:
         return []
     return sorted(r[0] for r in rows if r and r[0])

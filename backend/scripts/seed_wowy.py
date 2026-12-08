@@ -87,8 +87,8 @@ def main(argv=None) -> int:
             if args.force or ts is None or (now - ts).total_seconds() > WEEK_SECONDS:
                 continue
             have.add(entity)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"freshness scan failed for {TABLE}; fetching all pairs: {exc}")
     todo = [(int(p), int(t)) for p, t in pairs if f"wowy:{int(p)}" not in have]
     if args.limit:
         todo = todo[:args.limit]

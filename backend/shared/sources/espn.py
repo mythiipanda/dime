@@ -42,11 +42,10 @@ def _pl(obj: object) -> pl.DataFrame:
         return obj
     try:
         import pandas as pd
-
-        if isinstance(obj, pd.DataFrame):
-            return pl.from_pandas(obj)
-    except Exception:
-        pass
+    except ImportError:
+        return pl.DataFrame()
+    if isinstance(obj, pd.DataFrame):
+        return pl.from_pandas(obj)
     return pl.DataFrame()
 
 def scoreboard(date_yyyymmdd: str, season: str) -> FetchResult:

@@ -1,3 +1,4 @@
+import logging
 import sys
 import threading
 import time as _time
@@ -6,6 +7,8 @@ from datetime import datetime, timezone
 import polars as pl
 
 from ..sources.base import FetchResult
+
+_LOG = logging.getLogger(__name__)
 
 
 def _pkg():
@@ -163,8 +166,8 @@ def _commit_frame_write_inner(
             except Exception:
                 try:
                     con.execute("ROLLBACK")
-                except Exception:
-                    pass
+                except Exception as rollback_exc:
+                    _LOG.warning("rollback failed for %s %s %s: %r", table, season, entity, rollback_exc)
                 raise
     finally:
         con.close()

@@ -57,10 +57,7 @@ def _warehouse_prospect_rows(pkg, year: int) -> list[dict] | None:
     except Exception:
         return None
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 
 @tool(description=('College production stats plus combine measurements for a draft class, sorted by big-board rank when the player is ranked in silver_draft_boards — rows carry BOARD_ORDER from the published big board — with unranked players following by ad-hoc blend (2*PTS + 50*TS + USG), top 30 rows only. ''For mock placement, the full ranked class beyond the 30-row cap, or any custom join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither.'))

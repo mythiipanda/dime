@@ -263,10 +263,7 @@ def _connect(db_path):
             con.execute("SELECT 1")
             return con
         except Exception:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
             _shared_con["con"] = None
     if not db_path:
         return None

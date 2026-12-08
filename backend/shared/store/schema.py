@@ -1,10 +1,14 @@
 import hashlib
+import logging
 import os
 import sys
 import threading
+import weakref
 from pathlib import Path
 
 import duckdb
+
+_LOG = logging.getLogger(__name__)
 
 
 def _pkg():
@@ -112,8 +116,8 @@ def _digest_sidecar_write(path: Path, freshness: tuple, digest: str) -> None:
         tmp = path.parent / (path.name + ".sha256cache.tmp")
         tmp.write_text(payload)
         os.replace(tmp, sidecar)
-    except Exception:
-        pass
+    except Exception as exc:
+        _LOG.debug("warehouse digest sidecar write failed for %s: %r", path, exc)
 
 
 def _warehouse_identity_uncached(path: Path) -> dict[str, str]:
@@ -182,12 +186,7 @@ class WriteConflictError(TimeoutError):
         )
 
 
-_con_path_cache: dict = {}
-try:
-    import weakref as _weakref
-    _con_path_cache = _weakref.WeakKeyDictionary()
-except Exception:
-    pass
+_con_path_cache: dict = weakref.WeakKeyDictionary()
 
 
 def _connection_db_path(con) -> Path | None:
@@ -226,10 +225,7 @@ def _tables_uncached(path: Path) -> tuple[frozenset[str], Path | None]:
         names = frozenset(r[0] for r in con.execute("SHOW TABLES").fetchall())
         return names, _connection_db_path(con)
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 
 def tables(path: Path | str | None = None) -> set[str]:
