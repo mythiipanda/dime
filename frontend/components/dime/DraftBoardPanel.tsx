@@ -169,6 +169,26 @@ function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
   );
 }
 
+const boardScrollerStyles = `
+.draft-board-scroller.draft-board-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.draft-board-scroller.draft-board-scroller::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+}
+.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-corner {
+  background: transparent;
+}
+`;
+
 function nearestScroller(el: HTMLElement): HTMLElement | null {
   let node = el.parentElement;
   while (node) {
@@ -253,6 +273,7 @@ export function DraftBoardPanel({
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const continuation = useScrollContinuation();
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
+  const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
@@ -294,12 +315,32 @@ export function DraftBoardPanel({
         used += height;
         count += 1;
       }
-      setAlignedHeight(Math.round(headerHeight + used + 2));
+      setAlignedHeight(Math.floor(headerHeight + used + 2));
     };
+    const updateRange = () => {
+      const bounds = node.getBoundingClientRect();
+      const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
+      let first = -1;
+      let last = -1;
+      bodyRows.forEach((row, index) => {
+        const rect = row.getBoundingClientRect();
+        if (rect.bottom > bounds.top + 1 && rect.top < bounds.bottom - 1) {
+          if (first === -1) first = index + 1;
+          last = index + 1;
+        }
+      });
+      setVisibleRange(first === -1 ? null : { first, last });
+    };
+    const onScroll = () => updateRange();
     compute();
+    updateRange();
+    node.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", compute);
-    return () => window.removeEventListener("resize", compute);
-  }, [sortedRows, season]);
+    return () => {
+      node.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", compute);
+    };
+  }, [sortedRows, season, alignedHeight]);
 
   function chooseSort(key: DraftSortKey) {
     setSort(current => current.key === key
@@ -365,8 +406,10 @@ export function DraftBoardPanel({
       </div>
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
+      <div className="overflow-hidden rounded-lg border border-line">
       <div className="relative">
-      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="overflow-auto overscroll-y-contain rounded-lg border border-line [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <style>{boardScrollerStyles}</style>
+      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
@@ -427,6 +470,12 @@ export function DraftBoardPanel({
         </table>
       </div>
       <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-11 bg-gradient-to-t from-surface via-surface/70 to-transparent transition-opacity duration-200 ${continuation.edges.down ? "opacity-100" : "opacity-0"}`} />
+      </div>
+      {visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
+        <div className="border-t border-line bg-inset px-3 py-1 text-meta tabular-nums text-ink-3">
+          Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}
+        </div>
+      ) : null}
       </div>
 
       {selectedRows.length > 0 && (
