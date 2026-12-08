@@ -15,7 +15,7 @@ import { fetchProjection, formatMoney, type ProjectionSeason } from "@/lib/plann
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { X } from "lucide-react";
-import { scenarioUnitCount, scenarioUnits, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation, type SimulationStep } from "@/lib/scenario-simulator";
+import { scenarioUnitCount, simulateScenario, thresholdDelta, validScenarioPayload, type ScenarioSimulation, type SimulationStep } from "@/lib/scenario-simulator";
 import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeasons, projectionTruncatedSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -124,37 +124,6 @@ function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemov
     {name}
     <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
   </span>;
-}
-
-const KIND_LABELS: Record<string, string> = { trade_out: "Trade", trade_in: "Trade", signing: "Sign", extend: "Extend", waive: "Waive" };
-
-function SequenceTrack({ moves, unitCount }: { moves: ScenarioMove[]; unitCount: number }) {
-  const units = scenarioUnits(moves);
-  return <div className="grid grid-cols-3 gap-1.5" role="img" aria-label={`Sequence ${unitCount} of 3 transactions`}>
-    {[0, 1, 2].map(index => {
-      const unit = units[index];
-      const isCurrent = index === unitCount && unitCount < 3;
-      const kind = unit ? KIND_LABELS[unit[0].kind] ?? unit[0].kind : null;
-      const name = unit?.[0]?.player?.split(" ").pop() ?? null;
-      const extra = unit && unit.length > 1 ? ` +${unit.length - 1}` : "";
-      const state = unit ? "committed" : isCurrent ? "current" : "open";
-      const cellTone = state === "committed"
-        ? "bg-surface shadow-hairline"
-        : state === "current"
-          ? "bg-surface shadow-hairline ring-1 ring-line-strong"
-          : "bg-inset border border-dashed border-line-strong";
-      const numberTone = state === "committed" ? "text-ink-2" : state === "current" ? "text-accent-ink" : "text-ink-3";
-      const labelTone = state === "committed" ? "text-ink-3" : state === "current" ? "text-accent-ink" : "text-ink-3";
-      const stateLabel = state === "committed" ? kind : state === "current" ? "Building" : "Open";
-      return <div key={index} aria-current={state === "current" ? "step" : undefined} className={`flex min-h-[52px] min-w-0 flex-col justify-center rounded-control px-2.5 py-1.5 ${cellTone}`}>
-        <span className="flex items-baseline gap-1.5">
-          <span className={`shrink-0 text-meta font-bold tabular-nums ${numberTone}`}>{index + 1}</span>
-          <span className={`text-meta font-semibold uppercase tracking-wide ${labelTone}`}>{stateLabel}</span>
-        </span>
-        {unit ? <span className="text-ui font-semibold leading-tight text-ink">{name ?? ""}{extra}</span> : null}
-      </div>;
-    })}
-  </div>;
 }
 
 function moneyText(value: unknown): string {
@@ -654,12 +623,8 @@ export default function ScenarioSimulatorView() {
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
-        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
-        </Panel> : null}
         <Panel title="Build the sequence">
           <div className="space-y-3">
-            <SequenceTrack moves={moves} unitCount={unitCount} />
             <div className="grid grid-cols-2 gap-2">
               <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className="ds-field w-full" value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className="w-full" type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
@@ -703,6 +668,9 @@ export default function ScenarioSimulatorView() {
             </div>
           </div>
         </Panel>
+        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
       </div>
       <div className="min-w-0 space-y-3">
