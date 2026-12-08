@@ -1105,11 +1105,23 @@ export default function CapSheetView({
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
+              </table>
+              <div className="sticky bottom-0 z-20 bg-page">
+              <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
+                <colgroup>
+                  <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
+                  {seasons.map((season) => (
+                    <col
+                      key={season}
+                      className={season === sheet.season ? "bg-inset" : undefined}
+                    />
+                  ))}
+                </colgroup>
+                <tbody>
                   {(["committed", "payroll"] as const).map((row) => (
                     <tr key={row}>
                       <td
-                        className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+                        className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
                       >
                         {row === "payroll"
                           ? "Payroll estimate"
@@ -1145,7 +1157,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`px-2 py-1 text-right align-middle tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+                            className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? "bg-inset" : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
                             title={
                               partial
                                 ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
@@ -1193,7 +1205,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
+                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? "bg-inset" : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
                           >
                             <span className="flex items-baseline justify-end whitespace-nowrap">
                               <span>{moneyMillions(threshold)}</span>
@@ -1204,11 +1216,11 @@ export default function CapSheetView({
                       })}
                     </tr>
                   ))}
-                </tfoot>
+                </tbody>
               </table>
+              </div>
             </div>
             <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
-            <ContinuationFade edge="down" visible={gridContinuation.edges.down} tone="page" />
             </div>
             <div className="mt-1 text-meta leading-4 text-ink-3">
               {seasons.some((season) => {
