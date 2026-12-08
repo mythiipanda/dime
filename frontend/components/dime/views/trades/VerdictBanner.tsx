@@ -61,16 +61,13 @@ function EvaluationBody({
             {constraints}
           </div>
         )}
-        {(disclaimer || salaryDate) && (
-          <span
-            className="min-w-0 flex-1 truncate text-meta leading-snug text-ink-3"
-            title={`${disclaimer ?? ""}${salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}`}
-          >
-            {disclaimer ?? ""}
-            {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
-          </span>
-        )}
       </div>
+      {(disclaimer || salaryDate) && (
+        <div className="text-meta leading-snug text-ink-3">
+          {disclaimer ?? ""}
+          {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
+        </div>
+      )}
       {issues.length > 0 && (
         <div className="space-y-0.5 text-meta leading-snug text-ink-2">
           {issues.map((issue, index) => (
