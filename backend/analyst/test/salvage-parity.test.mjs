@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPiExecution, salvageNarrationSubmission, salvageSubmissionSource, createTerminalOutcomeGate } from "../dist/pi-execution.js";
 import { validateAnswerSubmission } from "../dist/submit-tool.js";
+import { validateSuccessfulTranscriptSubmission } from "../dist/submit-transcript.js";
 
 function assistantTextMessage(text) {
     return { role: "assistant", content: [{ type: "text", text }] };
@@ -38,6 +39,62 @@ test("narration salvage validates the payload and carries the recovery disclosur
     assert.ok(salvaged, "payload recovered");
     assert.ok(salvaged.blocks[0].text.includes("42 points"));
     assert.ok(salvaged.host_notes?.some(note => note.includes("submission recovered from a narrated submit_answer payload")), JSON.stringify(salvaged.host_notes));
+});
+
+function successfulSubmitTranscriptEntry(id, payload, resultText = "Answer submitted with 1 block(s).") {
+    return [
+        { role: "assistant", content: [{ type: "toolCall", id, name: "submit_answer", arguments: payload }] },
+        { role: "toolResult", toolCallId: id, toolName: "submit_answer", content: [{ type: "text", text: resultText }], isError: false }
+    ];
+}
+
+test("transcript recovery pairs successful submit results with their call payloads and skips meta-only resubmissions", () => {
+    const { validate } = validatorReturning();
+    const substantive = { blocks: [{ text: "SUBSTANTIVE synthetic verified answer carrying the actual fixture conclusion for the reader." }] };
+    const meta = { blocks: [{ text: "The answer was already submitted successfully in the previous turn. The analysis covered: fixture conclusions and rotation context." }] };
+    const messages = [
+        ...successfulSubmitTranscriptEntry("submit-old", substantive),
+        ...successfulSubmitTranscriptEntry("submit-meta", meta)
+    ];
+    const recovered = validateSuccessfulTranscriptSubmission(messages, validate);
+    assert.ok(recovered);
+    assert.match(recovered.blocks[0].text, /^SUBSTANTIVE/);
+    assert.ok(recovered.host_notes?.some(note => note.includes("successful submit_answer call")), JSON.stringify(recovered.host_notes));
+});
+
+test("a successful transcript submission outranks a codemode draft during salvage selection", () => {
+    const substantive = {
+        blocks: [{
+            text: "SUBSTANTIVE: Golden State held opponents to 42 points in the audited fixture window by switching the pick-and-roll."
+        }]
+    };
+    const draftText = "DRAFT: this long codemode draft discusses a different synthetic rotation in enough detail to qualify as draft salvage, but it was never submitted through submit_answer and therefore cannot outrank the accepted submission.";
+    const picked = salvageSubmissionSource(
+        { draft: { blocks: [{ text: draftText }, { text: `${draftText} Second part.` }] } },
+        successfulSubmitTranscriptEntry("submit-canonical", substantive),
+        input => validateAnswerSubmission(input, () => undefined, [])
+    );
+    assert.ok(picked);
+    assert.equal(picked.drafted, false);
+    assert.match(picked.submission.blocks[0].text, /^SUBSTANTIVE/);
+});
+
+test("transcript recovery never treats rejected, errored, or mismatched submit results as successful", () => {
+    const { validate } = validatorReturning();
+    const payload = { blocks: [{ text: "SUBSTANTIVE synthetic verified answer carrying the actual fixture conclusion for the reader." }] };
+    for (const messages of [
+        successfulSubmitTranscriptEntry("submit-rejected", payload, "Not submitted — the honesty audit still finds unacknowledged gaps"),
+        [{ role: "assistant", content: [{ type: "toolCall", id: "submit-open", name: "submit_answer", arguments: payload }] }],
+        [
+            { role: "assistant", content: [{ type: "toolCall", id: "submit-open", name: "submit_answer", arguments: payload }] },
+            { role: "toolResult", toolCallId: "different-call", toolName: "submit_answer", content: [{ type: "text", text: "Answer submitted with 1 block(s)." }], isError: false }
+        ],
+        [
+            { role: "assistant", content: [{ type: "toolCall", id: "submit-error", name: "submit_answer", arguments: payload }] },
+            { role: "toolResult", toolCallId: "submit-error", toolName: "submit_answer", content: [{ type: "text", text: "Answer submitted with 1 block(s)." }], isError: true }
+        ]
+    ])
+        assert.equal(validateSuccessfulTranscriptSubmission(messages, validate), undefined);
 });
 
 test("narration salvage tries the newest payload first", () => {
@@ -123,9 +180,9 @@ function assistantMessage(text = "", stopReason = "stop", errorMessage) {
     };
 }
 
-function validContext(cwd) {
+function validContext(cwd, question) {
     return {
-        q: "Rank the synthetic pool",
+        q: question ?? "Rank the synthetic pool",
         history: [],
         model: { provider: "fixture", model: "fixture", apiKey: "synthetic" },
         sources: [],
@@ -141,7 +198,7 @@ function makeSqlBridge() {
         name: "sql_exec",
         async execute(callId, args) {
             const ref = `sql_${callId}`;
-            const payload = { ok: true, rows: [{ pts: 42 }], row_count: 1 };
+            const payload = { ok: true, rows: [{ team: "GSW", pts: 42 }], row_count: 1 };
             const structuredContent = { ref, tool: "sql_exec", result: payload, isError: false };
             results.set(ref, {
                 ref,
@@ -198,7 +255,7 @@ async function runScenario(behavior, options = {}) {
             bridgeCloseTimeoutMs: 10
         });
         const events = [];
-        for await (const event of execution.stream(validContext(root), options.signal))
+        for await (const event of execution.stream(validContext(root, options.question), options.signal))
             events.push(event);
         return events;
     }
@@ -271,6 +328,91 @@ test("second submission replaces the first and exactly one answer event carries 
     assert.equal(answers.length, 1, "exactly one answer event regardless of resubmission count");
     assert.ok(answers[0].text.includes("SECOND"), `the resubmission wins: ${answers[0].text}`);
     assert.ok(!answers[0].text.includes("FIRST"), "the superseded submission never emits");
+});
+
+test("d345 reproduction: terminal output keeps the successful substantive submission over later meta-submission narration", async () => {
+    const meta = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages, rotation-player switching anchors, and the remaining defensive gaps.";
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select team, pts from fixture" });
+            const submit = options.tools.find(tool => tool.name === "submit_answer");
+            await submit.execute("submit-canonical", {
+                blocks: [{
+                    text: "Golden State held opponents to 42 points in the audited fixture window by switching the pick-and-roll with its rotation wings.",
+                    anchors: [{ ref: "sql_evidence-1", row: 0, columns: ["pts"] }]
+                }],
+                artifacts: [{
+                    kind: "table",
+                    title: "Canonical switching board",
+                    columns: [{ key: "team", label: "Team" }, { key: "scheme", label: "Scheme" }, { key: "pts", label: "Points", numeric: true }],
+                    rows: [["GSW", "switch", 42]]
+                }]
+            });
+            await submit.execute("submit-meta-narration", { blocks: [{ text: meta }] });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: meta }],
+                stopReason: "stop"
+            });
+        }
+    }, { question: "How did GSW defend the pick-and-roll in the audited fixture window?" });
+    const answers = events.filter(event => event.type === "answer");
+    assert.equal(answers.length, 1, JSON.stringify(events));
+    assert.match(answers[0].text, /42 points/);
+    assert.doesNotMatch(answers[0].text, /already submitted|analysis covered/i);
+    assert.equal(answers[0].submission?.artifacts?.[0]?.title, "Canonical switching board");
+});
+
+test("d345 transcript salvage: a prior successful submit_call beats later meta-narration even when live acceptance state is absent", async () => {
+    const meta = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages, rotation-player switching anchors, and the remaining defensive gaps.";
+    const payload = {
+        blocks: [{
+            text: "Golden State held opponents to 42 points in the audited fixture window by switching the pick-and-roll with its rotation wings.",
+            anchors: [{ ref: "sql_evidence-1", row: 0, columns: ["pts"] }]
+        }],
+        artifacts: [{
+            kind: "table",
+            title: "Canonical switching board",
+            columns: [{ key: "team", label: "Team" }, { key: "scheme", label: "Scheme" }, { key: "pts", label: "Points", numeric: true }],
+            rows: [["GSW", "switch", 42]]
+        }]
+    };
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select team, pts from fixture" });
+            session.messages.push({
+                role: "toolResult",
+                content: [{ type: "text", text: '{"rows":[{"team":"GSW","pts":42}]}' }]
+            });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "toolCall", id: "submit-success-1", name: "submit_answer", arguments: payload }],
+                stopReason: "toolUse"
+            });
+            session.messages.push({
+                role: "toolResult",
+                toolCallId: "submit-success-1",
+                toolName: "submit_answer",
+                content: [{ type: "text", text: "Answer submitted with 1 block(s)." }],
+                isError: false
+            });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: meta }],
+                stopReason: "error",
+                errorMessage: "provider stream died after the submission"
+            });
+        }
+    }, { question: "How did GSW defend the pick-and-roll in the audited fixture window?" });
+    const answer = events.find(event => event.type === "answer");
+    assert.ok(answer, JSON.stringify(events));
+    assert.equal(answer.path, "narration_salvage");
+    assert.match(answer.text, /42 points/);
+    assert.doesNotMatch(answer.text, /already submitted|analysis covered/i);
+    assert.equal(answer.submission?.artifacts?.[0]?.title, "Canonical switching board");
+    assert.ok(answer.submission?.host_notes?.some(note => note.includes("successful submit_answer call")), JSON.stringify(answer.submission?.host_notes));
 });
 
 test("normal end-of-turn path validates narrated payloads identically to the error path", async () => {
