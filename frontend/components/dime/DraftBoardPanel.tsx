@@ -10,7 +10,7 @@ import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
 import PinButton from "./PinButton";
-import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
+import { useScrollContinuation } from "./scroll-continuation";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -294,9 +294,7 @@ export function DraftBoardPanel({
         used += height;
         count += 1;
       }
-      const nextRowHeight = (bodyRows[count] ?? bodyRows[0]).getBoundingClientRect().height;
-      const peek = count < bodyRows.length ? nextRowHeight * 0.45 : 0;
-      setAlignedHeight(Math.round(headerHeight + used + peek + 2));
+      setAlignedHeight(Math.round(headerHeight + used + 2));
     };
     compute();
     window.addEventListener("resize", compute);
@@ -428,7 +426,7 @@ export function DraftBoardPanel({
           </tbody>
         </table>
       </div>
-      <ContinuationFade edge="down" visible={continuation.edges.down} tone="surface" />
+      <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 h-11 bg-gradient-to-t from-surface via-surface/70 to-transparent transition-opacity duration-200 ${continuation.edges.down ? "opacity-100" : "opacity-0"}`} />
       </div>
 
       {selectedRows.length > 0 && (
