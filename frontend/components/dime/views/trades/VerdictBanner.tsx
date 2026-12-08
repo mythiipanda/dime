@@ -37,6 +37,12 @@ function verdictClass(legal: boolean | null) {
   return legal ? `${base} text-green` : `${base} text-red`;
 }
 
+function splitDisclaimer(text: string): { lead: string; rest: string } {
+  const boundary = text.indexOf(". ");
+  if (boundary < 0) return { lead: text, rest: "" };
+  return { lead: text.slice(0, boundary + 1), rest: text.slice(boundary + 2) };
+}
+
 function EvaluationBody({
   verdict,
   legal,
@@ -52,6 +58,7 @@ function EvaluationBody({
   disclaimer?: string;
   salaryDate?: string;
 }) {
+  const parts = disclaimer ? splitDisclaimer(disclaimer) : null;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -61,11 +68,22 @@ function EvaluationBody({
             {constraints}
           </div>
         )}
+        {salaryDate && (
+          <div className="ml-auto text-meta text-ink-3">
+            salaries as of {salaryDate.slice(0, 10)}
+          </div>
+        )}
       </div>
-      {(disclaimer || salaryDate) && (
-        <div className="text-meta leading-snug text-ink-3">
-          {disclaimer ?? ""}
-          {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
+      {parts && (
+        <div className="flex flex-col gap-0.5">
+          <div className="text-meta font-semibold leading-snug text-ink-2">
+            {parts.lead}
+          </div>
+          {parts.rest && (
+            <div className="text-meta leading-snug text-ink-3">
+              {parts.rest}
+            </div>
+          )}
         </div>
       )}
       {issues.length > 0 && (
