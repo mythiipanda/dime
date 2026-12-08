@@ -56,6 +56,9 @@ export {
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
 import { composeCapSheetSubmission, createCapSheetFastPath } from "./fastpath.js";
+import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
+export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
+export type { TerminalOutcome } from "./pi-terminal.js";
 
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -68,7 +71,6 @@ const ABORT_GRACE_MS = 10_000;
 const HARD_KILL_GRACE_MS = 5_000;
 const ABANDON_SENTINEL = Symbol("abandon-sentinel");
 const TRACE_RESULT_PREVIEW_CHARS = 4096;
-
 type TracedResult = Pick<Extract<AnalystEvent, { type: "tool_result" }>, "result" | "result_sha256" | "result_bytes" | "result_truncated">;
 
 function tracedResult(payload: unknown): TracedResult {
@@ -342,6 +344,8 @@ function persistStoreSnapshot(dir: string, snapshot: Record<string, unknown>): v
 
 export function createRunLifecycle() {
     const counts = { tool_calls: 0, provider_retries: 0, provider_retry_failures: 0 };
+    const terminalCounts = { terminal_events: 0, duplicate_terminal_events: 0 };
+    let terminalOutcome: TerminalOutcome | undefined;
     return {
         observe(event: AnalystEvent) {
             if (event.type === "tool_call") {
@@ -353,8 +357,20 @@ export function createRunLifecycle() {
                 && (event as { name?: string }).name === "provider_retry"
                 && (event as { status?: string }).status === "fail")
                 counts.provider_retry_failures += 1;
+            const outcome = terminalEventOutcome(event);
+            if (outcome) {
+                terminalCounts.terminal_events += 1;
+                if (terminalOutcome)
+                    terminalCounts.duplicate_terminal_events += 1;
+                else
+                    terminalOutcome = outcome;
+            }
         },
         counts,
+        terminalCounts,
+        get terminalOutcome() {
+            return terminalOutcome;
+        },
     };
 }
 
@@ -632,6 +648,8 @@ export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<
 }
 
 export function canonicalArgsKey(value: unknown): string {
+    if (typeof value === "string")
+        return JSON.stringify(value.trim().replace(/\s+/g, " "));
     if (value === null || typeof value !== "object")
         return JSON.stringify(value) ?? "null";
     if (Array.isArray(value))
@@ -690,6 +708,7 @@ export type AnalystEvent = {
     text: string;
     submission?: AnswerSubmission;
     reasoning?: string;
+    path?: string;
 } | {
     type: "suggestions";
     items: string[];
@@ -702,6 +721,8 @@ export type AnalystEvent = {
     type: "failure";
     kind: string;
     message: string;
+} | {
+    type: "client_abort";
 } | {
     type: "usage";
     input: number;
@@ -756,6 +777,8 @@ type AnalystDeps = {
     budgetNudgeDelayMs?: number;
     retryTimeBudgetMs?: number;
     silenceWatchdogMs?: number;
+    bridgeCloseTimeoutMs?: number;
+    createSession?: typeof createAnalystSession;
 };
 
 const PRIOR_SUBMISSION_ITEM_LIMIT = 24;
@@ -1448,6 +1471,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
     const connectTools = deps.connectTools ?? acquirePythonTools;
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
+    const createSession = deps.createSession ?? createAnalystSession;
     return {
         async *stream(input: unknown, signal?: AbortSignal): AsyncGenerator<AnalystEvent> {
             const controller = new AbortController();
@@ -1456,7 +1480,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let finished = false;
             const traceSink = input && typeof input === "object" ? (input as { traceSink?: unknown }).traceSink : undefined;
             const planLedger = createPlanLedger();
+            const terminalGate = createTerminalOutcomeGate();
             const emit = (event: AnalystEvent) => {
+                if (event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok")
+                    auditLeniencyAcceptance = true;
+                if (!terminalGate.accept(event))
+                    return;
+                if (event.type === "closed")
+                    recordTerminalRunClosed();
                 if (event.type === "source")
                     recordLedgerEvidence(planLedger, event.record.ref);
                 if (typeof traceSink === "function") {
@@ -1478,7 +1509,19 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 } catch { }
             };
             let acceptedSubmission: AnswerSubmission | undefined;
+            let acceptedAnswerPath = "submit";
             let lastRejectedSubmission: AnswerSubmission | undefined;
+            const rejectedAuditContentKeys = new Set<string>();
+            const rejectedAuditTextKeys = new Set<string>();
+            let auditLeniencyAcceptance = false;
+            const isRejectedAuditContent = (submission: AnswerSubmission) => rejectedAuditContentKeys.has(submissionAuditContentKey(submission));
+            const isRejectedAuditText = (text: string) => rejectedAuditTextKeys.has(normalizeAuditText(text));
+            const markRejectedAuditContent = (submission: AnswerSubmission, fatal: boolean) => {
+                if (!fatal)
+                    return;
+                rejectedAuditContentKeys.add(submissionAuditContentKey(submission));
+                rejectedAuditTextKeys.add(normalizeAuditText(submission.blocks.map(block => block.text).join("\n\n")));
+            };
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
             let compiledNotebookDelivered = false;
@@ -1516,14 +1559,36 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 answerEmitted = true;
                 acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
-                hostLog("answer", { path: "funnel", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
-                emit({ type: "answer", text: canonicalText, submission: acceptedSubmission });
+                hostLog("answer", { path: acceptedAnswerPath, chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
+                emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, path: acceptedAnswerPath });
             };
-            const onAbort = () => { emitAcceptedAnswer(); controller.abort(); };
+            let pendingAbortFailureKind = "host_abort";
+            let pendingAbortFailureMessage = "The host stopped this run before it finished.";
+            const emitAbortedTerminal = (terminalFallback = false) => {
+                if (terminalGate.outcome)
+                    return;
+                if (signal?.aborted) {
+                    hostLog("client_abort", { ms: Date.now() - runStartedAt, ...(terminalFallback ? { terminal_fallback: true } : {}) });
+                    emit({ type: "client_abort" });
+                    return;
+                }
+                hostLog("failure", { kind: pendingAbortFailureKind, ms: Date.now() - runStartedAt, ...(terminalFallback ? { terminal_fallback: true } : {}) });
+                emit({ type: "failure", kind: pendingAbortFailureKind, message: pendingAbortFailureMessage });
+            };
+            const onAbort = () => {
+                emitAcceptedAnswer();
+                emitAbortedTerminal();
+                controller.abort();
+            };
             signal?.addEventListener("abort", onAbort, { once: true });
             let abandoned = false;
             const abandon = new Promise<void>(resolve => controller.signal.addEventListener("abort", () => setTimeout(resolve, abortGraceMs).unref(), { once: true }));
-            void abandon.then(() => { abandoned = true; events.push(ABANDON_SENTINEL); wake?.(); });
+            void abandon.then(() => {
+                abandoned = true;
+                emitAbortedTerminal(true);
+                events.push(ABANDON_SENTINEL);
+                wake?.();
+            });
             if (signal?.aborted)
                 controller.abort();
             async function run() {
@@ -1555,9 +1620,33 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
-                    if (!bridgeClosePromise && bridge)
-                        bridgeClosePromise = bridge.close().catch(() => undefined);
+                    if (!bridgeClosePromise && bridge) {
+                        const closingBridge = bridge;
+                        bridgeClosePromise = closeBridgeProcess({
+                            close: () => closingBridge.close(),
+                            pid: bridgePid ?? closingBridge.pid,
+                            timeoutMs: deps.bridgeCloseTimeoutMs,
+                        });
+                    }
                     return bridgeClosePromise;
+                };
+                const adoptSalvageSubmission = (submission: AnswerSubmission, path: string): boolean => {
+                    if (isRejectedAuditContent(submission)) {
+                        hostLog("rejected_salvage_blocked", { path });
+                        emit({ type: "trace", trace: "rejected_salvage_blocked", input: { path } });
+                        return false;
+                    }
+                    acceptedSubmission = withSalvageAudit(submission);
+                    acceptedAnswerPath = path;
+                    return true;
+                };
+                const adoptNonfatalRejectedSubmission = (fallbackText: string): boolean => {
+                    if (acceptedSubmission || !lastRejectedSubmission || isRejectedAuditContent(lastRejectedSubmission))
+                        return false;
+                    const rejectedText = lastRejectedSubmission.blocks.map(b => b.text).join("\n\n");
+                    if (rejectedText.length < Math.max(40, fallbackText.length * 1.5))
+                        return false;
+                    return adoptSalvageSubmission(withCompiledLink(lastRejectedSubmission), "rejected_deterministic_composition");
                 };
                 let kind = "configuration";
                 const capSheetFastPath = createCapSheetFastPath();
@@ -1569,8 +1658,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 let compositionDirective: ReturnType<typeof setTimeout> | undefined;
                 let narrationSalvage: ReturnType<typeof setTimeout> | undefined;
                 let silenceWatchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
-                let emittedFromNarration = false;
-                let narrationSubmissionRef: unknown;
                 const startedAt = Date.now();
                 const cancel = () => { void session?.abort(); };
                 controller.signal.addEventListener("abort", cancel, { once: true });
@@ -1727,20 +1814,13 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
                             tracker.submitted = true;
-                            const rejected = lastRejectedSubmission;
-                            if (rejected) {
-                                const acceptedText = submission.blocks.map(block => block.text).join("\n\n").trim().length;
-                                const rejectedText = rejected.blocks.map(block => block.text).join("\n\n").trim().length;
-                                const acceptedArtifacts = submission.artifacts?.length ?? 0;
-                                const rejectedArtifacts = rejected.artifacts?.length ?? 0;
-                                if (rejectedArtifacts > acceptedArtifacts && rejectedText > acceptedText) {
-                                    submission = {
-                                        ...rejected,
-                                        host_notes: [...(rejected.host_notes ?? []), "restored the richer audit-rejected draft: the accepted submission was strictly smaller in both prose and artifacts"]
-                                    };
-                                }
+                            if (isRejectedAuditContent(submission) || (auditLeniencyAcceptance && rejectedAuditContentKeys.size > 0)) {
+                                hostLog("rejected_leniency_blocked", { path: "submit", mutated: !isRejectedAuditContent(submission) });
+                                emit({ type: "trace", trace: "rejected_leniency_blocked", input: { path: "submit" } });
+                                return;
                             }
                             acceptedSubmission = submission;
+                            acceptedAnswerPath = "submit";
                             if (submission.artifacts && submission.artifacts.length > 0)
                                 emit({ type: "custom_data", artifacts: submission.artifacts });
                             if (submission.followups && submission.followups.length > 0)
@@ -1748,7 +1828,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         },
 createSubmissionPreAudit({
                             state: auditState,
-                            recordSubmitAttempt: () => compositionGate.recordSubmitAttempt(),
+                            recordSubmitAttempt: () => { auditLeniencyAcceptance = false; compositionGate.recordSubmitAttempt(); },
                             emit,
                             start,
                             contextSources: () => [...(start.sources ?? []), ...connected.results.values()],
@@ -1760,6 +1840,7 @@ createSubmissionPreAudit({
                             connectedResultCount: () => connected.results.size,
                             startedAt,
                             setLastRejected: (rejected) => { lastRejectedSubmission = rejected; },
+                            markFatalRejected: (rejected) => markRejectedAuditContent(rejected, true),
                             fastPathFacts: () => capSheetFastPath.facts(),
                         })
                     );
@@ -1768,7 +1849,7 @@ createSubmissionPreAudit({
                         start.q,
                         () => ledgerProgressSummary(planLedger)
                     );
-                    session = await createAnalystSession({
+                    session = await createSession({
                         cwd: start.cwd, agentDir: start.agentDir, model, modelRuntime: runtime,
                         tools: [
                             ...wrapBridgeTools(bridge.tools, connected.results, (event: Parameters<typeof emit>[0]) => {
@@ -1852,6 +1933,8 @@ createSubmissionPreAudit({
                             timestamp: Date.now()
                         });
                     }, deps.retryTimeBudgetMs, (burnedMs: number) => {
+                        pendingAbortFailureKind = "provider_retry_storm";
+                        pendingAbortFailureMessage = "Provider retry backoff consumed the run's hard time ceiling.";
                         emit({ type: "tool_call", name: "retry_hard_ceiling", args: { burned_ms: burnedMs } });
                         emit({ type: "tool_result", name: "retry_hard_ceiling", status: "ok" });
                         controller.abort();
@@ -1905,6 +1988,8 @@ createSubmissionPreAudit({
                     silenceWatchdog = createSilenceWatchdog(() => {
                         if (runSettled || controller.signal.aborted)
                             return;
+                        pendingAbortFailureKind = "silence_watchdog";
+                        pendingAbortFailureMessage = "The model stopped producing events and the run was stopped.";
                         emit({ type: "tool_call", name: "silence_watchdog" });
                         emit({ type: "tool_result", name: "silence_watchdog", status: "ok" });
                         controller.abort();
@@ -2099,12 +2184,9 @@ createSubmissionPreAudit({
                                     ...(resolved.dropped ? { omitted: [...(salvaged.omitted ?? []), `${resolved.dropped} draft artifact(s) could not be resolved against this run's sources and were dropped`] } : {})
                                 };
                             }
-                            acceptedSubmission = withSalvageAudit(salvaged);
-                            if (!salvagePick.drafted) {
-                                emittedFromNarration = true;
-                                narrationSubmissionRef = salvaged;
+                            if (adoptSalvageSubmission(salvaged, salvagePick.drafted ? "draft_salvage" : "narration_salvage")) {
+                                emitAcceptedAnswer();
                             }
-                            emitAcceptedAnswer();
                         }, salvageAtMs);
                         narrationSalvage.unref();
                     }
@@ -2233,11 +2315,8 @@ createSubmissionPreAudit({
                         break;
                     }
                     const replayReasoning = reasoning ? { reasoning } : {};
-                    if (!acceptedSubmission && lastRejectedSubmission) {
-                        const rejectedText = lastRejectedSubmission.blocks.map(block => block.text).join("\n\n");
-                        if (rejectedText.trim().length > text.trim().length * 1.5)
-                            acceptedSubmission = lastRejectedSubmission;
-                    }
+                    if (!acceptedSubmission)
+                        adoptNonfatalRejectedSubmission(text);
                     if (!acceptedSubmission && session) {
                         const validateSalvaged = (input: unknown): AnswerSubmission | undefined => {
                             try {
@@ -2249,18 +2328,23 @@ createSubmissionPreAudit({
                                 return undefined;
                             }
                         };
-                        const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd))
-                            ?? (session.messages.some(message => message.role === "toolResult") ? salvageNarrationSubmission(session.messages, validateSalvaged) : undefined);
+                        const snapshot = mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd);
+                        const drafted = salvageDraftSubmission(snapshot);
                         if (drafted)
-                            acceptedSubmission = withSalvageAudit(drafted);
+                            adoptSalvageSubmission(drafted, "draft_salvage");
+                        if (!acceptedSubmission && session.messages.some(message => message.role === "toolResult")) {
+                            const narrated = salvageNarrationSubmission(session.messages, validateSalvaged);
+                            if (narrated)
+                                adoptSalvageSubmission(narrated, "narration_salvage");
+                        }
                     }
                     if (acceptedSubmission) {
                         if (!answerEmitted) {
                             acceptedSubmission = withCompiledLink(acceptedSubmission);
                             const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
-                            hostLog("answer", { path: "accepted", chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
-                            emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, ...replayReasoning });
+                            hostLog("answer", { path: acceptedAnswerPath, chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
                             answerEmitted = true;
+                            emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, path: acceptedAnswerPath, ...replayReasoning });
                         }
                     } else {
                         const strippedFallback = stripMachineryNarrationText(text);
@@ -2269,65 +2353,60 @@ createSubmissionPreAudit({
                         if (!text.trim())
                             throw new Error("Model returned no answer");
                         text = strippedFallback;
+                        if (isRejectedAuditText(text))
+                            throw new Error("Audit-rejected content cannot be emitted");
                         const zeroEvidence = dataToolCalls === 0
                             && (start.sources?.length ?? 0) === 0
                             && connected.results.size === 0
                             && isDataAsk(start.q);
+                        answerEmitted = true;
                         if (zeroEvidence) {
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
-                            answerEmitted = true;
-                            emit({ type: "answer", text, submission: withCompiledLink({ blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), ...replayReasoning });
+                            emit({ type: "answer", text, submission: withCompiledLink({ blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), path: "zero_evidence_fallback", ...replayReasoning });
                         } else {
-                            emit({ type: "answer", text, ...replayReasoning });
+                            emit({ type: "answer", text, path: "fallback_text", ...replayReasoning });
                         }
                     }
                 }
                 catch (error) {
                     emitAcceptedAnswer();
-                    if (!answerEmitted && !acceptedSubmission && lastRejectedSubmission) {
-                        acceptedSubmission = lastRejectedSubmission;
+                    if (!answerEmitted && !acceptedSubmission && session)
+                        adoptNonfatalRejectedSubmission("");
+                    if (!answerEmitted && acceptedSubmission)
                         emitAcceptedAnswer();
-                    }
                     if (!answerEmitted && !acceptedSubmission && session) {
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
-                        if (drafted) {
-                            acceptedSubmission = withSalvageAudit(drafted);
+                        if (drafted && adoptSalvageSubmission(drafted, "draft_salvage"))
                             emitAcceptedAnswer();
-                        }
                     }
                     if (!answerEmitted && !acceptedSubmission && session) {
                         const fastFacts = capSheetFastPath.facts();
-                        if (fastFacts) {
-                            acceptedSubmission = withSalvageAudit(composeCapSheetSubmission(fastFacts));
+                        if (fastFacts && adoptSalvageSubmission(composeCapSheetSubmission(fastFacts), "cap_fastpath"))
                             emitAcceptedAnswer();
-                        }
                     }
                     if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
                         const narrated = salvageNarrationSubmission(session.messages);
-                        if (narrated) {
-                            acceptedSubmission = withSalvageAudit(narrated);
-                            emittedFromNarration = true;
-                            narrationSubmissionRef = narrated;
+                        if (narrated && adoptSalvageSubmission(narrated, "narration_salvage"))
                             emitAcceptedAnswer();
-                        }
                     }
-                    if (emittedFromNarration && acceptedSubmission === narrationSubmissionRef && session) {
-                        const upgrade = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
-                        if (upgrade && upgrade.blocks.map(block => block.text).join("\n\n") !== acceptedSubmission?.blocks.map(block => block.text).join("\n\n")) {
-                            acceptedSubmission = withSalvageAudit(upgrade);
-                            emittedFromNarration = false;
-                            emit({ type: "answer", text: upgrade.blocks.map(block => block.text).join("\n\n"), submission: withCompiledLink(upgrade) });
+                    if (!terminalGate.outcome) {
+                        if (signal?.aborted) {
+                            hostLog("client_abort", { ms: Date.now() - runStartedAt });
+                            emit({ type: "client_abort" });
                         }
-                    }
-                    if (!answerEmitted && !controller.signal.aborted) {
-                        const failureKind = classifyFailureKind(kind, error, session, providerErrorEvidence);
-                        const rawErrorText = error instanceof Error ? error.message : String(error ?? "");
-                        const failureError = failureKind === "quota" && !isRateLimitEvidence(rawErrorText)
-                            ? new Error("the model provider's rate limit or quota was exhausted mid-run")
-                            : error;
-                        hostLog("failure", { kind: failureKind, ms: Date.now() - runStartedAt });
-                        emit({ type: "failure", kind: failureKind, message: safeFailureMessage(failureKind, failureError, modelApiKey) });
+                        else if (controller.signal.aborted) {
+                            emitAbortedTerminal();
+                        }
+                        else {
+                            const failureKind = classifyFailureKind(kind, error, session, providerErrorEvidence);
+                            const rawErrorText = error instanceof Error ? error.message : String(error ?? "");
+                            const failureError = failureKind === "quota" && !isRateLimitEvidence(rawErrorText)
+                                ? new Error("the model provider's rate limit or quota was exhausted mid-run")
+                                : error;
+                            hostLog("failure", { kind: failureKind, ms: Date.now() - runStartedAt });
+                            emit({ type: "failure", kind: failureKind, message: safeFailureMessage(failureKind, failureError, modelApiKey) });
+                        }
                     }
                 }
                 finally {
@@ -2341,6 +2420,19 @@ createSubmissionPreAudit({
                     if (narrationSalvage)
                         clearTimeout(narrationSalvage);
                     silenceWatchdog?.cancel();
+                    emitAcceptedAnswer();
+                    if (!terminalGate.outcome) {
+                        if (controller.signal.aborted)
+                            emitAbortedTerminal(true);
+                        else if (signal?.aborted) {
+                            hostLog("client_abort", { ms: Date.now() - runStartedAt, terminal_fallback: true });
+                            emit({ type: "client_abort" });
+                        }
+                        else {
+                            hostLog("failure", { kind: "incomplete_run", ms: Date.now() - runStartedAt, terminal_fallback: true });
+                            emit({ type: "failure", kind: "incomplete_run", message: "The run closed before producing a terminal answer or failure." });
+                        }
+                    }
                     try {
                         if (session && bridgeCwd)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));
@@ -2380,7 +2472,9 @@ createSubmissionPreAudit({
                 signal?.removeEventListener("abort", onAbort);
                 hostLog("run_end", {
                     ms: Date.now() - runStartedAt,
-                    outcome: answerEmitted ? "answer" : abandoned ? "abandoned" : "ended",
+                    outcome: terminalGate.outcome ?? "missing",
+                    terminal_metrics: terminalOutcomeMetrics(),
+                    ...lifecycle.terminalCounts,
                     ...lifecycle.counts,
                 });
             }
