@@ -147,6 +147,11 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const [trackRef, trackWidth] = useElementWidth<HTMLDivElement>();
   const markerShare = trackWidth > 0 ? (16 / trackWidth) * 100 : 5;
   const nearCoincident = spanWidth < markerShare + 0.2;
+  const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
+  const leaderColor = awayLead ? awayColor : homeLead ? homeColor : null;
+  const delta = Math.abs(r.away - r.home);
+  const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
+  const deltaText = leaderAbbr && delta >= 0.05 ? `${leaderAbbr} by ${deltaValue}${r.deltaUnit === "pp" ? " pp" : ""}` : "even";
 
   const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
     <span
@@ -174,10 +179,16 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[160px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center leading-tight">
         <div className="whitespace-nowrap text-ui text-ink-2">{r.label}</div>
-        {r.scaleUnit !== "%" && <div className="text-meta text-ink-3">{r.scaleUnit}</div>}
+        <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-1.5 whitespace-nowrap text-meta leading-tight text-ink-3">
+          <span>{r.scaleUnit !== "%" ? r.scaleUnit : ""}</span>
+          <span className="flex items-center gap-1.5">
+            {leaderColor && <span aria-hidden className="inline-block size-1.5 rounded-full" style={{ backgroundColor: leaderColor }} />}
+            <span className="font-bold tabular-nums text-ink-2">{deltaText}</span>
+          </span>
+        </div>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
@@ -193,8 +204,8 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink-2"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-2"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leaderColor ?? "var(--ink-2)" }}
                 />
               )}
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
@@ -220,14 +231,9 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
 
 function FormStrip({ form }: { form: ("W" | "L")[] }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-x-1.5 text-meta font-bold leading-5" role="img" aria-label={`Last ${form.length}: ${form.join(" ")}`}>
       {form.map((r, i) => (
-        <span
-          key={i}
-          className={`flex size-5 items-center justify-center rounded-[5px] text-meta font-bold ${
-            r === "W" ? "bg-green-tint text-green" : "bg-red-tint text-red"
-          }`}
-        >
+        <span key={i} aria-hidden className={`inline-block w-3 text-center ${r === "W" ? "text-green" : "text-red"}`}>
           {r}
         </span>
       ))}
