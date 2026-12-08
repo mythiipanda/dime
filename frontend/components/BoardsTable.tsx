@@ -9,7 +9,7 @@ import { columnPercentiles, metricPresentation, type Board, type BoardCell, type
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 
 function BestMarker() {
-  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-sm bg-accent" />;
+  return <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 rounded-none bg-accent" />;
 }
 
 function PlayerHeadshot({ id }: { id: number }) {
