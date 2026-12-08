@@ -182,7 +182,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div aria-hidden className="mt-0.5 flex justify-between text-meta font-medium leading-none tabular-nums text-ink-3">
+            <div aria-hidden className="mt-0.5 flex justify-between text-meta font-medium leading-none tabular-nums text-ink-2">
               <span>{stripZero(r.fmt(r.domain[0]))}</span>
               <span>{stripZero(r.fmt(r.domain[1]))}</span>
             </div>
@@ -197,8 +197,23 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
+  const sideTag = (abbr: string, color: string | null, side: "left" | "right") => (
+    <span className={`flex w-12 shrink-0 items-center gap-1 whitespace-nowrap text-meta font-bold leading-none text-ink ${side === "left" ? "justify-end" : "justify-start"}`}>
+      {side === "right" && <span aria-hidden className="inline-block size-[7px] rounded-full" style={{ backgroundColor: color ?? undefined }} />}
+      {abbr}
+      {side === "left" && <span aria-hidden className="inline-block size-[7px] rounded-full" style={{ backgroundColor: color ?? undefined }} />}
+    </span>
+  );
   return (
     <div>
+      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 pb-1 sm:grid-cols-[128px_minmax(0,1fr)]">
+        <span className="hidden sm:block" />
+        <div className="flex items-center gap-2 pl-0">
+          {sideTag(aName, awayColor, "left")}
+          <span className="min-w-0 flex-1" />
+          {sideTag(bName, homeColor, "right")}
+        </div>
+      </div>
       {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
     </div>
   );
