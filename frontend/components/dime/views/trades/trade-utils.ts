@@ -21,5 +21,3 @@ export const quietActionButton =
   `h-7 rounded-full px-2 text-meta font-medium text-ink-3 hover:bg-hover hover:text-ink ${tapFeedback}`;
 export const primaryActionButton =
   `h-7 rounded-full bg-accent px-3 text-meta font-bold text-page shadow-hairline hover:opacity-90 disabled:opacity-40 ${tapFeedback}`;
-export const outlineActionButton =
-  `h-7 rounded-full border border-line bg-surface px-3 text-meta font-medium text-ink-2 shadow-hairline hover:bg-hover hover:text-ink ${tapFeedback}`;
