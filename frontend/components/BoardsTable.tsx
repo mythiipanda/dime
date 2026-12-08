@@ -42,8 +42,8 @@ function BoardValue({ cell, metric, column, player, best = false }: { cell: Boar
   };
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-8 min-h-8 justify-end pl-2 pr-0 tabular-nums" + (best && cell.value != null ? " gap-1.5 font-bold! text-ink" : " font-semibold!")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
-      {best && cell.value != null && <BestMarker />}{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-8 min-h-8 justify-end pl-2 pr-0 tabular-nums" + (best && cell.value != null ? " font-bold! text-ink" : " font-semibold!")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
+      <span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-3.5 shrink-0 items-center justify-center">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
       <div className="flex items-center gap-2 text-ui font-bold"><Database width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
@@ -132,7 +132,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const label = metric?.label || presentation?.label || column.metric_id;
         return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
           <p className="text-meta text-ink-3">{label}</p>
-          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center gap-1.5 text-ui tabular-nums text-ink" + (isBest ? " font-bold" : " font-medium")}>{isBest && <BestMarker />}{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
+          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums text-ink" + (isBest ? " font-bold" : " font-medium")}><span aria-hidden={isBest ? undefined : true} className="flex w-3.5 shrink-0 items-center">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
         </div>;
       })}
     </div>
