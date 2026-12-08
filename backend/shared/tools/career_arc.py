@@ -3,21 +3,13 @@ from typing import Any
 
 from .. import store
 from ..contracts import player_name_key_sql as _player_name_key_sql
-
-CURRENT_SEASON = "2026-27"
-CURRENT_END_YEAR = 2027
+from ..season_grammar import current_calendar_season, season_end_year, season_label
 
 def to_label(end_year: int) -> str:
-    y = int(end_year)
-    return f"{y - 1}-{str(y)[-2:]}"
+    return season_label(int(end_year) - 1)
 
 def to_end_year(season: object) -> int | None:
-    s = str(season or "").strip()
-    if len(s) == 4 and s.isdigit():
-        return int(s)
-    if len(s) == 7 and s[:4].isdigit() and s[4] == "-" and s[5:].isdigit():
-        return 2000 + int(s[5:])
-    return None
+    return season_end_year(season)
 
 def _tables() -> set[str]:
     try:
@@ -132,7 +124,8 @@ def _current_season_info() -> tuple[str, int]:
             ey = to_end_year(s)
             if ey:
                 return s, ey
-    return CURRENT_SEASON, CURRENT_END_YEAR
+    season = current_calendar_season()
+    return season, season_end_year(season) or int(season[:4]) + 1
 
 def current_row(pid: int) -> dict[str, Any] | None:
     if "silver_leaders_pts" not in _tables():

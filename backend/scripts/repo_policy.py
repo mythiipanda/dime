@@ -1,4 +1,6 @@
+import ast
 import math
+import posixpath
 import re
 import subprocess
 import sys
@@ -32,6 +34,103 @@ PLACEHOLDER_HINTS = ("...", "example", "your", "xxx", "<", "placeholder", "chang
 ENTROPY_GATED_TOKENS = {"openai-style-key"}
 
 V2_REFERENCE = re.compile(r"backend[./\\]v2\b")
+
+
+PY_DYNAMIC_IMPORT = re.compile(
+    r"(?:importlib\.import_module|__import__)\s*\(\s*[\"']([^\"']+)"
+)
+
+TS_IMPORT_SPEC = re.compile(
+    r"(?:\bimport\s+(?:type\s+)?(?:[^\"']*?\s+from\s+)?"
+    r"|\bexport\s+(?:type\s+)?[^\"']*?\s+from\s+"
+    r"|\bimport\s*\(\s*|\brequire\s*\(\s*)[\"']([^\"']+)[\"']"
+)
+
+
+def _python_import_parts(name, node):
+    module = node.module or ""
+    if node.level == 0:
+        return module.split(".") if module else []
+    base = posixpath.dirname(name).split("/")
+    ascend = node.level - 1
+    if ascend > len(base):
+        return module.split(".") if module else []
+    parts = base[:len(base) - ascend]
+    return parts + (module.split(".") if module else [])
+
+
+def _analyst_module(parts):
+    return parts[:1] == ["analyst"] or parts[:2] == ["backend", "analyst"]
+
+
+def python_boundary_violations(name, text):
+    if not name.startswith("backend/shared/"):
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    violations = []
+    for node in ast.walk(tree):
+        modules = []
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            parts = _python_import_parts(name, node)
+            if node.module:
+                base = ".".join(parts)
+                modules = [base]
+                if base == "backend":
+                    modules.extend(f"backend.{alias.name}" for alias in node.names)
+            else:
+                modules = [".".join(parts + [alias.name]) for alias in node.names]
+        for module in modules:
+            if _analyst_module(module.split(".")):
+                violations.append(
+                    f"line {node.lineno}: shared layer imports analyst host code ({module}); "
+                    "move shared logic into backend/shared or call it from the analyst layer")
+    for match in PY_DYNAMIC_IMPORT.finditer(text):
+        module = match.group(1)
+        if _analyst_module(module.split(".")):
+            violations.append(
+                f"shared layer dynamically imports analyst host code ({module}); "
+                "move shared logic into backend/shared or call it from the analyst layer")
+    return violations
+
+
+def _typescript_import_target(name, specifier):
+    if specifier.startswith("backend/") or specifier.startswith("frontend/"):
+        return specifier
+    if specifier.startswith("@backend/"):
+        return "backend/" + specifier[len("@backend/"):]
+    if not specifier.startswith("."):
+        return ""
+    return posixpath.normpath(posixpath.join(posixpath.dirname(name), specifier))
+
+
+def typescript_boundary_violations(name, text):
+    violations = []
+    for match in TS_IMPORT_SPEC.finditer(text):
+        specifier = match.group(1)
+        target = _typescript_import_target(name, specifier)
+        if not target:
+            continue
+        if name.startswith("frontend/") and target.startswith("backend/"):
+            violations.append(
+                f"imports backend internals ({specifier}); keep the frontend on its public API contract")
+        elif name.startswith("backend/shared/") and target.startswith("backend/analyst/"):
+            violations.append(
+                f"shared layer imports analyst host code ({specifier}); move shared logic downward")
+    return violations
+
+
+def import_boundary_violations(name, text):
+    suffix = Path(name).suffix.lower()
+    if suffix in (".py", ".pyi"):
+        return python_boundary_violations(name, text)
+    if suffix in (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"):
+        return typescript_boundary_violations(name, text)
+    return []
 
 IMPORT_SPELLING = re.compile(r"(?:from|import)\s+backend\.(?:shared|analyst|scripts)\b")
 IMPORT_SPELLING_BASELINE = {
@@ -99,6 +198,14 @@ SELF_TEST_CASES = (
     ("spelling-canonical-shared", "import-spelling", "from shared.tools.league import x\n", 0),
     ("spelling-canonical-analyst", "import-spelling", "from analyst.tools import x\n", 0),
     ("spelling-nonimport-text", "import-spelling", 'path = "backend/shared/tools"\n', 0),
+    ("boundary-python-shared-to-analyst", "import-boundary",
+     ("backend/shared/tools/example.py", "from analyst.host import runtime\n"), 1),
+    ("boundary-python-shared-canonical", "import-boundary",
+     ("backend/shared/tools/example.py", "from shared.tools.league import x\n"), 0),
+    ("boundary-frontend-relative-backend", "import-boundary",
+     ("frontend/components/example.tsx", 'import host from "../../backend/analyst/host.js"\n'), 1),
+    ("boundary-frontend-public-ui", "import-boundary",
+     ("frontend/components/example.tsx", 'import { Button } from "./ui/button"\n'), 0),
 )
 
 
@@ -216,6 +323,9 @@ def detect(kind, subject):
         return v2_path_violations(subject)
     if kind == "import-spelling":
         return import_spelling_violations(subject)
+    if kind == "import-boundary":
+        name, text = subject
+        return len(import_boundary_violations(name, text))
     return v2_reference_violations(subject)
 
 
@@ -263,6 +373,9 @@ def scan():
                 violations.setdefault(name, []).append(
                     f"losing backend.* import spelling(s) ({spellings}, baseline allows {allowed}); "
                     "use the canonical shared./analyst. spelling")
+        if suffix in SOURCE_SUFFIXES:
+            for reason in import_boundary_violations(name, text):
+                violations.setdefault(name, []).append(f"architectural import boundary: {reason}")
         if path.name == "package.json":
             deps = pi_dependency_violations(text)
             if deps:
@@ -295,7 +408,7 @@ def main(argv):
     if violations:
         print(f"FAIL  {len(violations)} file(s) violate repo policy")
         return 1
-    print("PASS  no committed secrets, pi-* internals untouched, no backend/v2 resurrection")
+    print("PASS  no committed secrets, pi-* internals untouched, no backend/v2 resurrection or import-boundary violations")
     return 0
 
 

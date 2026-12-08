@@ -1,3 +1,5 @@
+import { parseUserSeason } from "./season-grammar.js";
+
 const TEAM_ABBREV_TO_ID: Record<string, number> = {
     atl: 1610612737, bos: 1610612738, bkn: 1610612751, cha: 1610612766,
     chi: 1610612741, cle: 1610612739, dal: 1610612742, den: 1610612743,
@@ -19,10 +21,13 @@ function isSeasonKey(key: string): boolean {
 
 function normalizeSeasonArgValue(value: number | string): string | number {
     const text = typeof value === "number" && Number.isInteger(value) ? String(value) : typeof value === "string" ? value.trim() : null;
-    if (text && /^\d{4}(-\d{4})?$/.test(text)) {
-        const start = text.slice(0, 4);
-        return `${start}-${String(Number(start) + 1).slice(2)}`;
-    }
+    if (!text)
+        return value;
+    const parsed = parseUserSeason(text);
+    if (parsed.status === "label" && parsed.value)
+        return parsed.value;
+    if (parsed.status === "bare_year" && parsed.value)
+        return `${parsed.value}-${String(Number(parsed.value) + 1).slice(2)}`;
     return value;
 }
 

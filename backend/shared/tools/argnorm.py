@@ -2,6 +2,7 @@ import re
 from typing import Any
 
 from .league._helpers import _warehouse_tables
+from shared.season_grammar import parse_user_season
 from shared.tools._core import (
     _LEAGUE_SCOPE_TOKENS, _PLAYER_ROWS, _historical_team_note,
     _suggest_teams, coerce_player_id, coerce_team_id,
@@ -26,9 +27,6 @@ _FIELD_KINDS = {
     "game_date": "date", "date": "date", "start": "date", "end": "date",
     "start_date": "date_iso", "end_date": "date_iso", "since": "date_iso",
 }
-
-_SEP = r"[-–—/_.\s]"
-
 
 class ArgMiss(ValueError):
 
@@ -66,39 +64,13 @@ def _split_list(value: object) -> list[str] | None:
 
 
 def canonical_season(value: object) -> str | None:
-    text = str(value or "").strip()
-    if not text:
-        return None
-    low = text.lower()
-    for prefix in ("the ", "season ", "nba "):
-        if low.startswith(prefix):
-            text = text[len(prefix):].strip()
-            low = text.lower()
-            break
-    if low.endswith(" season"):
-        text = text[:-7].strip()
-    m = re.fullmatch(r"(\d{4})" + _SEP + r"?(\d{2,4})", text)
-    if m:
-        start = int(m.group(1))
-        end_raw = m.group(2)
-        end = int(end_raw) % 100
-        if len(end_raw) == 4 and end_raw[:2] not in ("19", "20"):
-            return None
-        if len(end_raw) == 4:
-            end = int(end_raw[2:])
-        if end == (start + 1) % 100:
-            return f"{start}-{end:02d}"
+    parsed = parse_user_season(value)
+    if parsed.status in ("label", "bare_year"):
+        return parsed.value
+    if parsed.status == "range" and parsed.start is not None:
         raise ArgMiss("season", "season", value,
-                      candidates=_range_split(start, end_raw),
+                      candidates=_range_split(parsed.start, parsed.end_raw),
                       hint=_coverage_hint())
-    m = re.fullmatch(r"(\d{2})" + _SEP + r"(\d{2})", text)
-    if m:
-        start = 2000 + int(m.group(1))
-        end = int(m.group(2))
-        if end == (start + 1) % 100:
-            return f"{start}-{end:02d}"
-    if re.fullmatch(r"\d{4}", text):
-        return text
     return None
 
 
