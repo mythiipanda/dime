@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
-import { columnFullLabel, columnLabel, fmtCell, isIdColumn, isNumericType } from "./format";
+import { columnDecimalPrecision, columnFullLabel, columnLabel, fmtCell, isIdColumn, isNumericType } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
 export type WarehouseRow = Record<string, unknown>;
@@ -43,11 +43,11 @@ function TeamCell({ value }: { value: string }) {
   </span>;
 }
 
-function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: SampleShape): number {
+function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: SampleShape, precision: number | null): number {
   let cellLength = 0;
   rows.forEach(row => {
     const value = row[column.name];
-    if (value != null) cellLength = Math.max(cellLength, fmtCell(value).length);
+    if (value != null) cellLength = Math.max(cellLength, fmtCell(value, precision).length);
   });
   const metaLength = (column.unit ?? "").length;
   const contentLength = Math.max(columnLabel(column).length * 7.4, Math.min(cellLength, 24) * 7.1, metaLength * 6.4);
@@ -58,9 +58,9 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
   return width;
 }
 
-function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape, availableWidth: number): Map<string, number> {
+function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape, availableWidth: number, precisionByColumn: Map<string, number | null>): Map<string, number> {
   if (availableWidth < 100) return new Map();
-  const needs = columns.map(column => columnNeed(column, rows, shape));
+  const needs = columns.map(column => columnNeed(column, rows, shape, precisionByColumn.get(column.name) ?? null));
   const totalNeed = needs.reduce((sum, need) => sum + need, 0);
   const available = Math.max(320, availableWidth - 4);
   if (totalNeed >= available) {
@@ -81,20 +81,20 @@ function widthStyle(width: number | undefined): React.CSSProperties | undefined 
   return width ? { width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` } : undefined;
 }
 
-function expandedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape): Map<string, number> {
+function expandedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape, precisionByColumn: Map<string, number | null>): Map<string, number> {
   return new Map(columns.map((column, index) => {
-    const need = columnNeed(column, rows, shape);
+    const need = columnNeed(column, rows, shape, precisionByColumn.get(column.name) ?? null);
     const minimum = index === 0 ? 176 : 84;
     return [column.name, Math.min(280, Math.max(minimum, need))];
   }));
 }
 
-function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, shape: SampleShape, numeric: boolean): React.ReactNode {
+function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
   if (!numeric && shape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) return <TeamCell value={raw} />;
   if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <PlayerCell id={shape.playerIdCol ? row[shape.playerIdCol] : null} name={raw} />;
-  if (numeric && typeof raw === "number") return <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw)}</span>;
+  if (numeric && typeof raw === "number") return <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw, isIdColumn(column.name) ? null : precision)}</span>;
   return fmtCell(raw);
 }
 
@@ -105,7 +105,8 @@ function columnMetaText(column: WarehouseColumn): string {
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown }) {
   const forcedOverflow = fitted && width > 0 && width < columns.length * 72;
   const useFitted = fitted && !forcedOverflow;
-  const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, shape, width) : expandedWidths(columns, rows, shape), [columns, rows, shape, useFitted, width]);
+  const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null])), [columns, rows]);
+  const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, shape, width, precisionByColumn) : expandedWidths(columns, rows, shape, precisionByColumn), [columns, rows, shape, useFitted, width, precisionByColumn]);
   const tableColumns = useMemo(() => columnHelper.columns(columns.map(column => columnHelper.accessor(row => row[column.name], {
     id: column.name,
     header: columnLabel(column),
@@ -137,7 +138,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
-          <span className="relative">{cellContent(raw, column, row.original, shape, numeric)}</span>
+          <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precisionByColumn.get(column.name) ?? null)}</span>
         </td>;
       })}</tr>)}</tbody>
     </table>
