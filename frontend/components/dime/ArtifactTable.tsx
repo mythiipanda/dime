@@ -10,6 +10,27 @@ import { StatusPill } from "@/components/ds/StatusPill";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
+const TEAM_NAME_TO_ABBR: Record<string, string> = {
+  "atlanta hawks": "ATL", "boston celtics": "BOS", "brooklyn nets": "BKN",
+  "charlotte hornets": "CHA", "chicago bulls": "CHI", "cleveland cavaliers": "CLE",
+  "dallas mavericks": "DAL", "denver nuggets": "DEN", "detroit pistons": "DET",
+  "golden state warriors": "GSW", "houston rockets": "HOU", "indiana pacers": "IND",
+  "la clippers": "LAC", "los angeles clippers": "LAC", "los angeles lakers": "LAL",
+  "memphis grizzlies": "MEM", "miami heat": "MIA", "milwaukee bucks": "MIL",
+  "minnesota timberwolves": "MIN", "new orleans pelicans": "NOP", "new york knicks": "NYK",
+  "oklahoma city thunder": "OKC", "orlando magic": "ORL", "philadelphia 76ers": "PHI",
+  "phoenix suns": "PHX", "portland trail blazers": "POR", "sacramento kings": "SAC",
+  "san antonio spurs": "SAS", "toronto raptors": "TOR", "utah jazz": "UTA",
+  "washington wizards": "WAS",
+};
+
+function teamIdentityColor(text: string): string | null {
+  const direct = teamColor(text);
+  if (direct) return direct;
+  const abbr = TEAM_NAME_TO_ABBR[text.trim().toLowerCase()];
+  return abbr ? teamColor(abbr) : null;
+}
+
 function statusTone(text: string): "good" | "bad" | "neutral" | null {
   const t = text.trim().toLowerCase();
   if (/^(yes|legal|allowed|true|valid|approved|pass|passed|compliant|ok)$/.test(t)) return "good";
@@ -234,7 +255,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       );
     }
     if (key === "team" || key === "team_abbr" || label === "team") {
-      const color = teamColor(text);
+      const color = teamIdentityColor(text);
       return (
         <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>
           <span className="inline-flex items-center gap-1.5">
