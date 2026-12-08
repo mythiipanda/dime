@@ -13,7 +13,6 @@ import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl } from "@/lib/team-colors";
-import { ScrollRegion } from "@/components/ds/ScrollRegion";
 import { TeamDot } from "../TeamDot";
 
 type ArcSeason = {
@@ -116,10 +115,6 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
   );
 }
 
-
-function FadeScrollRegion({ label, className, fade, children }: { label: string; className?: string; fade?: "down" | "both"; children: React.ReactNode }) {
-  return <ScrollRegion label={label} className={className} fade={fade}>{children}</ScrollRegion>;
-}
 
 const FRACTION_STAT = /efficiency|rate|true shooting/i;
 
@@ -599,7 +594,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
-            <FadeScrollRegion label={`${player} career season table`} fade="both" className="mt-1.5 max-h-[calc(26px_+_26px_*_8)] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <div role="region" aria-label={`${player} career season table`} tabIndex={0} className="mt-1.5 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
@@ -645,7 +640,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   ))}
                 </tbody>
               </table>
-            </FadeScrollRegion>
+            </div>
             {(() => {
               const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
               const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
