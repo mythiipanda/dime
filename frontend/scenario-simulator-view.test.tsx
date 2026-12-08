@@ -202,7 +202,8 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     assert.equal((host.textContent?.match(/Payroll/g) ?? []).length, 1);
-    assert.equal(host.querySelectorAll("table tbody tr").length, 6);
+    assert.equal(host.querySelectorAll("table tbody tr").length, 2);
+    assert.equal(host.querySelectorAll("table thead th").length, 7);
     assert.match(host.textContent!, /2026-27/);
     assert.match(host.textContent!, /official lines/);
     assert.match(host.textContent!, /projected lines/);
@@ -315,7 +316,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
   }
 });
 
-test("scenario simulator collapses uncovered projection seasons out of the matrix into a compact strip", async () => {
+test("scenario simulator keeps uncovered projection seasons as full rows with collapsed line math", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -372,16 +373,17 @@ test("scenario simulator collapses uncovered projection seasons out of the matri
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
-    assert.ok(headers.some(text => text.includes("2026-27")));
-    assert.ok(headers.some(text => text.includes("2027-28")));
-    assert.ok(!headers.some(text => text.includes("2028-29")));
-    assert.ok(!headers.some(text => text.includes("2029-30")));
-    assert.ok(headers.some(text => text.includes("official lines") || text.includes("projected lines")));
-    assert.equal(host.querySelectorAll("table tbody tr").length, 6);
+    assert.ok(headers.includes("Payroll"));
+    assert.ok(headers.includes("Luxury tax line"));
+    assert.ok(headers.includes("Roster slots"));
+    assert.equal(host.querySelectorAll("table tbody tr").length, 4);
+    const rowHeaders = [...host.querySelectorAll("table tbody th")].map(cell => cell.textContent ?? "");
+    assert.ok(rowHeaders.some(text => text.includes("2026-27") && text.includes("official lines")));
+    assert.ok(rowHeaders.some(text => text.includes("2027-28") && text.includes("projected lines")));
+    assert.ok(rowHeaders.some(text => text.includes("2028-29")));
+    assert.ok(rowHeaders.some(text => text.includes("2029-30")));
     const region = host.querySelector("[aria-label='Multi-year projection']")!;
-    assert.match(region.textContent!, /Lines not projected/);
-    assert.match(region.textContent!, /2028-29/);
-    assert.match(region.textContent!, /2029-30/);
+    assert.equal((region.textContent!.match(/Lines not projected/g) ?? []).length, 2);
     assert.match(host.textContent!, /\$200\.0M/);
     assert.match(host.textContent!, /\$195\.0M/);
     const bodyText = host.querySelector("table tbody")!.textContent!;
