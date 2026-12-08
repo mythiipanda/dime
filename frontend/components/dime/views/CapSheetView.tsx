@@ -848,7 +848,7 @@ export default function CapSheetView({
               {moves.length === 0 && saveState && (
                 <p className="mt-2 text-meta text-ink-2">{saveState}</p>
               )}
-              <div className="mt-2 flex flex-wrap items-end gap-x-8 gap-y-3">
+              <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-3">
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -880,6 +880,8 @@ export default function CapSheetView({
                   </dl>
                 );
               })()}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-meta">
               {moves.length === 0 &&
                 (state ? (
                   (() => {
@@ -888,7 +890,7 @@ export default function CapSheetView({
                       Boolean(sheet.meta.salary_basis) ||
                       payrollPartial(yearTotals(sheet.season));
                     return (
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-0.5 text-meta">
+                      <>
                         <span className="flex items-center gap-1.5">
                           <span className="text-ink-2">Tax</span>
                           <StatusPill tone={state.over_tax ? "red" : "neutral"}>
@@ -901,14 +903,13 @@ export default function CapSheetView({
                             final CBA legality determination.
                           </span>
                         )}
-                      </div>
+                      </>
                     );
                   })()
                 ) : (
                   <DataState
                     tone="absent"
                     label="Apron state unavailable."
-                    className="pb-0.5"
                   />
                 ))}
               </div>
