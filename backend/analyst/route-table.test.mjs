@@ -10,9 +10,39 @@ const source = readFileSync(new URL("./http.ts", import.meta.url), "utf8");
 
 function declaredRoutes(text) {
   const out = [];
-  const re = /route\("(GET|POST|PATCH|DELETE|PUT)",\s*(\/(?:\\\/|\\\\|[^/\\\n])+\/)\s*,/g;
-  let m;
-  while ((m = re.exec(text))) out.push({ method: m[1], patternSource: m[2].slice(1, -1) });
+  const re = /\broute\(/g;
+  let match;
+  while ((match = re.exec(text))) {
+    let index = match.index + match[0].length;
+    while (/\s/.test(text[index] ?? "")) index += 1;
+    const quote = text[index];
+    if (quote !== '"' && quote !== "'") continue;
+    let end = index + 1;
+    while (end < text.length && text[end] !== quote) {
+      if (text[end] === "\\") end += 1;
+      end += 1;
+    }
+    const method = text.slice(index + 1, end);
+    index = end + 1;
+    while (/\s/.test(text[index] ?? "")) index += 1;
+    if (text[index] !== ",") continue;
+    index += 1;
+    while (/\s/.test(text[index] ?? "")) index += 1;
+    if (text[index] !== "/") continue;
+    end = index + 1;
+    let escaped = false;
+    let characterClass = false;
+    while (end < text.length) {
+      const char = text[end];
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === "[") characterClass = true;
+      else if (char === "]") characterClass = false;
+      else if (char === "/" && !characterClass) break;
+      end += 1;
+    }
+    if (end < text.length) out.push({ method, patternSource: text.slice(index + 1, end) });
+  }
   return out;
 }
 
@@ -39,7 +69,7 @@ function fixture() {
 
 test("every route declared in http.ts resolves at boot, not only after another handler runs", async () => {
   const declared = declaredRoutes(source);
-  assert.ok(declared.length >= 40, `expected at least 40 route declarations in http.ts, found ${declared.length}`);
+  assert.ok(declared.length >= 65, `expected at least 65 route declarations in http.ts, found ${declared.length}`);
   const probes = declared.map(({ method, patternSource }) => ({ method, patternSource, path: probePath(patternSource) }));
   for (const docPath of ["/openapi.json", "/docs", "/redoc", "/docs/oauth2-redirect"]) probes.push({ method: "GET", patternSource: "docs-assets-loop", path: docPath });
   const failures = [];
@@ -51,6 +81,7 @@ test("every route declared in http.ts resolves at boot, not only after another h
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
       let status;
+      let bodyText = "";
       try {
         const response = await fetch(url + probe.path, {
           method: probe.method,
@@ -59,13 +90,14 @@ test("every route declared in http.ts resolves at boot, not only after another h
           signal: controller.signal,
         });
         status = response.status;
-        await response.body?.cancel().catch(() => {});
+        bodyText = await response.text();
       } catch (error) {
         status = error.name === "AbortError" ? "timeout" : String(error);
       } finally {
         clearTimeout(timer);
       }
-      if (status === 404 || status === 405 || status === "timeout") failures.push(`${probe.method} ${probe.path} -> ${status} (pattern ${probe.patternSource})`);
+      const routeMissing = status === 404 && bodyText.includes('"Not Found"');
+      if (status === 405 || status === "timeout" || routeMissing) failures.push(`${probe.method} ${probe.path} -> ${status} (pattern ${probe.patternSource})`);
     } finally {
       server.close();
       rmSync(root, { recursive: true, force: true });
