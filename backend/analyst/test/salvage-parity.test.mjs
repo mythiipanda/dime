@@ -219,7 +219,7 @@ test("error path validates and adopts a clean narrated payload with disclosure",
             });
             session.messages.push({
                 role: "assistant",
-                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer stands at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
+                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer ranks the pool leader at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
                 stopReason: "error",
                 errorMessage: "provider exploded"
             });
@@ -284,7 +284,7 @@ test("normal end-of-turn path validates narrated payloads identically to the err
             });
             session.messages.push({
                 role: "assistant",
-                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer stands at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
+                content: [{ type: "text", text: `\`\`\`json\n{"blocks": [{"text": "The synthetic fixture answer ranks the pool leader at 42 points across the audited window with a comfortable margin.", "anchors": []}]}\n\`\`\`` }],
                 stopReason: "stop"
             });
         }
