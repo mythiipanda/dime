@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: actions/setup-node@v4
         with:
           node-version: 22.19.0
@@ -79,3 +82,15 @@ jobs:
         run: python backend/scripts/artifact_catalog_parity.py
       - name: Prove the artifact catalog scanner still detects drift
         run: python backend/scripts/artifact_catalog_parity.py --self-test
+      - name: Install the python lint and typing toolchain
+        run: |
+          python -m pip install -q uv
+          uv pip install --system -q -r backend/requirements.txt -r backend/requirements-test.txt
+      - name: Enforce the repo-wide ruff lint ratchet
+        run: python backend/scripts/python_lint_gate.py
+      - name: Prove the ruff lint ratchet still detects violations
+        run: python backend/scripts/python_lint_gate.py --self-test
+      - name: Enforce mypy strict on the cap and signing money path
+        run: python backend/scripts/python_typing_gate.py
+      - name: Prove the typing ratchet still detects violations
+        run: python backend/scripts/python_typing_gate.py --self-test
