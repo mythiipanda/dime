@@ -380,11 +380,13 @@ export function DraftBoardPanel({
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
-                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" trackClassName="bg-inset/70" labelPosition="hidden" />
-                            <span className="tabular-nums text-ink">{value}</span>
+                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" labelPosition="hidden" />
+                            <span className="w-8 text-right tabular-nums font-semibold text-ink">{value}</span>
                           </span>
                         ) : showMissingStats ? (
                           <span className="whitespace-nowrap text-ink-3">Stats missing</span>
+                        ) : column.numeric ? (
+                          <span className="tabular-nums text-ink">{value}</span>
                         ) : value}
                       </EvidenceTd>
                     );
