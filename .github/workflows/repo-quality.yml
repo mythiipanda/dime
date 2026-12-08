@@ -44,3 +44,7 @@ jobs:
         run: python backend/scripts/api_contract_parity.py
       - name: Prove the API parity scanner still parses routes
         run: python backend/scripts/api_contract_parity.py --self-test
+      - name: Enforce dependency lockfile hermeticity
+        run: python backend/scripts/dependency_hermeticity.py
+      - name: Prove the dependency hermeticity scanner still detects drift
+        run: python backend/scripts/dependency_hermeticity.py --self-test

@@ -118,6 +118,9 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
         working-directory: frontend
+      - name: Validate the frontend npm lockfile
+        run: npm ci --ignore-scripts --dry-run
+        working-directory: frontend
       - name: Typecheck the frontend
         run: npm run typecheck
         working-directory: frontend
@@ -150,6 +153,9 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-
       - name: Install backend and analyst dependencies
         run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & wait
+      - name: Validate the analyst production npm lockfile
+        run: npm ci --ignore-scripts --dry-run
+        working-directory: backend/analyst
       - name: Run the analyst suites
         run: npm test
         working-directory: backend/analyst
