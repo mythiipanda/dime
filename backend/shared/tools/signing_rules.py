@@ -1,6 +1,6 @@
 from datetime import date as _date
 from fractions import Fraction
-from typing import Any
+from typing import Any, cast
 
 from ..sources.cba_article_vii import (
     BAE_CAP_RATE,
@@ -17,6 +17,7 @@ from .cap_rules import (
     hard_cap_consequences,
 )
 from .signing_contract_rules import (
+    _strict_integer,
     SIGNING_INPUT_KEYS,
     enrich_free_agent_context,
     evaluate_annual_salary_shape,
@@ -149,16 +150,6 @@ _EAPS_RELEASE_URLS = {
 }
 
 
-def _strict_integer(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    return None
-
-
 def _positive_fraction(value: Any) -> Fraction | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -205,8 +196,8 @@ def scaled_exception_rules(lines: dict[str, Any], season: str = "2026-27",
             rule["amount_basis"] = override_basis
         else:
             amount = _scaled_whole_dollars(
-                int(base["amount"]), cap_amount, int(CAP["cap"]), "floor")
-            rule["amount"] = amount if amount is not None else int(base["amount"])
+                int(cast(int, base["amount"])), cap_amount, int(CAP["cap"]), "floor")
+            rule["amount"] = amount if amount is not None else int(cast(int, base["amount"]))
             rule["amount_basis"] = FALLBACK_EXCEPTION_AMOUNT_BASIS
         scaled[mechanism] = rule
     return scaled
@@ -415,7 +406,10 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     missing: list[str] = []
     amount = move["amount"]
     move["unresolved_dependencies"] = []
-    term_limit = {"bird": 5, "sign_and_trade": 4}.get(move.get("mechanism"), 4)
+    mechanism_key = move.get("mechanism")
+    if not isinstance(mechanism_key, str):
+        mechanism_key = ""
+    term_limit = {"bird": 5, "sign_and_trade": 4}.get(mechanism_key, 4)
     if move["years"] > term_limit:
         checks["term"] = "failed"
         failures.append(
@@ -1034,6 +1028,7 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
     reimbursement = minimum_reimbursement_fields(move, minimum_salary, season, lines)
     move["minimum_reimbursement"] = reimbursement
     move["team_salary_hit"] = int(reimbursement["cap_hit"])
+    state_seed: Any
     if exception_state is not None:
         state_seed = exception_state
     elif isinstance(raw, dict) and "exception_state" in raw:

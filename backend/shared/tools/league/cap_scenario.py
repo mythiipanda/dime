@@ -17,35 +17,34 @@ from .cap_sheet import (
 )
 from .cba_cap import (
     SalaryColumnError,
-    _allowed_incoming,
-    _apron_state,
-    _hard_cap_consequences,
     _locate_player_team,
     _match_trade_players,
-    _matching_election,
-    _operative_match_rule,
     _payroll,
-    _payroll_proxy_meta,
     _payroll_source,
     _salary_date,
-    _used_expanded_matching,
 )
 from ..cap_rules import (
+    allowed_incoming as _allowed_incoming,
     apron_state as _apron_state_for_lines,
     cba_restrictions as _scenario_restrictions,
+    hard_cap_consequences as _hard_cap_consequences,
+    matching_election as _matching_election,
+    operative_match_rule as _operative_match_rule,
     parse_league_evaluation_date as _parse_evaluation_date,
+    payroll_proxy_meta as _payroll_proxy_meta,
     roster_issues as _roster_issues,
     scenario_trace,
     transition_matching_state as _transition_matching_state,
     transition_tpe_active as _transition_tpe_active,
+    used_expanded_matching as _used_expanded_matching,
 )
+from ..signing_contract_rules import initial_exception_state
 from ..signing_rules import (
     SIGNING_MECHANISMS,
     SIGNING_PROXY_DISCLOSURE,
     SIGNING_VALIDATION_VERSION,
     WAREHOUSE_EXCEPTION_AMOUNT_BASIS,
     consume_signing_exception,
-    initial_exception_state,
     validate_signing,
 )
 from .._core import coerce_team_id, team_error_message
@@ -356,9 +355,9 @@ def get_cap_scenario(team: str = "", signings: str = "",
                 "error": "no moves given - pass signings, in_players, "
                          "trade_out_players or waive_players"}
     evaluation_day, evaluation_error = _parse_evaluation_date(evaluation_date)
-    if evaluation_error:
+    if evaluation_error or evaluation_day is None:
         return {"tool": "get_cap_scenario", "ok": False,
-                "error": evaluation_error}
+                "error": evaluation_error or "evaluation_date must be YYYY-MM-DD"}
     if stretch and not waive_players:
         return {"tool": "get_cap_scenario", "ok": False,
                 "error": "stretch requires waive_players"}

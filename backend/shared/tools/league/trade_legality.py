@@ -6,39 +6,27 @@ from fractions import Fraction
 from itertools import combinations
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.tools import tool
 
 from ...contracts import canonical_team_abbr
 from ..cap_rules import (
-    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET,
-    matching_election as _matching_election,
-    parse_league_evaluation_date as _parse_evaluation_date,
-    payroll_proxy_meta as _payroll_proxy_meta,
-    transition_matching_state as _transition_matching_state,
-    transition_tpe_active as _transition_tpe_active,
+    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET, allowed_incoming as _allowed_incoming,
+    apron_state as _apron_state, hard_cap_consequences as _hard_cap_consequences,
+    matching_election as _matching_election, operative_match_rule as _operative_match_rule,
+    parse_league_evaluation_date as _parse_evaluation_date, payroll_proxy_meta as _payroll_proxy_meta,
+    transition_matching_state as _transition_matching_state, transition_tpe_active as _transition_tpe_active,
+    used_expanded_matching as _used_expanded_matching,
 )
+from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
 from .pick_protections import parse_protection
 from .cap_lines import resolve_cap_lines
 from .cba_cap import (
-    SalaryColumnError,
-    _allowed_incoming,
-    _apron_state,
-    _first_name_compatible,
-    _first_token,
-    _hard_cap_consequences,
-    _locate_player_team,
-    _match_trade_player_rows,
-    _operative_match_rule,
-    _payroll,
-    _payroll_source,
-    _resolve_team_abbr,
-    _salary_date,
-    _salary_sheet_rows,
-    _stale_candidate_team,
-    _used_expanded_matching,
+    SalaryColumnError, _first_name_compatible, _first_token, _locate_player_team,
+    _match_trade_player_rows, _payroll, _payroll_source, _salary_date,
+    _salary_sheet_rows, _stale_candidate_team,
 )
 from .trade_election import _tpe_election_key
 from .trade_value import _trade_guard_vintage_error
@@ -60,7 +48,7 @@ def _trade_cash_limit(season_start: int | None) -> int | None:
     row = CBA_ARTICLE_VII.get(season)
     if row is None:
         return None
-    return _nearest_thousand(_TRADE_CASH_CAP_RATE * int(row["cap"]))
+    return _nearest_thousand(_TRADE_CASH_CAP_RATE * int(cast(int, row["cap"])))
 _FROZEN_PICK_OFFSET = _CAP_FROZEN_PICK_OFFSET + 1
 _TPE_CUSHION = 250_000
 _TPE_KINDS = {
@@ -130,7 +118,7 @@ def _leg_team(value: Any) -> str:
     return canonical_team_abbr(abbr or value)
 
 
-def _leg_players(leg: dict) -> list[str]:
+def _leg_players(leg: dict[str, Any]) -> list[str]:
     raw = leg.get("players", [])
     if isinstance(raw, str):
         return [x.strip() for x in raw.split(",") if x.strip()]
@@ -139,13 +127,16 @@ def _leg_players(leg: dict) -> list[str]:
     return []
 
 
-def _leg_picks(leg: dict) -> list[dict[str, Any]]:
+def _leg_picks(leg: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for raw in leg.get("picks", []) or []:
         if not isinstance(raw, dict):
             continue
+        year_raw = raw.get("year")
+        if year_raw is None:
+            continue
         try:
-            year = int(raw.get("year"))
+            year = int(year_raw)
         except (TypeError, ValueError):
             continue
         protection = str(raw.get("protection") or "")
@@ -494,7 +485,7 @@ def _tpe_timing(raw: dict[str, Any], season_status: str,
     expiry, effective_expiry, derived = _tpe_expiry(raw)
     exact = bool(as_of and (raw["origin_date"] or expiry))
     status = season_status
-    if exact:
+    if exact and as_of is not None:
         if raw["origin_date"] and raw["origin_date"] > as_of:
             status = "future"
         elif effective_expiry and effective_expiry < as_of:
@@ -658,7 +649,7 @@ def _parse_snt(value: Any) -> tuple[dict[str, Any] | None, str | None]:
             "years": years}, None
 
 
-def _picks_season(con, cols: set[str] | None = None) -> str:
+def _picks_season(con: Any, cols: set[str] | None = None) -> str:
     if cols is None:
         cols = {r[1] for r in con.execute(
             "PRAGMA table_info(silver_future_picks)").fetchall()}
@@ -668,7 +659,7 @@ def _picks_season(con, cols: set[str] | None = None) -> str:
     return row[0] if row and row[0] else (_pkg().current_season() or "")
 
 
-def _picks_vintage(con) -> tuple[str, str]:
+def _picks_vintage(con: Any) -> tuple[str, str]:
     cols = {r[1] for r in con.execute(
         "PRAGMA table_info(silver_future_picks)").fetchall()}
     if "_season" not in cols:
@@ -680,7 +671,7 @@ def _in_stepien_window(year: int, season_start: int) -> bool:
     return season_start < year <= season_start + _STEPIEN_WINDOW
 
 
-def _pick_inventory(con, season_start: int
+def _pick_inventory(con: Any, season_start: int
                     ) -> tuple[dict[str, set[int]] | None,
                                dict[str, str] | None]:
     tables = _warehouse_tables(con)
@@ -919,9 +910,9 @@ def _resolve_snt_identity(
         return None, (f"sign_and_trade player {player} is ambiguous across "
                       f"exact roster rows on {teams}")
     names = {name.lower() for _team, name in roster_matches}
-    teams = {canonical_team_abbr(team) for team, _name in roster_matches}
+    team_set = {canonical_team_abbr(team) for team, _name in roster_matches}
     if (len(leg_matches) != 1 or len(roster_matches) != 1
-            or len(names) != 1 or len(teams) != 1):
+            or len(names) != 1 or len(team_set) != 1):
         return None, (f"sign_and_trade player {player} is ambiguous across "
                       "outgoing players; use the full player name")
     move, _raw = leg_matches[0]
@@ -957,9 +948,9 @@ def _resolve_legality_season(con: Any, season: str | None,
     if evaluation_day is not None:
         start = evaluation_day.year if evaluation_day.month >= 7 else evaluation_day.year - 1
         return f"{start}-{(start + 1) % 100:02d}"
-    return (_pkg()._salary_vintage(con)[0]
-            or _pkg().current_season()
-            or _pkg().resolve_season(None))
+    return cast(str, _pkg()._salary_vintage(con)[0]
+                or _pkg().current_season()
+                or _pkg().resolve_season(None))
 
 
 def _incoming_player_row(team: str, player: str, con: Any, season: str,

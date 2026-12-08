@@ -353,7 +353,7 @@ def minimum_reimbursement_fields(move: dict[str, Any],
         applies = applicable == amount and two_yos is not None
     reimbursement = 0
     if applies:
-        hit = int(two_yos)
+        hit = int(two_yos or 0)
         reimbursement = amount - hit
     return {
         "applies": applies,
@@ -402,7 +402,7 @@ def _first_excess(rows: list[dict[str, int]], limit: Fraction) -> dict[str, int]
 
 def evaluate_annual_salary_shape(move: dict[str, Any], mechanism: str) -> dict[str, Any]:
     schedule = list(move.get("salary_schedule") or [])
-    details = {
+    details: dict[str, Any] = {
         "state": "not_applicable", "failure": "", "basis": "not_applicable",
         "basis_evidence": "not_applicable", "transitions": [],
         "five_percent_limit": None, "eight_percent_limit": None,
