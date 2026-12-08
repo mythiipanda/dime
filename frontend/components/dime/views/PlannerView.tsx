@@ -190,18 +190,27 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
         {labels.length > 0 && (
           <svg aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
-            {labels.map((label) => (
-              <line
-                key={label.key}
-                x1={label.center}
-                y1={label.row * LABEL_ROW_HEIGHT + 14}
-                x2={tickX(label)}
-                y2={annotationHeight + 5}
-                stroke="var(--ink-3)"
-                strokeOpacity="0.45"
-                strokeWidth="1"
-              />
-            ))}
+            {labels.map((label) => {
+              const startY = label.row * LABEL_ROW_HEIGHT + 14;
+              const endY = annotationHeight + 5;
+              const elbowY = Math.max(startY + 3, endY - 7);
+              const target = tickX(label);
+              const steep = Math.abs(target - label.center) < 2;
+              return (
+                <polyline
+                  key={label.key}
+                  points={
+                    steep
+                      ? `${label.center},${startY} ${target},${endY}`
+                      : `${label.center},${startY} ${label.center},${elbowY} ${target},${endY}`
+                  }
+                  fill="none"
+                  stroke="var(--ink-3)"
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                />
+              );
+            })}
           </svg>
         )}
         {labels.map((label) => renderLabel(label))}
