@@ -59,6 +59,10 @@ jobs:
         run: python backend/scripts/dependency_hermeticity.py
       - name: Prove the dependency hermeticity scanner still detects drift
         run: python backend/scripts/dependency_hermeticity.py --self-test
+      - name: Enforce repo policy on secrets, pi-* immutability and backend/v2
+        run: python backend/scripts/repo_policy.py
+      - name: Prove the repo-policy scanner still detects violations
+        run: python backend/scripts/repo_policy.py --self-test
       - name: Enforce complete unit-test discovery
         run: python backend/scripts/test_discovery.py
       - name: Prove the test-discovery scanner still validates globs
