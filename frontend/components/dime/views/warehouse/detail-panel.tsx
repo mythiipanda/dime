@@ -77,7 +77,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="px-4 py-5 lg:px-5">
+    <div className="px-4 pb-5 pt-3 lg:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="break-all font-mono text-body font-bold text-ink">{selectedSummary.name}</h3>
