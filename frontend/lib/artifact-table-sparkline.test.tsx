@@ -108,11 +108,31 @@ test("large ranked tables do not duplicate rank with a positional index column",
     dom.window.close();
 });
 
-test("numeric emphasis stays typographic without unscaled proportional bars", () => {
+test("numeric emphasis carries a proportional bar scaled to the column maximum", () => {
     const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={rankedColumns} rows={rankedRows} />));
-    const firstRow = dom.window.document.querySelector("tbody tr")!;
-    assert.equal(firstRow.querySelector(".bg-accent"), null);
+    const bodyRows = [...dom.window.document.querySelectorAll("tbody tr")];
+    const firstRow = bodyRows[0];
+    const leaderBar = firstRow.querySelector('[role="meter"]');
+    assert.notEqual(leaderBar, null);
+    assert.equal(leaderBar!.getAttribute("aria-valuemax"), "30");
+    assert.equal(leaderBar!.getAttribute("aria-valuenow"), "30");
+    const leaderFill = leaderBar!.querySelector(".bg-accent");
+    assert.notEqual(leaderFill, null);
+    assert.match((leaderFill! as unknown as HTMLElement).style.width, /100%/);
+    const secondBar = bodyRows[1].querySelector('[role="meter"]');
+    assert.equal(secondBar!.getAttribute("aria-valuenow"), "28");
+    const secondFill = secondBar!.querySelector(".bg-accent, .bg-ink")! as unknown as HTMLElement;
+    assert.ok(Math.abs(parseFloat(secondFill.style.width) - (28 / 30) * 100) < 0.5);
     assert.match(firstRow.children[2].textContent!, /30/);
+    dom.window.close();
+});
+
+test("season and identifier columns never render proportional bars", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Seasons" columns={[
+        { key: "player", label: "Player" },
+        { key: "season", label: "Season", numeric: true },
+    ]} rows={[["A", 2022], ["B", 2023], ["C", 2024]]} />));
+    assert.equal(dom.window.document.querySelector('[role="meter"]'), null);
     dom.window.close();
 });
 

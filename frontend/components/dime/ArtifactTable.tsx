@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-reac
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { DataBar } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 
@@ -213,6 +214,18 @@ export default function ArtifactTable<T extends (string | number | null | number
   const showRank = sorted.length >= 10 && !hasOrdinalColumn;
   const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
 
+  const emphasisBarScale = useMemo(() => {
+    if (emphasisCol < 0) return null;
+    const column = columns[emphasisCol];
+    if (!column?.numeric) return null;
+    const key = (column.key ?? "").toLowerCase();
+    const label = (column.label ?? "").toLowerCase();
+    if (/season|year/.test(key) || /season|year/.test(label)) return null;
+    const range = rangeByColumn[emphasisCol];
+    if (!range || range.min < 0 || range.max <= 0) return null;
+    return range;
+  }, [columns, emphasisCol, rangeByColumn]);
+
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
     const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
     if (!values.length) return null;
@@ -318,7 +331,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 onClick={() => toggle(i)}
                 className={`h-auto min-h-11 w-full gap-1 whitespace-normal rounded-none px-0 py-2 md:min-h-9 ${
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
-                } ${sort?.col === i ? "text-ink" : "text-ink-2"}`}
+                } ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}
               >
                 {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{c.label}</span>
@@ -339,10 +352,33 @@ export default function ArtifactTable<T extends (string | number | null | number
                 key={c.key}
                 className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}
                 style={{
-                  overflowWrap: "break-word", minWidth: c.numeric || isIdKey(c.key) || isOrdinalColumn(c) ? 44 : 64, maxWidth: 260,
+                  overflowWrap: "break-word", minWidth: i === emphasisCol && emphasisBarScale ? 96 : c.numeric || isIdKey(c.key) || isOrdinalColumn(c) ? 44 : 64, maxWidth: 260,
                 }}
               >
-                <span className={i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase()) ? "font-semibold" : ""}>{cell(row, i)}</span>
+                {(() => {
+                  const emphasized = i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase());
+                  const barValue = emphasized && emphasisBarScale ? numericValue(row[i], c.numeric) : null;
+                  if (barValue != null && emphasisBarScale) {
+                    const leader = barValue === emphasisBarScale.max;
+                    return (
+                      <span className="flex flex-col items-stretch gap-1">
+                        <span className="text-right font-semibold">{cell(row, i)}</span>
+                        <DataBar
+                          value={barValue}
+                          domain={[0, emphasisBarScale.max]}
+                          anchor="right"
+                          tone={leader ? "accent" : "ink"}
+                          size="dense"
+                          labelPosition="hidden"
+                          className="w-full"
+                          barClassName={leader ? undefined : "opacity-45"}
+                          ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
+                        />
+                      </span>
+                    );
+                  }
+                  return <span className={emphasized ? "font-semibold" : ""}>{cell(row, i)}</span>;
+                })()}
               </EvidenceTd>
               );
             })}
