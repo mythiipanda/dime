@@ -504,11 +504,13 @@ function stripSentenceAt(text: string, index: number): [number, number] {
 
 function prefixCarriesSubstance(text: string): boolean {
     const trimmed = text.trim();
-    if (trimmed.length < 60 || trimmed.split(/\s+/).length < 8)
-        return false;
     if (/^(?:i\b|let\s+me\b|now\b|then\b|next\b)/i.test(trimmed))
         return false;
-    return /\b\d[\d,]*(?:\.\d+)?%?\b/.test(trimmed) || trimmed.length >= 90;
+    const digit = /\b\d[\d,]*(?:\.\d+)?%?\b/.test(trimmed);
+    const words = trimmed.split(/\s+/).length;
+    if (digit ? (trimmed.length < 40 || words < 6) : (trimmed.length < 60 || words < 8))
+        return false;
+    return digit || trimmed.length >= 90;
 }
 
 const SUBSTANTIVE_CLAUSE_VERB_RE = /\b(?:is|are|was|were|has|have|had|holds?|held|allows?|allowed|leads?|led|posts?|posted|records?|recorded|shows?|showed|outpaces?|outpaced|ranks?|ranked|wins?|won|loses?|lost|scores?|scored|averages?|averaged|generates?|generated|produces?|produced|remains?|remained|sits?|sat|stands?|stood)\b/i;
@@ -531,6 +533,15 @@ function stripMachineryAt(text: string, index: number, frameEnd?: number): [numb
         const contentStart = frameEnd + leadLength;
         if (clauseCarriesSubstance(text.slice(contentStart, end)))
             return [start, contentStart];
+    }
+    const intentFrame = /^(?:i\b|let\s+me\b)/i.test(frameText);
+    if (intentFrame && frameEnd !== undefined && frameEnd > start && frameEnd < end) {
+        const trailing = text.slice(frameEnd, end);
+        for (const boundary of trailing.matchAll(/[:;]\s*|[—–]\s*|,\s+(?=which\b|because\b|so\b|and\b|but\b)/gi)) {
+            const contentStart = frameEnd + boundary.index + boundary[0].length;
+            if (clauseCarriesSubstance(text.slice(contentStart, end)))
+                return [start, contentStart];
+        }
     }
     const prefix = text.slice(start, index);
     let cut = -1;
@@ -556,10 +567,12 @@ const META_NARRATION_TRIGGERS = [
     /(?:^|\s)(?:the\s+)?(?:final\s+)?(?:answer|response|submission)\s+(?:was|is|has(?:\s+already)?\s+been|had(?:\s+already)?\s+been)\s+(?:already\s+)?(?:successfully\s+)?(?:submitted|delivered|sent|filed|finalized|finalised|completed)(?:\s+successfully)?\b/gi,
     /\b(?:answer|response|submission)\s+submitted\s+successfully\b/gi,
     /(?:^|\s)(?:the\s+)?(?:analysis|breakdown|review|workup|evaluation)\s+(?:covered|covers|included|includes|examined|examines|reviewed|reviews|summarized|summarizes|documented|documents)\b/gi,
+    /\bi(?:'ll|\s+will|\s+(?:need|want|have)\s+to|\s+(?:should|must|can)|(?:\s+am|'m)\s+going\s+to)\s+(?:first\s+|now\s+|quickly\s+|also\s+|next\s+)?(?:walk\s+through|load|pull|check|examine|gather|fetch|compile|dig\s+into|look\s+(?:at|into)|break\s+down|go\s+through|grab|start\s+(?:by|with)|verify|compare|trace|map\s+out|explore|inspect|analyze|analyse|evaluate)\b/gi,
+    /\blet\s+me\s+(?:first\s+|now\s+|quickly\s+|also\s+|next\s+)?(?:walk\s+through|load|pull|check|examine|gather|fetch|compile|dig\s+into|look\s+(?:at|into)|break\s+down|go\s+through|grab|start\s+(?:by|with)|verify|compare|trace|map\s+out|explore|inspect|analyze|analyse|evaluate)\b/gi,
 ];
 
 export function stripMachineryNarrationText(text: string): string {
-    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit(?:ted)?\b|\bfinali[sz]e\b|\bwrap\s+up\b|\b(?:answer|response|submission|analysis|breakdown|review|workup|evaluation)\b)/i.test(text))
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit(?:ted)?\b|\bfinali[sz]e\b|\bwrap\s+up\b|\bi'll\b|\bi\s+will\b|\bi\s+(?:need|want|have)\s+to\b|\bi\s+(?:should|must|can)\s+(?=\w)|\bi(?:'m|\s+am)\s+going\s+to\b|\blet\s+me\b|\b(?:answer|response|submission|analysis|breakdown|review|workup|evaluation)\b)/i.test(text))
         return text;
     const cuts: Array<[number, number]> = scaffoldRanges(text);
     for (const trigger of META_NARRATION_TRIGGERS) {

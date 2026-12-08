@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stripMachineryNarration, stripMachineryNarrationText } from "../dist/submit-tool.js";
+import { stripMachineryNarration, stripMachineryNarrationText, substantiveSubmissionBlocks } from "../dist/submit-tool.js";
 
 const SCAFFOLD_SIGNATURES = [
     /uncovered[ \t]+sub-?questions?/i,
@@ -163,4 +163,66 @@ test("an evidence-bearing clause embedded after retrospective submission framing
 test("an evidence-bearing clause embedded after a coverage frame survives the frame removal", () => {
     const input = "The analysis covered: Golden State held opponents to 42 points in the audited fixture window.";
     assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points in the audited fixture window.");
+});
+
+test("d347 prospective intent-only narration strips to empty — no shippable answer", () => {
+    const input = "I'll walk through the Warriors' exact apron situation and trade constraints for 2026-27. Let me load the relevant cap and trade skills, then pull their current ledger.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("prospective intent preamble strips while the substantive evidence sentences survive", () => {
+    const input = "Let me pull the ledger first. The Warriors hold $178.5M in committed salary for 2026-27, sitting $7.2M below the first apron, and they can absorb up to $12M in a trade without hard-cap violations.";
+    const out = stripMachineryNarrationText(input);
+    assert.equal(/let me pull/i.test(out), false);
+    assert.match(out, /\$178\.5M in committed salary/);
+    assert.match(out, /absorb up to \$12M/);
+});
+
+test("an evidence-bearing clause after an intent colon survives the frame removal", () => {
+    const input = "Let me walk through the math: Golden State sits at $185M in payroll, which leaves them $7.2M below the first apron for 2026-27.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State sits at $185M in payroll, which leaves them $7.2M below the first apron for 2026-27.");
+});
+
+test("a figure-bearing clause before trailing intent narration is kept", () => {
+    const input = "The Warriors sit $7.2M below the first apron, and I'll pull the exact ledger next.";
+    assert.equal(stripMachineryNarrationText(input), "The Warriors sit $7.2M below the first apron");
+});
+
+test("plan announcement chains strip away completely", () => {
+    const input = "I will check the cap sheet. Then I'll verify the apron math. Next I need to examine the trade exceptions.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("substantive forward-looking basketball content survives byte-identical", () => {
+    const input = "Golden State can absorb $8M in incoming salary because they remain below the second apron. The trade is legal under the matching band, and the Warriors will hard-cap themselves at the first apron if they aggregate salaries.";
+    assert.equal(stripMachineryNarrationText(input), input);
+});
+
+test("process-only intent verbs strip across the full verb set", () => {
+    for (const sentence of [
+        "I'll load the cap ledger.",
+        "Let me check the apron math.",
+        "I need to pull the trade machine output.",
+        "Let me examine the exception ladder.",
+        "I'm going to verify the matching band.",
+        "I want to compile the salary rows.",
+        "Let me dig into the apron breakdown.",
+        "I should compare the two cap sheets.",
+    ])
+        assert.equal(stripMachineryNarrationText(sentence), "", `survives: ${sentence}`);
+});
+
+test("intent-only submission blocks yield no substantive blocks", () => {
+    const submission = { blocks: [{ text: "I'll walk through the Warriors' apron situation. Let me load the cap skills.", anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("mixed submission blocks keep the evidence block and drop the intent block", () => {
+    const submission = { blocks: [
+        { text: "Let me pull the ledger first.", anchors: [] },
+        { text: "The Warriors hold $178.5M in committed salary for 2026-27.", anchors: [] },
+    ], omitted: [] };
+    const out = substantiveSubmissionBlocks(submission);
+    assert.equal(out.length, 1);
+    assert.match(out[0].text, /\$178\.5M/);
 });

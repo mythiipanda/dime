@@ -74,3 +74,20 @@ test("composition keeps the substantive evidence after removing retrospective su
     assert.match(out[0], /42 points/);
     assert.doesNotMatch(out[0], /already submitted|analysis covered/i);
 });
+
+test("d347-shaped intent-only narration composes no shippable answer", () => {
+    const newestFirst = [
+        "I'll walk through the Warriors' exact apron situation and trade constraints for 2026-27. Let me load the relevant cap and trade skills, then pull their current ledger.",
+    ];
+    assert.deepEqual(composeNarrationBlocks(newestFirst), []);
+});
+
+test("mixed intent preamble and evidence composes the evidence only", () => {
+    const newestFirst = [
+        "Let me pull the ledger first. The Warriors hold $178.5M in committed salary for 2026-27, sitting $7.2M below the first apron, and they can absorb up to $12M in a trade without hard-cap violations.",
+    ];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 1);
+    assert.match(blocks[0], /\$178\.5M/);
+    assert.doesNotMatch(blocks[0], /let me pull/i);
+});
