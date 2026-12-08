@@ -116,6 +116,7 @@ function MoneyWithOption({
           {"\u2013"}
         </span>
         <span className="sr-only">not under contract</span>
+        <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
       </span>
     );
   }
@@ -125,7 +126,7 @@ function MoneyWithOption({
       <span
         title={option?.[0] ? `${option} option` : undefined}
         aria-hidden={option?.[0] ? undefined : true}
-        className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold uppercase text-ink-3"
+        className="ml-1 w-2.5 shrink-0 text-center text-meta font-medium uppercase text-ink-3"
       >
         {option?.[0] ?? ""}
       </span>
