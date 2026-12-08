@@ -281,7 +281,7 @@ function tradeSides(text: string): { outgoing: string[]; incoming: string[] } | 
 function PlayerIdentity({ name, id }: { name: string; id?: number }) {
   return <span className="inline-flex items-center gap-2">
     <HeadshotImg id={id} name={name} boxClass="size-8" fontSize="10px" />
-    <span className="whitespace-nowrap font-head text-xl font-bold tracking-tight text-ink">{name}</span>
+    <span className="whitespace-nowrap font-head text-body font-bold tracking-tight text-ink">{name}</span>
   </span>;
 }
 
@@ -353,9 +353,9 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
       </span>
     </div>
     {(trade || step.kind === "trade") && <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-y border-line-soft py-2.5">
-      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
+      <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${trade && tradeClean ? "bg-green" : "bg-red"}`} />
       <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">Trade evaluator</span>
-      <p className="min-w-0 text-ui font-semibold text-ink">{evaluatorOutcome}</p>
+      <p className={`min-w-0 font-head text-body font-bold tracking-tight ${trade && !tradeClean ? "text-red" : trade ? "text-ink" : "text-ink-2"}`}>{evaluatorOutcome}</p>
     </div>}
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
     {checks.length ? <section aria-label="Validation" className="mt-4 border-t border-line-soft pt-3">
