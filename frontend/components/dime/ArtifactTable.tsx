@@ -431,17 +431,22 @@ export default function ArtifactTable<T extends (string | number | null | number
                     const leader = barValue === emphasisBarScale.max;
                     return (
                       <span className="flex items-center justify-end gap-2">
-                        <DataBar
-                          value={barValue}
-                          domain={[emphasisBarScale.lo, emphasisBarScale.hi]}
-                          anchor="right"
-                          tone={leader ? "accent" : "ink"}
-                          size="dense"
-                          labelPosition="hidden"
-                          className="min-w-0 flex-1"
-                          barClassName={leader ? undefined : "opacity-45"}
-                          ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
-                        />
+                        <span className="relative block min-w-0 flex-1">
+                          <DataBar
+                            value={barValue}
+                            domain={[emphasisBarScale.lo, emphasisBarScale.hi]}
+                            anchor="right"
+                            tone={leader ? "accent" : "ink"}
+                            size="dense"
+                            labelPosition="hidden"
+                            className="w-full"
+                            barClassName={leader ? undefined : "opacity-60"}
+                            ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
+                          />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 h-[35px] w-px -translate-y-1/2 bg-line" />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-[35px] w-px -translate-x-1/2 -translate-y-1/2 bg-line" />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-0 h-[35px] w-px -translate-y-1/2 bg-line-strong" />
+                        </span>
                         <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
                       </span>
                     );
