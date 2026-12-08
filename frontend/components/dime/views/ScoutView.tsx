@@ -258,8 +258,9 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
   const gapMid = (lo + hi) / 2;
   const edgeLabel = edge === 0 ? "Net-rating edge" : `${leader.abbrev} net-rating edge`;
   const edgeColor = edge === 0 ? undefined : leaderColor;
+  const leftmost = entries[0].pos <= entries[1].pos ? entries[0] : entries[1];
   return (
-    <span className="relative block h-28">
+    <span className="relative block h-16">
       {Number.isFinite(edge) ? (
         <>
           <span
@@ -273,13 +274,13 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
             </span>
           </span>
           <span
-            className="absolute top-7 h-3 w-px -translate-x-1/2 bg-line-strong"
+            className="absolute top-5 h-2 w-px -translate-x-1/2 bg-line-strong"
             style={{ left: `${gapMid}%`, backgroundColor: edgeColor ?? undefined }}
             aria-hidden="true"
           />
         </>
       ) : null}
-      <span className="absolute inset-x-0 top-10 h-4" aria-hidden="true">
+      <span className="absolute inset-x-0 top-7 h-2" aria-hidden="true">
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
           <span
@@ -291,38 +292,33 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
       </span>
       {min < 0 && max > 0 ? (
         <span
-          className="absolute top-9 h-8 w-px -translate-x-1/2 bg-line-strong"
+          className="absolute top-6 h-4 w-px -translate-x-1/2 bg-line-strong"
           style={{ left: `${position(0)}%` }}
           aria-hidden="true"
         />
       ) : null}
-      {entries.map(({ side, pos }, index) => {
+      {entries.map((entry) => {
+        const { side, pos } = entry;
         const color = teamColor(side.abbrev);
-        const upperRow = hi > lo ? pos === lo : index === 0;
+        const label = (
+          <span className="flex items-baseline gap-1.5">
+            <TeamColorDot abbrev={side.abbrev} className="self-center" />
+            <span className="text-meta font-bold text-ink-3">{side.abbrev} net rating</span>
+            <span className="text-ui font-bold text-ink">{formatSigned(Number(side.net_rating))}</span>
+          </span>
+        );
         return (
           <span key={`${side.abbrev}-marker`}>
             <span
-              className={cn("absolute top-14 w-px -translate-x-1/2", upperRow ? "h-1" : "h-6", color ? null : "bg-line-strong")}
+              className="absolute top-8 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
               aria-hidden="true"
             />
             <span
-              className="absolute top-12 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
-              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
-              aria-hidden="true"
-            />
-            <span
-              className={cn(
-                "absolute -translate-x-1/2 whitespace-nowrap leading-5 tabular-nums",
-                upperRow ? "top-14" : "top-20",
-              )}
-              style={{ left: `${pos}%` }}
+              className="absolute top-10 whitespace-nowrap leading-5 tabular-nums"
+              style={entry === leftmost ? { right: `calc(${100 - pos}% + 0.375rem)` } : { left: `calc(${pos}% + 0.375rem)` }}
             >
-              <span className="flex items-baseline gap-1.5">
-                <TeamColorDot abbrev={side.abbrev} className="self-center" />
-                <span className="text-meta font-bold text-ink-3">{side.abbrev} net rating</span>
-                <span className="text-ui font-bold text-ink">{formatSigned(Number(side.net_rating))}</span>
-              </span>
+              {label}
             </span>
           </span>
         );
