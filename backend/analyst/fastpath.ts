@@ -20,7 +20,7 @@ function finiteNumber(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-export function readCapSheetFacts(toolName: string, args: unknown, domain: unknown, ref: string): CapSheetFacts | undefined {
+function readCapSheetFacts(toolName: string, args: unknown, domain: unknown, ref: string): CapSheetFacts | undefined {
     if (toolName !== "get_cap_ledger")
         return undefined;
     const argObj = objectValue(args);
@@ -101,11 +101,11 @@ export function createCapSheetFastPath(): CapSheetFastPath {
     };
 }
 
-export function formatMoneyExact(value: number): string {
+function formatMoneyExact(value: number): string {
     return `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
-export function composeCapSheetArtifacts(facts: CapSheetFacts): Record<string, unknown>[] {
+function composeCapSheetArtifacts(facts: CapSheetFacts): Record<string, unknown>[] {
     const rows: Record<string, unknown>[] = [{ measure: "Payroll", value: facts.payroll }];
     if (facts.rosterPayroll !== null)
         rows.push({ measure: "Roster payroll", value: facts.rosterPayroll });
@@ -136,7 +136,7 @@ export function composeCapSheetArtifacts(facts: CapSheetFacts): Record<string, u
     }];
 }
 
-export function composeCapSheetBlocks(facts: CapSheetFacts): { text: string; anchors?: { ref: string; row: number; columns: string[] }[] }[] {
+function composeCapSheetBlocks(facts: CapSheetFacts): { text: string; anchors?: { ref: string; row: number; columns: string[] }[] }[] {
     const anchors = facts.ref ? [{ ref: facts.ref, row: 0, columns: ["team", "payroll"] }] : undefined;
     const sentences = [`The ${facts.team} payroll for ${facts.season} is exactly ${formatMoneyExact(facts.payroll)} on the salary-ledger basis.`];
     if (facts.apron1 !== null && facts.roomUnderApron1 !== null) {

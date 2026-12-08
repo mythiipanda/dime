@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    readCapSheetFacts,
     createCapSheetFastPath,
     composeCapSheetSubmission,
-    composeCapSheetArtifacts,
     mergeCapSheetFastPathArtifacts,
-    formatMoneyExact,
 } from "../dist/fastpath.js";
+
+function readCapSheetFacts(toolName, args, domain, ref) {
+    const fp = createCapSheetFastPath();
+    fp.observe(toolName, args, domain, false, ref);
+    return fp.facts();
+}
 import { validateAnswerArtifact } from "../dist/artifact-schemas.js";
 
 const heatLedgerDomain = {
@@ -115,7 +118,7 @@ test("composed submission matches the golden drill truth exactly", () => {
 
 test("composed artifact passes the catalog artifact validator", () => {
     const facts = readCapSheetFacts("get_cap_ledger", { team: "MIA" }, heatLedgerDomain, "src-1");
-    const artifacts = composeCapSheetArtifacts(facts);
+    const artifacts = composeCapSheetSubmission(facts).artifacts;
     for (const artifact of artifacts)
         validateAnswerArtifact(artifact, 0);
     const table = artifacts[0];
@@ -167,8 +170,9 @@ test("mergeCapSheetFastPathArtifacts is a no-op when artifacts already carry the
     assert.equal(mergeCapSheetFastPathArtifacts(carrying, facts), false);
 });
 
-test("formatMoneyExact formats exact dollar figures with commas", () => {
-    assert.equal(formatMoneyExact(206935956), "$206,935,956");
-    assert.equal(formatMoneyExact(2079044), "$2,079,044");
-    assert.equal(formatMoneyExact(0), "$0");
+test("composed submission formats exact dollar figures with commas", () => {
+    const facts = readCapSheetFacts("get_cap_ledger", { team: "MIA" }, heatLedgerDomain, "src-1");
+    const text = composeCapSheetSubmission(facts).blocks.map(block => block.text).join("\n");
+    assert.ok(text.includes("$206,935,956"));
+    assert.ok(text.includes("$2,079,044"));
 });

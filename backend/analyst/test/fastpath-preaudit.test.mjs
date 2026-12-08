@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSubmissionPreAudit, createSubmissionAuditState } from "../dist/pi-submit-audit.js";
-import { readCapSheetFacts } from "../dist/fastpath.js";
+import { createCapSheetFastPath } from "../dist/fastpath.js";
+
+function readCapSheetFacts(toolName, args, domain, ref) {
+    const fp = createCapSheetFastPath();
+    fp.observe(toolName, args, domain, false, ref);
+    return fp.facts();
+}
 
 const heatDomain = {
     tool: "get_cap_ledger",
