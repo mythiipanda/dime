@@ -6,8 +6,8 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "python verify.py && node --test test/*.test.mjs",
-    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "node check-import-cycles.mjs && python verify.py && node --test test/*.test.mjs",
+    "check": "node check-import-cycles.mjs && tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "prebuild": "node gen-manifest.mjs",
     "precheck": "node gen-manifest.mjs"

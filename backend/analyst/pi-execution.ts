@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { createAnalystSession } from "./runtime.js";
-import { connectPythonTools, objectValue, sourceEvidenceCard, sourceRecordSchema, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
+import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, storedAnswerSubmissionSchema, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
@@ -16,6 +15,11 @@ import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
 import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, warehouseFingerprint } from "./evidence-cache.js";
+import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
+import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
+export { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
+export { analystContextSchema } from "./pi-events.js";
+export type { AnalystContext, AnalystEvent } from "./pi-events.js";
 
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import {
@@ -426,83 +430,6 @@ export function listWorkspaceArtifacts(cwd: string): WorkspaceArtifact[] {
     return items.slice(0, WORKSPACE_ARTIFACT_LIMIT);
 }
 
-const TEAM_ABBREV_TO_ID: Record<string, number> = {
-    atl: 1610612737, bos: 1610612738, bkn: 1610612751, cha: 1610612766,
-    chi: 1610612741, cle: 1610612739, dal: 1610612742, den: 1610612743,
-    det: 1610612765, gsw: 1610612744, hou: 1610612745, ind: 1610612754,
-    lac: 1610612746, lal: 1610612747, mem: 1610612763, mia: 1610612748,
-    mil: 1610612749, min: 1610612750, nop: 1610612740, nyk: 1610612752,
-    okc: 1610612760, orl: 1610612753, phi: 1610612755, phx: 1610612756,
-    por: 1610612757, sac: 1610612758, sas: 1610612759, tor: 1610612761,
-    uta: 1610612762, was: 1610612764,
-};
-
-const TEAM_ARG_KEYS = new Set(["team", "team_id", "team_abbr", "teams", "opponent", "opponent_team", "home_team", "away_team"]);
-
-const TEAM_KEY_CANON: Record<string, string> = { team_id: "team", team_abbr: "team" };
-
-function isSeasonKey(key: string): boolean {
-    return key === "season" || key === "seasons" || key.endsWith("_season");
-}
-
-function normalizeSeasonArgValue(value: number | string): string | number {
-    const text = typeof value === "number" && Number.isInteger(value) ? String(value) : typeof value === "string" ? value.trim() : null;
-    if (text && /^\d{4}(-\d{4})?$/.test(text)) {
-        const start = text.slice(0, 4);
-        return `${start}-${String(Number(start) + 1).slice(2)}`;
-    }
-    return value;
-}
-
-function normalizeTeamArgValue(raw: string): string | undefined {
-    const lower = raw.trim().toLowerCase();
-    if (!lower) return "";
-    const single = TEAM_ABBREV_TO_ID[lower];
-    if (single) return `tid:${single}`;
-    if (/^\d{10}$/.test(lower)) return `tid:${Number(lower)}`;
-    const parts = lower.split(",").map(part => part.trim()).filter(Boolean);
-    if (parts.length > 1) {
-        const ids = parts.map(part => TEAM_ABBREV_TO_ID[part]);
-        if (ids.every(id => id !== undefined))
-            return `tid:${(ids as number[]).sort((a, b) => a - b).join("+")}`;
-    }
-    return lower;
-}
-
-function normalizeLoopArgValue(key: string | null, value: unknown): unknown {
-    if (typeof value === "string") {
-        const trimmed = value.trim();
-        if (key && TEAM_ARG_KEYS.has(key))
-            return normalizeTeamArgValue(trimmed);
-        if (key && isSeasonKey(key)) {
-            const season = normalizeSeasonArgValue(trimmed);
-            return typeof season === "string" ? season.toLowerCase() : season;
-        }
-        return trimmed.toLowerCase();
-    }
-    if (typeof value === "number" && key && TEAM_ARG_KEYS.has(key) && value > 1e9)
-        return `tid:${value}`;
-    if (typeof value === "number" && key && isSeasonKey(key))
-        return normalizeSeasonArgValue(value);
-    if (Array.isArray(value))
-        return value.map(item => normalizeLoopArgValue(key, item));
-    if (value !== null && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-            const normalized = normalizeLoopArgValue(k, v);
-            if (normalized === "" || normalized === null || normalized === undefined)
-                continue;
-            out[TEAM_KEY_CANON[k] ?? k] = normalized;
-        }
-        return out;
-    }
-    return value;
-}
-
-export function normalizeLoopArgs(args: unknown): unknown {
-    return normalizeLoopArgValue(null, args);
-}
-
 const SQL_EXEC_CONTEXT_DROP_META = new Set([
     "sql", "method", "coverage", "warehouse_sha256", "warehouse_id", "source",
     "dataset", "ms", "timeout_s", "result_type", "model_projection"
@@ -646,110 +573,6 @@ export function slimSchemaHint(hint: Record<string, unknown>, hintedTables: Set<
     hint.columns_already_in_context = `the full column lists for ${already.join(", ")} were already injected earlier in this run and never change — reuse them from the earlier hint instead of expecting them here`;
     return true;
 }
-
-export function canonicalArgsKey(value: unknown): string {
-    if (typeof value === "string")
-        return JSON.stringify(value.trim().replace(/\s+/g, " "));
-    if (value === null || typeof value !== "object")
-        return JSON.stringify(value) ?? "null";
-    if (Array.isArray(value))
-        return "[" + value.map(item => canonicalArgsKey(item)).join(",") + "]";
-    const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).sort();
-    const parts: string[] = [];
-    for (const key of keys) {
-        if (obj[key] !== undefined)
-            parts.push(`${JSON.stringify(key)}:${canonicalArgsKey(obj[key])}`);
-    }
-    return "{" + parts.join(",") + "}";
-}
-
-const turnSchema = Type.Object({
-    role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]),
-    content: Type.String(),
-    reasoning: Type.Optional(Type.String())
-});
-export const analystContextSchema = Type.Object({
-    q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
-    sources: Type.Optional(Type.Array(sourceRecordSchema)),
-    submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: storedAnswerSubmissionSchema }, { additionalProperties: false }), { maxItems: 8 })),
-    memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),
-    evidenceCache: Type.Optional(Type.String()),
-    cwd: Type.String(), agentDir: Type.String(),
-    bridge: Type.Object({ python: Type.String(), cwd: Type.String(), env: Type.Record(Type.String(), Type.String()) }),
-});
-export type AnalystContext = Static<typeof analystContextSchema>;
-export type AnalystEvent = {
-    type: "token";
-    text: string;
-} | {
-    type: "status";
-    text: string;
-} | {
-    type: "tool_call";
-    name: string;
-    args?: unknown;
-} | {
-    type: "tool_result";
-    name: string;
-    status: "ok" | "fail";
-    error?: string;
-    guard?: string;
-    rows?: number;
-    result?: string;
-    result_sha256?: string;
-    result_bytes?: number;
-    result_truncated?: boolean;
-} | {
-    type: "source";
-    record: SourceRecord;
-} | {
-    type: "answer";
-    text: string;
-    submission?: AnswerSubmission;
-    reasoning?: string;
-    path?: string;
-} | {
-    type: "suggestions";
-    items: string[];
-} | {
-    type: "custom_data";
-    tables?: Array<Record<string, unknown>>;
-    artifacts?: Array<Record<string, unknown>>;
-    unverified_numbers?: Array<number | string>;
-} | {
-    type: "failure";
-    kind: string;
-    message: string;
-} | {
-    type: "client_abort";
-} | {
-    type: "usage";
-    input: number;
-    output: number;
-    messages: number;
-    generationMs: number;
-    inputChars?: number;
-    outputChars?: number;
-    estInputTokens?: number;
-    estOutputTokens?: number;
-    usageSource?: string;
-} | {
-    type: "trace";
-    trace: string;
-    name?: string;
-    input?: unknown;
-    output?: unknown;
-    status?: "ok" | "fail";
-    latency_ms?: number;
-    error?: string;
-    span_id?: string;
-    parent_span_id?: string;
-    context?: Record<string, number>;
-} | {
-    type: "closed";
-    pid?: number;
-};
 
 function messageTextChars(m: any): number {
     const content = m?.content;

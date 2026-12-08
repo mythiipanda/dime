@@ -25,7 +25,7 @@ import { validateRewrittenSubmissionArtifacts, type AnswerSubmission } from "./s
 import { fatalAuditGapKeys } from "./pi-terminal.js";
 import { mergeCapSheetFastPathArtifacts, type CapSheetFacts } from "./fastpath.js";
 import type { SourceRecord } from "./python-tools.js";
-import type { AnalystContext, AnalystEvent } from "./pi-execution.js";
+import type { AnalystContext, AnalystEvent } from "./pi-events.js";
 
 export type SubmissionAuditState = {
     submitAuditRejections: number;
