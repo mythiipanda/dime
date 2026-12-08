@@ -273,15 +273,15 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
-            <th scope="col" className={tableHeadNumeric}>MPG</th>
-            <th scope="col" className={cn(tableHeadNumeric, "w-40 align-top")}>
+            <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>MPG</th>
+            <th scope="col" className={cn(tableHeadNumeric, "w-44 pl-6 align-top")}>
               PPG
-              <span className="mt-1 grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
+              <span className="mt-1.5 grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
                 <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="w-full" />
                 <span aria-hidden="true" />
               </span>
             </th>
-            <th scope="col" className={tableHeadNumeric}>On/off</th>
+            <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>On/off</th>
           </tr>
         </thead>
         <tbody>
@@ -308,9 +308,9 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <span>{name}</span>
                   </span>
                 </th>
-                <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-                <td className={tableNumeric}>
-                  <span className="grid grid-cols-[minmax(3rem,1fr)_3.5ch] items-center gap-2">
+                <td className={cn(tableNumeric, "pl-6")}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+                <td className={cn(tableNumeric, "pl-6")}>
+                  <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
                     <DataBar
                       value={pts}
                       domain={ppgDomain}
@@ -326,7 +326,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
                   </span>
                 </td>
-                <td className={cn(tableCell, "text-right tabular-nums", diff != null && diff > 0 ? "text-green" : diff != null && diff < 0 ? "text-red" : "text-ink")}>{diff == null ? "-" : formatSigned(diff)}</td>
+                <td className={cn(tableCell, "pl-6 text-right tabular-nums", diff != null && diff > 0 ? "text-green" : diff != null && diff < 0 ? "text-red" : "text-ink")}>{diff == null ? "-" : formatSigned(diff)}</td>
               </tr>
             );
           })}
