@@ -315,7 +315,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
   }
 });
 
-test("scenario simulator keeps uncovered projection seasons as compact matrix columns with coupled coverage labels", async () => {
+test("scenario simulator collapses uncovered projection seasons out of the matrix into a compact strip", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -374,14 +374,19 @@ test("scenario simulator keeps uncovered projection seasons as compact matrix co
     const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
     assert.ok(headers.some(text => text.includes("2026-27")));
     assert.ok(headers.some(text => text.includes("2027-28")));
-    assert.ok(headers.some(text => text.includes("2028-29") && text.includes("lines not projected")));
-    assert.ok(headers.some(text => text.includes("2029-30") && text.includes("lines not projected")));
+    assert.ok(!headers.some(text => text.includes("2028-29")));
+    assert.ok(!headers.some(text => text.includes("2029-30")));
+    assert.ok(headers.some(text => text.includes("official lines") || text.includes("projected lines")));
+    assert.equal(host.querySelectorAll("table tbody tr").length, 6);
+    const region = host.querySelector("[aria-label='Multi-year projection']")!;
+    assert.match(region.textContent!, /Lines not projected/);
+    assert.match(region.textContent!, /2028-29/);
+    assert.match(region.textContent!, /2029-30/);
     assert.match(host.textContent!, /\$200\.0M/);
     assert.match(host.textContent!, /\$195\.0M/);
+    const bodyText = host.querySelector("table tbody")!.textContent!;
+    assert.ok((bodyText.match(/–/g) ?? []).length <= 2, "uncovered seasons no longer fill the grid with dash cells");
     assert.doesNotMatch(host.textContent!, /Line math unavailable beyond projection coverage/);
-    const linesNote = [...host.querySelectorAll("table thead th span")].find(node => node.textContent === "lines not projected");
-    assert.ok(linesNote?.className.includes("text-ink-3"));
-    assert.ok(!linesNote?.className.includes("text-orange"));
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
