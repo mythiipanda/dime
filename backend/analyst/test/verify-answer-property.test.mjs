@@ -1,6 +1,88 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditAnswerNumbers } from "../dist/verify-answer.js";
+import fc from "fast-check";
+import { numbersClose, resolveMirrorValue, claimSupportedByEntries } from "../dist/verify-numeric.js";
+const finiteNum = fc.double({ min: -1e8, max: 1e8, noNaN: true });
+
+test("prop: exact-scale identity always matches for every scale class", () => {
+    fc.assert(fc.property(finiteNum, value => {
+        for (const raw of [String(value), `${value}%`, `$${value}`])
+            assert.equal(claimSupportedByEntries({ values: [value], raw, context: "the figure" }, [{ value }]), true);
+    }), { numRuns: 200 });
+});
+
+test("prop: numbersClose is symmetric and reflexive", () => {
+    fc.assert(fc.property(finiteNum, finiteNum, (a, b) => {
+        assert.equal(numbersClose(a, b), numbersClose(b, a));
+        assert.equal(numbersClose(a, a), true);
+    }), { numRuns: 300 });
+});
+
+test("prop: bare-class matching never accepts x1e3 or x1e6 scale-shifted evidence", () => {
+    const scaled = fc.double({ min: 1, max: 1e5, noNaN: true });
+    fc.assert(fc.property(scaled, fc.constantFrom(1e3, 1e6), (value, shift) => {
+        const shifted = value * shift;
+        if (numbersClose(value, shifted))
+            return;
+        assert.equal(claimSupportedByEntries({ values: [value], raw: String(value), context: "the figure" }, [{ value: shifted }]), false,
+            `bare ${value} must not match ${shifted}`);
+    }), { numRuns: 300 });
+});
+
+test("prop: money-class matching accepts the x1e6 suffix shift by construction", () => {
+    const dollars = fc.double({ min: 1, max: 200, noNaN: true });
+    fc.assert(fc.property(dollars, millions => {
+        assert.equal(claimSupportedByEntries({ values: [millions], raw: `$${millions}M`, context: "the figure" }, [{ value: millions * 1e6 }]), true);
+    }), { numRuns: 100 });
+});
+
+test("prop: percent-class matching accepts the ratio-to-percent conversion", () => {
+    const ratio = fc.double({ min: 0.05, max: 0.95, noNaN: true });
+    fc.assert(fc.property(ratio, value => {
+        assert.equal(claimSupportedByEntries({ values: [value * 100], raw: `${value * 100}%`, context: "the figure" }, [{ value }]), true);
+    }), { numRuns: 100 });
+});
+
+test("prop: resolveMirrorValue only ever returns verbatim candidates or null", () => {
+    const candidates = fc.array(fc.double({ min: 0.01, max: 100, noNaN: true }), { minLength: 1, maxLength: 3 });
+    const siblings = fc.array(fc.double({ min: 0.01, max: 100, noNaN: true }), { maxLength: 5 });
+    fc.assert(fc.property(candidates, siblings, fc.boolean(), (exact, sibs, pct) => {
+        const picked = resolveMirrorValue(exact, sibs, pct);
+        if (picked === null)
+            return;
+        assert.ok(exact.includes(picked), "the mirror never invents a non-verbatim figure");
+    }), { numRuns: 300 });
+});
+
+test("prop: ratio-scale mirror columns always take the ratio form", () => {
+    const ratioSiblings = fc.array(fc.double({ min: 0.3, max: 0.9, noNaN: true }), { minLength: 1, maxLength: 4 });
+    fc.assert(fc.property(ratioSiblings, sibs => {
+        assert.equal(resolveMirrorValue([63.7, 0.637], sibs, true), 0.637);
+    }), { numRuns: 100 });
+});
+
+test("prop: cross-metric rejection holds for any points evidence against a rebounds claim", () => {
+    const stat = fc.double({ min: 5, max: 45, noNaN: true });
+    fc.assert(fc.property(stat, value => {
+        const entries = [{ value, key: "pts", rowText: "Luka Doncic" }];
+        assert.equal(claimSupportedByEntries({ values: [value], raw: String(value), context: `Luka Doncic grabbed ${value} rebounds` }, entries), false);
+        const reboundEntries = [{ value, key: "reb", rowText: "Luka Doncic" }];
+        assert.equal(claimSupportedByEntries({ values: [value], raw: String(value), context: `Luka Doncic grabbed ${value} rebounds` }, reboundEntries), true);
+    }), { numRuns: 100 });
+});
+
+test("prop: scale classification is total over arbitrary tokens and percent-driven", () => {
+    fc.assert(fc.property(fc.string({ maxLength: 30 }), raw => {
+        const entries = [{ value: 0.5 }];
+        const supported = claimSupportedByEntries({ values: [50], raw, context: "the figure" }, entries);
+        if (raw.includes("%"))
+            assert.equal(supported, true, "percent-bearing tokens convert x100 against ratio evidence");
+        else
+            assert.equal(supported, false, "bare and money tokens never convert x100");
+    }), { numRuns: 300 });
+});
+
 
 function makeSourceRecord(ref, rows, tool = "sql_exec") {
     const result = { rows };

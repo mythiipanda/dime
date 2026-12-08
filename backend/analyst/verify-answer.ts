@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { objectValue, sourceResult, type SourceRecord } from "./python-tools.js";
 import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
+import { claimSupportedByEntries, collectSourceEvidenceEntries, numbersClose, numbersCloseScaled, resolveMirrorValue } from "./verify-numeric.js";
 
 export type NumericClaim = {
     values: number[];
@@ -183,26 +184,6 @@ function collectArtifactClaims(value: unknown, claims: NumericClaim[], seen: Set
             collectArtifactClaims(item, claims, seen, path ? `${path}.${key}` : key);
         }
     }
-}
-
-function numbersClose(a: number, b: number): boolean {
-    const diff = Math.abs(a - b);
-    if (diff <= 0.051)
-        return true;
-    return diff <= Math.max(Math.abs(a), Math.abs(b)) * 0.002;
-}
-
-const SCALE_SHIFTS = [100, 1e3, 1e6];
-
-function numbersCloseScaled(a: number, b: number): boolean {
-    if (numbersClose(a, b))
-        return true;
-    if (a === 0 || b === 0)
-        return false;
-    for (const shift of SCALE_SHIFTS)
-        if (numbersClose(a * shift, b) || numbersClose(a, b * shift))
-            return true;
-    return false;
 }
 
 function collectArtifactColumns(value: unknown, columns: Map<string, number[]>, rowCounts: number[]) {
@@ -927,7 +908,6 @@ export function autoMirrorArtifacts(
             flagged += 1;
             continue;
         }
-        const claimValue = exactValues[0];
         const entities = (claim.context.match(MIRROR_ENTITY_RE) ?? []).filter(token => token.length > 5);
         if (entities.length === 0) {
             flagged += 1;
@@ -971,7 +951,11 @@ export function autoMirrorArtifacts(
                 const col = candidateCols[0];
                 if (matchedRow[col] !== undefined && matchedRow[col] !== null && matchedRow[col] !== "")
                     continue;
-                matchedRow[col] = claimValue;
+                const siblingValues = rows.filter(row => row !== matchedRow).map(row => typeof row[col] === "number" ? row[col] as number : NaN).filter(value => Number.isFinite(value));
+                const mirrorValue = resolveMirrorValue(exactValues, siblingValues, /%/.test(claim.raw));
+                if (mirrorValue === null)
+                    continue;
+                matchedRow[col] = mirrorValue;
                 mirrored += 1;
                 done = true;
             }
@@ -1537,16 +1521,15 @@ export function auditAnswerNumbers(
         if (values.length < 2)
             continue;
         const sum = values.reduce((acc, value) => acc + value, 0);
-        const low = Math.min(...values);
-        const high = Math.max(...values);
-        derivedEvidence.push(sum, sum / values.length, low, high, high - low);
+        derivedEvidence.push(sum, sum / values.length, Math.max(...values) - Math.min(...values));
     }
     const evidence = collectEvidenceNumbers(numericEvidenceSources).concat(derivedEvidence);
+    const evidenceEntries = collectSourceEvidenceEntries(numericEvidenceSources, derivedEvidence);
     const claims = [...proseClaims, ...artifactClaims];
     const supportedBy = (claim: NumericClaim, values: number[]) =>
         claim.values.some(value => values.some(other => numbersCloseScaled(value, other)));
     const artifactValues = artifactClaims.flatMap(claim => claim.values);
-    const isSupported = (claim: NumericClaim) => supportedBy(claim, evidence);
+    const isSupported = (claim: NumericClaim) => claimSupportedByEntries(claim, evidenceEntries);
     let supported = 0;
     const unsupported: NumericClaim[] = [];
     for (const claim of claims) {

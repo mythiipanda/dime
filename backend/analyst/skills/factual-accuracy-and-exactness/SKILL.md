@@ -83,4 +83,22 @@ Before `submit_answer`, check every requested deliverable:
 - Methods/caveats disclose filters, sample size, and any custom classification.
 - Every scope qualifier echoed in prose or artifacts corresponds to a filter the executed query actually applied. Re-read the last query before claiming `regular season`, `002%`, or a denominator it never restricted — a claimed-but-unimplemented filter is fabricated methodology, not a rounding issue.
 
+## 7. Numeric Audit Collision Taxonomy
+
+The submission audit matches each prose figure against tool evidence by scale, metric, and entity. These collisions are supported — the figure verifies:
+
+- rounding-tolerance: exact-scale figures within 0.051 absolute or 0.2 percent relative are one figure.
+- percent-encoding: percent-bearing prose matches ratio-or-percent-scale evidence through the explicit num and num/100 expansion.
+- money-suffix: dollar-bearing prose matches K/M/B-suffix-expanded evidence magnitudes.
+- unattributed-evidence: values with no column or row provenance cannot be semantically disproven and match by value alone.
+- unbound-claim: claims whose context names no known metric family cannot be cross-metric rejected.
+- unknown-column: evidence columns outside the metric taxonomy cannot be cross-metric rejected.
+- entityless-evidence: entity binding only constrains matches when the claimed entity appears in some evidence row.
+
+These collisions are rejected — the figure is reported as unsupported:
+
+- bare-scale-shift: unit-less figures never verify against evidence at a x100/x1e3/x1e6-shifted scale.
+- cross-metric: the claim context names a metric family and the only matching evidence column is a different known family.
+- cross-entity: the claim names an entity present in evidence rows but the only matching values sit in rows labeled by a different proper-name entity.
+
 If any item fails, fix the query or disclose the limitation before submitting.
