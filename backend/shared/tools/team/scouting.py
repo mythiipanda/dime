@@ -146,7 +146,10 @@ def _injury_status_lists(rows):
 @tool(description='Injury impact in one call: outs, net rating, last-10, heuristic impact.')
 async def get_injury_impact(team: str = "", season: str | None = None) -> dict[str, Any]:
     pkg = _pkg()
-    season = pkg.resolve_season(season)
+    try:
+        season = pkg.clamp_season(pkg.resolve_season(season), table="silver_injuries")
+    except pkg.InvalidSeasonError as exc:
+        return {"tool": "get_injury_impact", "ok": False, "error": str(exc)[:240]}
     from ..league import get_injuries, get_ratings
 
     abbr = pkg._abbrev(team or "")

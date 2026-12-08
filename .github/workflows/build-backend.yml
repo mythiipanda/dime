@@ -96,17 +96,15 @@ jobs:
         run: uv pip install --system -r backend/requirements.txt -r backend/requirements-test.txt -q
       - name: Run backend test suite
         run: |
-          files=$(for f in backend/tests/test_*.py; do
-            h=$(printf '%s' "$f" | cksum | awk '{print $1}')
-            if [ $((h % 3)) -eq ${{ matrix.shard }} ]; then printf '%s ' "$f"; fi
-          done)
+          files=$(python backend/scripts/ci_repro.py --list-shard ${{ matrix.shard }})
           echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
           start_ms=$(date +%s%3N)
           set +e
-          python -m pytest $files -q -m "not canonical_warehouse" -n 4
+          DIME_PYTEST_DURATION_DIR=.telemetry/backend-test-fragments-shard-${{ matrix.shard }} python -m pytest $files -q -m "not canonical_warehouse" -n 4 --dist loadfile --no-loadscope-reorder
           code=$?
           set -e
           finished_ms=$(date +%s%3N)
+          python3 backend/scripts/ci_repro.py --merge-duration-fragments .telemetry/backend-test-fragments-shard-${{ matrix.shard }} --duration-output .telemetry/backend-test-shard-${{ matrix.shard }}.json --runner github-actions || echo "pytest duration telemetry merge failed"
           python3 scripts/duration_record.py --path .telemetry/backend-test-shard-${{ matrix.shard }}.json --runner github-actions --kind suite --suite backend-python --subject shard-${{ matrix.shard }} --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
           exit "$code"
       - name: Upload backend test duration telemetry

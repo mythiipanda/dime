@@ -283,7 +283,8 @@ def test_workflow_backend_test_uploads_duration_artifact_even_on_failure():
         "Upload backend test duration telemetry",
         ".telemetry/backend-test-shard-${{ matrix.shard }}.json",
     )
-    assert "set +e\npython -m pytest $files -q -m \"not canonical_warehouse\" -n 4\ncode=$?" in test_step["run"]
+    assert "set +e\nDIME_PYTEST_DURATION_DIR=.telemetry/backend-test-fragments-shard-${{ matrix.shard }} python -m pytest $files -q -m \"not canonical_warehouse\" -n 4 --dist loadfile --no-loadscope-reorder\ncode=$?" in test_step["run"]
+    assert "--merge-duration-fragments .telemetry/backend-test-fragments-shard-${{ matrix.shard }}" in test_step["run"]
     assert "--suite backend-python --subject shard-${{ matrix.shard }}" in test_step["run"]
     assert "exit \"$code\"" in test_step["run"]
     assert upload["with"]["name"] == "backend-test-duration-telemetry-${{ matrix.shard }}-${{ github.sha }}"
