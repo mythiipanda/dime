@@ -101,11 +101,13 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
     const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
     assert.ok(meter, "payroll meters declare the salary-cap reference");
+    assert.match(text, /cap lines/, "threshold values are consolidated into one shared ledger");
+    assert.doesNotMatch(meter.parentElement?.textContent ?? "", /\$165\.0M/, "per-row threshold labels are removed from the payroll rails");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its midpoint once");
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
-    assert.match(text, /cap\s*\$165\.0M/, "cap line keeps its exact value in the shared ledger");
-    assert.match(text, /apron 1\s*\$209\.0M/, "first-apron line keeps its exact value in the shared ledger");
+    assert.match(text, /cap\s*\$165\.0M\s*\$176\.0M/, "cap line keeps both season values in the shared ledger");
+    assert.match(text, /apron 1\s*\$209\.0M\s*\$223\.0M/, "first-apron line keeps both season values in the shared ledger");
     assert.doesNotMatch(text, /Shared scale/, "detached tactical scale furniture is removed");
     assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
     root.unmount();
