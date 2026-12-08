@@ -559,9 +559,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 const sharedSeasons = arc.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
                 const raptorBySeason = new Map(raptorRows.map((s) => [s.season, s.raptor]));
-                const coveredIdx = arc.map((row, i) => (row.raptor != null ? i : -1)).filter((i) => i >= 0);
-                const impactArc = coveredIdx.length > 0 ? arc.slice(coveredIdx[0], coveredIdx[coveredIdx.length - 1] + 1) : [];
-                const impactSeasons = impactArc.map((s) => s.season);
+                const firstRaptorSeason = arc.find((row) => row.raptor != null)?.season;
+                const lastRaptorSeason = [...arc].reverse().find((row) => row.raptor != null)?.season;
+                const raptorCoverageNote = firstRaptorSeason && lastRaptorSeason && arc.some((row) => row.raptor == null)
+                  ? firstRaptorSeason === lastRaptorSeason
+                    ? `raptor coverage ${firstRaptorSeason}`
+                    : `raptor coverage ${firstRaptorSeason} to ${lastRaptorSeason}`
+                  : undefined;
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
@@ -576,9 +580,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
-                          series={[{ name: "raptor impact", values: impactSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
-                          xLabels={impactSeasons.map(compactSeasonLabel)}
+                          series={[{ name: "raptor impact", values: sharedSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
+                          xLabels={sharedSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
+                          xLabel={raptorCoverageNote}
                           height={208}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
@@ -642,13 +647,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 </tbody>
               </table>
             </ScrollContinuation>
-            {(() => {
-              const lastCovered = [...arc].reverse().find((row) => row.raptor != null);
-              const hasGap = lastCovered && arc.some((row) => row.season > lastCovered.season);
-              return hasGap ? (
-                <p className="mt-2 text-meta text-ink-3">{`raptor coverage ends ${lastCovered.season}; later seasons show -`}</p>
-              ) : null;
-            })()}
           </div>
         )}
       </section>
