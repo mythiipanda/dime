@@ -306,7 +306,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
     }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-auto text-ui">
+    <table className="w-full text-ui">
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
