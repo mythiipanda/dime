@@ -99,16 +99,16 @@ function SectionShell({ title, source, asOf, error, children, className }: { tit
   const dupesTitle = source != null && [title.toLowerCase(), strippedTitle].includes(sourceLabel(source).toLowerCase());
   return (
     <section className={cn("min-w-0", className)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
         <div className="min-w-0">
-          <h2 className="font-head text-body font-bold text-ink">{title}</h2>
+          <h2 className="font-head text-lg font-semibold tracking-tight text-ink">{title}</h2>
         </div>
         <Source name={source} asOf={asOf} omitLabel={dupesTitle} />
       </div>
       {error ? (
-        <DataState tone="error" label={error} className="mt-4" />
+        <DataState tone="error" label={error} className="mt-5" />
       ) : (
-        <div className="mt-4">{children}</div>
+        <div className="mt-5">{children}</div>
       )}
     </section>
   );
@@ -667,8 +667,8 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </section>
           )}
 
-          <div className="mt-8 grid items-start gap-x-8 gap-y-8 xl:grid-cols-12">
-            <div className="grid items-start gap-y-8 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
+          <div className="mt-10 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
+            <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
               <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
                 <RotationTable key={shownOpponent} players={rotationPlayers} teamAbbrev={shownOpponent} />
               </SectionShell>
@@ -678,7 +678,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               </SectionShell>
             </div>
 
-            <div className="grid items-start gap-y-8 xl:col-span-5">
+            <div className="grid items-start gap-y-12 xl:col-span-5">
               <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
                 {injuryList(injuries)}
               </SectionShell>
