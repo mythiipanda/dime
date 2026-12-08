@@ -80,15 +80,29 @@ test("pre-audit fast-path repair backfills apron figures instead of rejecting", 
     const preAudit = createSubmissionPreAudit(makeParams(facts, events));
     const submission = proseSubmission();
     const verdict = preAudit(submission);
+    assert.equal(verdict, null, `exact oracle: the repaired submission must be accepted outright, got: ${typeof verdict === "string" ? verdict.slice(0, 300) : verdict}`);
     const repairs = events.filter(event => event.type === "tool_call" && event.name === "fastpath_capsheet_repair");
-    assert.ok(repairs.length <= 1);
-    if (verdict === null) {
-        const values = JSON.stringify(submission.artifacts);
-        assert.ok(values.includes("209015000"), "apron line carried in artifacts after repair");
-        assert.ok(values.includes("2079044"), "derived room carried in artifacts after repair");
-    }
-    else {
-        assert.ok(!verdict.includes("missing_in_artifacts"), `no artifact-carriage rejection after repair, got: ${verdict.slice(0, 300)}`);
+    assert.equal(repairs.length, 1, "the fast-path repair fires exactly once");
+    assert.deepEqual(repairs[0].args, { team: "MIA", season: "2026-27" });
+    const repairResults = events.filter(event => event.type === "tool_result" && event.name === "fastpath_capsheet_repair");
+    assert.equal(repairResults.length, 1);
+    assert.equal(repairResults[0].status, "ok");
+    const values = JSON.stringify(submission.artifacts);
+    assert.ok(values.includes("209015000"), "apron line carried in artifacts after repair");
+    assert.ok(values.includes("2079044"), "derived room carried in artifacts after repair");
+    assert.ok(values.includes("221686000"), "second apron carried in artifacts after repair");
+    assert.equal(events.filter(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "fail").length, 0, "no audit rejection of any class may survive the repair");
+});
+
+test("pre-audit fast-path repair is deterministic across repeated runs of the same scenario", () => {
+    for (let iteration = 0; iteration < 5; iteration++) {
+        const facts = readCapSheetFacts("get_cap_ledger", { team: "MIA" }, heatDomain, "src-heat");
+        const events = [];
+        const preAudit = createSubmissionPreAudit(makeParams(facts, events));
+        const submission = proseSubmission();
+        const verdict = preAudit(submission);
+        assert.equal(verdict, null, `iteration ${iteration}: verdict must be acceptance`);
+        assert.equal(events.filter(event => event.type === "tool_call" && event.name === "fastpath_capsheet_repair").length, 1, `iteration ${iteration}: exactly one repair`);
     }
 });
 

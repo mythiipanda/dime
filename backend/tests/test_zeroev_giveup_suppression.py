@@ -1,25 +1,26 @@
-import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / "backend/analyst/pi-execution.ts").read_text()
+ANALYST = ROOT / "backend/analyst"
+BEHAVIORAL_SUITE = ANALYST / "test/zeroev-giveup-suppression.test.mjs"
 
 
-def test_give_up_steer_suppressed_on_zero_evidence():
-    assert "if (!giveUpSteerUsed && !zeroEvidenceDataAsk)" in SRC, (
-        "the give-up submit-push must not fire while the run still has zero "
-        "data evidence — submitting an evidence-free draft can only fail the audit"
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runtime unavailable in this shard — the suite runs in the analyst CI job")
+@pytest.mark.skipif(not (ANALYST / "dist/pi-execution.js").exists(), reason="analyst dist not built in this shard — the suite runs in the analyst CI job")
+def test_zero_evidence_giveup_suppression_behavioral_node_suite():
+    result = subprocess.run(
+        ["node", "--test", str(BEHAVIORAL_SUITE)],
+        cwd=ANALYST,
+        capture_output=True,
+        text=True,
+        timeout=180,
     )
-
-
-def test_zero_evidence_run_terminates_when_retrieval_never_happens():
-    reprompt_at = SRC.index("zeroEvidenceRepromptUsed = true")
-    giveup_at = SRC.index("if (!giveUpSteerUsed && !zeroEvidenceDataAsk)")
-    break_at = SRC.index("break;", giveup_at)
-    segment = SRC[giveup_at:break_at]
-    continues_inside_giveup = segment.count("continue;")
-    assert continues_inside_giveup == 1, "give-up branch should hold exactly one continue"
-    tail = SRC[reprompt_at:break_at]
-    assert tail.count("zeroEvidenceRepromptUsed = true") == 1, "reprompt is single-use"
-    after_break = SRC[break_at:break_at + 120]
-    assert "}" in after_break, "loop must close after the break — no further iteration path"
+    assert result.returncode == 0, (
+        "the behavioral zero-evidence suppression suite failed — the give-up submit-push must "
+        "never fire while a data-ask run holds zero evidence, and the run must terminate through "
+        f"the zero-evidence fallback:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
+    )
