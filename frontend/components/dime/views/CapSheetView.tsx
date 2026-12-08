@@ -2,7 +2,7 @@
 
 import { contractLabel } from "@/lib/contract-labels";
 import { StatusPill } from "@/components/ds/StatusPill";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import {
   Popover,
@@ -59,17 +59,28 @@ const stickyPlayerCell =
 function PlayerHeadshot({
   id,
   name,
+  team,
 }: {
   id: number | null | undefined;
   name: string;
+  team: string;
 }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
+  const color = teamColor(team);
   if (!url || failed) {
     return (
       <span
         aria-hidden="true"
-        className="flex h-8 w-11 shrink-0 items-center justify-center rounded-md bg-inset text-meta font-bold tracking-wide text-ink-3"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-inset text-meta font-bold tracking-wide text-ink-2"
+        style={{
+          backgroundColor: color
+            ? `color-mix(in srgb, ${color} 22%, transparent)`
+            : undefined,
+          color: color
+            ? `color-mix(in srgb, ${color} 52%, var(--ink))`
+            : undefined,
+        }}
       >
         {playerInitials(name)}
       </span>
@@ -80,9 +91,9 @@ function PlayerHeadshot({
       src={url}
       alt=""
       loading="lazy"
-      width={44}
+      width={32}
       height={32}
-      className="h-8 w-11 shrink-0 rounded-md bg-inset object-cover object-top"
+      className="size-8 shrink-0 rounded-full bg-inset object-cover object-top"
       onError={() => setFailed(true)}
     />
   );
@@ -128,25 +139,43 @@ function MoneyWithOption({
   );
 }
 
-function useOverflowingRight(ref: RefObject<HTMLDivElement | null>): boolean {
-  const [overflowing, setOverflowing] = useState(false);
+function useOverflowingEdges(): {
+  ref: (node: HTMLDivElement | null) => void;
+  right: boolean;
+  bottom: boolean;
+} {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [overflowing, setOverflowing] = useState({ right: false, bottom: false });
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!node) {
+      setOverflowing({ right: false, bottom: false });
+      return;
+    }
     const update = () => {
-      setOverflowing(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+      const next = {
+        right: node.scrollLeft + node.clientWidth < node.scrollWidth - 1,
+        bottom: node.scrollTop + node.clientHeight < node.scrollHeight - 1,
+      };
+      setOverflowing((current) =>
+        current.right === next.right && current.bottom === next.bottom
+          ? current
+          : next,
+      );
     };
     update();
-    el.addEventListener("scroll", update, { passive: true });
+    node.addEventListener("scroll", update, { passive: true });
+    if (typeof ResizeObserver === "undefined") {
+      return () => node.removeEventListener("scroll", update);
+    }
     const observer = new ResizeObserver(update);
-    observer.observe(el);
-    Array.from(el.children).forEach((child) => observer.observe(child));
+    observer.observe(node);
+    Array.from(node.children).forEach((child) => observer.observe(child));
     return () => {
-      el.removeEventListener("scroll", update);
+      node.removeEventListener("scroll", update);
       observer.disconnect();
     };
-  }, [ref]);
-  return overflowing;
+  }, [node]);
+  return { ref: setNode, ...overflowing };
 }
 
 function initialCapTeam(): string {
@@ -226,8 +255,7 @@ export default function CapSheetView({
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
   const [signingOpen, setSigningOpen] = useState(false);
-  const gridScrollRef = useRef<HTMLDivElement>(null);
-  const gridOverflowsRight = useOverflowingRight(gridScrollRef);
+  const gridOverflows = useOverflowingEdges();
   const fixture = useFixture();
   const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
   const scenarioSeason = useMemo(
@@ -941,13 +969,18 @@ export default function CapSheetView({
               <span>Swipe sideways for all seasons</span>
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
-            {hasOptionMarkers && (
-              <p className="mt-3 text-right text-meta text-ink-3">
-                <span className="font-bold uppercase text-ink-2">P</span> player option · <span className="font-bold uppercase text-ink-2">T</span> team option
-              </p>
-            )}
+            <div className="mt-3 flex items-center justify-between gap-3 text-meta text-ink-3">
+              <span className="tabular-nums text-ink-2">
+                {sheet.players.length} players
+              </span>
+              {hasOptionMarkers && (
+                <span>
+                  <span className="font-bold uppercase text-ink-2">P</span> player option · <span className="font-bold uppercase text-ink-2">T</span> team option
+                </span>
+              )}
+            </div>
             <div className="relative">
-            <div ref={gridScrollRef} className="mt-2 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={gridOverflows.ref} className="mt-2 max-h-[max(18rem,calc(100dvh-21rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
@@ -959,7 +992,7 @@ export default function CapSheetView({
                   <tr>
                     <th
                       scope="col"
-                      className="sticky left-0 z-10 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
+                      className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
                     >
                       Player
                     </th>
@@ -967,7 +1000,7 @@ export default function CapSheetView({
                       <th
                         key={season}
                         scope="col"
-                        className="whitespace-nowrap border-b border-line-strong px-2 pb-2 pt-3 text-right align-bottom"
+                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page px-2 pb-2 pt-3 text-right align-bottom"
                       >
                         <span className="block text-ui font-bold text-ink-2">
                           {season}
@@ -994,6 +1027,7 @@ export default function CapSheetView({
                           <PlayerHeadshot
                             id={player.player_id}
                             name={player.player}
+                            team={sheet.team ?? team}
                           />
                           <span className="min-w-0 min-h-9">
                             <span className="block whitespace-nowrap text-ui leading-5 text-ink">
@@ -1184,7 +1218,11 @@ export default function CapSheetView({
             </div>
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute bottom-0 right-0 top-2 z-20 w-16 bg-gradient-to-l from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflowsRight ? "opacity-100" : "opacity-0"}`}
+              className={`pointer-events-none absolute bottom-0 right-0 top-2 z-20 w-16 bg-gradient-to-l from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflows.right ? "opacity-100" : "opacity-0"}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-0 left-0 right-0 z-20 h-6 bg-gradient-to-t from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflows.bottom ? "opacity-100" : "opacity-0"}`}
             />
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">

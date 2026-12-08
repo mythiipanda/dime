@@ -675,6 +675,11 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
     assert.equal((region as HTMLElement).tabIndex, 0, "the region is keyboard-focusable for horizontal scrolling");
     assert.equal(region?.getAttribute("aria-describedby"), "cap-grid-scroll-hint");
     assert.ok(mounted.host.querySelector("#cap-grid-scroll-hint"), "the mobile horizontal-scroll cue is present");
+    assert.match(
+      mounted.host.textContent ?? "",
+      new RegExp(`${capSheetFixture.players.length} players`),
+      "the roster inventory stays visible when the grid scrolls",
+    );
   } finally {
     await mounted.cleanup();
   }
