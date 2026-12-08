@@ -42,7 +42,7 @@ function BoardValue({ cell, metric, column, player, best = false }: { cell: Boar
   };
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-8 min-h-8 justify-end pl-2 pr-0 tabular-nums" + (best && cell.value != null ? " gap-1.5 font-bold text-ink" : " font-semibold")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-8 min-h-8 justify-end pl-2 pr-0 tabular-nums" + (best && cell.value != null ? " gap-1.5 font-bold! text-ink" : " font-semibold!")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
       {best && cell.value != null && <BestMarker />}{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
@@ -71,6 +71,14 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
   readOnly?: boolean;
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
+  const domains = Object.fromEntries(board.columns.map(({ metric_id }) => {
+    let min = Infinity, max = -Infinity;
+    for (const row of board.rows) {
+      const value = board.cells[row.player_id]?.[metric_id]?.value;
+      if (value != null && Number.isFinite(value)) { if (value < min) min = value; if (value > max) max = value; }
+    }
+    return [metric_id, min <= max ? { min, max } : null];
+  }));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
   const detailRef = useRef<HTMLElement | null>(null);
@@ -107,10 +115,23 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
             <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
-        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
-          {cell ? <div className="relative flex h-8 items-center justify-end"><BoardValue cell={cell} metric={metric} column={column} player={row.name} best={ranks[metric_id]?.[row.player_id] === 1} /></div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
+        {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id], domain = domains[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
+          {cell ? <div className="relative flex h-8 items-center justify-end">
+            {cell.value != null && domain && <span aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 h-4 -translate-y-1/2 bg-ink/10" style={{ width: `${(domain.max === domain.min ? 1 : (cell.value - domain.min) / (domain.max - domain.min)) * 100}%` }} />}
+            <BoardValue cell={cell} metric={metric} column={column} player={row.name} best={ranks[metric_id]?.[row.player_id] === 1} />
+          </div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
+      {board.rows.length > 1 && board.columns.some(column => domains[column.metric_id]) && <tfoot><tr>
+        <th scope="col" className="sticky left-0 z-10 border-r border-line-soft bg-page px-2 py-1"><span className="block text-right text-meta font-normal leading-4 text-ink-3">Scale</span></th>
+        {board.columns.map(({ metric_id, presentation }) => {
+          const domain = domains[metric_id];
+          if (!domain) return <td key={metric_id} className="px-2 py-1 sm:px-3" />;
+          const metric = metrics.find(item => item.id === metric_id);
+          const rangePresentation = metric ? metricPresentation(metric) : presentation;
+          return <td key={metric_id} className="px-2 py-1 sm:px-3" aria-label={`${metric?.label || presentation?.label || metric_id} scale ${formatBoardValue(domain.min, rangePresentation)} to ${formatBoardValue(domain.max, rangePresentation)}`}><span aria-hidden="true" className="flex items-baseline justify-between gap-1 whitespace-nowrap text-meta tabular-nums text-ink-3"><span className="min-w-0 truncate">{formatBoardValue(domain.min, rangePresentation)}</span><span className="min-w-0 truncate">{formatBoardValue(domain.max, rangePresentation)}</span></span></td>;
+        })}
+      </tr></tfoot>}
     </table>
   </div>
   {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
