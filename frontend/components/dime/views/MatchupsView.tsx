@@ -138,7 +138,7 @@ function measuredLabelShifts(trackWidth: number, awayPos: number, homePos: numbe
   const homeX = (homePos / 100) * trackWidth;
   const clampCenter = (x: number, width: number) => {
     const min = width / 2 + labelTrackInsetPx;
-    const max = trackWidth - width / 2 - 4;
+    const max = trackWidth - width / 2 - labelTrackInsetPx;
     if (min > max) return trackWidth / 2;
     return Math.min(max, Math.max(min, x));
   };
@@ -153,7 +153,7 @@ function measuredLabelShifts(trackWidth: number, awayPos: number, homePos: numbe
     let leftX = left.x;
     let rightX = right.x;
     const leftBound = left.width / 2 + labelTrackInsetPx;
-    const rightBound = trackWidth - right.width / 2 - 4;
+    const rightBound = trackWidth - right.width / 2 - labelTrackInsetPx;
     const firstLeft = Math.min(needed / 2, Math.max(0, leftX - leftBound));
     leftX -= firstLeft;
     needed -= firstLeft;
