@@ -935,7 +935,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <span className="text-meta tabular-nums text-ink-3">{row.rank}</span>
                       <span className="flex"><Headshot id={row.player_id} size={22} /></span>
                       <span className="min-w-0 truncate font-medium text-ink">{row.player}</span>
-                      <span className="text-right tabular-nums font-medium text-ink">{row.value}</span>
+                      <span className="text-right tabular-nums text-ink-2">{row.value}</span>
                       <span className="text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z}</span>
                     </div>
                   ))}
