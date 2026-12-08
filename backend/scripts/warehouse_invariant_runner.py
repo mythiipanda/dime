@@ -550,6 +550,8 @@ def check_invariants(warehouse: Path,
                         f"silver_salaries: {team} carries only {c} rows — "
                         "roster coverage hole (13-19 rows per team expected "
                         "including dead money)")
+            from warehouse_population_invariants import roster_population_invariants
+            problems.extend(roster_population_invariants(con, cols_of, present))
 
         if {"SEASON_YEAR", "TEAM", "PLAYER_ID", "SALARY"} <= contract_cols and "CAP_HIT" not in contract_cols:
             problems.append(

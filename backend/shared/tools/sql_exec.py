@@ -640,6 +640,11 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         "row_cap": RERUN_ROW_CAP,
         "timeout_s": RERUN_TIMEOUT_S,
         "capped": out.get("capped", False),
+        "bytes_capped": bool(out.get("bytes_capped", False)),
+        "completeness": (
+            "bytes_capped" if out.get("bytes_capped")
+            else "row_capped" if out.get("capped")
+            else "complete"),
         "total_rows": out.get("total_rows", len(rows)),
         "ms": out.get("ms", 0),
         "empty_observation": len(rows) == 0,
