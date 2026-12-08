@@ -116,7 +116,7 @@ export function metricFamiliesInContext(context: string): Set<string> {
 
 const PROPER_NAME_RE = /(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)/g;
 
-export function properNamesInText(text: string): string[] {
+function properNamesInText(text: string): string[] {
     return (text.match(PROPER_NAME_RE) ?? []).filter(token => token.length > 5).map(token => token.toLowerCase());
 }
 
@@ -153,7 +153,7 @@ function evidenceNumber(value: unknown): number | null {
     return null;
 }
 
-export function collectEvidenceEntries(node: unknown, entries: EvidenceEntry[], key?: string, rowText?: string, depth = 0): void {
+function collectEvidenceEntries(node: unknown, entries: EvidenceEntry[], key?: string, rowText?: string, depth = 0): void {
     if (node === null || node === undefined || depth > 8)
         return;
     const direct = evidenceNumber(node);
@@ -204,11 +204,11 @@ export function collectSourceEvidenceEntries(sources: readonly SourceRecord[], d
     return entries;
 }
 
-export type EntityRowIndex = {
+type EntityRowIndex = {
     boundEntities: readonly string[];
 };
 
-export function buildEntityRowIndex(entries: readonly EvidenceEntry[], claimEntities: readonly string[]): EntityRowIndex {
+function buildEntityRowIndex(entries: readonly EvidenceEntry[], claimEntities: readonly string[]): EntityRowIndex {
     const rowTexts = entries.map(entry => (entry.rowText ?? "").toLowerCase()).filter(text => text.length > 0);
     const bound = claimEntities.filter(entity => rowTexts.some(text => text.includes(entity)));
     return { boundEntities: bound };
