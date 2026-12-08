@@ -124,8 +124,6 @@ const CHART_LEGIBILITY = [
   "[&_figure>div:first-child]:col-start-2 [&_figure>div:first-child]:row-start-1 [&_figure>div:first-child]:justify-self-end [&_figure>div:first-child_button]:[margin-top:0]",
   "[&_figure>*:nth-child(n+3)]:col-span-2",
   "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
-  "[&_figcaption>span:first-of-type]:text-ui [&_figcaption>span:first-of-type]:font-medium [&_figcaption>span:first-of-type]:text-ink",
-  "[&_figcaption_span]:text-meta [&_figcaption_span]:text-ink-2",
   "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:500]",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
@@ -594,6 +592,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
+                      <h4 className="px-3 pt-1 text-ui font-bold text-ink">scoring trajectory</h4>
                       <ArtifactChart
                         series={[{ name: "points per game", values: ptsSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
                         xLabels={ptsSeasons.map(compactSeasonLabel)}
@@ -604,6 +603,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     </div>
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
+                        <h4 className="px-3 pt-1 text-ui font-bold text-ink">impact trajectory</h4>
                         <ArtifactChart
                           series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
@@ -666,13 +666,13 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           </span>
                         ) : "-"}
                       </EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.gp ?? "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.min)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.reb)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.ast)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
                       <EvidenceTd numeric className=" px-2 py-1 font-medium text-ink">{fmt(row.raptor)}</EvidenceTd>
                     </tr>
                   ))}
