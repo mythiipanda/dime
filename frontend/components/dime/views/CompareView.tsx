@@ -98,26 +98,26 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
-const METRIC_MARGIN_SCALES: Partial<Record<keyof SeasonLine, number>> = {
-  gp: 20,
-  mpg: 8,
-  ppg: 10,
-  rpg: 5,
-  apg: 5,
-  spg: 1,
-  bpg: 1,
-  fg_pct: 0.06,
-  fg3_pct: 0.08,
-  ft_pct: 0.1,
-  ts_pct: 0.07,
-  usg_pct: 0.08,
-  off_rating: 8,
-  def_rating: 8,
-  net_rating: 10,
+const METRIC_SCALE_CEILINGS: Partial<Record<keyof SeasonLine, number>> = {
+  gp: 82,
+  mpg: 40,
+  ppg: 36,
+  rpg: 16,
+  apg: 13,
+  spg: 3,
+  bpg: 4,
+  fg_pct: 1,
+  fg3_pct: 1,
+  ft_pct: 1,
+  ts_pct: 1,
+  usg_pct: 1,
+  off_rating: 135,
+  def_rating: 135,
+  net_rating: 20,
 };
 
-function metricMarginScale(key: keyof SeasonLine): number {
-  return METRIC_MARGIN_SCALES[key] ?? 1;
+function metricScaleCeiling(key: keyof SeasonLine): number {
+  return METRIC_SCALE_CEILINGS[key] ?? 1;
 }
 
 function shortPlayerName(name: string) {
@@ -210,16 +210,15 @@ function PlayerSlotDot({ index, className }: { index: number; className?: string
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${className ?? ""}`} style={{ backgroundColor: playerSlotColor(index) }} />;
 }
 
-function anchoredValueDomain(values: (number | null)[], scale: number): [number, number] {
+function zeroAnchoredValueDomain(values: (number | null)[], key: keyof SeasonLine): [number, number] {
+  const ceiling = metricScaleCeiling(key);
   const present = values.filter((value): value is number => value != null);
-  if (present.length === 0) return [0, scale];
-  const min = Math.min(...present);
+  if (present.length === 0) return [0, ceiling];
   const max = Math.max(...present);
-  const span = max - min;
-  const pad = Math.max(span * 0.6, scale * 0.06);
-  const lo = min >= 0 ? Math.max(0, min - pad) : min - pad;
-  const hi = max + pad * 0.3;
-  if (hi - lo < scale * 0.15) return [lo, lo + scale * 0.15];
+  const min = Math.min(...present);
+  const hi = Math.max(ceiling, max + Math.max(Math.abs(max) * 0.02, ceiling * 0.02));
+  if (min >= 0) return [0, hi];
+  const lo = min - Math.max(Math.abs(min) * 0.05, hi * 0.02);
   return [lo, hi];
 }
 
@@ -240,9 +239,9 @@ function PairedMetricBars({
   metricKey: keyof SeasonLine;
   fmtTick: (value: number) => string;
 }) {
-  const scale = metricMarginScale(metricKey);
   const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
-  const domain = anchoredValueDomain(numericValues, scale);
+  const domain = zeroAnchoredValueDomain(numericValues, metricKey);
+  const signed = domain[0] < 0;
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
@@ -257,6 +256,7 @@ function PairedMetricBars({
               value={numericValues[index]}
               domain={domain}
               anchor="left"
+              signed={signed}
               tone={playerBarTone(index)}
               team={entry.team}
               barClassName={playerBarClassName(index)}
@@ -271,7 +271,7 @@ function PairedMetricBars({
         );
       })}
       <span aria-hidden="true" />
-      <DataBarScale domain={domain} format={fmtTick} className="min-w-0" />
+      <DataBarScale domain={domain} signed={signed} format={fmtTick} className="min-w-0" />
       <span aria-hidden="true" />
     </div>
   );
