@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
-import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -577,20 +577,29 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
         {data?.season ? (
-          <span className="shrink-0 whitespace-nowrap text-meta font-normal tracking-wide text-ink-3">
+          <span className="shrink-0 whitespace-nowrap text-ui font-semibold text-ink-2">
             {data.season}
           </span>
         ) : null}
         {!loading && !error && boards.length > 0 ? (
           <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 flex-1 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            <SegmentedControl
-              className="w-max"
-              options={boards.map((board) => board.award)}
+            <RadioGroup.Root
+              aria-label="Award race"
               value={active?.award ?? tab}
-              onChange={setTab}
-              labels={Object.fromEntries(boards.map((board) => [board.award, AWARD_LABELS[board.award] ?? board.award]))}
-              label="Award race"
-            />
+              onValueChange={(next) => { if (boards.some((board) => board.award === next)) setTab(next); }}
+              className="flex w-max items-end gap-1"
+            >
+              {boards.map((board) => (
+                <RadioGroup.Item
+                  key={board.award}
+                  value={board.award}
+                  onFocus={() => { if ((active?.award ?? tab) !== board.award) setTab(board.award); }}
+                  className="relative flex min-h-9 items-center whitespace-nowrap border-b-2 border-transparent px-3 text-ui font-bold text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=checked]:border-accent data-[state=checked]:text-ink"
+                >
+                  {AWARD_LABELS[board.award] ?? board.award}
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>
           </div>
         ) : <span className="flex-1" />}
         {onAsk && active && (
