@@ -807,12 +807,12 @@ export default function CapSheetView({
                     </span>
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                 {moves.length === 0 && (
-                  <>
+                  <div className="flex items-center gap-2">
                     <Button
                       size="sm"
-                      variant="accent"
+                      variant="secondary"
                       aria-expanded={signingOpen}
                       onClick={() => setSigningOpen((open) => !open)}
                     >
@@ -821,12 +821,12 @@ export default function CapSheetView({
                     </Button>
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="quiet"
                       onClick={loadFromBoard}
                     >
                       Load saved scenario
                     </Button>
-                  </>
+                  </div>
                 )}
                 <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-ui text-ink-2 max-md:min-h-11">
                 <input
