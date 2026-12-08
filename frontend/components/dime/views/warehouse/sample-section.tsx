@@ -68,6 +68,6 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, g
         </div>
       </div>
     </div>
-    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${page}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} /> : <DataState tone="absent" label="No rows match this selection" />}
+    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${page}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} hiddenColumns={sampleColumns.length - gridColumns.length} onExpandColumns={onToggleAllColumns} /> : <DataState tone="absent" label="No rows match this selection" />}
   </section>;
 }

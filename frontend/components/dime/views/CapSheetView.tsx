@@ -56,6 +56,7 @@ const fieldClass =
   "h-8 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
 const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
+const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
 
 function PlayerHeadshot({
   id,
@@ -751,35 +752,6 @@ export default function CapSheetView({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 text-ui">
-          <label className="text-meta text-ink-3" htmlFor="cap-team">
-            Team
-          </label>
-          {teamColor(team) ? (
-            <span
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: teamColor(team) ?? undefined }}
-              aria-hidden="true"
-            />
-          ) : null}
-          <select
-            id="cap-team"
-            value={team}
-            onChange={(e) => {
-              seedImportBlocksRestore.current = false;
-              setTeam(e.target.value);
-              setDraftSeason(DEFAULT_SCENARIO_SEASON);
-              setMoves([]);
-            }}
-            className={fieldClass}
-          >
-            {TEAMS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
       </header>
 
       {sheet && (loading || error) && (
@@ -842,28 +814,61 @@ export default function CapSheetView({
                     </span>
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex items-center gap-2 text-ui">
+                  <label className="text-meta text-ink-3" htmlFor="cap-team">
+                    Team
+                  </label>
+                  {teamColor(team) ? (
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: teamColor(team) ?? undefined }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <select
+                    id="cap-team"
+                    value={team}
+                    onChange={(e) => {
+                      seedImportBlocksRestore.current = false;
+                      setTeam(e.target.value);
+                      setDraftSeason(DEFAULT_SCENARIO_SEASON);
+                      setMoves([]);
+                    }}
+                    className={fieldClass}
+                  >
+                    {TEAMS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {moves.length === 0 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      aria-expanded={signingOpen}
-                      onClick={() => setSigningOpen((open) => !open)}
-                    >
-                      <Plus aria-hidden="true" className="size-4" />
-                      Add signing
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={loadFromBoard}
-                    >
-                      Load saved scenario
-                    </Button>
-                  </div>
+                  <>
+                    <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={signingOpen}
+                        onClick={() => setSigningOpen((open) => !open)}
+                      >
+                        <Plus aria-hidden="true" className="size-4" />
+                        Add signing
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={loadFromBoard}
+                      >
+                        Load saved scenario
+                      </Button>
+                    </div>
+                  </>
                 )}
-                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-ui text-ink-2 max-md:min-h-11">
+                <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
+                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
                 <input
                   type="checkbox"
                   checked={includePending}
@@ -964,7 +969,7 @@ export default function CapSheetView({
                   {seasons.map((season) => (
                     <col
                       key={season}
-                      className={season === sheet.season ? "bg-inset" : undefined}
+                      className={season === sheet.season ? currentSeasonTint : undefined}
                     />
                   ))}
                 </colgroup>
@@ -990,13 +995,17 @@ export default function CapSheetView({
                         <span className="block text-ui font-bold leading-4 text-ink-2">
                           {season}
                         </span>
-                        <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
-                          {sheet.lines[season]?.projected
-                            ? "projected"
-                            : season === sheet.season
-                              ? "current"
-                              : ""}
-                        </span>
+                        {sheet.lines[season]?.projected ? (
+                          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+                            projected
+                          </span>
+                        ) : season === sheet.season ? (
+                          <span className="mt-0.5 block min-h-3 text-meta font-semibold leading-3 text-accent-ink">
+                            current
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -1113,7 +1122,7 @@ export default function CapSheetView({
                   {seasons.map((season) => (
                     <col
                       key={season}
-                      className={season === sheet.season ? "bg-inset" : undefined}
+                      className={season === sheet.season ? currentSeasonTint : undefined}
                     />
                   ))}
                 </colgroup>
@@ -1157,7 +1166,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? "bg-inset" : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+                            className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
                             title={
                               partial
                                 ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
@@ -1205,7 +1214,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? "bg-inset" : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
+                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
                           >
                             <span className="flex items-baseline justify-end whitespace-nowrap">
                               <span>{moneyMillions(threshold)}</span>

@@ -115,7 +115,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
               {unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
-            </div>{scale ? <DataBarScale domain={scale} signed={scale[0] < 0 && scale[1] > 0} format={value => formatBoardScaleTick(value, scale, metric ? metricPresentation(metric) : presentation)} className="mt-1 w-full pt-1 text-ink-3" /> : null}
+            </div>{scale ? <DataBarScale domain={scale} signed={scale[0] < 0 && scale[1] > 0} format={value => formatBoardScaleTick(value, scale, metric ? metricPresentation(metric) : presentation)} className="mt-1.5 w-full text-ui text-ink-2" /> : null}
           </EvidenceTh>;
         })}
       </tr></thead>

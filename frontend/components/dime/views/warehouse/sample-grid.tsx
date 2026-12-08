@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { ChevronRight } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
@@ -113,11 +114,16 @@ function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, s
   return fmtCell(raw);
 }
 
-export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown }) {
-  const forcedOverflow = fitted && width > 0 && width < columns.length * 72;
+const CONTINUATION_WIDTH = 64;
+
+export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version, hiddenColumns = 0, onExpandColumns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown; hiddenColumns?: number; onExpandColumns?: () => void }) {
+  const showContinuation = fitted && hiddenColumns > 0 && !!onExpandColumns;
+  const fitWidth = showContinuation ? width - CONTINUATION_WIDTH : width;
+  const forcedOverflow = fitted && width > 0 && fitWidth < columns.length * 72;
   const useFitted = fitted && !forcedOverflow;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null])), [columns, rows]);
-  const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, shape, width, precisionByColumn) : expandedWidths(columns, rows, shape, precisionByColumn), [columns, rows, shape, useFitted, width, precisionByColumn]);
+  const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, shape, fitWidth, precisionByColumn) : expandedWidths(columns, rows, shape, precisionByColumn), [columns, rows, shape, useFitted, fitWidth, precisionByColumn]);
+  const continuationVisible = showContinuation && useFitted;
   const tableColumns = useMemo(() => columnHelper.columns(columns.map(column => columnHelper.accessor(row => row[column.name], {
     id: column.name,
     header: columnLabel(column),
@@ -141,7 +147,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
             {unit ? <span className="shrink-0 font-ui font-normal normal-case tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
-      })}</tr>)}</thead>
+      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong px-1 py-2 align-top">
+        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-end gap-0.5 whitespace-nowrap font-ui text-meta font-medium tabular-nums text-ink-3 transition-colors duration-150 motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
+      </th> : null}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -152,7 +160,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
           <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precisionByColumn.get(column.name) ?? null)}</span>
         </td>;
-      })}</tr>)}</tbody>
+      })}{continuationVisible ? <td aria-hidden="true" style={widthStyle(CONTINUATION_WIDTH)} className="border-b border-line px-1 py-1.5" /> : null}</tr>)}</tbody>
     </table>
   </TableScrollRegion>;
 }
