@@ -109,10 +109,7 @@ def register() -> dict[str, Any]:
         get_trade_targets as _orig_get_trade_targets,
         get_trade_value as _orig_get_trade_value,
     )
-    try:
-        from shared.tools.transactions import get_transactions as _orig_get_transactions
-    except ImportError:
-        from backend.shared.tools.transactions import get_transactions as _orig_get_transactions
+    from shared.tools.transactions import get_transactions as _orig_get_transactions
 
     @tool("get_cap_ledger", description=_orig_get_cap_ledger.description)
     def get_cap_ledger(team: str = "", season: str | None = None) -> dict:
