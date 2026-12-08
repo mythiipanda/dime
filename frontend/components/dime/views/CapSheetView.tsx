@@ -68,20 +68,11 @@ function PlayerHeadshot({
 }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
-  const color = teamColor(team);
   if (!url || failed) {
     return (
       <span
         aria-hidden="true"
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-inset text-meta font-bold tracking-wide text-ink-2"
-        style={{
-          backgroundColor: color
-            ? `color-mix(in srgb, ${color} 22%, transparent)`
-            : undefined,
-          color: color
-            ? `color-mix(in srgb, ${color} 52%, var(--ink))`
-            : undefined,
-        }}
       >
         {playerInitials(name)}
       </span>
@@ -894,7 +885,7 @@ export default function CapSheetView({
                       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-0.5 text-meta">
                         <span className="flex items-center gap-1.5">
                           <span className="text-ink-2">Tax</span>
-                          <StatusPill tone={state.over_tax ? "red" : "green"}>
+                          <StatusPill tone={state.over_tax ? "red" : "neutral"}>
                             {state.over_tax ? "over" : "under"}
                           </StatusPill>
                         </span>
@@ -1354,7 +1345,7 @@ export default function CapSheetView({
                           className="flex items-baseline justify-between gap-3"
                         >
                           <span className="text-ink-2">{label}</span>
-                          <StatusPill tone={over ? "red" : "green"}>
+                          <StatusPill tone={over ? "red" : "neutral"}>
                             {over ? "over" : "under"}
                           </StatusPill>
                         </div>
