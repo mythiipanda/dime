@@ -112,7 +112,18 @@ function MoneyWithOption({
   actionable?: boolean;
 }) {
   if (salary == null) {
-    return <span className="sr-only">not under contract</span>;
+    return (
+      <>
+        <span className="sr-only">not under contract</span>
+        <span
+          aria-hidden="true"
+          className="inline-flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
+        >
+          <span>—</span>
+          <span className="ml-1 w-2.5 shrink-0" />
+        </span>
+      </>
+    );
   }
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
@@ -974,7 +985,7 @@ export default function CapSheetView({
                       <th
                         key={season}
                         scope="col"
-                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-3.5 pb-1.5 pt-2 text-right align-bottom"
+                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom"
                       >
                         <span className="block text-ui font-bold leading-4 text-ink-2">
                           {season}
