@@ -883,7 +883,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                     )}
                   </div>
                   {player.zones.ok && player.zones.zones?.length
-                    ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones)} hideLegend hideTable />
+                    ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones).map(zone => ({ ...zone, delta: zone.delta_pp ?? null }))} hideLegend hideTable />
                     : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
                 </div>
                 );
