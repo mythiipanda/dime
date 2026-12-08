@@ -418,7 +418,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   const columns = evidenceColumns(board);
   return (
-    <div className="flex flex-col gap-3 xl:max-w-[64rem]">
+    <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
           <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,5.25rem)_minmax(18rem,1fr)_4.5rem] xl:gap-x-3">
