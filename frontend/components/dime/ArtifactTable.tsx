@@ -323,9 +323,9 @@ export default function ArtifactTable<T extends (string | number | null | number
     </table></div>
     </div>
     <div className="flex shrink-0 items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
-      <div className="min-w-0">
-        {footnote && <EvidenceFootnote text={footnote} className="break-words text-meta leading-relaxed text-ink-3" />}
-        <p>{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <p className="shrink-0 font-medium text-ink-2">{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+        {footnote && <EvidenceFootnote text={footnote} className="min-w-0 flex-1 basis-64 break-words text-meta leading-normal text-ink-3" />}
       </div>
       {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
     </div>
