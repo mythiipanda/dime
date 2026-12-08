@@ -15,23 +15,25 @@ export function PayrollCard({
 }: PayrollCardProps) {
   return (
     <div className="border-t border-line-soft px-1 pt-3 pb-2 text-meta">
-      <div className="flex flex-wrap items-end gap-x-7 gap-y-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-meta tracking-wider text-ink-3">payroll</span>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-title font-bold tabular-nums text-ink">
             {money(payroll.before)} → {money(payroll.after)}
           </span>
+          <span className="text-meta tracking-wider text-ink-3">payroll</span>
         </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-meta tracking-wider text-ink-3">out</span>
-          <span className="text-body font-semibold tabular-nums text-ink">
-            {money(payroll.out)}
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-body">
+          <span className="tabular-nums text-ink-2">
+            out{" "}
+            <span className="font-semibold text-ink">
+              {money(payroll.out)}
+            </span>
           </span>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-meta tracking-wider text-ink-3">allowed in</span>
-          <span className="text-body font-semibold tabular-nums text-ink">
-            {money(payroll.allowed)}
+          <span className="tabular-nums text-ink-2">
+            allowed in{" "}
+            <span className="font-semibold text-ink">
+              {money(payroll.allowed)}
+            </span>
           </span>
         </div>
       </div>
