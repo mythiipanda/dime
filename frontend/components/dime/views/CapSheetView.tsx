@@ -119,14 +119,14 @@ function MoneyWithOption({
   }
   return (
     <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
+      <span>{moneyMillions(salary)}</span>
       <span
         title={option?.[0] ? `${option} option` : undefined}
         aria-hidden={option?.[0] ? undefined : true}
-        className="mr-1 w-2.5 shrink-0 text-center text-meta font-bold uppercase text-ink-3"
+        className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold uppercase text-ink-3"
       >
         {option?.[0] ?? ""}
       </span>
-      <span>{moneyMillions(salary)}</span>
     </span>
   );
 }
