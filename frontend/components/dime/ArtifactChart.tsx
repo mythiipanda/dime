@@ -332,6 +332,9 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
+  const longestXLabelChars = Math.max(0, ...data.map(row => String(row.label).length));
+  const linePlotWidth = containerWidth - 48 - lineLabelMargin - 16;
+  const allLineTicksFit = count > 0 && count * (longestXLabelChars * 6.8 + 8) <= linePlotWidth;
   const barHeight = Math.max(height, count * 34 + 48);
   const maxPercentileLines = percentile ? Math.max(1, ...rows.map(row => wrapAxisLabel(row.label, percentileLabelChars).length)) : 1;
   const percentileRowHeight = 34 + (maxPercentileLines - 1) * 12;
@@ -435,7 +438,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
             </BarChart>
           : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
-              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} minTickGap={24} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
