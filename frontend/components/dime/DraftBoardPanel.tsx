@@ -272,6 +272,7 @@ export function DraftBoardPanel({
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
+  const [showAllRows, setShowAllRows] = useState(false);
   const [boardError, setBoardError] = useState<string | null>(null);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
@@ -287,6 +288,7 @@ export function DraftBoardPanel({
     setSelected([]);
     setCompare(null);
     setCompareError(null);
+    setShowAllRows(false);
   }, [season]);
 
   useCompareFetch(season, selected, setCompare, setCompareError, setCompareLoading);
@@ -406,7 +408,7 @@ export function DraftBoardPanel({
 
       <div className="overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
-      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
@@ -467,9 +469,15 @@ export function DraftBoardPanel({
         </table>
       </div>
       </div>
-      {visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
-        <div className="px-1 text-meta tabular-nums text-ink-3">
-          Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}
+      {showAllRows ? (
+        <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
+          <span>All {sortedRows.length} rows</span>
+          <button type="button" onClick={() => { setShowAllRows(false); tableScrollRef.current?.scrollTo({ top: 0 }); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
+        </div>
+      ) : visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
+        <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
+          <span>Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}</span>
+          <button type="button" onClick={() => setShowAllRows(true)} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Show all {sortedRows.length} rows</button>
         </div>
       ) : null}
 
@@ -490,7 +498,7 @@ export function DraftBoardPanel({
         ) : compareProspects.length ? (
           <div className="mt-4 space-y-5">
             <CompareProductionTable prospects={compareProspects} />
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={`grid gap-3 ${compareProspects.length === 3 ? "lg:grid-cols-3" : compareProspects.length > 1 ? "lg:grid-cols-2" : ""}`}>
               {compareProspects.map(prospect => <CompareProspectCard key={prospect.requested_name} prospect={prospect} />)}
             </div>
           </div>
