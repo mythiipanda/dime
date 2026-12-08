@@ -20,7 +20,7 @@ import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeas
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { TeamDot } from "../TeamDot";
 
 const TEAMS = NBA_TEAM_ABBRS;
@@ -79,13 +79,21 @@ function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { c
 
 const payrollGrid = "grid grid-cols-[minmax(0,1fr)_72px] items-center gap-x-3 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_56px_76px]";
 
-function PayrollHeader() {
-  return <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
-    <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
-    <span className="hidden sm:block" />
-    <span className="hidden text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">Option</span>
-    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
-  </div>;
+function PayrollHeader({ max }: { max: number }) {
+  return <>
+    <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
+      <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
+      <span className="hidden sm:block" />
+      <span className="hidden text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">Option</span>
+      <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
+    </div>
+    <div className="hidden grid-cols-[minmax(0,190px)_minmax(0,1fr)_56px_76px] items-center gap-x-3 border-b border-line-soft pb-1 sm:grid" aria-hidden="true">
+      <span />
+      <DataBarScale domain={[0, max > 0 ? max : 1]} format={formatMoney} className="min-w-0" />
+      <span />
+      <span />
+    </div>
+  </>;
 }
 
 function PayrollSection({ label }: { label: string }) {
@@ -95,7 +103,7 @@ function PayrollSection({ label }: { label: string }) {
 function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
   return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
     <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink"><span className="truncate">{name}</span>{note ? <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3 sm:hidden">{note}</span> : null}</span>
-    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} anchor="right" tone="ink" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
+    <DataBar value={amount} domain={[0, max > 0 ? max : 1]} tone="ink" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px]" ariaLabel={amount != null ? `${name} salary ${formatMoney(amount)}` : undefined} />
     <span className="hidden truncate text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">{note ?? ""}</span>
     <span className="text-right text-ui font-semibold tabular-nums text-ink">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
@@ -696,13 +704,13 @@ export default function ScenarioSimulatorView() {
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown" description={`${team} ${BASE_SEASON}`}>
           {rosterPlayers.length ? <div>
-            <PayrollHeader />
+            <PayrollHeader max={rosterMax} />
             {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}
             {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</> : null}
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
           </div> : null}
           {!rosterPlayers.length && (capHolds.length || deadMoneyPlayers.length) ? <div>
-            <PayrollHeader />
+            <PayrollHeader max={rosterMax} />
             {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</> : null}
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
           </div> : null}
