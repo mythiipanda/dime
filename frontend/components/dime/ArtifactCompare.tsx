@@ -81,8 +81,8 @@ export default function ArtifactCompare({
         })}
       </div>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-2.5 text-meta text-ink-3">
-        <span className="inline-block size-2 rounded-[2px] bg-ink" /> {aName}
-        <span className="ml-2 inline-block size-2 rounded-[2px] bg-ink-3" /> {bName}
+        <span className="inline-block size-2 rounded-sm bg-ink" /> {aName}
+        <span className="ml-2 inline-block size-2 rounded-sm bg-ink-3" /> {bName}
         {rows.some((r) => r.a < 0 || r.b < 0) ? <span className="ml-1">signed rows diverge from the zero line; elsewhere bars share one baseline; the protruding tip is the gap</span> : <span className="ml-1">bars share one baseline; the protruding tip is the gap</span>}
       </div>
     </div>

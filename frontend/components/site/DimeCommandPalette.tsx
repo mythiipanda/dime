@@ -334,7 +334,7 @@ export default function DimeCommandPalette({
                 key={entry.id}
                 render={<button type="button" />}
                 tabIndex={-1}
-                className={state => `flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-[8px] px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
+                className={state => `flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-lg px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
                   state.highlighted ? "bg-hover-2 text-ink" : "text-ink-2"
                 }`}
               >

@@ -158,7 +158,7 @@ export function ComposerClient() {
       </header>
 
       {skipped > 0 && (
-        <p className="mt-4 rounded-[10px] bg-surface px-4 py-3 text-meta leading-[1.55] text-ink-2 shadow-hairline">
+        <p className="mt-4 rounded-control bg-surface px-4 py-3 text-meta leading-[1.55] text-ink-2 shadow-hairline">
           {skipped} board pin{skipped === 1 ? "" : "s"} could not be linked to a live workbench object and {skipped === 1 ? "is" : "are"} not in this report. Re-open the scenario in the cap sheet so it exists as a live object, then add it here.
         </p>
       )}
@@ -185,7 +185,7 @@ export function ComposerClient() {
         <label htmlFor="report-intro" className="mb-1.5 block text-meta font-medium text-ink-3">Introduction</label>
         <textarea
           id="report-intro"
-          className="w-full resize-y rounded-[7px] border border-line-soft bg-transparent px-2.5 py-1.5 text-[13px] leading-[19px] text-ink-2 outline-none focus-visible:border-line"
+          className="w-full resize-y rounded-lg border border-line-soft bg-transparent px-2.5 py-1.5 text-ui leading-[19px] text-ink-2 outline-none focus-visible:border-line"
           rows={3}
           maxLength={2000}
           placeholder="The framing a recipient reads first."
@@ -204,7 +204,7 @@ export function ComposerClient() {
         {!composeReady(sections) && <span className="text-meta text-ink-3">A report needs at least one pinned object before it can be shared.</span>}
         {share.phase === "minted" && (
           <span className="flex items-center gap-2">
-            <input readOnly className="w-[300px] max-w-full rounded-[7px] border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
+            <input readOnly className="w-[300px] max-w-full rounded-lg border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
             <Button variant="quiet" size="sm" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
               {share.copied ? "Copied" : "Copy"}
             </Button>

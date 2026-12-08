@@ -122,7 +122,7 @@ export function BoardClient() {
         </div>
       </div>
       {share.phase === "minted" ? (
-        <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-surface px-4 py-3 shadow-hairline">
+        <div className="mt-3 flex items-center gap-2 rounded-control bg-surface px-4 py-3 shadow-hairline">
           <span className="min-w-0 flex-1 truncate text-ui text-ink-2">{share.link}</span>
           <button
             className="shrink-0 text-meta text-ink-3 transition-colors hover:text-ink"
@@ -134,7 +134,7 @@ export function BoardClient() {
 
       <ol className="mt-6 space-y-1.5">
         {payload.entries.map((entry, index) => (
-          <li key={index} className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-surface px-3 py-2 shadow-hairline">
+          <li key={index} className="flex flex-wrap items-center gap-2.5 rounded-control bg-surface px-3 py-2 shadow-hairline">
             <span className="w-7 shrink-0 text-right text-ui font-bold tabular-nums text-ink-3">{index + 1}</span>
             <input
               value={entry.name}
@@ -152,7 +152,7 @@ export function BoardClient() {
             <select
               value={entry.tier}
               onChange={(event) => updateEntry(index, { tier: Number(event.target.value) })}
-              className="shrink-0 rounded-[6px] bg-transparent px-1 py-0.5 text-meta text-ink-3 outline-none transition-colors hover:text-ink"
+              className="shrink-0 rounded-md bg-transparent px-1 py-0.5 text-meta text-ink-3 outline-none transition-colors hover:text-ink"
               aria-label={`Tier for rank ${index + 1}`}
             >
               {Array.from({ length: 12 }, (_, t) => t + 1).map((tier) => (
@@ -254,18 +254,18 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
       <div className="mt-6 space-y-4">
         <label className="block text-ui text-ink-2">
           Population
-          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline">
+          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline">
             <option value="draft">Draft big board</option>
             <option value="free_agency">Free-agency target list</option>
           </select>
         </label>
         <label className="block text-ui text-ink-2">
           Season
-          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none" />
+          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none" />
         </label>
         <label className="block text-ui text-ink-2">
           Title <span className="text-ink-3">(optional)</span>
-          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-[8px] bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
+          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
         </label>
         {error ? <p className="text-meta text-red">{error}</p> : null}
         <Button variant="accent" onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>

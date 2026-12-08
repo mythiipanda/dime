@@ -109,7 +109,7 @@ function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: num
       loading="lazy"
       width={size}
       height={Math.round(size * 0.73)}
-      className="shrink-0 rounded-[4px] bg-inset object-cover object-top"
+      className="shrink-0 rounded bg-inset object-cover object-top"
       style={{ width: size, height: Math.round(size * 0.73) }}
       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
     />
@@ -436,7 +436,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <section className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
+      <section className="rounded-control bg-surface p-4 shadow-hairline sm:p-5">
         {arc.length === 0 && (
           <form
             className="flex flex-wrap items-center gap-1.5"
@@ -460,7 +460,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
 
         {careerLoading && (
           <div className="mt-3" role="status" aria-label="Loading the arc">
-            <Skeleton className="h-[200px] rounded-[8px]" />
+            <Skeleton className="h-[200px] rounded-lg" />
             <div className="mt-3 space-y-2">
               {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
             </div>
@@ -650,7 +650,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       </section>
 
       {selectedSeason && (
-        <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
+        <section className="mt-3 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-ui font-bold text-ink">
               Era-relative neighbors · {player} {selectedSeason}
@@ -701,7 +701,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           </div>
           {compsLoading && (
             <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
-              {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-[8px]" />)}
+              {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-lg" />)}
             </div>
           )}
           {compsError && !compsLoading && (
@@ -786,7 +786,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 {comps.rows.map((comp, i) => (
                   <div
                     key={`${comp.PLAYER_ID}-${comp.season}-${i}`}
-                    className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-[6px] px-2 -mx-2`}
+                    className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-md px-2 -mx-2`}
                   >
                     <div className="flex items-center justify-between gap-2 text-ui">
                       <button
@@ -881,7 +881,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         </section>
       )}
 
-      <section className="mt-3 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
+      <section className="mt-3 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
           <div className="ml-auto flex items-center gap-1.5 text-meta">
