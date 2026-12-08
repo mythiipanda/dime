@@ -92,13 +92,13 @@ type TickLabel = { key: string; name: string; value: number; pct: number; center
 
 type TickInput = { key: string; name: string; value: number; pct: number };
 
-const LABEL_ROW_HEIGHT = 17;
-const LABEL_CONNECTOR_HEIGHT = 6;
-const LABEL_EDGE_PX = 4;
-const LABEL_MIN_GAP_PX = 10;
+const LABEL_ROW_HEIGHT = 13;
+const LABEL_CONNECTOR_HEIGHT = 5;
+const LABEL_EDGE_PX = 2;
+const LABEL_MIN_GAP_PX = 8;
 
 function estimatedTickWidth(tick: TickInput): number {
-  return `${tick.name} ${formatMoney(tick.value)}`.length * 6.9 + 8;
+  return `${tick.name} ${formatMoney(tick.value)}`.length * 5.9 + 6;
 }
 
 function layoutTickLabels(ticks: TickInput[], widthPx: number): TickLabel[] {
@@ -157,28 +157,28 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
-      className="absolute flex items-baseline gap-1.5 whitespace-nowrap"
+      className="absolute flex items-baseline gap-1 whitespace-nowrap"
       style={{
         left: label.center,
         top: label.row * LABEL_ROW_HEIGHT,
         transform: "translateX(-50%)",
       }}
     >
-      <span className="font-semibold text-ink-2">{label.name}{" "}</span>
-      <span className="font-bold tabular-nums text-ink">{formatMoney(label.value)}</span>
+      <span className="text-ink-3">{label.name}{" "}</span>
+      <span className="font-semibold tabular-nums text-ink-2">{formatMoney(label.value)}</span>
     </span>
   );
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
+      <span className="relative mb-1 block text-meta leading-none" style={{ height: annotationHeight }}>
         {labels.map((label) => {
-          const stemTop = label.row * LABEL_ROW_HEIGHT + 12;
+          const stemTop = label.row * LABEL_ROW_HEIGHT + 10;
           return (
             <span
               key={`stem-${label.key}`}
               aria-hidden="true"
-              className="absolute w-px bg-line-strong"
-              style={{ left: `${label.pct}%`, top: stemTop, height: annotationHeight - stemTop + LABEL_CONNECTOR_HEIGHT - 2 }}
+              className="absolute w-px bg-ink-3/50"
+              style={{ left: `${label.pct}%`, top: stemTop, height: annotationHeight - stemTop + LABEL_CONNECTOR_HEIGHT }}
             />
           );
         })}
@@ -186,7 +186,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
       </span>
       <span
         ref={railRef}
-        className="relative block h-2 bg-inset"
+        className="relative block h-3 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
         aria-valuemin={domain[0]}
@@ -213,7 +213,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[2px] w-px -translate-x-1/2 bg-ink-2/80" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-3" style={{ left: `${pos(tick.value)}%` }} />
         ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
