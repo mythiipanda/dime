@@ -89,6 +89,20 @@ const LINE_TICKS = [
 ];
 
 function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [railWidth, setRailWidth] = useState(0);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    setRailWidth(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      if (width > 0) setRailWidth(width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -104,10 +118,34 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
   const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] }))
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
+  const measuredWidth = railWidth > 0 ? railWidth : 420;
+  const labelRowHeight = 13;
+  const rowRightEdges: number[] = [];
+  const placedLabels: { key: string; name: string; valueText: string; xPct: number; tickPct: number; row: number }[] = [];
+  for (const tick of ticks) {
+    const valueText = formatMoney(tick.value);
+    const labelWidthPx = (tick.name.length + valueText.length + 1) * 5.6 + 4;
+    const halfPct = (labelWidthPx / 2 / measuredWidth) * 100;
+    const tickPct = pos(tick.value);
+    const xPct = Math.min(Math.max(tickPct, halfPct + 0.5), 100 - halfPct - 0.5);
+    let row = -1;
+    for (let candidate = 0; candidate < 3; candidate += 1) {
+      const rightEdge = rowRightEdges[candidate] ?? -Infinity;
+      if (xPct - halfPct > rightEdge + 1.5) {
+        row = candidate;
+        break;
+      }
+    }
+    if (row === -1) continue;
+    rowRightEdges[row] = xPct + halfPct;
+    placedLabels.push({ key: tick.key, name: tick.name, valueText, xPct, tickPct, row });
+  }
+  const labelRowCount = placedLabels.reduce((max, label) => Math.max(max, label.row + 1), 0);
+  const labelAreaHeight = labelRowCount * labelRowHeight + 4;
   return (
-    <div className="mt-2">
+    <div className="mt-2 flex flex-col" ref={containerRef}>
       <span
-        className="relative block h-2 bg-inset"
+        className="relative order-2 block h-2 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
         aria-valuemin={domain[0]}
@@ -134,22 +172,25 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-ink-2/70" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-2/70" style={{ left: `${pos(tick.value)}%` }} />
         ))}
         {inkWidth > 0 && (
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
         )}
       </span>
-      <DataBarScale domain={domain} format={formatMoney} />
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="inline-flex items-center gap-1 whitespace-nowrap">
-            <span className="h-2 w-[2px] bg-ink-2/70" aria-hidden="true" />
-            <span className="text-meta text-ink-3">{tick.name}</span>
-            <span className="text-meta tabular-nums font-semibold text-ink-2">{formatMoney(tick.value)}</span>
+      <DataBarScale domain={domain} format={formatMoney} className="order-3" />
+      <span className="relative order-1 block" style={{ height: labelAreaHeight }} aria-hidden="true">
+        {placedLabels.map((label) => (
+          <span
+            key={label.key}
+            className="absolute whitespace-nowrap text-meta leading-none"
+            style={{ left: `${label.xPct}%`, bottom: label.row * labelRowHeight + 3, transform: "translateX(-50%)" }}
+          >
+            <span className="text-ink-3">{label.name}{" "}</span>
+            <span className="font-semibold tabular-nums text-ink-2">{label.valueText}</span>
           </span>
         ))}
-      </div>
+      </span>
     </div>
   );
 }
