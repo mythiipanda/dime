@@ -27,8 +27,8 @@ const TEAMS = NBA_TEAM_ABBRS;
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
-const scenarioFieldClass = "ds-field h-12 w-full px-4 text-ui font-medium text-ink";
-const scenarioSearchClass = "[&_.bg-field]:h-12 [&_.bg-field]:border-[color:var(--control-edge)] [&_.bg-field]:bg-surface [&_.bg-field]:px-5 [&_input]:h-12 [&_input]:text-ui [&_input]:font-medium";
+const scenarioFieldClass = "ds-field h-10 w-full px-4 text-ui font-medium text-ink";
+const scenarioSearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:border-[color:var(--control-edge)] [&_.bg-field]:bg-surface [&_.bg-field]:px-4 [&_input]:h-10 [&_input]:text-ui [&_input]:font-medium";
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -627,7 +627,7 @@ export default function ScenarioSimulatorView() {
     <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
         <Panel title="Build the sequence">
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className={scenarioFieldClass} value={team} onChange={event => changeTeam(event.target.value)}>{TEAMS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className={scenarioFieldClass} type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
@@ -636,8 +636,8 @@ export default function ScenarioSimulatorView() {
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><select className={scenarioFieldClass} value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
-            {moveType === "trade" && <div className="space-y-4">
+            {moveType === "trade" && <label className="flex items-center gap-3"><span className="flex shrink-0 items-center gap-1.5 text-ui font-semibold text-ink"><TeamDot team={partner} />Partner</span><select className={`${scenarioFieldClass} flex-1`} value={partner} onChange={event => setPartner(event.target.value)}>{TEAMS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
@@ -649,7 +649,7 @@ export default function ScenarioSimulatorView() {
                 <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
             </div>}
-            {moveType !== "trade" && <div className="space-y-4">
+            {moveType !== "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel>Player</FieldLabel>
                 {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
