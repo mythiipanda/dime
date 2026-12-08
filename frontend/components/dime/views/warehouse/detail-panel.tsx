@@ -5,7 +5,7 @@ import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
+import { coverageText, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE } from "./format";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
 
@@ -77,10 +77,6 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
     const visible = ordered.filter(column => !sampleNoise.has(column.name));
     return visible.length ? visible : ordered;
   }, [detail, sampleShape.playerNameCol, sampleNoise, showTechnical]);
-  const gridColumns = useMemo(() => {
-    if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
-    return sampleColumns.slice(0, PRIORITY_COLUMN_COUNT);
-  }, [sampleColumns, showAllColumns]);
   const offset = detail?.offset ?? page * PAGE_SIZE;
   const canPrevious = page > 0 && detailState.status === "ready";
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
@@ -93,7 +89,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-2 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
 }
