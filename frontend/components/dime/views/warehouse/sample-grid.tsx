@@ -49,7 +49,7 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
     const value = row[column.name];
     if (value != null) cellLength = Math.max(cellLength, fmtCell(value).length);
   });
-  const metaLength = (column.unit || column.type).length;
+  const metaLength = (column.unit ?? "").length;
   const contentLength = Math.max(columnLabel(column).length * 7.4, Math.min(cellLength, 24) * 7.1, metaLength * 6.4);
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
@@ -99,7 +99,7 @@ function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, s
 }
 
 function columnMetaText(column: WarehouseColumn): string {
-  return column.unit ? column.unit : column.type.replace(/\(([^)]*)\)/, "");
+  return column.unit ?? "";
 }
 
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown }) {
@@ -125,7 +125,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           <span className={`flex min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
             <span className={`${useFitted ? "break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            <span className="max-w-full truncate font-ui font-normal normal-case tracking-normal text-ink-3" title={column.unit ? `${column.type} · ${column.unit}` : column.type}>{columnMetaText(column)}</span>
+            {columnMetaText(column) ? <span className="max-w-full truncate font-ui font-normal normal-case tracking-normal text-ink-3" title={`${column.type} · ${column.unit}`}>{columnMetaText(column)}</span> : null}
           </span>
         </th>;
       })}</tr>)}</thead>
