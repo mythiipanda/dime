@@ -30,6 +30,10 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 
 Completed thread runs deterministically extract structured memory rows from resolved submission artifacts: entity, season, metric, bounded claim, source refs, run/thread identity and creation time. Rows live in the product SQLite store scoped by namespaced owner, capped per run, replaced when a newer row carries the same normalized entity/metric/season key, and dropped after 30 days. Retrieval requires an entity phrase or alias in the new ask, applies season narrowing when the ask declares a season, and injects at most five rows in the compact `entity — metric — season — claim (refs)` form. Structured matches replace the legacy raw cross-thread digest for that run; when no rows match, the legacy digest remains the fallback for a thread without history.
 
+## Artifact catalog
+
+`backend/analyst/artifact-catalog.json` is the single machine-readable source of truth for the generative-answer artifact catalog: the model-emittable kinds and their emission modes (`payload`, `host-resolved`, `ref-only`), the host-injected kinds (`report_link`, `notebook_link`, never model-emittable), and canonical field semantics such as the `shot_chart` zone `pct` scale (`0-100`, matching `get_shot_chart` output; fractional `0-1` input is only tolerated and normalized at the submit boundary). Every copy of the catalog — the `submit_answer` tool kind list and description, the runtime prompt, the visual-artifacts skill frontmatter and selection matrix, the frontend `DimeArtifact` union and resolver map, `DESIGN.md`, `GLOSSARY.md`, and the artifact-kind contract test — is kept in parity by `backend/scripts/artifact_catalog_parity.py`, wired into repo-quality CI. Add or retire a kind by editing the catalog file first, then updating every copy until the parity check passes.
+
 ## Quality gates
 
 All changes on `dev` enforce static and test gates in CI:
