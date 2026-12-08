@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Download } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
@@ -376,7 +376,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         const delta = event.key === "ArrowDown" ? 1 : -1;
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
-    }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_32px_*_15)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className={`w-full text-ui${columnWidthByIndex ? " table-fixed" : ""}`}>
       {columnWidthByIndex ? <colgroup>
         {showRank ? <col style={{ width: "2.5rem" }} /> : null}
@@ -393,7 +393,7 @@ export default function ArtifactTable<T extends (string | number | null | number
               <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
-                className={`h-auto min-h-11 w-full gap-1 whitespace-normal rounded-none px-0 py-2 md:min-h-9 ${
+                className={`h-auto min-h-11 w-full gap-1 whitespace-normal rounded-none px-0 py-2 md:min-h-8 ${
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}
               >
@@ -412,7 +412,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       </thead>
       <tbody className="">
         {sorted.map((row, ri) => (
-          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-[35px] hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
+          <tr key={ri} ref={cursor === ri ? el => el?.scrollIntoView({ block: "nearest" }) : undefined} data-cursor={cursor === ri || undefined} className={`h-8 hover:bg-hover${cursor === ri ? " bg-inset outline-1 outline-accent -outline-offset-1" : ""}`}>
             {showRank ? <td aria-hidden="true" className="pr-1 text-right text-meta tabular-nums text-ink-3">{ri + 1}</td> : null}
             {visibleColIdx.map((i, vi) => { const c = columns[i];
               return (
@@ -443,9 +443,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                             barClassName={leader ? undefined : "opacity-60"}
                             ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
                           />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 h-[35px] w-px -translate-y-1/2 bg-line" />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-[35px] w-px -translate-x-1/2 -translate-y-1/2 bg-line" />
-                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-0 h-[35px] w-px -translate-y-1/2 bg-line-strong" />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 h-8 w-px -translate-y-1/2 bg-line" />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-line" />
+                          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-0 h-8 w-px -translate-y-1/2 bg-line-strong" />
                         </span>
                         <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
                       </span>
@@ -469,7 +469,7 @@ export default function ArtifactTable<T extends (string | number | null | number
           <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
           <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDown size={14} aria-hidden="true" /></Button>
         </div> : null}
-        {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
+        {registerExport ? null : <Button size="xs" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}>CSV</Button>}
       </div>
     </div>
     </div>
