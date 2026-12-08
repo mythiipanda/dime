@@ -20,6 +20,7 @@ import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, warehouseFin
 import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { extractSqlSeasonLabels } from "./season-grammar.js";
+import { createSkillInjectionTelemetry, loadSkillFamilyIndex, SKILL_INJECTION_TRACE } from "./skill-injection-telemetry.js";
 export { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 export { analystContextSchema } from "./pi-events.js";
 export type { AnalystContext, AnalystEvent } from "./pi-events.js";
@@ -1644,11 +1645,21 @@ createSubmissionPreAudit({
                         start.q,
                         () => ledgerProgressSummary(planLedger)
                     );
+                    let skillTelemetry: ReturnType<typeof createSkillInjectionTelemetry> | undefined;
+                    try {
+                        skillTelemetry = createSkillInjectionTelemetry(loadSkillFamilyIndex(), (measurement) => {
+                            emit({ type: "trace", trace: SKILL_INJECTION_TRACE, input: measurement, context: traceContext() });
+                        });
+                    }
+                    catch {
+                        skillTelemetry = undefined;
+                    }
                     session = await createSession({
                         cwd: start.cwd, agentDir: start.agentDir, model, modelRuntime: runtime,
                         tools: [
                             ...wrapBridgeTools(bridge.tools, connected.results, (event: Parameters<typeof emit>[0]) => {
                                 if (event.type === "tool_call" && event.args !== undefined) {
+                                    skillTelemetry?.observeToolCall(event.name, event.args);
                                     dataToolCalls += 1;
                                     const argsJson = JSON.stringify(event.args).toLowerCase();
                                     toolArgsText.push(argsJson);
@@ -1716,6 +1727,7 @@ createSubmissionPreAudit({
                         },
                         onSkillLoad: (skillName) => {
                             tracker.toolCalls += 1;
+                            skillTelemetry?.recordSkillLoad(skillName);
                             emit({ type: "tool_call", name: "load_skill", args: { name: skillName } });
                             emit({ type: "tool_result", name: "load_skill", status: "ok" });
                         }
@@ -1819,12 +1831,15 @@ createSubmissionPreAudit({
                             });
                             recordUsageEvent(event);
                         }
-                        if (event.type === "tool_execution_start")
+                        if (event.type === "tool_execution_start") {
+                            if (event.toolName === "load_skill")
+                                skillTelemetry?.recordSkillLoad((event.args as { name?: unknown } | undefined)?.name);
                             emit({
                                 type: "trace", trace: "tool_execution_start", name: event.toolName, input: event.args, span_id: event.toolCallId,
                                 ...(typeof (event as { parentToolCallId?: unknown }).parentToolCallId === "string" ? { parent_span_id: (event as { parentToolCallId: string }).parentToolCallId } : {}),
                                 context: traceContext()
                             });
+                        }
                         if (event.type === "tool_execution_end")
                             emit({
                                 type: "trace", trace: "tool_execution_end", name: event.toolName, output: event.result, status: event.isError ? "fail" : "ok",
