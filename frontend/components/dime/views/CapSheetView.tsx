@@ -856,7 +856,7 @@ export default function CapSheetView({
               {moves.length === 0 && saveState && (
                 <p className="mt-2 text-meta text-ink-2">{saveState}</p>
               )}
-              <div className="mt-5 flex flex-wrap items-end gap-x-8 gap-y-3">
+              <div className="mt-5 overflow-hidden rounded-[var(--radius-card)] border border-line-soft bg-line">
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -874,9 +874,9 @@ export default function CapSheetView({
                   { label: "2nd-apron room", value: fmtDelta(a2), tone: roomTone(a2) },
                 ];
                 return (
-                  <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="flex flex-wrap items-end gap-x-8 gap-y-2">
+                  <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="grid grid-cols-2 gap-px sm:grid-cols-4">
                     {stats.map((stat) => (
-                      <div key={stat.label} className="min-w-0">
+                      <div key={stat.label} className="min-w-0 bg-surface px-4 py-3">
                         <dt className="text-meta font-bold uppercase tracking-wide text-ink-3">
                           {stat.label}
                         </dt>
@@ -888,8 +888,7 @@ export default function CapSheetView({
                   </dl>
                 );
               })()}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-meta">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-soft bg-surface px-4 py-2 text-meta">
               {moves.length === 0 &&
                 (state ? (
                   (() => {
@@ -920,6 +919,7 @@ export default function CapSheetView({
                     label="Apron state unavailable."
                   />
                 ))}
+              </div>
               </div>
             </div>
             <div
