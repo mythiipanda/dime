@@ -127,7 +127,7 @@ export function compactedResultText(toolName: string, originalText: string, head
         payload.key_figures = keyFigures;
     payload.retrieval = ref
         ? `full rows are preserved in the source ledger — hydrate with tools.read_source({ref: "${ref}"}) inside codemode and filter there; do NOT re-issue the original ${toolName} call, the duplicate guard intercepts exact re-issues`
-        : `no source ref was recorded for this result; if the figures are needed, run a narrower variant of the query rather than re-issuing the identical call`;
+        : `no source ref was recorded; run a narrower query rather than re-issuing the identical call`;
     return `[compacted tool result] ${JSON.stringify(payload)} head: ${head}`;
 }
 
