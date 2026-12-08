@@ -88,24 +88,33 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-type TickLabel = { key: string; name: string; value: number; pct: number; slot: number; position: "above" | "below"; alignRight: boolean };
+type TickLabel = { key: string; name: string; value: number; pct: number; slot: number; alignRight: boolean };
 
 const LABEL_ROW_HEIGHT = 17;
+const LABEL_GAP_PX = 10;
 
 function assignTickRows(ticks: { key: string; name: string; value: number; pct: number }[], widthPx: number): TickLabel[] {
   const px = widthPx > 0 ? widthPx : 800;
-  return ticks.map((tick, index) => {
+  const slotRightEdge: number[] = [];
+  return ticks.map((tick) => {
     const text = `${tick.name} ${formatMoney(tick.value)}`;
     const w = text.length * 6.9 + 8;
     const x = (tick.pct / 100) * px;
     const alignRight = x - w >= 0;
+    const left = alignRight ? x - w : x;
+    const right = alignRight ? x : x + w;
+    let slot = slotRightEdge.findIndex((edge) => left >= edge + LABEL_GAP_PX);
+    if (slot === -1) {
+      slot = slotRightEdge.length;
+      slotRightEdge.push(0);
+    }
+    slotRightEdge[slot] = right;
     return {
       key: tick.key,
       name: tick.name,
       value: tick.value,
       pct: tick.pct,
-      slot: Math.floor(index / 2),
-      position: index % 2 === 0 ? ("above" as const) : ("below" as const),
+      slot,
       alignRight,
     };
   });
@@ -140,11 +149,8 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .sort((a, b) => a.value - b.value)
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
   const labels = assignTickRows(ticks, railWidth);
-  const aboveRows = labels.filter((label) => label.position === "above");
-  const belowRows = labels.filter((label) => label.position === "below");
-  const aboveHeight = aboveRows.length > 0 ? Math.max(...aboveRows.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const belowHeight = belowRows.length > 0 ? Math.max(...belowRows.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const renderLeader = (label: TickLabel, position: "above" | "below") =>
+  const aboveHeight = labels.length > 0 ? Math.max(...labels.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
+  const renderLeader = (label: TickLabel) =>
     label.slot === 0 ? null : (
       <span
         key={`leader-${label.key}`}
@@ -152,9 +158,8 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
         className="absolute w-px bg-line-strong/70"
         style={{
           left: `${label.pct}%`,
-          ...(position === "above"
-            ? { bottom: -5, height: label.slot * LABEL_ROW_HEIGHT + 3 }
-            : { top: -5, height: label.slot * LABEL_ROW_HEIGHT + 3 }),
+          bottom: -5,
+          height: label.slot * LABEL_ROW_HEIGHT + 3,
         }}
       />
     );
@@ -164,7 +169,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
       className="absolute flex items-baseline gap-1.5 whitespace-nowrap"
       style={{
         ...(label.alignRight ? { right: `${100 - label.pct}%` } : { left: `${label.pct}%` }),
-        ...(label.position === "above" ? { bottom: label.slot * LABEL_ROW_HEIGHT } : { top: label.slot * LABEL_ROW_HEIGHT }),
+        bottom: label.slot * LABEL_ROW_HEIGHT,
       }}
     >
       <span className="font-semibold text-ink-2">{label.name}{" "}</span>
@@ -174,8 +179,8 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: Math.max(aboveHeight, LABEL_ROW_HEIGHT) }}>
-        {aboveRows.map((label) => renderLeader(label, "above"))}
-        {aboveRows.map((label) => renderLabel(label))}
+        {labels.map((label) => renderLeader(label))}
+        {labels.map((label) => renderLabel(label))}
       </span>
       <span
         ref={railRef}
@@ -212,12 +217,6 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
         )}
       </span>
-      {belowRows.length > 0 && (
-        <span className="relative mt-1.5 block text-ui leading-none" style={{ height: belowHeight }}>
-          {belowRows.map((label) => renderLeader(label, "below"))}
-          {belowRows.map((label) => renderLabel(label))}
-        </span>
-      )}
     </div>
   );
 }
