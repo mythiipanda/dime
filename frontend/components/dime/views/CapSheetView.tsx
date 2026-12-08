@@ -111,10 +111,12 @@ function MoneyWithOption({
 }) {
   if (salary == null) {
     return (
-      <span
-        aria-hidden="true"
-        className="inline-flex w-full items-baseline justify-end whitespace-nowrap"
-      />
+      <span className="inline-flex w-full items-baseline justify-end whitespace-nowrap">
+        <span aria-hidden="true" className="text-ink-3 opacity-40">
+          {"\u2013"}
+        </span>
+        <span className="sr-only">not under contract</span>
+      </span>
     );
   }
   return (
