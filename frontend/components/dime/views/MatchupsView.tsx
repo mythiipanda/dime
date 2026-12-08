@@ -554,7 +554,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   const workspaceTeamB = active?.home.abbr ?? "BOS";
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8">
+    <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8" style={{ minHeight: "max-content" }}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-meta text-ink-3">
           {data?.season && <span>{data.season}</span>}
