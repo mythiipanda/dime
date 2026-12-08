@@ -10,6 +10,7 @@ import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
 import PinButton from "./PinButton";
+import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -294,6 +295,7 @@ export function DraftBoardPanel({
   const [compareError, setCompareError] = useState<string | null>(null);
   const [creatingBoard, setCreatingBoard] = useState(false);
   const tableScrollRef = useRef<HTMLDivElement>(null);
+  const continuation = useScrollContinuation();
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
   const [showAllRows, setShowAllRows] = useState(false);
@@ -319,6 +321,7 @@ export function DraftBoardPanel({
 
   function assignScroller(node: HTMLDivElement | null) {
     tableScrollRef.current = node;
+    continuation.ref(node);
   }
 
   useEffect(() => {
@@ -432,7 +435,7 @@ export function DraftBoardPanel({
       </div>
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
-      <div className="overflow-hidden rounded-lg border border-line">
+      <div className="relative overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
@@ -497,6 +500,7 @@ export function DraftBoardPanel({
           </tbody>
         </table>
       </div>
+      <ContinuationFade edge="down" visible={!showAllRows && continuation.edges.down} tone="surface" />
       </div>
       {showAllRows ? (
         <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
