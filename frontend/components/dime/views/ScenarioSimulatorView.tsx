@@ -205,7 +205,7 @@ function QualifiedAmount({ text }: { text: string }) {
   const amount = text.slice(0, splitAt);
   return <span className="inline-flex items-baseline justify-end gap-1.5">
     <span className="font-semibold">{amount}</span>
-    <span className="w-9 shrink-0 text-left text-meta font-semibold uppercase tracking-wide text-ink-3">{qualifier}</span>
+    <span className="w-9 shrink-0 text-left lowercase font-normal text-ink-3">{qualifier}</span>
   </span>;
 }
 
@@ -254,7 +254,7 @@ function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) 
               {hasLines ? metrics.map(metric => {
                 const tone = metric.tone?.(season) ?? "text-ink-2";
                 return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;
-              }) : <td colSpan={metrics.length} className="border-t border-line px-3 py-2 text-center align-middle font-semibold text-ink-3">Lines not projected</td>}
+              }) : <td colSpan={metrics.length} className="border-t border-line px-3 py-2 text-left align-middle font-normal text-ink-3">Lines not projected</td>}
               <td className={`whitespace-nowrap border-t border-line px-3 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
             </tr>;
           })}
