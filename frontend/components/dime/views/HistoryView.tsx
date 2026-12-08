@@ -450,7 +450,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       const budget = 288;
       const visibleRows = Math.max(4, Math.floor((budget - headH) / rowH));
       const totalH = headH + arc.length * rowH;
-      const aligned = Math.ceil(headH + visibleRows * rowH) + 4;
+      const aligned = Math.ceil(headH + visibleRows * rowH) + 8;
       const overflows = totalH > aligned + 1;
       setSeasonLogMaxH(overflows ? aligned + Math.round(rowH / 2) : aligned);
     };
@@ -625,7 +625,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           ]}
                         />
                         {raptorCoverageNote && (
-                          <p className="mt-1 border-t border-line/60 pt-1.5 text-ui font-medium tabular-nums text-ink-2">
+                          <p className="mt-0.5 text-meta tabular-nums text-ink-3">
                             {raptorCoverageNote}
                           </p>
                         )}
@@ -636,7 +636,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               })()}
             </div>
             <div className="mt-3 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2.5">
-              <span className="text-meta font-medium text-ink-2">Season log</span>
+              <h3 className="text-ui font-bold text-ink">Season log</h3>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
             <div className="relative mt-1.5">
@@ -645,7 +645,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 role="region"
                 aria-label={`${player} career season table`}
                 tabIndex={0}
-                className="overflow-auto overscroll-y-contain [scrollbar-width:thin] [scrollbar-color:var(--ink-3)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-3)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                 style={{ maxHeight: seasonLogMaxH ?? 288 }}
               >
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
