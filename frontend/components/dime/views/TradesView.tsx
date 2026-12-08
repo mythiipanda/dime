@@ -29,7 +29,7 @@ import type {
 import {
   emptyPackage,
   normalizePlayerName,
-  outlineActionButton,
+  primaryActionButton,
   quietActionButton,
   TRADE_SEASON,
 } from "./trades/trade-utils";
@@ -886,7 +886,7 @@ export default function TradesView({
           </div>
           {exampleReady && (
             <button
-              className={outlineActionButton}
+              className={quietActionButton}
               onClick={loadExample}
             >
               Try an example trade
@@ -894,7 +894,7 @@ export default function TradesView({
           )}
           {onAsk && (
             <button
-              className={outlineActionButton}
+              className={primaryActionButton}
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(), tradeContext())}
             >
