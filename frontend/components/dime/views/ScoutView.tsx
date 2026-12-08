@@ -407,9 +407,9 @@ function injuryList(injuries: Array<Record<string, unknown>>) {
         <div key={`${String(injury.player ?? injury.name ?? index)}-${index}`} className="py-3 first:pt-0 last:pb-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span className="text-ui font-bold text-ink">{String(injury.player ?? injury.name ?? "Unknown player")}</span>
-            <span className="text-meta font-bold tabular-nums text-ink-2">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
+            <span className="text-meta tabular-nums text-ink-2">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
           </div>
-          {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 break-words text-ui leading-6 text-ink-2">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
+          {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 break-words text-meta leading-5 text-ink-3">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
         </div>
       ))}
     </div>
