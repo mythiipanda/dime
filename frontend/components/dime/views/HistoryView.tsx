@@ -590,12 +590,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 const sharedSeasons = arc.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
                 const raptorBySeason = new Map(raptorRows.map((s) => [s.season, s.raptor]));
-                const firstRaptorIdx = arc.findIndex((row) => row.raptor != null);
-                const lastRaptorIdx = arc.length - 1 - [...arc].reverse().findIndex((row) => row.raptor != null);
-                const raptorWindow = firstRaptorIdx >= 0 ? arc.slice(firstRaptorIdx, lastRaptorIdx + 1) : [];
-                const raptorSeasons = raptorWindow.map((s) => s.season);
-                const firstRaptorSeason = raptorWindow[0]?.season;
-                const lastRaptorSeason = raptorWindow[raptorWindow.length - 1]?.season;
+                const firstRaptorSeason = raptorRows[0]?.season;
+                const lastRaptorSeason = raptorRows[raptorRows.length - 1]?.season;
                 const raptorCoverageNote = firstRaptorSeason && lastRaptorSeason && arc.some((row) => row.raptor == null)
                   ? firstRaptorSeason === lastRaptorSeason
                     ? `raptor coverage ${firstRaptorSeason} only`
@@ -615,8 +611,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
-                          series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
-                          xLabels={raptorSeasons.map(compactSeasonLabel)}
+                          series={[{ name: "raptor impact", values: sharedSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
+                          xLabels={sharedSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
                           height={176}
                           marks={[
