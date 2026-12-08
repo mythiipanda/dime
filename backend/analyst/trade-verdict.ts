@@ -12,6 +12,11 @@ const tradeVerdictSchema = Type.Object({
 
 const EVALUATION_TOOLS = new Set(["get_trade_check", "get_trade_legality"]);
 
+const VERDICT_TEAM_NUMERIC_KEYS = [
+    "payroll_after", "outgoing_matching", "matching_margin",
+    "cap_room_after", "tax_room_after", "apron1_room", "apron2_room"
+] as const;
+
 function resolveTpeCreation(value: unknown) {
     const tpe = objectValue(value);
     if (!tpe) return undefined;
@@ -64,6 +69,18 @@ function resolvePlayerSalaryRows(value: unknown): Record<string, unknown>[] {
 
 type VerdictTeam = Record<string, unknown> & { team: string };
 type CapLines = { cap: number; tax: number; apron1: number; apron2: number; source?: string; projected?: boolean; season?: string };
+type ResolvedTeam = {
+    payrollAfter: number | null;
+    outgoingMatching: number | null;
+    matchingMargin: number | null;
+    matchingFailed: boolean;
+    aggregates: boolean;
+    capRoomAfter: number | null;
+    taxRoomAfter: number | null;
+    apron1Room: number | null;
+    apron2Room: number | null;
+    hardCapLines: Record<string, unknown>[];
+};
 
 function resolveCapLines(data: Record<string, unknown>): CapLines | undefined {
     const meta = objectValue(data.meta);
@@ -84,112 +101,85 @@ function resolveCapLines(data: Record<string, unknown>): CapLines | undefined {
     };
 }
 
-function hardCapAprons(value: unknown): string[] {
-    const text = textOrNull(value);
-    if (!text) return [];
-    return text.split("+").map(apron => apron.trim()).filter(apron => apron === "first apron" || apron === "second apron");
+function verdictResolutionError(reason: string): Error {
+    return new Error(`trade_verdict source is missing the resolved verdict block (${reason}) — the evaluator resolves salary matching, hard-cap lines and apron rooms; rerun the evaluation instead of substituting.`);
 }
 
-function declaredHardCapCauses(row: Record<string, unknown>): Map<string, string[]> {
-    const raw = objectValue(row.hard_cap_causes);
-    const out = new Map<string, string[]>();
-    if (!raw) return out;
-    for (const [apron, value] of Object.entries(raw)) {
-        const causes = stringList(value).filter(cause => cause.length > 0);
-        if (causes.length) out.set(apron, causes);
-    }
-    return out;
-}
-
-function inferredHardCapCauses(row: Record<string, unknown>, apron: string, team: VerdictTeam): string[] {
-    const causes: string[] = [];
-    if (apron === "first apron" && row.expanded_required === true) causes.push("expanded salary matching");
-    if (apron === "second apron" && (row.aggregates === true || team.aggregates === true)) causes.push("aggregation");
-    const cashOut = numOrNull(row.cash_out);
-    if (apron === "second apron" && cashOut !== null && cashOut > 0) causes.push("sending cash");
-    return causes;
-}
-
-function finishVerdictTeam(team: VerdictTeam, row: Record<string, unknown>, capLines: CapLines | undefined): VerdictTeam {
-    const outgoingMatching = numOrNull(row.outgoing_matching) ?? numOrNull(row.outgoing) ?? numOrNull(row.out);
-    if (outgoingMatching !== null) team.outgoingMatching = outgoingMatching;
-    const incoming = numOrNull(team.incoming);
-    const allowedIncoming = numOrNull(team.allowedIncoming);
-    if (incoming !== null && allowedIncoming !== null) team.matchingMargin = allowedIncoming - incoming;
-    const payrollAfter = numOrNull(team.payrollAfter);
-    if (!capLines || payrollAfter === null) return team;
-    team.capRoomAfter = numOrNull(row.cap_room_after) ?? capLines.cap - payrollAfter;
-    team.taxRoomAfter = numOrNull(row.tax_room_after) ?? capLines.tax - payrollAfter;
-    team.apron1Room = numOrNull(row.room_apron1) ?? capLines.apron1 - payrollAfter;
-    team.apron2Room = numOrNull(row.room_apron2) ?? capLines.apron2 - payrollAfter;
-    const violations = new Set(stringList(row.hard_cap_violations));
-    const declaredCauses = declaredHardCapCauses(row);
+function validateHardCapLines(value: unknown, team: string): Record<string, unknown>[] {
+    if (!Array.isArray(value)) throw verdictResolutionError(`hard_cap_lines for ${team} is not a list`);
     const lines: Record<string, unknown>[] = [];
-    for (const apron of hardCapAprons(row.hard_cap ?? team.hardCap)) {
-        const amount = apron === "first apron" ? capLines.apron1 : capLines.apron2;
-        const room = amount - payrollAfter;
-        const causes = declaredCauses.get(apron) ?? inferredHardCapCauses(row, apron, team);
+    for (const entry of value) {
+        const line = objectValue(entry);
+        const apron = textOrNull(line?.apron);
+        const amount = numOrNull(line?.amount);
+        const room = numOrNull(line?.room);
+        if (!line || !apron || amount === null || room === null || typeof line.violated !== "boolean")
+            throw verdictResolutionError(`hard_cap_lines entry for ${team} is malformed`);
+        const causes = stringList(line.causes);
         lines.push({
-            apron, amount, room,
-            violated: violations.size > 0 ? violations.has(apron) : room < 0,
+            apron, amount, room, violated: line.violated,
             ...(causes.length ? { causes } : {})
         });
     }
-    if (lines.length) team.hardCapLines = lines;
-    return team;
+    return lines;
 }
 
-function decisiveMargin(teams: VerdictTeam[], legal: boolean): Record<string, unknown> | undefined {
-    const candidates: Record<string, unknown>[] = [];
-    for (const team of teams) {
-        const incoming = numOrNull(team.incoming);
-        const allowedIncoming = numOrNull(team.allowedIncoming);
-        if (incoming !== null && allowedIncoming !== null) {
-            const margin = allowedIncoming - incoming;
-            if (margin >= 0 || team.matchingFailed === true) {
-                candidates.push({
-                    team: team.team,
-                    rule: "salary matching",
-                    incoming,
-                    allowedIncoming,
-                    margin
-                });
-            }
+function resolveVerdictTeams(data: Record<string, unknown>): { teams: Map<string, ResolvedTeam>; decisiveMargin: unknown } {
+    const verdict = objectValue(data.verdict);
+    if (!verdict) throw verdictResolutionError("verdict key absent");
+    if (!Array.isArray(verdict.teams)) throw verdictResolutionError("verdict.teams is not a list");
+    const teams = new Map<string, ResolvedTeam>();
+    for (const rawEntry of verdict.teams) {
+        const entry = objectValue(rawEntry);
+        const abbr = textOrNull(entry?.team);
+        if (!entry || !abbr) throw verdictResolutionError("a verdict team row lacks its team abbreviation");
+        const numeric: Partial<Record<(typeof VERDICT_TEAM_NUMERIC_KEYS)[number], number | null>> = {};
+        for (const key of VERDICT_TEAM_NUMERIC_KEYS) {
+            if (!(key in entry)) throw verdictResolutionError(`verdict team ${abbr} lacks ${key}`);
+            const value = entry[key];
+            if (value !== null && typeof value !== "number") throw verdictResolutionError(`verdict team ${abbr} ${key} is neither number nor null`);
+            numeric[key] = typeof value === "number" ? value : null;
         }
-        const lines = Array.isArray(team.hardCapLines) ? team.hardCapLines : [];
-        for (const rawLine of lines) {
-            const line = objectValue(rawLine);
-            const amount = numOrNull(line?.amount);
-            const room = numOrNull(line?.room);
-            const payrollAfter = numOrNull(team.payrollAfter);
-            const apron = textOrNull(line?.apron);
-            if (!line || amount === null || room === null || payrollAfter === null || !apron) continue;
-            const causes = stringList(line.causes);
-            if (!causes.length && line.violated !== true && team.hardCap !== apron) continue;
-            candidates.push({
-                team: team.team,
-                rule: `${apron} hard cap`,
-                payrollAfter,
-                line: amount,
-                margin: room,
-                ...(causes.length ? { causes } : {})
-            });
-        }
+        if (typeof entry.matching_failed !== "boolean") throw verdictResolutionError(`verdict team ${abbr} lacks matching_failed`);
+        if (typeof entry.aggregates !== "boolean") throw verdictResolutionError(`verdict team ${abbr} lacks aggregates`);
+        if (!("hard_cap_lines" in entry)) throw verdictResolutionError(`verdict team ${abbr} lacks hard_cap_lines`);
+        teams.set(abbr, {
+            payrollAfter: numeric.payroll_after ?? null,
+            outgoingMatching: numeric.outgoing_matching ?? null,
+            matchingMargin: numeric.matching_margin ?? null,
+            matchingFailed: entry.matching_failed,
+            aggregates: entry.aggregates,
+            capRoomAfter: numeric.cap_room_after ?? null,
+            taxRoomAfter: numeric.tax_room_after ?? null,
+            apron1Room: numeric.apron1_room ?? null,
+            apron2Room: numeric.apron2_room ?? null,
+            hardCapLines: validateHardCapLines(entry.hard_cap_lines, abbr)
+        });
     }
-    if (!candidates.length) return undefined;
-    const negative = candidates.filter(candidate => (numOrNull(candidate.margin) ?? 0) < 0);
-    if (!negative.length && !legal) return undefined;
-    const pool = negative.length ? negative : candidates;
-    const ranked = pool.map(candidate => ({
-        candidate,
-        distance: Math.abs(numOrNull(candidate.margin) ?? Infinity)
-    }));
-    return ranked.reduce((best, entry) =>
-        entry.distance < best.distance ? entry : best
-    ).candidate;
+    if (!("decisive_margin" in verdict)) throw verdictResolutionError("verdict lacks decisive_margin");
+    return { teams, decisiveMargin: verdict.decisive_margin };
 }
 
-function teamFromTradeCheck(side: Record<string, unknown>, other: Record<string, unknown>, capLines: CapLines | undefined): VerdictTeam {
+function applyResolution(team: VerdictTeam, resolution: ResolvedTeam): void {
+    if (resolution.payrollAfter !== null) team.payrollAfter = resolution.payrollAfter;
+    if (resolution.outgoingMatching !== null) team.outgoingMatching = resolution.outgoingMatching;
+    if (resolution.matchingMargin !== null) team.matchingMargin = resolution.matchingMargin;
+    if (resolution.matchingFailed) team.matchingFailed = true;
+    if (resolution.aggregates) team.aggregates = true;
+    if (resolution.capRoomAfter !== null) team.capRoomAfter = resolution.capRoomAfter;
+    if (resolution.taxRoomAfter !== null) team.taxRoomAfter = resolution.taxRoomAfter;
+    if (resolution.apron1Room !== null) team.apron1Room = resolution.apron1Room;
+    if (resolution.apron2Room !== null) team.apron2Room = resolution.apron2Room;
+    if (resolution.hardCapLines.length) team.hardCapLines = resolution.hardCapLines;
+}
+
+function resolutionFor(team: VerdictTeam, resolved: Map<string, ResolvedTeam>): ResolvedTeam {
+    const resolution = resolved.get(team.team);
+    if (!resolution) throw verdictResolutionError(`no verdict team row for ${team.team}`);
+    return resolution;
+}
+
+function teamFromTradeCheck(side: Record<string, unknown>, other: Record<string, unknown>): VerdictTeam {
     const team: VerdictTeam = {
         team: String(side.team ?? ""),
         playersOut: stringList(side.players),
@@ -204,30 +194,21 @@ function teamFromTradeCheck(side: Record<string, unknown>, other: Record<string,
     if (outgoing !== null) team.outgoing = outgoing;
     if (incoming !== null) team.incoming = incoming;
     const payroll = numOrNull(side.payroll);
-    if (payroll !== null) {
-        team.payrollBefore = payroll;
-        const payrollAfter = numOrNull(side.payroll_after);
-        if (payrollAfter !== null) team.payrollAfter = payrollAfter;
-        else if (outgoing !== null && incoming !== null) team.payrollAfter = payroll - outgoing + incoming;
-    }
+    if (payroll !== null) team.payrollBefore = payroll;
     const allowedIn = numOrNull(side.allowed_incoming) ?? numOrNull(side.allowed_in);
-    if (allowedIn !== null) {
-        team.allowedIncoming = allowedIn;
-        if (incoming !== null && incoming > allowedIn) team.matchingFailed = true;
-    }
+    if (allowedIn !== null) team.allowedIncoming = allowedIn;
     const matchRule = textOrNull(side.match_rule);
     if (matchRule) team.matchRule = matchRule;
     const hardCap = textOrNull(side.hard_cap);
     if (hardCap) team.hardCap = hardCap;
     if (side.over_apron1 === true) team.overApron1 = true;
     if (side.over_apron2 === true) team.overApron2 = true;
-    if ((team.playersOut as string[]).length > 1) team.aggregates = true;
     const tpe = resolveTpeCreation(side.tpe_creation);
     if (tpe) team.tpeCreation = tpe;
-    return finishVerdictTeam(team, side, capLines);
+    return team;
 }
 
-function teamFromTradeLegality(row: Record<string, unknown>, capLines: CapLines | undefined): VerdictTeam {
+function teamFromTradeLegality(row: Record<string, unknown>): VerdictTeam {
     const team: VerdictTeam = {
         team: String(row.team ?? ""),
         playersOut: stringList(row.players_out),
@@ -243,23 +224,19 @@ function teamFromTradeLegality(row: Record<string, unknown>, capLines: CapLines 
     if (incoming !== null) team.incoming = incoming;
     const payrollBefore = numOrNull(row.payroll_before);
     if (payrollBefore !== null) team.payrollBefore = payrollBefore;
-    const payrollAfter = numOrNull(row.payroll_after);
-    if (payrollAfter !== null) team.payrollAfter = payrollAfter;
     const allowedIn = numOrNull(row.allowed_incoming);
     if (allowedIn !== null) team.allowedIncoming = allowedIn;
     const matchRule = textOrNull(row.match_rule);
     if (matchRule) team.matchRule = matchRule;
     const hardCap = textOrNull(row.hard_cap);
     if (hardCap) team.hardCap = hardCap;
-    if (row.matching_ok === false) team.matchingFailed = true;
-    if (row.aggregates === true) team.aggregates = true;
     const tpe = resolveTpeCreation(row.tpe_creation);
     if (tpe) team.tpeCreation = tpe;
     const picksOut = resolvePicks(row.picks_out);
     if (picksOut.length) team.picksOut = picksOut;
     const picksIn = resolvePicks(row.picks_in);
     if (picksIn.length) team.picksIn = picksIn;
-    return finishVerdictTeam(team, row, capLines);
+    return team;
 }
 
 function resolveChecks(value: unknown): { rule: string; note?: string }[] {
@@ -275,6 +252,29 @@ function resolveChecks(value: unknown): { rule: string; note?: string }[] {
         if (checks.length >= 8) break;
     }
     return checks;
+}
+
+function resolveDecisiveMargin(value: unknown): Record<string, unknown> | undefined {
+    if (value === null || value === undefined) return undefined;
+    const margin = objectValue(value);
+    if (!margin) throw verdictResolutionError("decisive_margin is neither null nor an object");
+    const team = textOrNull(margin.team);
+    const rule = textOrNull(margin.rule);
+    const marginValue = numOrNull(margin.margin);
+    if (!team || !rule || marginValue === null)
+        throw verdictResolutionError("decisive_margin is malformed");
+    const out: Record<string, unknown> = { team, rule, margin: marginValue };
+    const incoming = numOrNull(margin.incoming);
+    if (incoming !== null) out.incoming = incoming;
+    const allowedIncoming = numOrNull(margin.allowed_incoming);
+    if (allowedIncoming !== null) out.allowedIncoming = allowedIncoming;
+    const payrollAfter = numOrNull(margin.payroll_after);
+    if (payrollAfter !== null) out.payrollAfter = payrollAfter;
+    const line = numOrNull(margin.line);
+    if (line !== null) out.line = line;
+    const causes = stringList(margin.causes);
+    if (causes.length) out.causes = causes;
+    return out;
 }
 
 export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource: (ref: string) => SourceRecord | undefined): Record<string, unknown> {
@@ -325,7 +325,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
         }
         if (!sideA || !sideB || legal === undefined)
             throw new Error("trade_verdict source is missing the verdict structure — rerun the evaluation instead of substituting.");
-        teams = [teamFromTradeCheck(sideA, sideB, capLines), teamFromTradeCheck(sideB, sideA, capLines)];
+        teams = [teamFromTradeCheck(sideA, sideB), teamFromTradeCheck(sideB, sideA)];
     } else {
         legal = data.legal === true ? true : data.legal === false ? false : undefined;
         const rowsList = Array.isArray(data.rows) ? data.rows : [];
@@ -335,7 +335,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
         teams = rowsList.map(row => {
             const entry = objectValue(row);
             if (!entry) throw new Error("trade_verdict source has a malformed team row.");
-            return teamFromTradeLegality(entry, capLines);
+            return teamFromTradeLegality(entry);
         });
         checksRaw = data.checks;
     }
@@ -343,8 +343,11 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
     if (teams.some(team => !team.team))
         throw new Error("trade_verdict source has a team row without a team abbreviation.");
 
+    const resolved = resolveVerdictTeams(data);
+    for (const team of teams) applyResolution(team, resolutionFor(team, resolved.teams));
+
     const construction = tradeConstructionFromArgs(record.args, constructionSeasonEcho(data));
-    const margin = decisiveMargin(teams, legal === true);
+    const margin = resolveDecisiveMargin(resolved.decisiveMargin);
 
     return {
         kind: "trade_verdict",
