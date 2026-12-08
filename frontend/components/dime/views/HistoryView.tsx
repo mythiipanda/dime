@@ -143,12 +143,13 @@ function fmtDriver(stat: string, value: number | null): string {
 }
 
 
-function ShapeChart({ target, comp, features, labels, compName, mode }: {
+function ShapeChart({ target, comp, features, labels, compName, targetName, mode }: {
   target: Record<string, number>;
   comp: Record<string, number>;
   features: string[];
   labels: Record<string, string>;
   compName: string;
+  targetName: string;
   mode?: string;
 }) {
   const CLAMP = 3;
@@ -156,6 +157,16 @@ function ShapeChart({ target, comp, features, labels, compName, mode }: {
   return (
     <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="border-y border-line/60 py-3">
       <p className="text-meta font-medium text-ink-2">{`shape vs ${compName}`}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-[8px] w-4 bg-ink-3/50" />
+          {targetName}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-[8px] w-4 bg-ink opacity-75" />
+          {compName}
+        </span>
+      </div>
       <div className="mt-2 grid grid-cols-[170px_minmax(0,1fr)] gap-2 text-meta tabular-nums leading-none text-ink-3">
         <span className="text-right">z-score</span>
         <span className="relative block h-3">
@@ -793,10 +804,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 const active = comps.rows[Math.min(selectedComp, comps.rows.length - 1)];
                 if (!tz || features.length === 0) return null;
                 if (pin && pinDiffers && pinZ) {
-                  return <ShapeChart target={tz} comp={pinZ} features={features} labels={labels} compName={`pinned ${pin.player} ${pin.season}`} mode="pin" />;
+                  return <ShapeChart target={tz} comp={pinZ} features={features} labels={labels} compName={`pinned ${pin.player} ${pin.season}`} targetName={`${player} ${selectedSeason}`} mode="pin" />;
                 }
                 if (!active?.z) return null;
-                return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} />;
+                return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} targetName={`${player} ${selectedSeason}`} />;
               })()}
               {onAsk && (
                 <div className="mt-1.5">
@@ -965,14 +976,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
             {leaders.rows.map((row) => (
               <div key={row.rank} className="relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui">
-                {row.z > 0 && (
-                  <span
-                    aria-hidden="true"
-                    data-zbar={row.z}
-                    className="absolute inset-y-0 right-0 bg-ink/10"
-                    style={{ width: `${Math.min(row.z, 4) / 4 * 100}%` }}
-                  />
-                )}
                 <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
                 <Headshot id={row.player_id} size={22} />
                 <span className="relative min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
