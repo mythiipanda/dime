@@ -254,9 +254,32 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
   const hi = Math.max(...entries.map((entry) => entry.pos));
   const leader = aNet >= bNet ? a : b;
   const leaderColor = teamColor(leader.abbrev);
+  const edge = aNet - bNet;
+  const gapMid = (lo + hi) / 2;
+  const edgeLabel = edge === 0 ? "Net-rating edge" : `${leader.abbrev} net-rating edge`;
+  const edgeColor = edge === 0 ? undefined : leaderColor;
   return (
-    <span className="relative block h-14">
-      <span className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2" aria-hidden="true">
+    <span className="relative block h-28">
+      {Number.isFinite(edge) ? (
+        <>
+          <span
+            className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
+            style={{ left: `${gapMid}%` }}
+          >
+            <span className="flex items-baseline gap-2 tabular-nums">
+              {edge === 0 ? null : <TeamColorDot abbrev={leader.abbrev} className="self-center" />}
+              <span className="text-meta font-bold text-ink-3">{edgeLabel}</span>
+              <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(edge))}</span>
+            </span>
+          </span>
+          <span
+            className="absolute top-7 h-3 w-px -translate-x-1/2 bg-line-strong"
+            style={{ left: `${gapMid}%`, backgroundColor: edgeColor ?? undefined }}
+            aria-hidden="true"
+          />
+        </>
+      ) : null}
+      <span className="absolute inset-x-0 top-10 h-4" aria-hidden="true">
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
           <span
@@ -268,41 +291,38 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
       </span>
       {min < 0 && max > 0 ? (
         <span
-          className="absolute top-1/2 h-5 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong"
+          className="absolute top-9 h-8 w-px -translate-x-1/2 bg-line-strong"
           style={{ left: `${position(0)}%` }}
           aria-hidden="true"
         />
       ) : null}
-      {entries.map(({ side, pos }) => {
+      {entries.map(({ side, pos }, index) => {
         const color = teamColor(side.abbrev);
-        const upper = side !== leader;
+        const upperRow = hi > lo ? pos === lo : index === 0;
         return (
-          <span key={`${side.abbrev}-marker`} aria-hidden="true">
+          <span key={`${side.abbrev}-marker`}>
             <span
-              className={cn("absolute w-0.5 -translate-x-1/2", upper ? "top-5 h-2" : "top-7 h-2", color ? null : "bg-line-strong")}
+              className={cn("absolute top-14 w-px -translate-x-1/2", upperRow ? "h-1" : "h-6", color ? null : "bg-line-strong")}
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+              aria-hidden="true"
             />
             <span
-              className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+              className="absolute top-12 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+              aria-hidden="true"
             />
-          </span>
-        );
-      })}
-      {entries.map(({ side, pos }) => {
-        const upper = side !== leader;
-        return (
-          <span
-            key={`${side.abbrev}-label`}
-            className={cn(
-              "absolute -translate-x-1/2 whitespace-nowrap text-ui font-bold leading-5 tabular-nums text-ink",
-              upper ? "top-0" : "bottom-0",
-            )}
-            style={{ left: `${pos}%` }}
-          >
-            <span className="flex items-center gap-1.5">
-              <TeamColorDot abbrev={side.abbrev} />
-              <span>{side.abbrev} {formatSigned(Number(side.net_rating))}</span>
+            <span
+              className={cn(
+                "absolute -translate-x-1/2 whitespace-nowrap leading-5 tabular-nums",
+                upperRow ? "top-14" : "top-20",
+              )}
+              style={{ left: `${pos}%` }}
+            >
+              <span className="flex items-baseline gap-1.5">
+                <TeamColorDot abbrev={side.abbrev} className="self-center" />
+                <span className="text-meta font-bold text-ink-3">{side.abbrev} net rating</span>
+                <span className="text-ui font-bold text-ink">{formatSigned(Number(side.net_rating))}</span>
+              </span>
             </span>
           </span>
         );
@@ -579,9 +599,6 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       thin,
     };
   }, [data]);
-  const edgeGap = edgeTeams && edgeTeams.a.net_rating != null && edgeTeams.b.net_rating != null
-    ? Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)
-    : null;
   let edgeDomain: DataBarDomain = [-10, 10];
   if (edgeTeams) {
     const lo = Math.min(Number(edgeTeams.a.net_rating), Number(edgeTeams.b.net_rating));
@@ -704,27 +721,15 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               {edgeTeams ? (
                 <div className="mt-3 border-y border-line py-4">
                   <div className="grid gap-3">
-                    <div className="grid items-center gap-x-8 gap-y-3 lg:grid-cols-[auto_minmax(0,1fr)]">
-                      {edgeGap != null ? (
-                        <span className="flex items-center gap-2 whitespace-nowrap">
-                          <TeamColorDot abbrev={edgeGap === 0 ? undefined : edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
-                          <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-                            {edgeGap === 0
-                              ? "Even"
-                              : `${edgeGap > 0 ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} ${formatSigned(Math.abs(edgeGap))}`}
-                          </span>
-                          <span className="text-meta font-bold text-ink-3">net-rating edge</span>
-                        </span>
-                      ) : null}
-                      <div className="min-w-0">
-                        <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
-                        <DataBarScale
-                          domain={edgeDomain}
-                          signed
-                          format={(value) => `${value > 0 ? "+" : ""}${value.toFixed(0)}`}
-                          className="w-full"
-                        />
-                      </div>
+                    <div className="min-w-0">
+                      <div className="mb-1 text-meta font-bold text-ink-3">Net rating · per 100 possessions</div>
+                      <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
+                      <DataBarScale
+                        domain={edgeDomain}
+                        signed
+                        format={(value) => `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
+                        className="w-full"
+                      />
                     </div>
                     <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
                     {edgeTeams.thin.length > 0 ? (
