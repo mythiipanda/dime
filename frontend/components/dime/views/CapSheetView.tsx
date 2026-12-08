@@ -45,6 +45,7 @@ import {
   type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
 import { playerInitials } from "@/lib/player-initials";
+import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
 import { PayrollMathPopover, committedPartial, payrollPartial, type CapTotals, type YearTotals } from "./cap-payroll";
 
 const TEAMS = NBA_TEAM_ABBRS;
@@ -139,45 +140,6 @@ function MoneyWithOption({
   );
 }
 
-function useOverflowingEdges(): {
-  ref: (node: HTMLDivElement | null) => void;
-  right: boolean;
-  bottom: boolean;
-} {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [overflowing, setOverflowing] = useState({ right: false, bottom: false });
-  useEffect(() => {
-    if (!node) {
-      setOverflowing({ right: false, bottom: false });
-      return;
-    }
-    const update = () => {
-      const next = {
-        right: node.scrollLeft + node.clientWidth < node.scrollWidth - 1,
-        bottom: node.scrollTop + node.clientHeight < node.scrollHeight - 1,
-      };
-      setOverflowing((current) =>
-        current.right === next.right && current.bottom === next.bottom
-          ? current
-          : next,
-      );
-    };
-    update();
-    node.addEventListener("scroll", update, { passive: true });
-    if (typeof ResizeObserver === "undefined") {
-      return () => node.removeEventListener("scroll", update);
-    }
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    Array.from(node.children).forEach((child) => observer.observe(child));
-    return () => {
-      node.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [node]);
-  return { ref: setNode, ...overflowing };
-}
-
 function initialCapTeam(): string {
   const explicit = initialTeamParam();
   if (explicit && TEAMS.includes(explicit)) return explicit;
@@ -255,7 +217,7 @@ export default function CapSheetView({
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
   const [signingOpen, setSigningOpen] = useState(false);
-  const gridOverflows = useOverflowingEdges();
+  const gridContinuation = useScrollContinuation();
   const fixture = useFixture();
   const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
   const scenarioSeason = useMemo(
@@ -972,7 +934,7 @@ export default function CapSheetView({
               )}
             </div>
             <div className="relative">
-            <div ref={gridOverflows.ref} className="mt-2 max-h-[max(18rem,calc(100dvh-16rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={gridContinuation.ref as (node: HTMLDivElement | null) => void} className="mt-2 max-h-[max(18rem,calc(100dvh-16rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
@@ -1208,14 +1170,8 @@ export default function CapSheetView({
                 </tfoot>
               </table>
             </div>
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute bottom-0 right-0 top-2 z-20 w-16 bg-gradient-to-l from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflows.right ? "opacity-100" : "opacity-0"}`}
-            />
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute bottom-0 left-0 right-0 z-20 h-6 bg-gradient-to-t from-page from-15% via-page/85 to-transparent transition-opacity duration-200 ${gridOverflows.bottom ? "opacity-100" : "opacity-0"}`}
-            />
+            <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
+            <ContinuationFade edge="down" visible={gridContinuation.edges.down} tone="page" />
             </div>
             <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
               <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />

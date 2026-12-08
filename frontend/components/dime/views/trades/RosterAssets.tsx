@@ -1,6 +1,6 @@
 import type { DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { ScrollRegion } from "@/components/ds/ScrollRegion";
+import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, Plus } from "lucide-react";
@@ -78,7 +78,7 @@ export function RosterAssets({
           </div>
         )}
         {roster?.state === "ready" && roster.players.length > 0 && (
-          <ScrollRegion
+          <ScrollContinuation
             label={`${abbr} player salaries`}
             className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           >
@@ -140,7 +140,7 @@ export function RosterAssets({
               );
               })}
             </div>
-          </ScrollRegion>
+          </ScrollContinuation>
         )}
         {roster?.state === "ready" && roster.picks.length > 0 && (
           <PickChips
