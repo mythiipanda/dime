@@ -38,6 +38,10 @@ function splitDisclaimer(text: string): { lead: string; rest: string } {
   return { lead: text.slice(0, boundary + 1), rest: text.slice(boundary + 2) };
 }
 
+function splitSentences(text: string): string[] {
+  return text.split(/(?<=\.)\s+/).filter(Boolean);
+}
+
 function EvaluationBody({
   verdict,
   legal,
@@ -75,7 +79,20 @@ function EvaluationBody({
         </div>
       )}
       {parts?.rest && (
-        <div className="text-meta leading-snug text-ink-3">{parts.rest}</div>
+        <div className="flex flex-col gap-0.5">
+          {splitSentences(parts.rest).map((sentence, index, all) => (
+            <div
+              key={index}
+              className={
+                index === all.length - 1 && all.length > 1
+                  ? "text-meta font-medium leading-snug text-ink-2"
+                  : "text-meta leading-snug text-ink-3"
+              }
+            >
+              {sentence}
+            </div>
+          ))}
+        </div>
       )}
       {issues.length > 0 && (
         <div className="space-y-0.5 text-meta leading-snug text-ink-2">
