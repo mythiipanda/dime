@@ -136,9 +136,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true')
     needs: [changes]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
-      DIME_BROWSER_WORKERS: "2"
+      DIME_BROWSER_WORKERS: "4"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
