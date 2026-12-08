@@ -310,8 +310,8 @@ export function DraftBoardPanel({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched{statsMissing ? ` (${statsMissing} missing)` : ""}</span>
           {maxPts > 0 ? <DataBarLegend domain={[0, maxPts]} unit="PTS" tone="accent" /> : null}
@@ -335,7 +335,7 @@ export function DraftBoardPanel({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-2 font-normal">
+              <EvidenceTh scope="col" className="sticky top-0 z-10 bg-inset px-2 py-1.5 font-normal">
                 <span className="flex items-center gap-1.5 whitespace-nowrap">
                   Compare
                   {selectionActive ? <span className="rounded-full bg-accent/15 px-1.5 py-px font-semibold tabular-nums text-accent">{selected.length}/4</span> : null}
@@ -346,8 +346,8 @@ export function DraftBoardPanel({
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
-                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-2 font-normal ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-8 ${column.numeric ? "justify-end" : "justify-start"}`}>
+                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1.5 font-normal ${hidden}`}>
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-7 ${column.numeric ? "justify-end" : "justify-start"}`}>
                       {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                       {label}
                       {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
@@ -380,7 +380,7 @@ export function DraftBoardPanel({
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1.5 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                         {showPtsBar ? (
                           <span className="flex items-center justify-end gap-2">
-                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-10 shrink-0" trackClassName="bg-inset/70" barClassName="bg-accent/40" labelPosition="hidden" />
+                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-14 shrink-0" trackClassName="bg-inset/70" labelPosition="hidden" />
                             <span className="tabular-nums text-ink">{value}</span>
                           </span>
                         ) : showMissingStats ? (
