@@ -478,3 +478,18 @@ def test_bwrap_preexisting_workspace_hardlink_is_removed_before_execution(sandbo
     assert res["error_type"] == "FileNotFoundError"
     assert not legacy_link.exists()
     assert db.read_bytes() == before
+
+
+def test_bwrap_workspace_cannot_create_new_hardlink_to_warehouse(bwrap_fixture):
+    bwrap_path, workspace, _outside, db = bwrap_fixture
+    link = workspace / "new-warehouse-link"
+    script = (
+        "import errno, os\n"
+        f"try:\n    os.link({str(db)!r}, {str(link)!r})\n"
+        "except OSError as exc:\n"
+        "    if exc.errno != errno.EXDEV:\n        raise\n"
+        "else:\n    raise RuntimeError('workspace hardlink creation succeeded')\n"
+    )
+    proc = _run_bwrap_script(script, workspace, db, bwrap_path)
+    assert proc.returncode == 0, proc.stderr
+    assert not link.exists()
