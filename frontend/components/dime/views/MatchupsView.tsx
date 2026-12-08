@@ -122,12 +122,6 @@ function scalePosition(value: number, domain: readonly [number, number]): number
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 
-function centeredLabelTransform(pos: number): string {
-  if (pos <= 16) return "translateX(6px)";
-  if (pos >= 84) return "translateX(calc(-100% - 6px))";
-  return "translateX(-50%)";
-}
-
 function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
@@ -153,18 +147,13 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
     />
   );
-  const valueTag = (pos: number, abbr: string, value: string, lane: "above" | "below", leader: boolean) => (
+  const teamTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
     <span
-      key={`${abbr}-${lane}`}
-      aria-hidden
-      className={`absolute flex items-baseline gap-1 whitespace-nowrap text-meta leading-none tabular-nums ${
-        lane === "above" ? "bottom-1/2 mb-1.5" : "top-1/2 mt-1.5"
+      className={`flex w-[76px] shrink-0 items-center gap-1.5 whitespace-nowrap text-meta leading-none tabular-nums ${
+        side === "left" ? "justify-end" : "justify-start"
       }`}
-      style={{
-        left: `${pos}%`,
-        transform: centeredLabelTransform(pos),
-      }}
     >
+      <TeamDot abbr={abbr} />
       <span className="font-bold text-ink-3">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
     </span>
@@ -177,28 +166,32 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
       </div>
       <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-        <div className="relative h-10 px-10">
-          <div className="relative h-full">
-            <span aria-hidden className="absolute right-full top-1/2 mr-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[0]))}</span>
-            <span aria-hidden className="absolute left-full top-1/2 ml-2 -translate-y-1/2 text-meta font-medium leading-none tabular-nums text-ink-3">{stripZero(r.fmt(r.domain[1]))}</span>
-            <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
-            {r.signed && (
-              <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
-                <span className="h-[11px] w-px bg-ink-3" />
-              </span>
-            )}
-            {spanWidth > 0.5 && (
-              <span
-                aria-hidden
-                className="absolute top-1/2 h-[5px] -translate-y-1/2 bg-ink-3"
-                style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
-              />
-            )}
-            {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
-            {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
-            {valueTag(awayPos, aName, r.fmt(r.away), "above", awayLead)}
-            {valueTag(homePos, bName, r.fmt(r.home), "below", homeLead)}
+        <div className="flex items-center gap-2">
+          {teamTag(aName, r.fmt(r.away), awayLead, "left")}
+          <div className="min-w-0 flex-1">
+            <div className="relative h-4">
+              <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
+              {r.signed && (
+                <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
+                  <span className="h-[11px] w-px bg-ink-3" />
+                </span>
+              )}
+              {spanWidth > 0.5 && (
+                <span
+                  aria-hidden
+                  className="absolute top-1/2 h-[5px] -translate-y-1/2 bg-ink-3"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                />
+              )}
+              {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
+              {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
+            </div>
+            <div className="flex justify-between text-meta font-medium leading-none tabular-nums text-ink-3">
+              <span aria-hidden>{stripZero(r.fmt(r.domain[0]))}</span>
+              <span aria-hidden>{stripZero(r.fmt(r.domain[1]))}</span>
+            </div>
           </div>
+          {teamTag(bName, r.fmt(r.home), homeLead, "right")}
         </div>
       </div>
       <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
