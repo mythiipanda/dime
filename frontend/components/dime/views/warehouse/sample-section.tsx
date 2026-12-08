@@ -38,7 +38,7 @@ export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise,
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns</span></div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-2">

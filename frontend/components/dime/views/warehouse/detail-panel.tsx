@@ -16,7 +16,7 @@ export type DetailState =
   | { status: "ready"; detail: TableDetail };
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
-  return <dl aria-label="Freshness and provenance" className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-line py-2 text-meta">
+  return <dl aria-label="Freshness and provenance" className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-line py-1.5 text-meta">
     <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
     <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
     <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="text-ink">{coverageText(detail)}</dd></div>
@@ -77,11 +77,11 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="px-4 pb-5 pt-3 lg:px-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+    <div className="px-4 pb-3 pt-3 lg:px-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h3 className="break-all font-mono text-title font-bold leading-tight tracking-tight text-ink">{selectedSummary.name}</h3>
-          <p className="mt-1 text-meta text-ink-2">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
+          <p className="text-meta text-ink-2">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
         </div>
         {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui text-ink shadow-hairline" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
       </div>
@@ -91,7 +91,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
         <SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />
       </> : null}
     </div>
-    {detail ? <div className="border-t border-line px-4 py-5 lg:px-5">
+    {detail ? <div className="border-t border-line px-4 py-3 lg:px-5">
       <SampleSection detail={detail} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
