@@ -49,8 +49,7 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
           {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex w-full items-center gap-3 border-b border-line-soft px-1 py-2.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
             <span className="min-w-0 flex-1 truncate">
               <span className="text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
-              <span className="ml-2 text-meta text-ink-3">{meta}</span>
-            </span>
+              <span className="ml-2 text-meta text-ink-3">{meta}</span></span>
             <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
           </button>)}
         </div>
@@ -63,8 +62,7 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
         <button type="button" onClick={onCreateBlank} className="group mt-3 flex w-full items-center justify-between gap-4 rounded-2xl border border-dashed border-line px-4 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
           <span className="min-w-0">
             <span className="block text-body font-medium text-ink">Blank board</span>
-            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
-          </span>
+            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span></span>
           <span className="flex items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Start blank<ArrowRight size={13} aria-hidden="true" /></span>
         </button>
       </section>
