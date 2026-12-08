@@ -18,14 +18,16 @@ function ApronChip({
 }) {
   if (hardCap)
     return (
-      <span className="rounded bg-red-tint px-1.5 py-0.5 text-meta font-semibold text-red">
+      <span className="rounded-control border border-red/40 bg-red-tint px-2 py-1 text-ui font-bold text-red">
         {team} hard-capped at the {hardCap}
       </span>
     );
   return (
     <span
-      className={`rounded px-1.5 py-0.5 text-meta font-semibold ${
-        apron2 ? "bg-red-tint text-red" : "bg-orange-tint text-orange"
+      className={`rounded-control border px-2 py-1 text-ui font-bold ${
+        apron2
+          ? "border-red/40 bg-red-tint text-red"
+          : "border-orange/40 bg-orange-tint text-orange"
       }`}
     >
       {team} over {apron2 ? "apron 2" : "apron 1"}
@@ -67,13 +69,6 @@ export function VerdictBanner({
       {check.state === "ok" && (
         <div>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
-          <span
-            className={`font-head text-title font-bold leading-none tracking-tight ${
-              check.rows.legal ? "text-green" : "text-red"
-            }`}
-          >
-            {check.rows.legal ? "Legal trade" : "Not legal"}
-          </span>
           {check.rows.team_a.over_apron1 && (
             <ApronChip
               team={check.rows.team_a.team}
@@ -86,6 +81,15 @@ export function VerdictBanner({
               apron2={check.rows.team_b.over_apron2}
             />
           )}
+          <span
+            className={
+              check.rows.legal
+                ? "text-meta font-semibold text-green"
+                : "font-head text-title font-bold leading-none tracking-tight text-red"
+            }
+          >
+            {check.rows.legal ? "Legal trade" : "Not legal"}
+          </span>
           {check.rows.issues.map((issue, index) => (
             <span key={index} className="text-ink-2">
               {issue}
@@ -105,21 +109,6 @@ export function VerdictBanner({
       {check.state === "ok-legs" && (
         <div>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta">
-          <span
-            className={`font-head text-title font-bold leading-none tracking-tight ${
-              check.legal === null
-                ? "text-ink"
-                : check.legal
-                  ? "text-green"
-                  : "text-red"
-            }`}
-          >
-            {check.legal === null
-              ? "Matching cannot be fully determined"
-              : check.legal
-                ? "Matching passes for every team"
-                : "Matching fails for at least one team"}
-          </span>
           {check.rows
             .filter((row) => row.over_apron1 || row.over_apron2 || row.hard_cap)
             .map((row) => (
@@ -130,6 +119,21 @@ export function VerdictBanner({
                 hardCap={row.hard_cap}
               />
             ))}
+          <span
+            className={
+              check.legal === null
+                ? "text-ui font-semibold text-ink"
+                : check.legal
+                  ? "text-meta font-semibold text-green"
+                  : "font-head text-title font-bold leading-none tracking-tight text-red"
+            }
+          >
+            {check.legal === null
+              ? "Matching cannot be fully determined"
+              : check.legal
+                ? "Matching passes for every team"
+                : "Matching fails for at least one team"}
+          </span>
           {check.issues.map((issue, index) => (
             <span key={index} className="text-ink-2">
               {issue}
