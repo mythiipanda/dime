@@ -129,6 +129,7 @@ const CHART_LEGIBILITY = [
   "[&_.recharts-cartesian-axis-tick_text]:fill-ink [&_.recharts-cartesian-axis-tick_text]:text-meta [&_.recharts-cartesian-axis-tick_text]:[font-weight:600]",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",
+  "[&_.recharts-label-list_text:first-child]:[text-anchor:start]",
 ].join(" ");
 
 function compactSeasonLabel(season: string): string {
@@ -575,7 +576,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         series={[{ name: "points per game", values: sharedSeasons.map((season) => ptsBySeason.get(season) ?? null) }]}
                         xLabels={sharedSeasons.map(compactSeasonLabel)}
                         title="scoring trajectory"
-                        height={208}
+                        height={176}
+                        labelValues
                         marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
                       />
                     </div>
@@ -585,7 +587,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
-                          height={208}
+                          height={176}
+                          labelValues
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
