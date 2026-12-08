@@ -68,9 +68,11 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   }, async host => {
     assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /2026-04-12/);
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
-    await act(async () => host.querySelector<HTMLElement>('button[title^="silver_empty ·"]')!.click());
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_empty ·"]')!.click());
     assert.match(host.textContent!, /No rows match this selection/); assert.match(host.textContent!, /DECIMAL/);
-    await act(async () => host.querySelector<HTMLElement>('button[title^="silver_broken ·"]')!.click());
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_broken ·"]')!.click());
     assert.match(host.textContent!, /Could not load this table/);
   });
 });
