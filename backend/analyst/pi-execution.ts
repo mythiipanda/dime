@@ -61,7 +61,7 @@ export {
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
 import { FALLBACK_LIMIT, TOOL_FALLBACK_TABLE, fallbackSql } from "./pi-fallback-sql.js";
-import { composeCapSheetSubmission, createCapSheetFastPath } from "./fastpath.js";
+import { composeCapSheetSubmission, composeDeterministicSubmission, createCapSheetFastPath, createDeterministicCompositionFastPath } from "./fastpath.js";
 import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
 export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
 export type { TerminalOutcome } from "./pi-terminal.js";
@@ -1239,6 +1239,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             const traceSink = input && typeof input === "object" ? (input as { traceSink?: unknown }).traceSink : undefined;
             const planLedger = createPlanLedger();
             const terminalGate = createTerminalOutcomeGate();
+            const inputQuestion = input && typeof input === "object" && typeof (input as { q?: unknown }).q === "string" ? (input as { q: string }).q : undefined;
+            const inputRunTimeoutMs = input && typeof input === "object" && typeof (input as { runTimeoutMs?: unknown }).runTimeoutMs === "number" ? (input as { runTimeoutMs: number }).runTimeoutMs : undefined;
+            const deterministicFastPath = createDeterministicCompositionFastPath(inputQuestion);
+            let rescueDeterministicComposition: (() => boolean) | undefined;
             const emit = (event: AnalystEvent) => {
                 if (event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok")
                     auditLeniencyAcceptance = true;
@@ -1261,6 +1265,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 wake?.();
             };
             const runStartedAt = Date.now();
+            const externalBudgetAbort = () => signal?.aborted === true && inputRunTimeoutMs !== undefined && Date.now() - runStartedAt >= Math.max(0, inputRunTimeoutMs - 25);
             const hostLog = (event: string, fields: Record<string, unknown> = {}) => {
                 try {
                     process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }) + "\n");
@@ -1334,6 +1339,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 emit({ type: "failure", kind: pendingAbortFailureKind, message: pendingAbortFailureMessage });
             };
             const onAbort = () => {
+                if (externalBudgetAbort())
+                    rescueDeterministicComposition?.();
                 emitAcceptedAnswer();
                 emitAbortedTerminal();
                 controller.abort();
@@ -1415,6 +1422,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 };
                 let kind = "configuration";
                 const capSheetFastPath = createCapSheetFastPath();
+                rescueDeterministicComposition = () => {
+                    if (acceptedSubmission)
+                        return false;
+                    const composition = deterministicFastPath.composition();
+                    if (!composition)
+                        return false;
+                    const submission = composition.class === "cap_sheet" ? composeCapSheetSubmission(composition.capSheet) : composeDeterministicSubmission(composition);
+                    return adoptSalvageSubmission(submission, "deterministic_composition");
+                };
                 let providerErrorEvidence = "";
                 let bridgeCwd: string | undefined;
                 let bridgePid: number | undefined;
@@ -1627,9 +1643,14 @@ createSubmissionPreAudit({
                                 }
                                 emit(event);
                             }, tracker, (reason: string) => {
+                                if (rescueDeterministicComposition?.())
+                                    emitAcceptedAnswer();
                                 emit({ type: "failure", kind: "loop_stop", message: reason });
                                 controller.abort();
-                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }, capSheetFastPath.observe),
+                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }, (toolName, toolArgs, domain, failed, ref) => {
+                                capSheetFastPath.observe(toolName, toolArgs, domain, failed, ref);
+                                deterministicFastPath.observe(toolName, toolArgs, domain, failed, ref);
+                            }),
                             countToolCall(priorSourceTool(() => [...(start.sources ?? []), ...connected.results.values()]), tracker),
                             verifyTool,
                             countToolCall(submitTool, tracker),
@@ -2126,6 +2147,8 @@ createSubmissionPreAudit({
                 }
                 catch (error) {
                     emitAcceptedAnswer();
+                    if (!answerEmitted && !acceptedSubmission && session && externalBudgetAbort() && rescueDeterministicComposition?.())
+                        emitAcceptedAnswer();
                     if (!answerEmitted && !acceptedSubmission && session)
                         adoptNonfatalRejectedSubmission("");
                     if (!answerEmitted && acceptedSubmission)
@@ -2133,11 +2156,6 @@ createSubmissionPreAudit({
                     if (!answerEmitted && !acceptedSubmission && session) {
                         const drafted = salvageDraftSubmission(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd));
                         if (drafted && adoptSalvageSubmission(drafted, "draft_salvage"))
-                            emitAcceptedAnswer();
-                    }
-                    if (!answerEmitted && !acceptedSubmission && session) {
-                        const fastFacts = capSheetFastPath.facts();
-                        if (fastFacts && adoptSalvageSubmission(composeCapSheetSubmission(fastFacts), "cap_fastpath"))
                             emitAcceptedAnswer();
                     }
                     if (!answerEmitted && !acceptedSubmission && session && session.messages.some(message => message.role === "toolResult")) {
