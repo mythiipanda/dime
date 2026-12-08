@@ -397,13 +397,21 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2">{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="text-right text-meta font-bold text-ink-2">Projection</span>
+            <span className="min-w-0 self-end">
+              <span className="block text-right text-meta font-bold text-ink-2">Projection</span>
+              <span
+                aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
+                className="mt-0.5 block"
+              >
+                <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="text-meta font-normal text-ink-3" />
+              </span>
+            </span>
           </div>
           <div
-            aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
-            className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_minmax(14rem,18rem)_10.5rem] lg:gap-x-4"
+            aria-hidden="true"
+            className="grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_6.75rem] gap-x-2 px-1 lg:hidden"
           >
-            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-meta font-normal text-ink-3 lg:col-start-5" />
+            <DataBarScale domain={scoreDomain} format={projectionScaleFormat} className="col-start-4 text-meta font-normal text-ink-3" />
           </div>
           <LadderRow
             candidate={leader}
@@ -428,7 +436,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             {[0, 50, 100].map((position) => (
               <span
                 key={position}
-                className={`absolute inset-y-0 w-px bg-line ${position === 100 ? "-translate-x-full" : position === 50 ? "-translate-x-1/2" : ""}`}
+                className={`absolute inset-y-0 w-px bg-line-soft ${position === 100 ? "-translate-x-full" : position === 50 ? "-translate-x-1/2" : ""}`}
                 style={{ left: `${position}%` }}
               />
             ))}
