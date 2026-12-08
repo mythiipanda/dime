@@ -8,7 +8,7 @@ type VerdictBannerProps = {
   currentVerdict: boolean | null;
 };
 
-function ApronChip({
+function ApronWarning({
   team,
   apron2,
   hardCap,
@@ -17,13 +17,8 @@ function ApronChip({
   apron2: boolean;
   hardCap?: string | null;
 }) {
-  const severe = Boolean(hardCap) || apron2;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-inset px-1.5 py-0.5 text-meta font-semibold text-ink">
-      <span
-        aria-hidden="true"
-        className={`size-1.5 rounded-full ${severe ? "bg-red" : "bg-orange"}`}
-      />
+    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-1 text-body font-extrabold leading-tight text-orange">
       {hardCap
         ? `${team} hard-capped at the ${hardCap}`
         : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
@@ -31,8 +26,10 @@ function ApronChip({
   );
 }
 
-function verdictClass(legal: boolean | null) {
-  const base = "font-head text-body font-extrabold leading-tight tracking-tight";
+function verdictClass(legal: boolean | null, quiet = false) {
+  const base = quiet
+    ? "font-head text-ui font-bold leading-tight tracking-tight"
+    : "font-head text-body font-extrabold leading-tight tracking-tight";
   if (legal === null) return `${base} text-ink`;
   return legal ? `${base} text-green` : `${base} text-red`;
 }
@@ -59,11 +56,17 @@ function EvaluationBody({
   salaryDate?: string;
 }) {
   const parts = disclaimer ? splitDisclaimer(disclaimer) : null;
+  const warningIsPrimary = legal === true && Boolean(constraints);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <div className={verdictClass(legal)}>{verdict}</div>
-        {constraints && (
+        {warningIsPrimary && constraints && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {constraints}
+          </div>
+        )}
+        <div className={verdictClass(legal, warningIsPrimary)}>{verdict}</div>
+        {!warningIsPrimary && constraints && (
           <div className="flex flex-wrap items-center gap-1.5">
             {constraints}
           </div>
@@ -139,13 +142,13 @@ export function VerdictBanner({
             check.rows.team_a.over_apron1 || check.rows.team_b.over_apron1 ? (
               <>
                 {check.rows.team_a.over_apron1 && (
-                  <ApronChip
+                  <ApronWarning
                     team={check.rows.team_a.team}
                     apron2={check.rows.team_a.over_apron2}
                   />
                 )}
                 {check.rows.team_b.over_apron1 && (
-                  <ApronChip
+                  <ApronWarning
                     team={check.rows.team_b.team}
                     apron2={check.rows.team_b.over_apron2}
                   />
@@ -178,7 +181,7 @@ export function VerdictBanner({
                     (row) => row.over_apron1 || row.over_apron2 || row.hard_cap,
                   )
                   .map((row) => (
-                    <ApronChip
+                    <ApronWarning
                       key={row.team}
                       team={row.team}
                       apron2={row.over_apron2 === true}
