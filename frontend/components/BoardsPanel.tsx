@@ -114,8 +114,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       const lo = values.length ? Math.min(...values) : 0;
       const spread = hi - lo;
       const discriminates = spread > 0;
-      const pad = discriminates ? spread * 0.12 : 0;
-      const domain: readonly [number, number] = [lo - pad, hi];
+      const domain: readonly [number, number] = [Math.min(0, lo), hi];
       const scaleFormat = (value: number) => formatBoardValue(value, presentation);
       return <div className="mt-3 grid grid-cols-[1rem_auto_minmax(0,max-content)_auto_minmax(3rem,1fr)_auto] items-center gap-x-2 border-t border-line-soft">{preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
@@ -124,14 +123,17 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           <span className="h-[19px] w-[26px] overflow-hidden rounded-[4px]">{shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
           <span className="min-w-0 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
           <span className="flex items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
-          {discriminates ? <DataBar value={row.value} domain={domain} anchor="right" size="dense" labelPosition="hidden" format={scaleFormat} className="min-w-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : <span />}
+          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="min-w-0" trackClassName="min-w-0" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : <span />}
           <span className="whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
         </div>;
       })}
         {discriminates ? <div aria-hidden="true" className="col-span-6 grid grid-cols-subgrid pt-1.5">
           <span /><span /><span /><span />
-          <span className="flex justify-between text-meta tabular-nums leading-none text-ink-3">
-            <span>{scaleFormat(lo)}</span>
+          <span className="relative flex justify-between text-meta tabular-nums leading-none text-ink-3">
+            <span aria-hidden="true" className="absolute inset-x-0 -top-1.5 h-px bg-line" />
+            <span aria-hidden="true" className="absolute -top-1.5 left-0 h-[3px] w-px bg-line-strong" />
+            <span aria-hidden="true" className="absolute -top-1.5 right-0 h-[3px] w-px bg-line-strong" />
+            <span>{scaleFormat(domain[0])}</span>
             <span>{scaleFormat(hi)}</span>
           </span>
           <span />
