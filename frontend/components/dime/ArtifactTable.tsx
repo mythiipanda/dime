@@ -461,10 +461,10 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-2 border-t border-line-soft px-4 py-3 text-meta text-ink-3">
-      {footnote && <EvidenceFootnote text={footnote} className="min-w-0 break-words py-0.5 text-meta leading-relaxed text-ink-3" />}
-      <div className={`flex min-w-0 items-center gap-2 ${footnote ? "justify-end text-right" : "col-span-2 justify-between"}`}>
-        <p className="min-w-0 py-0.5 font-medium leading-relaxed text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+    <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-line-soft px-4 py-3 text-meta text-ink-3">
+      {footnote ? <EvidenceFootnote text={footnote} className="min-w-0 flex-1 basis-64 break-words text-meta leading-relaxed text-ink-3" /> : null}
+      <div className="ml-auto flex min-w-0 items-center gap-2">
+        <p className="min-w-0 font-medium leading-relaxed text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
           <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
           <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDown size={14} aria-hidden="true" /></Button>
