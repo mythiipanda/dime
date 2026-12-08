@@ -1584,3 +1584,102 @@ test("analystEventFrom traces provider retries in the run event stream", () => {
   assert.deepEqual(analystEventFrom({ type: "auto_retry_end", success: true, attempt: 2 }), { type: "tool_result", name: "provider_retry", status: "ok", error: undefined });
   assert.equal(analystEventFrom({ type: "agent_start" }), undefined);
 });
+
+test("cap/trade/scenario corpus contracts survive the real MCP round trip and feed trade_verdict", async () => {
+  execFileSync(process.env.DIME_PI_PYTHON, ["-B", join(__dirname, "cap_fixture_seed.py")], {
+    cwd: root,
+    env: { ...process.env, DIME_PI_TEST_ROOT: root, DIME_WAREHOUSE: process.env.DIME_WAREHOUSE },
+    stdio: "inherit",
+  });
+  const { checkSurfaceContract, checkBridgeContract, corpus } = await import("./test/contract-corpus-checker.mjs");
+  const { resolveTradeVerdict } = await import("./dist/trade-verdict.js");
+  const bridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root,
+    env: { ...process.env } });
+  const pid = bridge.pid;
+  try {
+    const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
+    const legs = JSON.stringify([
+      { from: "BOS", to: "NYK", players: ["Jayson Tatum"], picks: [] },
+      { from: "NYK", to: "BOS", players: ["Jalen Brunson"], picks: [] },
+    ]);
+    const calls = {
+      get_trade_check: { team_a: "BOS", players_a: "Jayson Tatum", team_b: "NYK", players_b: "Jalen Brunson", season: "2026-27" },
+      get_trade_legality: { legs, season: "2026-27" },
+      get_cap_scenario: { team: "BOS", signings: "Gamma Example=5M", season: "2026-27" },
+      get_cap_table: { season: "2026-27" },
+      get_cap_ledger: { team: "BOS" },
+    };
+    const results = {};
+    for (const [surface, args] of Object.entries(calls)) {
+      const toolInstance = toolMap.get(surface);
+      assert(toolInstance, `${surface} must cross the bridge`);
+      const executed = await toolInstance.execute(`corpus-${surface}`, args, undefined);
+      const result = executed.structuredContent.result;
+      assert(result && typeof result === "object", `${surface} structured result must cross as an object`);
+      results[surface] = result;
+      const errors = checkBridgeContract(result, surface);
+      assert.deepEqual(errors, [], `${surface} MCP round-trip bridge contract drift: ${errors.join("; ")}`);
+    }
+
+    for (const [surface, paths] of Object.entries(corpus.mcp_roundtrip.probe_paths)) {
+      const result = results[surface];
+      assert(result, `probe surface ${surface} was exercised`);
+      for (const path of paths) {
+        const probe = path.replace("[*]", "").split(".")[0];
+        assert(probe in result, `${surface}: probe root ${probe} must cross the bridge`);
+      }
+    }
+
+    const checkResult = results.get_trade_check;
+    assert(Array.isArray(checkResult.rows), "get_trade_check rows cross the bridge as the flattened side-tagged list");
+    const sideA = checkResult.rows.find(row => row.side === "team_a");
+    assert(sideA, "team_a side tag present");
+    assert.equal(typeof sideA.payroll_after, "number");
+    assert(Number.isInteger(sideA.payroll_after), "money crosses as JSON integers");
+    assert("tpe_creation" in sideA, "present-null must stay distinguishable from absent across the bridge");
+    const camel = /[a-z][A-Z]/;
+    const keyStyleOffenders = [];
+    JSON.parse(JSON.stringify(checkResult), (key, value) => {
+      if (key && camel.test(key) && key !== "structuredContent") keyStyleOffenders.push(key);
+      return value;
+    });
+    assert.deepEqual(keyStyleOffenders, [], `snake_case key style drift across the bridge: ${keyStyleOffenders.slice(0, 5)}`);
+
+    for (const surface of ["get_trade_check", "get_trade_legality"]) {
+      const record = {
+        ref: `corpus-${surface}`, callId: `corpus-${surface}`, tool: surface, args: calls[surface],
+        response: { content: [], structuredContent: results[surface], isError: false },
+      };
+      const verdict = resolveTradeVerdict({ kind: "trade_verdict", title: "corpus", ref: `corpus-${surface}` }, () => record);
+      assert.equal(verdict.legal, results[surface].legal, `${surface} verdict consistency with inputs`);
+      assert.equal(verdict.evaluationTool, surface);
+      const rowsList = results[surface].rows;
+      rowsList.forEach((row, index) => {
+        const team = verdict.teams[index];
+        const payrollBefore = row.payroll ?? row.payroll_before;
+        const payrollAfter = row.payroll_after;
+        if (typeof payrollBefore === "number") assert.equal(team.payrollBefore, payrollBefore, `${surface} payroll pass-through`);
+        if (typeof payrollAfter === "number") assert.equal(team.payrollAfter, payrollAfter, `${surface} payroll_after pass-through`);
+        if (team.matchingMargin !== undefined && team.allowedIncoming !== undefined && team.incoming !== undefined)
+          assert.equal(team.matchingMargin, team.allowedIncoming - team.incoming, `${surface} margin consistency`);
+      });
+    }
+
+    for (const example of corpus.invalid_inputs) {
+      const toolInstance = toolMap.get(example.surface);
+      if (!toolInstance) continue;
+      const executed = await toolInstance.execute(`corpus-invalid-${example.name}`, example.bridge_args ?? example.args, undefined);
+      const payload = executed.structuredContent;
+      const result = payload.result;
+      const failed = payload.isError === true || (result && typeof result === "object" && result.ok === false);
+      assert(failed, `${example.surface}/${example.name}: invalid input must fail closed across MCP, got ${JSON.stringify(result).slice(0, 160)}`);
+      const errorText = typeof result === "string" ? result : String(result?.error ?? "");
+      const expected = example.bridge_error_contains ?? example.error_contains;
+      assert(errorText.includes(expected), `${example.surface}/${example.name}: error ${errorText.slice(0, 140)} lacks '${expected}'`);
+    }
+    console.log(JSON.stringify({ proof: "cap-trade-scenario-corpus-roundtrip", surfaces: Object.keys(results).length, invalids: corpus.invalid_inputs.length, pid }));
+  } finally {
+    await bridge.close();
+  }
+  assert.throws(() => process.kill(pid, 0), /ESRCH/);
+});
