@@ -88,36 +88,27 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-type TickLabel = { key: string; name: string; value: number; pct: number; left: number; right: number; row: number; alignRight: boolean };
+type TickLabel = { key: string; name: string; value: number; pct: number; slot: number; position: "above" | "below"; alignRight: boolean };
 
-const LABEL_ROW_HEIGHT = 16;
+const LABEL_ROW_HEIGHT = 17;
 
 function assignTickRows(ticks: { key: string; name: string; value: number; pct: number }[], widthPx: number): TickLabel[] {
   const px = widthPx > 0 ? widthPx : 800;
-  const gapPx = 8;
-  const items = ticks.map((tick) => {
+  return ticks.map((tick, index) => {
     const text = `${tick.name} ${formatMoney(tick.value)}`;
     const w = text.length * 6.9 + 8;
     const x = (tick.pct / 100) * px;
     const alignRight = x - w >= 0;
-    const left = alignRight ? x - w : x;
-    return { ...tick, x, w, left, right: left + w, alignRight };
+    return {
+      key: tick.key,
+      name: tick.name,
+      value: tick.value,
+      pct: tick.pct,
+      slot: Math.floor(index / 2),
+      position: index % 2 === 0 ? ("above" as const) : ("below" as const),
+      alignRight,
+    };
   });
-  const rows: { left: number; right: number }[][] = [[], [], [], []];
-  const placed = items.map((item) => {
-    let chosen = -1;
-    for (let row = 0; row < rows.length; row += 1) {
-      const collides = rows[row].some((span) => item.left < span.right + gapPx && item.right > span.left - gapPx);
-      if (!collides) {
-        chosen = row;
-        break;
-      }
-    }
-    if (chosen === -1) chosen = rows.length - 1;
-    rows[chosen].push({ left: item.left, right: item.right });
-    return { key: item.key, name: item.name, value: item.value, pct: item.pct, left: item.left, right: item.right, row: chosen, alignRight: item.alignRight };
-  });
-  return placed;
 }
 
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
@@ -149,17 +140,31 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .sort((a, b) => a.value - b.value)
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
   const labels = assignTickRows(ticks, railWidth);
-  const aboveRows = labels.filter((label) => label.row % 2 === 0);
-  const belowRows = labels.filter((label) => label.row % 2 === 1);
-  const aboveHeight = aboveRows.length > 0 ? (Math.max(...aboveRows.map((label) => label.row)) / 2) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const belowHeight = belowRows.length > 0 ? ((Math.max(...belowRows.map((label) => label.row)) - 1) / 2) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const renderLabel = (label: TickLabel, slotIndex: number, position: "above" | "below") => (
+  const aboveRows = labels.filter((label) => label.position === "above");
+  const belowRows = labels.filter((label) => label.position === "below");
+  const aboveHeight = aboveRows.length > 0 ? Math.max(...aboveRows.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
+  const belowHeight = belowRows.length > 0 ? Math.max(...belowRows.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
+  const renderLeader = (label: TickLabel, position: "above" | "below") =>
+    label.slot === 0 ? null : (
+      <span
+        key={`leader-${label.key}`}
+        aria-hidden="true"
+        className="absolute w-px bg-line-strong/70"
+        style={{
+          left: `${label.pct}%`,
+          ...(position === "above"
+            ? { bottom: -5, height: label.slot * LABEL_ROW_HEIGHT + 3 }
+            : { top: -5, height: label.slot * LABEL_ROW_HEIGHT + 3 }),
+        }}
+      />
+    );
+  const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
       className="absolute flex items-baseline gap-1.5 whitespace-nowrap"
       style={{
         ...(label.alignRight ? { right: `${100 - label.pct}%` } : { left: `${label.pct}%` }),
-        ...(position === "above" ? { bottom: slotIndex * LABEL_ROW_HEIGHT } : { top: slotIndex * LABEL_ROW_HEIGHT }),
+        ...(label.position === "above" ? { bottom: label.slot * LABEL_ROW_HEIGHT } : { top: label.slot * LABEL_ROW_HEIGHT }),
       }}
     >
       <span className="font-semibold text-ink-2">{label.name}{" "}</span>
@@ -169,7 +174,8 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="relative mb-1.5 block text-ui leading-none" style={{ height: Math.max(aboveHeight, LABEL_ROW_HEIGHT) }}>
-        {aboveRows.map((label) => renderLabel(label, label.row / 2, "above"))}
+        {aboveRows.map((label) => renderLeader(label, "above"))}
+        {aboveRows.map((label) => renderLabel(label))}
       </span>
       <span
         ref={railRef}
@@ -208,7 +214,8 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
       </span>
       {belowRows.length > 0 && (
         <span className="relative mt-1.5 block text-ui leading-none" style={{ height: belowHeight }}>
-          {belowRows.map((label) => renderLabel(label, (label.row - 1) / 2, "below"))}
+          {belowRows.map((label) => renderLeader(label, "below"))}
+          {belowRows.map((label) => renderLabel(label))}
         </span>
       )}
     </div>
@@ -577,10 +584,10 @@ export default function PlannerView() {
           {editing && (
             <details className="group mt-4 rounded-control bg-surface shadow-hairline">
               <summary className="flex cursor-pointer list-none items-center gap-3 rounded-control px-4 py-3 transition-colors duration-100 hover:bg-surface-2/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-ink text-page" aria-hidden="true">
-                  <Plus width={14} height={14} strokeWidth={2.6} />
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-2" aria-hidden="true">
+                  <Plus width={14} height={14} strokeWidth={2.4} />
                 </span>
-                <span className="text-ui font-bold text-ink">Sign a free agent</span>
+                <span className="text-ui font-semibold text-ink">Sign a free agent</span>
                 <ChevronDown width={14} height={14} strokeWidth={2.2} className="ml-auto -rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" aria-hidden="true" />
               </summary>
               <div className="grid gap-3 border-t border-line/70 px-4 pb-4 pt-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
