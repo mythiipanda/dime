@@ -86,17 +86,17 @@ type CaseFragment = {
 
 function parseCaseFor(text: string): CaseFragment | null {
   const poolLeader = text.match(/^leads the pool in (.+?) at (.+)$/);
-  if (poolLeader) return { stat: poolLeader[1], value: poolLeader[2], qualifier: "pool-best" };
+  if (poolLeader) return { stat: poolLeader[1], value: poolLeader[2], qualifier: "best in pool" };
   const edge = text.match(/^strongest edge is (.+?) at (.+?) \(z [^)]+\)$/);
-  if (edge) return { stat: edge[1], value: edge[2], qualifier: "top edge" };
+  if (edge) return { stat: edge[1], value: edge[2], qualifier: "strongest edge" };
   return null;
 }
 
 function parseCaseAgainst(text: string): CaseFragment | null {
   const average = text.match(/^no clear weakness - closest to the pool average in (.+?) \((.+)\)$/);
-  if (average) return { stat: average[1], value: average[2], qualifier: "nearest avg" };
+  if (average) return { stat: average[1], value: average[2], qualifier: "nearest pool average" };
   const weakest = text.match(/^weakest edge is (.+?) \((.+?) vs pool avg (.+)\)$/);
-  if (weakest) return { stat: weakest[1], value: weakest[2], qualifier: "weakest", detail: `pool avg ${weakest[3]}` };
+  if (weakest) return { stat: weakest[1], value: weakest[2], qualifier: "weakest edge", detail: `pool avg ${weakest[3]}` };
   return null;
 }
 
@@ -227,13 +227,15 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
   );
 }
 
-function CaseFragmentView({ fragment, evidenceStats }: { fragment: CaseFragment; evidenceStats: Set<string> }) {
+function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFragment; evidenceStats: Set<string>; role: "for" | "against" }) {
   const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
   return (
-    <span className="whitespace-nowrap">
-      <span className="font-medium text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>
-      {" "}
-      <span className="text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+    <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+      <span className={`w-11 shrink-0 text-right ${role === "for" ? "font-bold text-ink-2" : "text-ink-3"}`}>
+        {role === "for" ? "for" : "against"}
+      </span>
+      <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>
+      <span className="min-w-0 truncate text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
     </span>
   );
 }
@@ -256,9 +258,9 @@ function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate
   ].filter(Boolean);
   if (!forFragment && !againstFragment && fallback.length === 0) return null;
   return (
-    <div className={`mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
-      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} /> : null}
-      {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} /> : null}
+    <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
+      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
+      {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} role="against" /> : null}
       {fallback.length > 0 ? <span className="min-w-0">{fallback.join(" · ")}</span> : null}
     </div>
   );
