@@ -206,17 +206,19 @@ def test_every_trigger_composition_violation_matches_fsm_at_boundaries():
     for bits in product((False, True), repeat=len(flag_names)):
         flags = dict(zip(flag_names, bits))
         for cash in (0, 1):
-            for payroll in payroll_cases():
-                result = hard_cap_consequences(
-                    "BOS", payroll, cash_out=cash, lines=LINES, **flags)
-                fsm = evaluate_hard_cap_transition(
-                    [], result["aprons"], payroll, LINES)
-                expected = set(fsm["trigger_violations"])
-                assert set(result["violations"]) == expected
-                assert result["violations"] == [apron for apron in result["aprons"]
-                                                if apron in expected]
-                checked += 1
-    assert checked == 7168
+            for receiver_apron in (FIRST, SECOND):
+                for payroll in payroll_cases():
+                    result = hard_cap_consequences(
+                        "BOS", payroll, cash_out=cash,
+                        snt_receiver_apron=receiver_apron, lines=LINES, **flags)
+                    fsm = evaluate_hard_cap_transition(
+                        [], result["aprons"], payroll, LINES)
+                    expected = set(fsm["trigger_violations"])
+                    assert set(result["violations"]) == expected
+                    assert result["violations"] == [apron for apron in result["aprons"]
+                                                    if apron in expected]
+                    checked += 1
+    assert checked == 14_336
 
 
 def test_active_failure_matches_fsm_for_every_active_order_and_boundary():
