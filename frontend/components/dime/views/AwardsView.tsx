@@ -153,17 +153,16 @@ function TeamTag({ team }: { team: string }) {
   );
 }
 
-function PlayerTeamLine({ candidate, leader = false, truncateIdentity = false }: { candidate: Candidate; leader?: boolean; truncateIdentity?: boolean }) {
-  if (truncateIdentity) {
+function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: { candidate: Candidate; leader?: boolean; compactIdentity?: boolean }) {
+  if (compactIdentity) {
     return (
       <span
         className="flex min-w-0 items-baseline gap-1.5 leading-snug"
         title={`${candidate.player} · ${candidate.team}`}
       >
-        <span className="min-w-0 truncate font-medium leading-snug text-ui text-ink">
+        <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink">
           {candidate.player}
         </span>
-        <TeamTag team={candidate.team} />
       </span>
     );
   }
@@ -220,17 +219,17 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
   const label = stat.toLowerCase();
   if (!driver) {
     return (
-      <span className="flex items-baseline gap-1 whitespace-nowrap">
+      <span className="flex items-baseline gap-1 whitespace-nowrap xl:justify-end">
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span className="text-ui font-bold tabular-nums text-ink-3">—</span>
+        <span className="text-ui font-bold tabular-nums text-ink-3 xl:w-10 xl:text-right">—</span>
       </span>
     );
   }
   const parts = driverParts(driver);
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap xl:justify-end">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="text-ui font-bold tabular-nums text-ink">{parts.value}</span>
+      <span className="text-ui font-bold tabular-nums text-ink xl:w-10 xl:text-right">{parts.value}</span>
       <span className="inline-block w-10 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
     </span>
   );
@@ -238,9 +237,12 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
 
 function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
+  const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
+  const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
+  const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parts = [
     candidate.case_for ? compactCaseFor(candidate.case_for) : "",
-    candidate.case_against ? compactCaseAgainst(candidate.case_against) : "",
+    candidate.case_against && !repeatAverage ? compactCaseAgainst(candidate.case_against) : "",
   ].filter(Boolean);
   return (
     <div className={`mt-0.5 min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
@@ -277,23 +279,23 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] lg:gap-x-4 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(12rem,14rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(8rem,1fr)_6.5rem] ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
-      <div className="lg:row-span-2 lg:self-center">
+      <div className="lg:row-span-2 lg:self-center xl:row-span-1">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
+      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-8">
         <ScoreValue score={candidate.score} delta={delta} lead={leader} large={leader} domain={domain} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:col-start-4 xl:col-end-7">
         {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
     </div>
   );
 }
@@ -317,25 +319,28 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
   const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
-    <div className={`grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-1.5 ${leader ? "border-line-strong" : "border-line"}`}>
-      <span className={`text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{candidate.rank}</span>
-      <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={26} />
-      <div className="min-w-0">
-        <PlayerTeamLine candidate={candidate} truncateIdentity />
+    <div className={`grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-1 ${leader ? "border-line-strong" : "border-line"}`}>
+      <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{candidate.rank}</span>
+      <div className="col-start-2 row-start-1 self-center">
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={26} />
+      </div>
+      <div className="col-start-3 row-start-1 min-w-0 self-center">
+        <PlayerTeamLine candidate={candidate} compactIdentity />
+      </div>
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
+      <span className="col-start-2 col-end-4 row-start-2 mt-px flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+        <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
-          <span className="mt-px flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+          <>
             <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
             <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
             <span className="text-meta tabular-nums text-ink-3">z {edge.z >= 0 ? "+" : ""}{edge.z.toFixed(1)}</span>
-          </span>
+          </>
         ) : null}
-      </div>
-      <div className="text-right">
-        <div className={`text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
-        {typeof gap === "number" ? (
-          <div className="text-meta tabular-nums text-ink-3">{gap < 0 ? "−" : "+"}{Math.abs(gap).toFixed(2)}</div>
-        ) : null}
-      </div>
+      </span>
+      {typeof gap === "number" ? (
+        <div className="col-start-4 row-start-2 self-center text-right text-meta tabular-nums text-ink-3">{gap < 0 ? "−" : "+"}{Math.abs(gap).toFixed(2)}</div>
+      ) : null}
     </div>
   );
 }
@@ -401,15 +406,16 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(12rem,14rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(8rem,1fr)_6.5rem]">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
-            <span className="grid grid-cols-3 gap-x-3" aria-label="Evidence">
+            <span className="grid grid-cols-3 gap-x-3 xl:col-start-4 xl:col-end-7" aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2">{stat.toLowerCase()}</span>
+                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2 xl:text-right">{stat.toLowerCase()}</span>
               ))}
             </span>
+            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:block">Case</span>
             <span className="min-w-0 self-end text-right">
               <span className="block text-meta font-bold text-ink-2">Projection</span>
               <span
