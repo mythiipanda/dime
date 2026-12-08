@@ -27,6 +27,8 @@ export type CapFigure = {
     team?: string;
     derived: boolean;
     path: string;
+    key?: string;
+    canonicalLine?: boolean;
 };
 
 type CountFigure = {
@@ -250,6 +252,35 @@ function capKindForKey(key: string): CapFigure["kind"] | undefined {
     return undefined;
 }
 
+function firstRecordValue(record: Record<string, unknown>, names: readonly string[]): unknown {
+    for (const name of names)
+        for (const [key, value] of Object.entries(record))
+            if (key.toLowerCase() === name.toLowerCase())
+                return value;
+    return undefined;
+}
+
+function capFrameSeason(record: Record<string, unknown>): string | undefined {
+    const capSeason = canonicalSeason(firstRecordValue(record, ["cap_season", "capseason"]));
+    if (capSeason)
+        return capSeason;
+    const labelSeason = canonicalSeason(firstRecordValue(record, ["season_label", "seasonlabel"]));
+    if (labelSeason)
+        return labelSeason;
+    const warehouseSeason = canonicalSeason(firstRecordValue(record, ["_season"]));
+    if (warehouseSeason)
+        return warehouseSeason;
+    const endYear = firstRecordValue(record, ["season"]);
+    return canonicalSeason(endYear) ?? endYearSeason(endYear);
+}
+
+function canonicalCapLineKey(key: string, path: string): boolean {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (["salarycap", "luxurytax", "luxurytaxline", "taxline", "capline", "apron1", "firstapron", "apron2", "secondapron", "projectedcap", "projectedtax", "projectedapron1", "projectedapron2"].includes(normalized))
+        return true;
+    return /(?:^|\.)meta(?:\.cap_lines)?\.(?:cap|tax|apron1|apron2)$/.test(path.toLowerCase());
+}
+
 function scanCapFigures(node: unknown, scan: {
     ref: string;
     tool: string;
@@ -267,9 +298,12 @@ function scanCapFigures(node: unknown, scan: {
     if (typeof node !== "object")
         return;
     const record = node as Record<string, unknown>;
+    const frameSeason = capFrameSeason(record) ?? scan.season;
+    const effectiveScan = frameSeason && frameSeason !== scan.season ? { ...scan, season: frameSeason } : scan;
     const contextual = /cap|apron|tax|meta|lines|ledger|summary/i.test(path);
     const recordCapKeys = Object.keys(record).filter(key => capKindForKey(key) !== undefined);
-    const team = typeof record.team === "string" ? record.team.toUpperCase() : scan.team;
+    const teamValue = firstRecordValue(record, ["team"]);
+    const team = typeof teamValue === "string" ? teamValue.toUpperCase() : effectiveScan.team;
     for (const [key, raw] of Object.entries(record)) {
         const kind = capKindForKey(key);
         const value = finiteNumber(raw);
@@ -277,22 +311,25 @@ function scanCapFigures(node: unknown, scan: {
             continue;
         if ((kind === "cap" || kind === "payroll") && !contextual && recordCapKeys.length < 2 && key.toLowerCase() !== "payroll")
             continue;
-        const unit = scan.units?.get(key.toLowerCase()) ?? inferredUnit(key, value);
+        const unit = effectiveScan.units?.get(key.toLowerCase()) ?? inferredUnit(key, value);
         const canonicalValue = (unit ?? "").includes("usd_millions") ? value * 1_000_000 : value;
-        scan.out.push({
+        const figurePath = path ? `${path}.${key}` : key;
+        effectiveScan.out.push({
             kind,
             value: canonicalValue,
-            ref: scan.ref,
-            tool: scan.tool,
-            season: scan.season ?? canonicalSeason(record._season) ?? canonicalSeason(record.cap_season) ?? canonicalSeason(record.season),
+            ref: effectiveScan.ref,
+            tool: effectiveScan.tool,
+            season: effectiveScan.season,
             team,
             derived: false,
-            path: path ? `${path}.${key}` : key
+            path: figurePath,
+            key,
+            canonicalLine: canonicalCapLineKey(key, figurePath)
         });
     }
     for (const [key, value] of Object.entries(record))
         if (typeof value === "object" && value !== null)
-            scanCapFigures(value, scan, path ? `${path}.${key}` : key, depth + 1);
+            scanCapFigures(value, effectiveScan, path ? `${path}.${key}` : key, depth + 1);
 }
 
 function countKeyStrong(key: string): boolean {
@@ -418,8 +455,10 @@ export function buildSemanticEvidenceIndex(sources: readonly SourceRecord[]): Se
                     break;
             }
             const meta = objectValue(data.meta);
-            const sourceSeason = canonicalSeason(meta?.season) ?? canonicalSeason(data.season) ?? rows.find(row => row.ref === record.ref)?.season;
-            scanCapFigures(data, { ref: record.ref, tool: record.tool, ...(sourceSeason ? { season: sourceSeason } : {}), units, out: capFigures }, "result");
+            const metaSeason = meta ? canonicalSeason(firstRecordValue(meta, ["cap_season", "capseason", "season"])) : undefined;
+            const explicitSourceSeason = metaSeason ?? canonicalSeason(data.season);
+            const sourceSeason = explicitSourceSeason ?? rows.find(row => row.ref === record.ref)?.season;
+            scanCapFigures(data, { ref: record.ref, tool: record.tool, ...(explicitSourceSeason ? { season: explicitSourceSeason } : {}), units, out: capFigures }, "result");
             scanCountFigures(data, { ref: record.ref, tool: record.tool, ...(sourceSeason ? { season: sourceSeason } : {}), out: countFigures }, "result");
         }
         catch {

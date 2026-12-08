@@ -6,6 +6,7 @@ import { submitAnswerSchema, type AnswerSubmission } from "./submit-tool.js";
 import { claimSupportedByEntries, collectSourceEvidenceEntries, numbersClose, numbersCloseScaled, resolveMirrorValue } from "./verify-numeric.js";
 import { auditDroppedRetrievedFigures } from "./verify-demand.js";
 import { canonicalSeasonLabel, currentSeason, currentSeasonReferenceRegex, seasonFromEndYear, seasonFromStartYear, seasonStartYear, seasonsNear, seasonTextRegex, SEASON_START_DAY, SEASON_START_MONTH } from "./season-grammar.js";
+import { auditCapFrameSeasonCitations } from "./verify-cap-frame.js";
 
 export type NumericClaim = {
     values: number[];
@@ -1597,9 +1598,8 @@ export function auditAnswerNumbers(
         directional_inversions.push(...auditDirectionalConsistency(block.text));
     const season_misalignments = auditSeasonAlignment(question, numericEvidenceSources, extraEvidenceText)
         .concat(auditClaimSeasonAlignment(question, claims, numericEvidenceSources));
-    const impossible_games_played = auditImpossibleGamesPlayed(question, numericEvidenceSources);
-    season_misalignments.push(...impossible_games_played);
-    season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources));
+    season_misalignments.push(...auditImpossibleGamesPlayed(question, numericEvidenceSources));
+    season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources), ...auditCapFrameSeasonCitations(input, numericEvidenceSources, question));
     season_misalignments.push(...directional_inversions);
     const dropped_retrieved_figures = question ? auditDroppedRetrievedFigures(question, input, numericEvidenceSources) : [];
     return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims), unevidenced_asks, missing_entities, season_misalignments, dropped_retrieved_figures };

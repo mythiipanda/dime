@@ -39,6 +39,20 @@ const capLedger = makeSourceRecord("cap-1", {
     }
 }, "get_cap_ledger");
 
+const forwardCapRoom = makeSourceRecord("cap-forward", {
+    rows: [{
+        TEAM: "MIA",
+        CAP_SEASON: "2027-28",
+        PROJECTED_CAP: 181457100,
+        PROJECTED_TAX: 220470800,
+        PROJECTED_APRON1: 229916500,
+        PROJECTED_APRON2: 243854600,
+        _season: "2026-27"
+    }]
+});
+
+const capFrameSources = [capLedger, forwardCapRoom];
+
 const capQuestion = "State Miami's exact payroll, first apron, second apron, and room relative to each apron for 2026-27.";
 
 function capAudit(text, question = capQuestion, sources = [capLedger]) {
@@ -349,6 +363,140 @@ test("wrong-season cap literal rejects even when the artifact season is explicit
         () => validateAnswerSubmission({ blocks: [{ text: "Cap table." }], artifacts: [artifact] }, sourceLookup(oldCap)),
         /different season/
     );
+});
+
+test("d332-shaped prose wrong-season first-apron frame rejects against the season-keyed warehouse line", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Miami payroll is $219,763,627. For 2026-27, the first apron is $229.9165M." }], artifacts: [] },
+        capFrameSources,
+        capQuestion
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong season:"));
+    assert.equal(flags.length, 1);
+    assert.ok(flags[0].includes("first apron as $229.9165M for 2026-27"));
+    assert.ok(flags[0].includes("warehouse first apron for 2026-27 is $209,015,000"));
+    assert.ok(flags[0].includes("matches the 2027-28 line"));
+    assert.ok(!audit.season_misalignments.some(flag => flag.startsWith("cap-frame wrong role:")));
+});
+
+test("bare cap wrong-season citation rejects against the season-keyed warehouse cap", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "For 2026-27, the cap is $181.4571M." }], artifacts: [] },
+        capFrameSources,
+        capQuestion
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong season:"));
+    assert.equal(flags.length, 1);
+    assert.ok(flags[0].includes("salary cap as $181.4571M for 2026-27"));
+    assert.ok(flags[0].includes("warehouse salary cap for 2026-27 is $164,961,000"));
+    assert.ok(flags[0].includes("matches the 2027-28 line"));
+});
+
+test("correct season-keyed cap constants in prose produce no cap-frame semantic flags", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "For 2026-27, the salary cap is $164.961M, the tax line is $200.428M, the first apron is $209.015M, and the second apron is $221.686M." }], artifacts: [] },
+        capFrameSources,
+        capQuestion
+    );
+    assert.deepEqual(audit.season_misalignments.filter(flag => flag.startsWith("cap-frame")), []);
+});
+
+test("wrong-season cap constant in a table artifact rejects during verify-answer audit", () => {
+    const artifact = {
+        kind: "table",
+        title: "Miami 2026-27 cap position",
+        columns: [
+            { key: "measure", label: "Measure" },
+            { key: "value", label: "Value", numeric: true }
+        ],
+        rows: [{ measure: "First apron", value: 229916500 }]
+    };
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Miami's 2026-27 cap frame is in the table." }], artifacts: [artifact] },
+        capFrameSources,
+        capQuestion
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong season:"));
+    assert.equal(flags.length, 1);
+    assert.ok(flags[0].includes("$229,916,500 for 2026-27"));
+    assert.ok(flags[0].includes("matches the 2027-28 line"));
+});
+
+test("correct-season cap constant in a table artifact passes verify-answer audit", () => {
+    const artifact = {
+        kind: "table",
+        title: "Miami 2026-27 cap position",
+        columns: [
+            { key: "measure", label: "Measure" },
+            { key: "value", label: "Value", numeric: true }
+        ],
+        rows: [{ measure: "First apron", value: 209015000 }]
+    };
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Miami's 2026-27 cap frame is in the table." }], artifacts: [artifact] },
+        capFrameSources,
+        capQuestion
+    );
+    assert.deepEqual(audit.season_misalignments.filter(flag => flag.startsWith("cap-frame")), []);
+});
+
+test("wrong-role cap-frame constant rejects even when the amount is correct for the same season", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "For 2026-27, the first apron is $221.686M." }], artifacts: [] },
+        capFrameSources,
+        capQuestion
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong role:"));
+    assert.equal(flags.length, 1);
+    assert.ok(flags[0].includes("labels $221.686M as the 2026-27 first apron"));
+    assert.ok(flags[0].includes("warehouse second apron for 2026-27"));
+    assert.ok(flags[0].includes("warehouse first apron is $209,015,000"));
+});
+
+test("season-keyed cap constant mismatch rejects even without a wrong-season or wrong-role twin", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "For 2026-27, the first apron is $210.015M." }], artifacts: [] },
+        capFrameSources,
+        capQuestion
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong constant:"));
+    assert.equal(flags.length, 1);
+    assert.ok(flags[0].includes("first apron as $210.015M for 2026-27"));
+    assert.ok(flags[0].includes("warehouse first apron for 2026-27 is $209,015,000"));
+});
+
+test("question-stipulated cap constants stay outside warehouse season-frame enforcement", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Using the stipulated 2026-27 lines, the first apron is $208.1M and Miami payroll is $219,763,627." }], artifacts: [] },
+        [capLedger],
+        "Using First Apron = $208.1M and Second Apron = $221.2M, audit Miami's exact payroll tier for 2026-27."
+    );
+    assert.deepEqual(audit.season_misalignments.filter(flag => flag.startsWith("cap-frame")), []);
+});
+
+test("a wrong cap constant in a non-stipulating question does not excuse the answer", () => {
+    const audit = auditAnswerNumbers(
+        { blocks: [{ text: "Yes, the 2026-27 first apron is $229.9165M." }], artifacts: [] },
+        capFrameSources,
+        "Is the 2026-27 first apron really $229.9165M?"
+    );
+    const flags = audit.season_misalignments.filter(flag => flag.startsWith("cap-frame wrong season:"));
+    assert.equal(flags.length, 1);
+});
+
+test("ambiguous multi-season prose and apron-distance prose stay outside fatal cap-frame validation", () => {
+    for (const text of [
+        "Across 2026-27 and 2027-28, the first apron is $229.9165M.",
+        "For 2026-27, Miami is $10.748627M over the first apron.",
+        "For 2026-27, a 25% maximum under the salary cap is $41.24025M."
+    ]) {
+        const audit = auditAnswerNumbers(
+            { blocks: [{ text }], artifacts: [] },
+            capFrameSources,
+            capQuestion
+        );
+        assert.deepEqual(audit.season_misalignments.filter(flag => flag.startsWith("cap-frame")), [], text);
+    }
 });
 
 test("precision corpus of genuine evidence-backed artifacts has zero false positives", () => {
