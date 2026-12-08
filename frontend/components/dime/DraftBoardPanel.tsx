@@ -477,11 +477,10 @@ export function DraftBoardPanel({
                   {draftSortColumns.map(column => {
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                     const statsMissing = row.stats_available === false;
-                    if (statsMissing && ["pts", "reb", "ast", "ts_pct", "usg"].includes(column.key)) return null;
-                    if (statsMissing && column.key === "gp") {
+                    if (statsMissing && ["gp", "pts", "reb", "ast", "ts_pct", "usg"].includes(column.key)) {
                       return (
-                        <EvidenceTd key={column.key} colSpan={6} className="px-3 py-1 align-middle">
-                          <span className="block whitespace-nowrap text-center text-ink-3">Stats missing</span>
+                        <EvidenceTd numeric key={column.key} className={`px-3 py-1 align-middle ${hidden}`}>
+                          <span className="tabular-nums text-ink-3">–</span>
                         </EvidenceTd>
                       );
                     }
