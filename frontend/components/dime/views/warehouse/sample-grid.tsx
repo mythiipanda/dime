@@ -93,6 +93,21 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: S
   return new Map(columns.map((column, index) => [column.name, needs[index] + extra * (needs[index] / totalNeed)]));
 }
 
+export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape, width: number, minimum: number): number {
+  if (width < 100) return minimum;
+  const budget = Math.max(320, width - 4);
+  let used = 0;
+  let count = 0;
+  for (const column of columns) {
+    const precision = isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null;
+    const need = columnNeed(column, rows, shape, precision);
+    if (count >= minimum && used + need > budget) break;
+    used += need;
+    count += 1;
+  }
+  return Math.max(count, minimum);
+}
+
 function widthStyle(width: number | undefined): React.CSSProperties | undefined {
   return width ? { width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` } : undefined;
 }

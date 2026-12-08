@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
 import { fmtRows, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
-import { WarehouseSampleGrid, type SampleShape } from "./sample-grid";
+import { countFittingColumns, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
   return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -16,13 +16,12 @@ function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: s
   </button>;
 }
 
-export function SampleSection({ detail, season, onSeasonChange, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
+export function SampleSection({ detail, season, onSeasonChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
   detail: TableDetail;
   season: string;
   onSeasonChange: (season: string) => void;
   schemaDisclosure: ReactNode;
   sampleColumns: WarehouseColumn[];
-  gridColumns: WarehouseColumn[];
   sampleNoise: Set<string>;
   sampleShape: SampleShape;
   showAllColumns: boolean;
@@ -46,6 +45,10 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, g
     observer.observe(el);
     return () => observer.disconnect();
   }, [detail]);
+  const gridColumns = useMemo(() => {
+    if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
+    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, sampleShape, gridWidth, PRIORITY_COLUMN_COUNT));
+  }, [sampleColumns, showAllColumns, detail.rows, sampleShape, gridWidth]);
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
