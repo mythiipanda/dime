@@ -64,6 +64,7 @@ jobs:
               - 'backend/analyst/skills/**'
               - 'backend/analyst/http-assets/**'
               - 'backend/requirements.txt'
+              - 'backend/requirements-lock.txt'
               - 'backend/shared/**'
               - 'backend/scripts/build_team_four_factors.py'
               - 'backend/scripts/seed_team_ratings.py'
@@ -387,8 +388,14 @@ jobs:
         run: python scripts/build_runtime_proof_warehouse.py --replace
         working-directory: backend
       - name: Build the full backend image without publishing
-        run: docker build --progress=plain -t dime-backend-runtime-proof:${{ github.sha }} .
+        run: docker build --progress=plain --build-arg DIME_REVISION=${{ github.sha }} --build-arg DIME_WAREHOUSE_SHA256=$(sha256sum data/warehouse.duckdb | awk '{print $1}') -t dime-backend-runtime-proof:${{ github.sha }} .
         working-directory: backend
+      - name: Verify the image labels identify the build inputs
+        run: |
+          expected=$(sha256sum backend/data/warehouse.duckdb | awk '{print $1}')
+          actual=$(docker inspect -f '{{ index .Config.Labels "dime.backend.warehouse-sha256" }}' dime-backend-runtime-proof:${{ github.sha }})
+          test "$actual" = "$expected"
+          test "$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' dime-backend-runtime-proof:${{ github.sha }})" = "${{ github.sha }}"
       - name: Boot the Node 22 container and probe health and validation
         run: |
           set -euo pipefail
@@ -421,6 +428,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/fetch-warehouse
+        id: warehouse
         with:
           hf_token: ${{ secrets.HF_TOKEN }}
       - uses: docker/login-action@v3
@@ -432,7 +440,9 @@ jobs:
         with:
           context: backend
           push: true
-          build-args: DIME_REVISION=${{ github.sha }}
+          build-args: |
+            DIME_REVISION=${{ github.sha }}
+            DIME_WAREHOUSE_SHA256=${{ steps.warehouse.outputs.sha256 }}
           tags: |
             ghcr.io/mythiipanda/dime-backend:${{ inputs.image_tag || 'latest' }}
             ghcr.io/mythiipanda/dime-backend:sha-${{ github.sha }}

@@ -215,7 +215,7 @@ function evidenceImplementationFingerprint(): string {
     const backendRoot = join(moduleDir, "..", "..");
     hashTreeFiles(join(backendRoot, "shared"), hash, backendRoot);
     hashTreeFiles(join(backendRoot, "analyst"), hash, backendRoot);
-    for (const file of ["requirements.txt", "requirements-test.txt"]) {
+    for (const file of ["requirements.txt", "requirements-lock.txt", "requirements-test.txt"]) {
         try {
             const path = join(backendRoot, file);
             hash.update(file);
