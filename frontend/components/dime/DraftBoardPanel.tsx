@@ -450,13 +450,19 @@ export function DraftBoardPanel({
                   </EvidenceTd>
                   {draftSortColumns.map(column => {
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
+                    const statsMissing = row.stats_available === false;
+                    if (statsMissing && ["pts", "reb", "ast", "ts_pct", "usg"].includes(column.key)) return null;
+                    if (statsMissing && column.key === "gp") {
+                      return (
+                        <EvidenceTd key={column.key} colSpan={6} className="px-3 py-1 align-middle">
+                          <span className="block whitespace-nowrap text-center text-ink-3">Stats missing</span>
+                        </EvidenceTd>
+                      );
+                    }
                     const value = formatDraftValue(row, column.key);
-                    const showMissingStats = column.key === "pts" && row.stats_available === false;
                     return (
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
-                        {showMissingStats ? (
-                          <span className="whitespace-nowrap text-ink-3">Stats missing</span>
-                        ) : column.numeric ? (
+                        {column.numeric ? (
                           <span className={`tabular-nums text-ink${column.key === "pts" ? " font-semibold" : ""}`}>{value}</span>
                         ) : value}
                       </EvidenceTd>
