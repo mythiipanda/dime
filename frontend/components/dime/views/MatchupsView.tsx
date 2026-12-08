@@ -365,7 +365,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-1 min-w-0">
           <div className="flex items-center gap-2">
             <TeamDot abbr={game.away.abbr} />
-            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
+            <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
@@ -379,9 +379,9 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
           {game.away_score != null && game.home_score != null ? (
             <>
-              <span className="font-head text-title tabular-nums leading-none tracking-tight">
+              <span className="font-head text-3xl tabular-nums leading-none tracking-tight">
                 <span className={game.away_score > game.home_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
-                <span className="mx-1.5 text-ui font-normal text-ink-3">–</span>
+                <span className="mx-1.5 text-xl font-normal text-ink-3">–</span>
                 <span className={game.home_score > game.away_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
               <span className="mt-1 max-w-40 truncate text-meta tabular-nums text-ink-3">
@@ -399,7 +399,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         </div>
         <div className="order-2 min-w-0 text-right sm:order-3">
           <div className="flex items-center justify-end gap-2">
-            <span className="truncate font-head text-title font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
+            <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
             <TeamDot abbr={game.home.abbr} />
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
