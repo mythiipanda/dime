@@ -143,14 +143,13 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
     />
   );
-  const teamTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
+  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
     <span
-      className={`flex w-[76px] shrink-0 items-center gap-1.5 whitespace-nowrap text-meta leading-none tabular-nums ${
+      className={`flex h-4 w-12 shrink-0 items-center whitespace-nowrap text-ui leading-none tabular-nums ${
         side === "left" ? "justify-end" : "justify-start"
       }`}
     >
-      <TeamDot abbr={abbr} />
-      <span className="font-bold text-ink-3">{abbr}</span>
+      <span className="sr-only">{abbr}</span>
       <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
     </span>
   );
@@ -164,11 +163,8 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         </div>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
-        <div className="flex items-center gap-2">
-          {teamTag(aName, r.fmt(r.away), awayLead, "left")}
-          <span aria-hidden className="w-8 shrink-0 text-right text-meta leading-none tabular-nums text-ink-3 opacity-70">
-            {stripZero(r.fmt(r.domain[0]))}
-          </span>
+        <div className="flex items-start gap-2">
+          {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
             <div className="relative h-4">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
@@ -187,11 +183,12 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
+            <div aria-hidden className="mt-0.5 flex justify-between text-meta leading-none tabular-nums text-ink-3 opacity-80">
+              <span>{stripZero(r.fmt(r.domain[0]))}</span>
+              <span>{stripZero(r.fmt(r.domain[1]))}</span>
+            </div>
           </div>
-          <span aria-hidden className="w-8 shrink-0 text-meta leading-none tabular-nums text-ink-3 opacity-70">
-            {stripZero(r.fmt(r.domain[1]))}
-          </span>
-          {teamTag(bName, r.fmt(r.home), homeLead, "right")}
+          {valueTag(bName, r.fmt(r.home), homeLead, "right")}
         </div>
       </div>
     </div>
