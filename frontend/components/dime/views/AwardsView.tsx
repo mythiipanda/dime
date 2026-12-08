@@ -160,7 +160,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
         className="flex min-w-0 items-baseline gap-1.5 leading-snug"
         title={`${candidate.player} · ${candidate.team}`}
       >
-        <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink">
+        <span className="min-w-0 whitespace-normal font-semibold leading-snug text-ui text-ink">
           {candidate.player}
         </span>
       </span>
@@ -174,7 +174,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
       <span
         className={leader
           ? "whitespace-normal font-head text-body font-bold leading-tight tracking-tight text-ink"
-          : "whitespace-normal font-medium leading-snug text-ui text-ink lg:whitespace-nowrap"}
+          : "whitespace-normal font-semibold leading-snug text-ui text-ink lg:whitespace-nowrap"}
       >
         {candidate.player}
       </span>{" "}
@@ -194,7 +194,7 @@ function ScoreValue({ score, delta, lead, large, domain }: { score: number; delt
     : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={`${large ? "text-title" : "text-body"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
+      <span className={`${large ? "text-body" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className={`mt-0.5 whitespace-nowrap text-meta leading-none tabular-nums ${lead ? "font-bold text-accent" : "font-normal text-ink-3"}`}>
           {gap > 0 ? "+" : "−"}{Math.abs(gap).toFixed(2)} {lead ? "lead" : "back"}
