@@ -67,6 +67,18 @@ function coverageText(prospect: CompareProspect) {
   return "College stats matched";
 }
 
+const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
+  board_order: "w-12",
+  position: "w-16",
+  age: "w-14",
+  gp: "w-12",
+  pts: "w-14",
+  reb: "w-14",
+  ast: "w-14",
+  ts_pct: "w-16",
+  usg: "w-16",
+};
+
 const leaderMetrics = new Set(["PTS", "REB", "AST", "TS_PCT"]);
 
 function leaderIndex(prospects: CompareProspect[], key: "GP" | "PTS" | "REB" | "AST" | "TS_PCT" | "USG") {
@@ -411,18 +423,18 @@ export function DraftBoardPanel({
       <div className="overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
+        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-2">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 whitespace-nowrap bg-inset px-2 py-1 font-semibold">
-                <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6">Compare</span>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-12 whitespace-nowrap bg-inset px-2 py-1 font-semibold">
+                <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6"><span className="sr-only">Compare</span><Check className="size-3.5" aria-hidden /></span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
-                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-semibold ${hidden}`}>
+                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset py-1 font-semibold ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
                     <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
                       {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                       {label}
