@@ -88,35 +88,53 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-type TickLabel = { key: string; name: string; value: number; pct: number; slot: number; alignRight: boolean };
+type TickLabel = { key: string; name: string; value: number; pct: number; center: number; width: number; row: number };
+
+type TickInput = { key: string; name: string; value: number; pct: number };
 
 const LABEL_ROW_HEIGHT = 17;
-const LABEL_GAP_PX = 10;
+const LABEL_CONNECTOR_HEIGHT = 8;
+const LABEL_EDGE_PX = 4;
+const LABEL_MIN_GAP_PX = 10;
+const LABEL_SPREAD_GAP_PX = 24;
 
-function assignTickRows(ticks: { key: string; name: string; value: number; pct: number }[], widthPx: number): TickLabel[] {
-  const px = widthPx > 0 ? widthPx : 800;
-  const slotRightEdge: number[] = [];
-  return ticks.map((tick) => {
-    const text = `${tick.name} ${formatMoney(tick.value)}`;
-    const w = text.length * 6.9 + 8;
-    const x = (tick.pct / 100) * px;
-    const alignRight = x - w >= 0;
-    const left = alignRight ? x - w : x;
-    const right = alignRight ? x : x + w;
-    let slot = slotRightEdge.findIndex((edge) => left >= edge + LABEL_GAP_PX);
-    if (slot === -1) {
-      slot = slotRightEdge.length;
-      slotRightEdge.push(0);
+function estimatedTickWidth(tick: TickInput): number {
+  return `${tick.name} ${formatMoney(tick.value)}`.length * 6.9 + 8;
+}
+
+function fallbackTickLayout(items: (TickInput & { width: number; ideal: number })[], px: number): TickLabel[] {
+  const rowRightEdge: number[] = [];
+  return items.map((tick) => {
+    const alignRight = tick.ideal - tick.width >= LABEL_EDGE_PX;
+    const left = alignRight ? tick.ideal - tick.width : tick.ideal;
+    const right = alignRight ? tick.ideal : tick.ideal + tick.width;
+    let row = rowRightEdge.findIndex((edge) => left >= edge + LABEL_MIN_GAP_PX);
+    if (row === -1) {
+      row = rowRightEdge.length;
+      rowRightEdge.push(0);
     }
-    slotRightEdge[slot] = right;
-    return {
-      key: tick.key,
-      name: tick.name,
-      value: tick.value,
-      pct: tick.pct,
-      slot,
-      alignRight,
-    };
+    rowRightEdge[row] = right;
+    return { ...tick, center: left + tick.width / 2, row };
+  });
+}
+
+function layoutTickLabels(ticks: TickInput[], widthPx: number): TickLabel[] {
+  const px = widthPx > 0 ? widthPx : 800;
+  const items = ticks.map((tick) => ({ ...tick, width: estimatedTickWidth(tick), ideal: (tick.pct / 100) * px }));
+  if (items.length === 0) return [];
+  const totalWidth = items.reduce((sum, tick) => sum + tick.width, 0);
+  const availableGap = items.length > 1 ? (px - LABEL_EDGE_PX * 2 - totalWidth) / (items.length - 1) : LABEL_SPREAD_GAP_PX;
+  if (availableGap < LABEL_MIN_GAP_PX) return fallbackTickLayout(items, px);
+  const gap = Math.min(LABEL_SPREAD_GAP_PX, availableGap);
+  const chainWidth = totalWidth + gap * (items.length - 1);
+  const idealMiddle = items.reduce((sum, tick) => sum + tick.ideal, 0) / items.length;
+  const minLeft = LABEL_EDGE_PX;
+  const maxLeft = Math.max(minLeft, px - LABEL_EDGE_PX - chainWidth);
+  let left = Math.min(maxLeft, Math.max(minLeft, idealMiddle - chainWidth / 2));
+  return items.map((tick) => {
+    const center = left + tick.width / 2;
+    left += tick.width + gap;
+    return { ...tick, center, row: 0 };
   });
 }
 
@@ -148,27 +166,19 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value)
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
-  const labels = assignTickRows(ticks, railWidth);
-  const aboveHeight = labels.length > 0 ? Math.max(...labels.map((label) => label.slot)) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
-  const renderLeader = (label: TickLabel) => (
-    <span
-      key={`leader-${label.key}`}
-      aria-hidden="true"
-      className="absolute w-[2px] -translate-x-1/2 bg-line-strong"
-      style={{
-        left: `${label.pct}%`,
-        bottom: -3,
-        height: label.slot * LABEL_ROW_HEIGHT + 3,
-      }}
-    />
-  );
+  const labels = layoutTickLabels(ticks, railWidth);
+  const labelRows = labels.length > 0 ? Math.max(...labels.map((label) => label.row)) + 1 : 0;
+  const labelAreaHeight = labelRows * LABEL_ROW_HEIGHT;
+  const annotationHeight = labelAreaHeight > 0 ? labelAreaHeight + LABEL_CONNECTOR_HEIGHT : LABEL_ROW_HEIGHT;
+  const tickX = (label: TickLabel) => (label.pct / 100) * (railWidth > 0 ? railWidth : 800);
   const renderLabel = (label: TickLabel) => (
     <span
       key={label.key}
       className="absolute flex items-baseline gap-1.5 whitespace-nowrap"
       style={{
-        ...(label.alignRight ? { right: `${100 - label.pct}%` } : { left: `${label.pct}%` }),
-        bottom: label.slot * LABEL_ROW_HEIGHT,
+        left: label.center,
+        top: label.row * LABEL_ROW_HEIGHT,
+        transform: "translateX(-50%)",
       }}
     >
       <span className="font-semibold text-ink-2">{label.name}{" "}</span>
@@ -177,8 +187,23 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   );
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="relative mb-1.5 block text-ui leading-none" style={{ height: Math.max(aboveHeight, LABEL_ROW_HEIGHT) }}>
-        {labels.map((label) => renderLeader(label))}
+      <span className="relative mb-1.5 block text-ui leading-none" style={{ height: annotationHeight }}>
+        {labels.length > 0 && (
+          <svg aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
+            {labels.map((label) => (
+              <line
+                key={label.key}
+                x1={label.center}
+                y1={label.row * LABEL_ROW_HEIGHT + 14}
+                x2={tickX(label)}
+                y2={annotationHeight + 5}
+                stroke="var(--ink-3)"
+                strokeOpacity="0.45"
+                strokeWidth="1"
+              />
+            ))}
+          </svg>
+        )}
         {labels.map((label) => renderLabel(label))}
       </span>
       <span
