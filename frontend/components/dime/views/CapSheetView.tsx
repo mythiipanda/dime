@@ -845,7 +845,7 @@ export default function CapSheetView({
                     </Button>
                     <Button
                       size="sm"
-                      variant="quiet"
+                      variant="secondary"
                       onClick={loadFromBoard}
                     >
                       Load saved scenario
