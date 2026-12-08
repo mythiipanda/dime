@@ -445,7 +445,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
   const rows = statRows(game.away, game.home);
   return (
     <div
-      className="rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5"
+      className="rounded-control bg-surface p-4 shadow-hairline sm:p-5"
     >
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5">
         <div className="order-1 min-w-0">
@@ -672,21 +672,21 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {loading && (
         <div className="mt-4" role="status" aria-label="Loading tonight's slate">
           <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-[10px]" />)}
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-control" />)}
           </div>
-          <Skeleton className="mt-3 h-[420px] min-w-0 rounded-[10px]" />
+          <Skeleton className="mt-3 h-[420px] min-w-0 rounded-control" />
         </div>
       )}
 
       {!loading && error && (
-        <div role="alert" className="mt-4 rounded-[10px] border border-line bg-surface p-8 text-center shadow-hairline">
+        <div role="alert" className="mt-4 rounded-control border border-line bg-surface p-8 text-center shadow-hairline">
           <DataState tone="error" label={error} />
           <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
         </div>
       )}
 
       {!loading && !error && games.length === 0 && (
-        <div className="mt-4 rounded-[10px] bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
+        <div className="mt-4 rounded-control bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
           No games on the current slate.
         </div>
       )}
@@ -734,7 +734,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       )}
 
       {!loading && !error && (
-        <div className="mt-6 rounded-[10px] bg-surface p-4 shadow-hairline sm:p-5">
+        <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
           <MatchupDossierWorkspace
             key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
             initialTeamA={workspaceTeamA}

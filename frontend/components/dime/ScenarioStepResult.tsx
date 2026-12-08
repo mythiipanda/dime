@@ -32,16 +32,16 @@ function SeasonLedger({ season }: { season: ProjectionSeason }) {
   const hardCapViolation = typeof season.hard_cap_violation === "string" ? season.hard_cap_violation : "";
   return <div className="border-y border-line-soft py-3">
     <div className="flex items-baseline justify-between gap-2">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">{seasonLabel}</p>
-      <p className="text-[10.5px] text-ink-3">{linesLabel}</p>
+      <p className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{seasonLabel}</p>
+      <p className="text-meta text-ink-3">{linesLabel}</p>
     </div>
     <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2">
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">Payroll</dt><dd className="text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{moneyText(season.pay_after)}</dd>
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">Cap room</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${typeof season.cap_room === "number" && season.cap_room < 0 ? "text-red" : "text-ink"}`}>{capRoomText(season.cap_room)}</dd>
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">Luxury tax line</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.tax)}`}>{lineDelta(lines?.tax)}</dd>
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">First apron</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.apron1)}`}>{lineDelta(lines?.apron1)}</dd>
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">Second apron</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.apron2)}`}>{lineDelta(lines?.apron2)}</dd>
-      <dt className="self-end text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-3">Roster slots</dt><dd className="text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? season.roster_after : "unavailable"}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">Payroll</dt><dd className="text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{moneyText(season.pay_after)}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">Cap room</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${typeof season.cap_room === "number" && season.cap_room < 0 ? "text-red" : "text-ink"}`}>{capRoomText(season.cap_room)}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">Luxury tax line</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.tax)}`}>{lineDelta(lines?.tax)}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">First apron</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.apron1)}`}>{lineDelta(lines?.apron1)}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">Second apron</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.apron2)}`}>{lineDelta(lines?.apron2)}</dd>
+      <dt className="self-end text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">Roster slots</dt><dd className="text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{typeof season.roster_after === "number" && Number.isFinite(season.roster_after) ? season.roster_after : "unavailable"}</dd>
     </dl>
     {hardCap && <p className="mt-2 text-meta font-semibold text-orange">Hard-capped at the {hardCap.replace(/_/g, " ")}</p>}
     {hardCapViolation && <p className="mt-1 text-meta leading-[1.45] text-red">{hardCapViolation}</p>}
@@ -67,18 +67,18 @@ export default function ScenarioStepResult({ step }: { step: SimulationStep }) {
   const stepLabel = typeof step.label === "string" && step.label ? step.label : "Evaluation details unavailable";
   const evaluationDate = typeof trade?.meta?.evaluation_date === "string" ? trade.meta.evaluation_date : null;
   const tradeError = typeof trade?.error === "string" ? trade.error : null;
-  return <article className="rounded-[12px] border border-line-soft bg-surface p-4">
+  return <article className="rounded-xl border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-3">Move {moveNumber} · {stepKind}</p>
+        <p className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Move {moveNumber} · {stepKind}</p>
         <h3 className="mt-1 font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{stepLabel}</h3>
       </div>
       <span className={`rounded px-2 py-1 text-meta font-bold ${badge.className}`}>{badge.label}</span>
     </div>
     {stepNotes(step).map(note => <p key={note} className="mt-2 text-meta leading-[1.45] text-ink-3">{note}</p>)}
-    {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-[8px] bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
+    {errors.map(error => <p key={error} role="alert" className="mt-2 rounded-lg bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{error}</p>)}
     {restrictions.map(restriction => <p key={`${restriction.threshold}-${restriction.rule}`} className="mt-2 text-meta leading-[1.45] text-orange">{restriction.threshold}: {restriction.rule}</p>)}
-    {(trade || step.kind === "trade") && <div className="mt-3 rounded-[8px] bg-inset p-2">
+    {(trade || step.kind === "trade") && <div className="mt-3 rounded-lg bg-inset p-2">
       <p className="text-meta font-bold text-ink-2">Two-team trade legality</p>
       {!trade && <p className="mt-1 text-meta text-red">Trade legality is unavailable for this transaction, so the move is not fully evaluated.</p>}
       {trade && <>
@@ -100,6 +100,6 @@ export default function ScenarioStepResult({ step }: { step: SimulationStep }) {
     {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
     {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">Projection response contains malformed season rows; this step is not fully evaluated.</p> : null}
     {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
-    {disclosures.length ? <details className="mt-3 rounded-[8px] bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
+    {disclosures.length ? <details className="mt-3 rounded-lg bg-inset px-3 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer py-3.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
   </article>;
 }
