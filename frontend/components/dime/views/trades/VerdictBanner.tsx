@@ -62,7 +62,10 @@ function EvaluationBody({
           </div>
         )}
         {(disclaimer || salaryDate) && (
-          <span className="min-w-52 flex-1 text-meta leading-snug text-ink-3">
+          <span
+            className="min-w-0 flex-1 truncate text-meta leading-snug text-ink-3"
+            title={`${disclaimer ?? ""}${salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}`}
+          >
             {disclaimer ?? ""}
             {salaryDate ? ` · salaries as of ${salaryDate.slice(0, 10)}` : ""}
           </span>
