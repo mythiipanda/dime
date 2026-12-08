@@ -92,18 +92,20 @@ export default function WarehouseView() {
   };
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
-    <header className="flex flex-wrap items-baseline gap-x-3 pb-2">
-      <h1 className="ds-page-title">Warehouse</h1>
-      {catalog ? <p className="text-meta text-ink-3">{catalog.tables.length} tables</p> : null}
-    </header>
-    <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2">
-      {catalog ? <div className="w-full shrink-0 sm:w-72"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
-      <div className="relative min-w-56 flex-1">
-        <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Search tables and columns" placeholder="Table or column name" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-1.5">
+      <div className="flex items-baseline gap-x-3">
+        <h1 className="ds-page-title">Warehouse</h1>
+        {catalog ? <p className="text-meta text-ink-3">{catalog.tables.length} tables</p> : null}
       </div>
-      <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} className="shrink-0" />
-    </div>
+      <div className="flex min-w-full flex-1 flex-wrap items-center gap-2 xl:min-w-0">
+        {catalog ? <div className="w-full shrink-0 sm:w-72"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
+        <div className="relative min-w-56 flex-1">
+          <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+          <TextField type="search" aria-label="Search tables and columns" placeholder="Table or column name" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
+        </div>
+        <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} className="shrink-0" />
+      </div>
+    </header>
 
     {catalogState.status === "error" ? <CatalogError onRetry={() => setAttempt(value => value + 1)} /> : catalogState.status === "loading" || !catalog ? <CatalogLoading /> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
