@@ -2,11 +2,20 @@ import json as _json
 import os as _os
 from pathlib import Path as _Path
 import shutil as _shutil
+import stat as _stat
 import subprocess as _subprocess
 import sys as _sys
 import tempfile as _tempfile
 from typing import Any
 from langchain_core.tools import tool
+
+from .python_sandbox import (
+    RLIMIT_ENV_KEYS,
+    python_command as _python_command,
+    sandbox_config as _sandbox_config,
+    sandbox_public_state as _sandbox_public_state,
+    sandbox_unavailable_result as _sandbox_unavailable_result,
+)
 
 @tool(description='Resolve a player or team name to canonical ids. Call before any id tool.\n\nScored general matcher from _core plus Wikipedia suggestions\nwhen nothing in static tables scores above 0.5.')
 def resolve_entity(query: str) -> dict[str, Any]:
@@ -104,9 +113,45 @@ import os
 import re
 import statistics
 import sys
+try:
+    import resource
+except ImportError:
+    resource = None
 from pathlib import Path
 
 os.environ["MPLBACKEND"] = "Agg"
+
+
+def _rlimit_int(name, default):
+    try:
+        value = int(os.environ.get(name, str(default)) or default)
+    except Exception:
+        value = default
+    return max(1, value)
+
+
+def _apply_process_rlimits():
+    if resource is None:
+        return
+    specs = (
+        ("RLIMIT_CPU", "DIME_PY_RLIMIT_CPU_S", 300),
+        ("RLIMIT_AS", "DIME_PY_RLIMIT_MEMORY_MB", 4096),
+        ("RLIMIT_FSIZE", "DIME_PY_RLIMIT_FSIZE_MB", 256),
+        ("RLIMIT_NPROC", "DIME_PY_RLIMIT_NPROC", 4096),
+        ("RLIMIT_NOFILE", "DIME_PY_RLIMIT_NOFILE", 256),
+    )
+    for resource_name, env_name, default in specs:
+        limit = getattr(resource, resource_name, None)
+        if limit is None:
+            continue
+        value = _rlimit_int(env_name, default)
+        if env_name in ("DIME_PY_RLIMIT_MEMORY_MB", "DIME_PY_RLIMIT_FSIZE_MB"):
+            value = value * 1024 * 1024
+        resource.setrlimit(limit, (value, value))
+
+
+_apply_process_rlimits()
+_RUNTIME_STATE = {"db_path": os.environ.pop("DIME_WAREHOUSE", "")}
 
 import duckdb
 
@@ -274,11 +319,10 @@ def _connect(db_path):
 
 def _run_one(code):
     result_path = Path(os.environ["DIME_PY_RESULT_PATH"])
-    db_path = os.environ.get("DIME_WAREHOUSE", "")
+    db_path = _RUNTIME_STATE["db_path"]
     con = None
     try:
-        if db_path:
-            con = _connect(db_path)
+        con = _connect(db_path)
     except Exception as exc:
         result_path.write_text(json.dumps({
             "ok": False,
@@ -505,6 +549,7 @@ _SAFE_ENV_KEYS = (
     "SSL_CERT_DIR",
     "DIME_PY_PERSIST_NS",
     "DIME_PY_NS_CAP_MB",
+    *RLIMIT_ENV_KEYS,
 )
 
 def _workspace_dir() -> tuple[_Path, bool]:
@@ -515,6 +560,22 @@ def _workspace_dir() -> tuple[_Path, bool]:
         return path, False
     return _Path(_tempfile.mkdtemp(prefix="dime-py-")), True
 
+
+def _remove_workspace_hardlinks(workspace: _Path):
+    for root, _dirs, files in _os.walk(workspace, followlinks=False):
+        for name in files:
+            path = _Path(root) / name
+            try:
+                info = path.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if not _stat.S_ISREG(info.st_mode) or info.st_nlink <= 1:
+                continue
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
 def _clean_subprocess_env(workspace: _Path, db_path: _Path, result_path: _Path) -> dict[str, str]:
     env = {k: _os.environ[k] for k in _SAFE_ENV_KEYS if _os.environ.get(k)}
     env.update({
@@ -522,6 +583,7 @@ def _clean_subprocess_env(workspace: _Path, db_path: _Path, result_path: _Path) 
         "USERPROFILE": str(workspace),
         "TEMP": str(workspace),
         "TMP": str(workspace),
+        "PWD": str(workspace),
         "OPENBLAS_NUM_THREADS": "1",
         "OMP_NUM_THREADS": "1",
         "POLARS_MAX_THREADS": "1",
@@ -540,11 +602,12 @@ _PY_TIMEOUT_S = float(_os.environ.get("DIME_PY_TIMEOUT_S", "240") or "240")
 
 
 class _PyWorker:
-    def __init__(self, workspace: _Path, db_path: _Path):
+    def __init__(self, workspace: _Path, db_path: _Path, sandbox: dict[str, object]):
         env = _clean_subprocess_env(workspace, db_path, _Path("unused"))
         env.pop("DIME_PY_RESULT_PATH", None)
+        self.sandbox_backend = str(sandbox["backend"])
         self.proc = _subprocess.Popen(
-            [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
+            _python_command(_sys.executable, _BOOTSTRAP_SCRIPT, workspace, db_path, env, sandbox),
             stdin=_subprocess.PIPE,
             stdout=_subprocess.PIPE,
             stderr=_subprocess.DEVNULL,
@@ -602,13 +665,15 @@ _workers: dict[tuple[str, str], _PyWorker] = {}
 _workers_lock = _threading.Lock()
 
 
-def _worker_for(workspace: _Path, db_path: _Path) -> _PyWorker:
+def _worker_for(workspace: _Path, db_path: _Path, sandbox: dict[str, object]) -> _PyWorker:
     key = (str(workspace), str(db_path))
     with _workers_lock:
         worker = _workers.get(key)
-        if worker is not None and worker.alive():
+        if worker is not None and worker.alive() and worker.sandbox_backend == str(sandbox["backend"]):
             return worker
-        worker = _PyWorker(workspace, db_path)
+        if worker is not None:
+            worker.kill()
+        worker = _PyWorker(workspace, db_path, sandbox)
         _workers[key] = worker
         return worker
 
@@ -666,50 +731,65 @@ def _format_subprocess_result(payload: dict[str, Any]) -> dict[str, Any]:
         out_ok["warning"] = str(payload["warning"])
     return out_ok
 
+
+def _with_sandbox_meta(result: dict[str, Any], sandbox: dict[str, object]) -> dict[str, Any]:
+    meta = result.get("meta")
+    if not isinstance(meta, dict):
+        meta = {}
+        result["meta"] = meta
+    meta["python_sandbox"] = _sandbox_public_state(sandbox)
+    return result
+
 @tool(description='Run isolated Python in the thread workspace with read-only DuckDB warehouse access.\n\nPreloaded: con (read-only DuckDB connection), pl (polars), np (numpy), math, statistics. Standard scientific imports (scipy, statsmodels, sklearn, matplotlib, duckdb, polars, json, pathlib) are allowed and workspace files persist across turns for identified threads. Print to stdout or assign `out`. Each call runs up to 240 seconds; aggregate and filter large tables in SQL first so Python iterates over compact arrays, and split resampling loops across calls when a single pass would exceed the cap.' + (' Variables you assign are kept in this thread\'s namespace across calls — reuse them by name instead of re-querying the warehouse.' if _os.environ.get('DIME_PY_PERSIST_NS','').strip().lower() in ('1','true','yes') else ''))
 def run_python(code: str) -> dict[str, Any]:
     from ..store import DB_PATH
 
     if not code or not str(code).strip():
         return {"tool": "run_python", "ok": False, "error": "empty code"}
+    sandbox = _sandbox_config()
+    if not sandbox["ok"]:
+        return _sandbox_unavailable_result(sandbox)
     workspace, ephemeral = _workspace_dir()
-    fd, raw_result_path = _tempfile.mkstemp(prefix="dime-py-res-", suffix=".json")
+    fd, raw_result_path = _tempfile.mkstemp(prefix="dime-py-res-", suffix=".json", dir=str(workspace))
     _os.close(fd)
     result_path = _Path(raw_result_path)
+    result_path.unlink(missing_ok=True)
     try:
+        if sandbox["backend"] == "bwrap":
+            _remove_workspace_hardlinks(workspace)
         if not ephemeral:
-            worker = _worker_for(workspace, _Path(DB_PATH))
+            worker = _worker_for(workspace, _Path(DB_PATH), sandbox)
             with worker.lock:
                 status = worker.run(str(code), result_path)
                 if status == "timeout":
                     _drop_worker(workspace, _Path(DB_PATH), worker)
-                    return {
+                    return _with_sandbox_meta({
                         "tool": "run_python",
                         "ok": False,
                         "error": f"run_python timed out after {int(_PY_TIMEOUT_S)}s",
                         "recovery_hint": "Filter rows in SQL before Python modeling or reduce iteration count.",
-                    }
+                    }, sandbox)
                 if status == "dead":
                     _drop_worker(workspace, _Path(DB_PATH), worker)
-                    return {
+                    return _with_sandbox_meta({
                         "tool": "run_python",
                         "ok": False,
                         "error": "run_python worker exited before completing the call",
                         "recovery_hint": "Resubmit the call — the worker restarts automatically.",
-                    }
+                    }, sandbox)
             raw = result_path.read_text(encoding="utf-8") if result_path.exists() else ""
             if not raw.strip():
-                return {
+                return _with_sandbox_meta({
                     "tool": "run_python",
                     "ok": False,
                     "error": "run_python worker produced no result payload",
                     "recovery_hint": "Check script imports, memory usage, or stderr output.",
-                }
-            return _format_subprocess_result(_json.loads(raw))
+                }, sandbox)
+            return _with_sandbox_meta(_format_subprocess_result(_json.loads(raw)), sandbox)
         env = _clean_subprocess_env(workspace, _Path(DB_PATH), result_path)
         try:
             proc = _subprocess.run(
-                [_sys.executable, "-B", "-c", _BOOTSTRAP_SCRIPT],
+                _python_command(_sys.executable, _BOOTSTRAP_SCRIPT, workspace, _Path(DB_PATH), env, sandbox),
                 input=_json.dumps({"code": str(code), "result_path": str(result_path)}) + "\n",
                 cwd=str(workspace),
                 env=env,
@@ -718,22 +798,22 @@ def run_python(code: str) -> dict[str, Any]:
                 timeout=240,
             )
         except _subprocess.TimeoutExpired:
-            return {
+            return _with_sandbox_meta({
                 "tool": "run_python",
                 "ok": False,
                 "error": "run_python timed out after 240s",
                 "recovery_hint": "Filter rows in SQL before Python modeling or reduce iteration count.",
-            }
+            }, sandbox)
         raw = result_path.read_text(encoding="utf-8") if result_path.exists() else ""
         if not raw.strip():
             err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
-            return {
+            return _with_sandbox_meta({
                 "tool": "run_python",
                 "ok": False,
                 "error": err[:500],
                 "recovery_hint": "Check script imports, memory usage, or stderr output.",
-            }
-        return _format_subprocess_result(_json.loads(raw))
+            }, sandbox)
+        return _with_sandbox_meta(_format_subprocess_result(_json.loads(raw)), sandbox)
     finally:
         try:
             result_path.unlink(missing_ok=True)

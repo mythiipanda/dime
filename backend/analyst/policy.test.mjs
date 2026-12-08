@@ -19,7 +19,7 @@ test("Reflection requires explicit activation and key, known metadata, no fallba
  const inception=providerPolicy({DIME_ENABLE_INCEPTION:"true",INCEPTION_API_KEY:"fake"}).resolve("inception:mercury-2.5");assert.equal(inception.provider,"inception");assert.equal(inception.contextWindow,131072);assert.equal(inception.maxTokens,16384);
  const customMistral=providerPolicy({MISTRAL_API_KEY:"fake",MISTRAL_MODEL:"mistral-custom-next"}).resolve("mistral:mistral-custom-next");assert.equal(customMistral.contextWindow,131072);assert.equal(customMistral.maxTokens,16384);
  const paths=productPaths({});assert.equal(paths.conversations,join(backendRoot,"data/v2-conversations.sqlite3"));assert.equal(paths.warehouse,join(backendRoot,"data/warehouse.duckdb"));
- const clean=dataEnvironment({REFLECTION_API_KEY:"FAKE_SHOULD_NOT_CROSS",DIME_WAREHOUSE:join(root,"owned.duckdb")},root);assert(!JSON.stringify(clean).includes("FAKE_SHOULD_NOT_CROSS"));assert.equal(clean.OMP_NUM_THREADS,"1");assert.equal(clean.DIME_THREAD_WORKSPACE,root);
+ const clean=dataEnvironment({REFLECTION_API_KEY:"FAKE_SHOULD_NOT_CROSS",DIME_WAREHOUSE:join(root,"owned.duckdb"),DIME_PY_SANDBOX:"required",DIME_PY_RLIMIT_MEMORY_MB:"3072"},root);assert(!JSON.stringify(clean).includes("FAKE_SHOULD_NOT_CROSS"));assert.equal(clean.OMP_NUM_THREADS,"1");assert.equal(clean.DIME_THREAD_WORKSPACE,root);assert.equal(clean.DIME_PY_SANDBOX,"required");assert.equal(clean.DIME_PY_RLIMIT_MEMORY_MB,"3072");
 });
 test("Product request rejects physical descriptors, incomplete identity, untrusted roles and excessive history",()=>{
  assert(Value.Check(analystRequestSchema,{q:"question",history:[{role:"user",content:"prior"}]}));
