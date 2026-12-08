@@ -209,8 +209,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     const update = () => setSavedBoardCount(listBoards().length);
     update();
-    window.addEventListener("dime:boards", update);
-    window.addEventListener("storage", update);
+    window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
     return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
   }, []);
   useEffect(() => {
@@ -218,8 +217,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     let active = true;
     void listObjectsDetailed("comparison_board").then(({ objects, error: listError }) => {
       if (!active) return;
-      setComparisonListFailed(!!listError);
-      setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
+      setComparisonListFailed(!!listError); setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
     });
     return () => { active = false; };
   }, [boardId]);
