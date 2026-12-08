@@ -461,9 +461,9 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-line-soft px-4 py-3 text-meta text-ink-3">
-      {footnote ? <EvidenceFootnote text={footnote} className="min-w-0 flex-1 basis-64 break-words text-meta leading-relaxed text-ink-3" /> : null}
-      <div className="ml-auto flex min-w-0 items-center gap-2">
+    <div className="flex shrink-0 flex-col gap-2 border-t border-line-soft px-4 py-3 text-meta text-ink-3">
+      {footnote ? <EvidenceFootnote text={footnote} className="min-w-0 break-words text-meta leading-relaxed text-ink-3" /> : null}
+      <div className="flex min-w-0 items-center justify-end gap-2">
         <p className="min-w-0 font-medium leading-relaxed text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
           <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
