@@ -13,6 +13,7 @@ def _sandbox(tmp_path: Path) -> tuple[Path, Path]:
     (backend / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, backend / "scripts" / "ensure_venv.sh")
     (backend / "requirements.txt").write_text("")
+    (backend / "requirements-test.txt").write_text("")
     home = tmp_path / "venv-home"
     return backend, home
 

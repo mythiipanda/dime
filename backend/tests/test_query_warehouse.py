@@ -188,14 +188,22 @@ def test_run_with_timeout_aborts_hung_query():
     class _HangingCon:
         description = (("a",),)
 
+        def __init__(self):
+            self.interrupted = False
+
         def execute(self, sql):
             threading.Event().wait(30)
+
+        def interrupt(self):
+            self.interrupted = True
 
         def close(self):
             pass
 
+    con = _HangingCon()
     with pytest.raises(TimeoutError):
-        q._run_with_timeout(_HangingCon(), "SELECT 1", 0.05, 500)
+        q._run_with_timeout(con, "SELECT 1", 0.05, 500)
+    assert con.interrupted, "timeout path must interrupt the connection before closing"
 
 def test_run_with_timeout_returns_rows():
     con = duckdb.connect(":memory:")
