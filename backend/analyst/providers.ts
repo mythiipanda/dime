@@ -19,6 +19,7 @@ const policies = {
     packet: { models: ["nvidia-deepseek-v4-1-flash-nvfp4", "minimaxai-minimax-m3-1-flash"], key: "PACKET_API_KEY", url: "https://api.packet.ai/v1" },
     kilo: { models: ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "reflection/beam-free"], key: "KILO_API_KEY", url: "https://api.kilo.ai/api/gateway" },
     seek100m: { models: ["deepseek-v4.1-flash-free"], key: "SEEK100M_API_KEY", url: "https://100milionseek.top/v1" },
+    meta: { models: ["muse-ember-1.1"], key: "META_API_KEY", url: "https://api.meta.ai/v1" },
     uvarc: { models: ["Kimi K2.5"], key: "UVARC_RELAY_API_KEY", url: "" },
 };
 
@@ -50,14 +51,15 @@ const EXTRA_LIMITS: Partial<Record<Provider, Record<string, TokenLimits>>> = {
         "reflection/beam-free": { contextWindow: 131072, maxTokens: 65536 },
     },
     numes: { "nvidia/nemotron-3-ultra-550b-a55b:free": { contextWindow: 131072, maxTokens: 65536 } },
+    meta: { "muse-ember-1.1": { contextWindow: 1048576, maxTokens: 131072 } },
 };
 
 const DEFAULT_APPROVED_LIMITS: TokenLimits = { contextWindow: 131072, maxTokens: 16384 };
 
 function isProvider(name: string): name is Provider { return Object.hasOwn(policies, name); }
 
-const order: Provider[] = ["uvarc", "amd", "nvidia", "agnes", "groq", "zai", "openrouter", "mistral", "gemini", "inception", "numes", "coarena", "packet", "kilo", "seek100m"];
-const gated = new Set<Provider>(["groq", "agnes", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "uvarc"]);
+const order: Provider[] = ["uvarc", "amd", "nvidia", "agnes", "groq", "zai", "openrouter", "mistral", "gemini", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta"];
+const gated = new Set<Provider>(["groq", "agnes", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta", "uvarc"]);
 const reasoningReplay = new Set<Provider>(["reflection", "nvidia", "packet", "uvarc"]);
 const catalogSchema = Type.Record(Type.String(), Type.Record(Type.String(), Type.Object({ id: Type.String() }, { additionalProperties: true })));
 const limitSchema = Type.Object({ contextWindow: Type.Integer(), maxTokens: Type.Integer() }, { additionalProperties: true });
@@ -175,7 +177,7 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
                 const probe = customProbes.get(slug);
                 return { id: "custom:" + slug, engine: "custom", label: entry.label, custom: true, default: false, available: probe ? probe.ok : true, ...(probe && !probe.ok && probe.error ? { probe_error: probe.error } : {}) };
             });
-            const builtIn = ["amd", "nvidia", "agnes", "gemini", "openrouter", "mistral", "groq", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "uvarc"].filter(isProvider).filter(name => !gated.has(name) || available(name)).flatMap(name => (name === "openrouter" ? [...policies[name].models.filter(m => m !== "openrouter/free").sort(), "openrouter/free"] : name === "groq" ? [defaultModel(name)] : ["mistral", "reflection", "inception"].includes(name) ? [defaultModel(name)] : policies[name].models).map(model => ({ id: name + ":" + model, engine: name, default: name === defaultProvider && model === defaultModel(defaultProvider), available: availability[name] })));
+            const builtIn = ["amd", "nvidia", "agnes", "gemini", "openrouter", "mistral", "groq", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta", "uvarc"].filter(isProvider).filter(name => !gated.has(name) || available(name)).flatMap(name => (name === "openrouter" ? [...policies[name].models.filter(m => m !== "openrouter/free").sort(), "openrouter/free"] : name === "groq" ? [defaultModel(name)] : ["mistral", "reflection", "inception"].includes(name) ? [defaultModel(name)] : policies[name].models).map(model => ({ id: name + ":" + model, engine: name, default: name === defaultProvider && model === defaultModel(defaultProvider), available: availability[name] })));
             return { models: [...builtIn, ...customModels], available: availability };
         },
         resolve(id?: string) {

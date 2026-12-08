@@ -6,40 +6,43 @@ from fractions import Fraction
 from itertools import combinations
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.tools import tool
 
 from ...contracts import canonical_team_abbr
 from ..cap_rules import (
-    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET,
-    matching_election as _matching_election,
-    parse_league_evaluation_date as _parse_evaluation_date,
-    payroll_proxy_meta as _payroll_proxy_meta,
-    transition_matching_state as _transition_matching_state,
-    transition_tpe_active as _transition_tpe_active,
+    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET, allowed_incoming as _allowed_incoming,
+    hard_cap_consequences as _hard_cap_consequences,
+    matching_election as _matching_election, operative_match_rule as _operative_match_rule,
+    parse_league_evaluation_date as _parse_evaluation_date, payroll_proxy_meta as _payroll_proxy_meta,
+    transition_matching_state as _transition_matching_state, transition_tpe_active as _transition_tpe_active,
+    used_expanded_matching as _used_expanded_matching,
 )
+from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, declare_money, _warehouse_tables
 from .pick_protections import parse_protection
 from .cap_lines import resolve_cap_lines
-from .cba_cap import (
-    SalaryColumnError,
-    _allowed_incoming,
-    _apron_state,
-    _first_name_compatible,
-    _first_token,
-    _hard_cap_consequences,
-    _locate_player_team,
-    _match_trade_player_rows,
-    _operative_match_rule,
-    _payroll,
-    _payroll_source,
-    _resolve_team_abbr,
-    _salary_date,
-    _salary_sheet_rows,
-    _stale_candidate_team,
-    _used_expanded_matching,
+from .payroll_bounds import (
+    bounded_apron_state as _bounded_apron_state,
+    hard_cap_violation_fields as _hard_cap_violation_fields,
+    payroll_amount_status as _payroll_amount_status,
+    payroll_rule_state as _payroll_rule_state,
+    team_payroll_row_fields as _team_payroll_row_fields,
 )
+from .cba_cap import (
+    SalaryColumnError, _first_name_compatible, _first_token, _locate_player_team,
+    _match_trade_player_rows, _payroll, _payroll_source, _salary_date,
+    _salary_sheet_rows, _stale_candidate_team,
+)
+from .trade_payroll import (
+    _apron2_issues,
+    _future_pick_issues,
+    _matching_issue,
+    _side_movement,
+    trade_tpe_creation as _trade_tpe_creation,
+)
+from .trade_payroll import _frozen_pick_issues as _frozen_pick_issues
 from .trade_election import _tpe_election_key
 from .trade_value import _trade_guard_vintage_error
 from ...sources.cba_article_vii import CBA_ARTICLE_VII, TRADE_CASH_CAP_RATE
@@ -60,7 +63,7 @@ def _trade_cash_limit(season_start: int | None) -> int | None:
     row = CBA_ARTICLE_VII.get(season)
     if row is None:
         return None
-    return _nearest_thousand(_TRADE_CASH_CAP_RATE * int(row["cap"]))
+    return _nearest_thousand(_TRADE_CASH_CAP_RATE * int(cast(int, row["cap"])))
 _FROZEN_PICK_OFFSET = _CAP_FROZEN_PICK_OFFSET + 1
 _TPE_CUSHION = 250_000
 _TPE_KINDS = {
@@ -130,7 +133,7 @@ def _leg_team(value: Any) -> str:
     return canonical_team_abbr(abbr or value)
 
 
-def _leg_players(leg: dict) -> list[str]:
+def _leg_players(leg: dict[str, Any]) -> list[str]:
     raw = leg.get("players", [])
     if isinstance(raw, str):
         return [x.strip() for x in raw.split(",") if x.strip()]
@@ -139,13 +142,16 @@ def _leg_players(leg: dict) -> list[str]:
     return []
 
 
-def _leg_picks(leg: dict) -> list[dict[str, Any]]:
+def _leg_picks(leg: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for raw in leg.get("picks", []) or []:
         if not isinstance(raw, dict):
             continue
+        year_raw = raw.get("year")
+        if year_raw is None:
+            continue
         try:
-            year = int(raw.get("year"))
+            year = int(year_raw)
         except (TypeError, ValueError):
             continue
         protection = str(raw.get("protection") or "")
@@ -494,7 +500,7 @@ def _tpe_timing(raw: dict[str, Any], season_status: str,
     expiry, effective_expiry, derived = _tpe_expiry(raw)
     exact = bool(as_of and (raw["origin_date"] or expiry))
     status = season_status
-    if exact:
+    if exact and as_of is not None:
         if raw["origin_date"] and raw["origin_date"] > as_of:
             status = "future"
         elif effective_expiry and effective_expiry < as_of:
@@ -658,7 +664,7 @@ def _parse_snt(value: Any) -> tuple[dict[str, Any] | None, str | None]:
             "years": years}, None
 
 
-def _picks_season(con, cols: set[str] | None = None) -> str:
+def _picks_season(con: Any, cols: set[str] | None = None) -> str:
     if cols is None:
         cols = {r[1] for r in con.execute(
             "PRAGMA table_info(silver_future_picks)").fetchall()}
@@ -668,7 +674,7 @@ def _picks_season(con, cols: set[str] | None = None) -> str:
     return row[0] if row and row[0] else (_pkg().current_season() or "")
 
 
-def _picks_vintage(con) -> tuple[str, str]:
+def _picks_vintage(con: Any) -> tuple[str, str]:
     cols = {r[1] for r in con.execute(
         "PRAGMA table_info(silver_future_picks)").fetchall()}
     if "_season" not in cols:
@@ -680,7 +686,7 @@ def _in_stepien_window(year: int, season_start: int) -> bool:
     return season_start < year <= season_start + _STEPIEN_WINDOW
 
 
-def _pick_inventory(con, season_start: int
+def _pick_inventory(con: Any, season_start: int
                     ) -> tuple[dict[str, set[int]] | None,
                                dict[str, str] | None]:
     tables = _warehouse_tables(con)
@@ -919,9 +925,9 @@ def _resolve_snt_identity(
         return None, (f"sign_and_trade player {player} is ambiguous across "
                       f"exact roster rows on {teams}")
     names = {name.lower() for _team, name in roster_matches}
-    teams = {canonical_team_abbr(team) for team, _name in roster_matches}
+    team_set = {canonical_team_abbr(team) for team, _name in roster_matches}
     if (len(leg_matches) != 1 or len(roster_matches) != 1
-            or len(names) != 1 or len(teams) != 1):
+            or len(names) != 1 or len(team_set) != 1):
         return None, (f"sign_and_trade player {player} is ambiguous across "
                       "outgoing players; use the full player name")
     move, _raw = leg_matches[0]
@@ -957,9 +963,9 @@ def _resolve_legality_season(con: Any, season: str | None,
     if evaluation_day is not None:
         start = evaluation_day.year if evaluation_day.month >= 7 else evaluation_day.year - 1
         return f"{start}-{(start + 1) % 100:02d}"
-    return (_pkg()._salary_vintage(con)[0]
-            or _pkg().current_season()
-            or _pkg().resolve_season(None))
+    return cast(str, _pkg()._salary_vintage(con)[0]
+                or _pkg().current_season()
+                or _pkg().resolve_season(None))
 
 
 def _incoming_player_row(team: str, player: str, con: Any, season: str,
@@ -1027,7 +1033,7 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
     out_names = [row["player"] for row in out_rows]
     out_total = sum(int(row["salary"] or 0) for row in out_rows)
     try:
-        pay_before, _payroll_rows, _dead_rows = _payroll(team_code, con, season)
+        pay_before, payroll_rows, dead_rows = _payroll(team_code, con, season)
     except SalaryColumnError as exc:
         return None, _trade_error(str(exc), exc.reason)
     in_rows, in_names, in_total, err = _incoming_rows(
@@ -1037,7 +1043,8 @@ def _team_side(team: str, moves: list[dict[str, Any]], con: Any,
     return {"out_names": out_names, "out_total": out_total,
             "out_rows": out_rows,
             "in_names": in_names, "in_rows": in_rows,
-            "in_total": in_total, "pay_before": pay_before}, None
+            "in_total": in_total, "pay_before": pay_before,
+            "payroll_status": _payroll_amount_status(payroll_rows, dead_rows)}, None
 
 
 def _load_team_sides(teams: list[str], moves: list[dict[str, Any]], con: Any,
@@ -1244,18 +1251,6 @@ def _inactive_tpe_issues(team: str,
     return [_inactive_tpe_issue(team, item) for item in inactive_tpes]
 
 
-def _frozen_pick_issues(team: str, picks_out: list[dict[str, Any]],
-                        season_start: int | None) -> list[str]:
-    if not season_start:
-        return []
-    frozen_year = season_start + _FROZEN_PICK_OFFSET
-    return [f"{team}'s {frozen_year} first-round pick is frozen above "
-            "the second apron"
-            for pick in picks_out
-            if not pick["swap"] and pick["round"] == 1
-            and pick["year"] == frozen_year]
-
-
 def _outgoing_standard_capacities(rows: list[dict[str, Any]],
                                   cushion: int) -> list[int]:
     return [int(row.get("matching_salary") or 0) + cushion
@@ -1287,56 +1282,6 @@ def _aggregation_used(incoming: int, incoming_salaries: list[int],
         incoming_salaries, rows, cushion, tpe_capacities)
 
 
-def _apron2_issues(team: str, aggregates: bool, cash_out: int,
-                   picks_out: list[dict[str, Any]],
-                   season_start: int | None) -> list[str]:
-    issues: list[str] = []
-    if aggregates:
-        issues.append(f"{team} cannot aggregate outgoing salaries above "
-                      "the second apron")
-    if cash_out:
-        issues.append(f"{team} cannot send cash above the second apron")
-    issues.extend(_frozen_pick_issues(team, picks_out, season_start))
-    return issues
-
-
-def _matching_issue(team: str, salary_fit: bool, active_tpes: list[dict[str, Any]],
-                    in_total: int, allow: int, rule: str) -> list[str]:
-    if salary_fit:
-        return []
-    if active_tpes:
-        return [f"{team} takes back too much; traded player exceptions "
-                "cannot be combined with player salary or each other "
-                "for one acquisition"]
-    return [f"{team} takes back too much "
-            f"(${in_total:,} vs ${allow:,} allowed under {rule})"]
-
-
-def _future_pick_issues(team: str, picks_out: list[dict[str, Any]],
-                        season_start: int | None) -> list[str]:
-    if not season_start:
-        return []
-    return [f"{team} cannot trade a {pick['year']} pick - more than "
-            "7 drafts out"
-            for pick in picks_out
-            if pick["year"] > season_start + _STEPIEN_WINDOW]
-
-
-def _side_movement(team: str, moves: list[dict[str, Any]],
-                   cash_moves: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]], list[dict[str, Any]]]:
-    cash_out = sum(cash["amount"] for cash in cash_moves
-                   if canonical_team_abbr(cash["from"]) == team)
-    cash_in = sum(cash["amount"] for cash in cash_moves
-                  if canonical_team_abbr(cash["to"]) == team)
-    picks_out = [pick for move in moves
-                 if canonical_team_abbr(move["from"]) == team
-                 for pick in move["picks"]]
-    picks_in = [pick for move in moves
-                if canonical_team_abbr(move["to"]) == team
-                for pick in move["picks"]]
-    return cash_out, cash_in, picks_out, picks_in
-
-
 def _snt_receiver_apron(season: str) -> str:
     return "first apron"
 
@@ -1363,19 +1308,22 @@ def _evaluate_team(team: str, side: dict[str, Any],
         out_eff, byc_note = _byc_adjustment(
             side, snt, snt_salary_prior, lines)
     pay_after = side["pay_before"] - side["out_total"] + side["in_total"]
-    state_after = _apron_state(pay_after, lines)
-    state_before = _apron_state(side["pay_before"], lines)
+    payroll_status = dict(side.get("payroll_status") or {})
+    partial_payroll = bool(payroll_status.get("amount_unknown"))
+    state_after = _bounded_apron_state(pay_after, lines, partial_payroll)
+    state_before = _bounded_apron_state(side["pay_before"], lines, partial_payroll)
+    rule_state = _payroll_rule_state(pay_after, lines, partial_payroll)
     room_before = max(0, lines["cap"] - side["pay_before"])
     transition = _transition_matching_state(
         season, evaluation_day, side["in_total"], out_eff,
-        bool(state_after["over_apron1"]))
+        state_after["over_apron1"] is True)
     apron_match_percent = int(transition["apron_match_percent"])
     allow, rule = _allowed_incoming(
-        out_eff, bool(state_after["over_apron1"]), room_before,
+        out_eff, state_after["over_apron1"] is True, room_before,
         season=season, lines=lines, apron_match_percent=apron_match_percent)
-    usage = _tpe_usage(team_tpes, bool(state_after["over_apron1"]))
+    usage = _tpe_usage(team_tpes, state_after["over_apron1"] is True)
     incoming_salaries = [row["salary"] for row in side["in_rows"]]
-    cushion = 0 if state_after["over_apron1"] else _TPE_CUSHION
+    cushion = 0 if state_after["over_apron1"] is True else _TPE_CUSHION
     transition_applicable = bool(transition["applicable"])
     cap_room_used = (room_before > 0 and side["in_total"] > 0
                      and side["in_total"] <= out_eff + room_before + cushion)
@@ -1443,22 +1391,9 @@ def _evaluate_team(team: str, side: dict[str, Any],
         snt_receiver_apron=_snt_receiver_apron(season),
         expanded_matching=expanded_matching,
         lines=lines)
-    tpe_creation = None
-    if (len(side["out_names"]) == 1
-            and out_eff > side["in_total"]
-            and side["pay_before"] > lines["cap"]
-            and pay_after > lines["cap"]
-            and not state_after["over_apron1"]):
-        amount = out_eff - side["in_total"]
-        tpe_creation = {
-            "amount": amount,
-            "expiry": "one year from the trade execution date",
-            "condition": ("would generate only if this construction is executed as a "
-                          "non-simultaneous trade; a simultaneous execution forfeits the exception"),
-            "copy": (f"If executed as a non-simultaneous trade, this construction would generate "
-                     f"a ${amount / 1_000_000:.1f}M trade exception expiring one year from the "
-                     f"execution date. Executed simultaneously, it generates nothing."),
-        }
+    tpe_creation = _trade_tpe_creation(
+        len(side["out_names"]), out_eff, side["in_total"],
+        side["pay_before"], pay_after, state_after, lines)
 
     issues = _inactive_tpe_issues(team, usage["inactive"])
     limit = _trade_cash_limit(season_start)
@@ -1477,17 +1412,22 @@ def _evaluate_team(team: str, side: dict[str, Any],
             f"{team} receives ${cash_in_season:,} cash in one league year "
             f"(${cash_in:,} in this trade plus ${prior_cash_in:,} previously "
             f"declared), above the ${limit:,} trade cash limit")
-    if state_after["over_apron2"]:
+    if state_after["over_apron2"] is True:
         issues.extend(_apron2_issues(team, aggregates, cash_out,
                                      picks_out, season_start))
+    possible_issues = []
     issues.extend(hard_cap["issues"])
     issues.extend(_matching_issue(team, salary_fit, usage["active"],
                                   side["in_total"], allow, rule))
+    if rule_state != "exact" and salary_fit:
+        possible_issues.append(f"{team} salary matching and apron consequences depend on unknown salary amounts")
     issues.extend(_future_pick_issues(team, picks_out, season_start))
+    hard_unknown = rule_state != "exact"
+    hard_violation_fields = _hard_cap_violation_fields(
+        hard_cap["violations"], hard_unknown)
+    matching_ok = salary_fit if rule_state == "exact" else (False if not salary_fit else None)
     row = {
         "team": team,
-        "payroll_before": side["pay_before"],
-        "payroll_after": pay_after,
         "outgoing": side["out_total"],
         "outgoing_matching": out_eff,
         "incoming": side["in_total"],
@@ -1505,20 +1445,20 @@ def _evaluate_team(team: str, side: dict[str, Any],
         "prior_cash_in_declared": prior_cash_in,
         "tpe_used": usage["used"],
         "tpe_creation": tpe_creation,
-        "tpe_details": [_public_tpe(item, bool(state_after["over_apron1"]))
+        "tpe_details": [_public_tpe(item, state_after["over_apron1"] is True)
                         for item in team_tpes],
         "allowed_incoming": allow, "match_rule": rule,
-        "matching_ok": salary_fit,
+        "matching_ok": matching_ok,
         "aggregates": aggregates,
         "hard_cap": hard_cap["hard_cap"],
+        "hard_cap_trigger_state": ("unknown_partial_payroll"
+                                   if rule_state != "exact" else "exact"),
         "hard_cap_causes": hard_cap["causes"],
-        "hard_cap_violations": hard_cap["violations"],
+        **hard_violation_fields,
         **election,
-        "over_apron1": state_after["over_apron1"],
-        "over_apron2": state_after["over_apron2"],
-        "room_apron2": state_after["room_apron2"],
-        "over_apron1_before": state_before["over_apron1"],
-        "over_apron2_before": state_before["over_apron2"],
+        **_team_payroll_row_fields(
+            "payroll_before", side["pay_before"], "payroll_after", pay_after,
+            payroll_status, lines, state_before, state_after),
         **({"byc_note": byc_note} if byc_note else {}),
     }
     return row, issues
@@ -1892,11 +1832,18 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
         meta["pick_vintage_basis"] = state["pick_vintage"]["basis"]
         if state["pick_vintage"]["season"]:
             meta["pick_vintage_season"] = state["pick_vintage"]["season"]
+    rows_out = [team_rows[team] for team in sorted(team_rows)]
+    payroll_unknown = any(row.get("payroll_rule_state") == "unknown_partial_payroll"
+                          for row in rows_out)
+    legal = False if issues else (None if payroll_unknown else True)
+    possible_issues = [issue for row in rows_out
+                       for issue in row.get("possible_issues") or []]
     out = {"tool": "get_trade_legality", "ok": True,
-            "rows": [team_rows[team] for team in sorted(team_rows)],
-            "legal": not issues,
+            "rows": rows_out,
+            "legal": legal,
             "issues": issues,
+            **({"possible_issues": possible_issues} if possible_issues else {}),
             "checks": checks,
             "salary_date": state["salary_date"],
             "meta": meta}
-    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "cap_room", "room_apron2"])
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "payroll_before", "payroll_after", "payroll_before_known", "payroll_before_upper_bound", "payroll_after_known", "payroll_after_upper_bound", "cap_room", "room_apron1", "room_apron2", "room_apron1_upper_bound", "room_apron2_upper_bound", "room_apron1_before_upper_bound", "room_apron2_before_upper_bound"])

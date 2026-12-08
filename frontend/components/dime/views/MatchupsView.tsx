@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -120,23 +120,7 @@ function scalePosition(value: number, domain: readonly [number, number]): number
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const update = () => setWidth(element.getBoundingClientRect().width);
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
-
-function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
+function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: string }) {
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
   const awayPos = scalePosition(r.away, r.domain);
@@ -144,16 +128,12 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const zeroPos = scalePosition(0, r.domain);
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
-  const [trackRef, trackWidth] = useElementWidth<HTMLDivElement>();
-  const markerShare = trackWidth > 0 ? (16 / trackWidth) * 100 : 5;
-  const nearCoincident = spanWidth < markerShare + 0.2;
   const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
-  const leaderColor = awayLead ? awayColor : homeLead ? homeColor : null;
   const delta = Math.abs(r.away - r.home);
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
   const deltaText = leaderAbbr && delta >= 0.05 ? `${leaderAbbr} by ${deltaValue}${r.deltaUnit === "pp" ? " pp" : ""}` : "even";
 
-  const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
+  const marker = (pos: number, label: string, value: number, lane: "above" | "below") => (
     <span
       key={label}
       role="meter"
@@ -161,10 +141,10 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${nearCoincident ? (lane === "above" ? "top-0" : "bottom-0") : "top-1/2 -translate-y-1/2"}`}
-      style={{ left: `${pos}%`, borderColor: color ?? "var(--ink-2)" }}
+      className={`absolute flex size-4 -translate-x-1/2 items-center justify-center rounded-full border-2 border-ink-2 bg-surface ${lane === "above" ? "top-0" : "bottom-0"}`}
+      style={{ left: `${pos}%` }}
     >
-      <span aria-hidden className="size-1 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
+      <span aria-hidden className="size-1.5 rounded-full bg-ink-2" />
     </span>
   );
   const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
@@ -185,7 +165,6 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-1.5 whitespace-nowrap text-meta leading-tight text-ink-3">
           <span>{r.scaleUnit !== "%" ? r.scaleUnit : ""}</span>
           <span className="flex items-center gap-1.5">
-            {leaderColor && <span aria-hidden className="inline-block size-1.5 rounded-full" style={{ backgroundColor: leaderColor }} />}
             <span className="font-bold tabular-nums text-ink-2">{deltaText}</span>
           </span>
         </div>
@@ -194,7 +173,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         <div className="flex items-center gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
-            <div ref={trackRef} className="relative h-6">
+            <div className="relative h-8">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
               {r.signed && (
                 <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
@@ -205,13 +184,13 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
                 <span
                   aria-hidden
                   className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-2"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leaderColor ?? "var(--ink-2)" }}
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                 />
               )}
-              {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
-              {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
+              {marker(awayPos, `${aName} ${r.label}`, r.away, "above")}
+              {marker(homePos, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div aria-hidden className="relative h-3 text-meta leading-none tabular-nums text-ink-3">
+            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
               <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
               {r.signed && (
                 <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
@@ -227,11 +206,9 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
-  const awayColor = surfaceTeamColor(aName);
-  const homeColor = surfaceTeamColor(bName);
   return (
     <div>
-      {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
+      {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
     </div>
   );
 }
@@ -240,7 +217,7 @@ function FormStrip({ form }: { form: ("W" | "L")[] }) {
   return (
     <div className="flex flex-wrap gap-x-1.5 text-meta font-bold leading-5" role="img" aria-label={`Last ${form.length}: ${form.join(" ")}`}>
       {form.map((r, i) => (
-        <span key={i} aria-hidden className={`inline-block w-3 text-center ${r === "W" ? "text-green" : "text-red"}`}>
+        <span key={i} aria-hidden className={`inline-block w-3 text-center ${r === "W" ? "font-bold text-ink-2" : "font-medium text-ink-3"}`}>
           {r}
         </span>
       ))}
@@ -297,7 +274,6 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
           {quiet.map((s) => (
             <span key={s.team.abbr} className="inline-flex items-center gap-1.5">
-              <TeamDot abbr={s.team.abbr} />
               <span className="font-bold text-ink-2">{s.team.abbr}</span>
               {s.entries === null ? "report unavailable" : "no out or doubtful players listed"}
             </span>
@@ -309,7 +285,6 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
           return (
             <div key={s.team.abbr} className="min-w-0">
               <div className="flex items-center gap-1.5 text-meta">
-                <TeamDot abbr={s.team.abbr} />
                 <span className="font-bold text-ink">{s.team.abbr}</span>
                 <span className="text-ink-3">injury report</span>
               </div>
@@ -318,13 +293,11 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
                   const status = injuryStatus(note);
                   const { player, rest } = splitInjuryNote(note);
                   return (
-                    <li key={i} className="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-snug">
-                      {status ? (
+                    <li key={i} className={status ? "grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-snug" : "text-ui leading-snug"}>
+                      {status && (
                         <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-full justify-center whitespace-nowrap px-1 text-meta">
                           {status.label}
                         </StatusPill>
-                      ) : (
-                        <span aria-hidden />
                       )}
                       <span className="min-w-0 text-ink-2">
                         {player && <span className="font-bold text-ink">{player} </span>}
@@ -366,7 +339,6 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5">
         <div className="order-1 min-w-0">
           <div className="flex items-center gap-2">
-            <TeamDot abbr={game.away.abbr} />
             <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
@@ -402,7 +374,6 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="order-2 min-w-0 text-right sm:order-3">
           <div className="flex items-center justify-end gap-2">
             <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
-            <TeamDot abbr={game.home.abbr} />
           </div>
           <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
           <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>

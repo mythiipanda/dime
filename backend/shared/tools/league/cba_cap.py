@@ -13,6 +13,11 @@ from .._core import coerce_team_id, team_error_message, warehouse_identity_meta
 from ..competitive import _resolve_team_abbr
 from ._helpers import _owned_connection, _pkg, _warehouse_tables, declare_money
 from .cap_lines import resolve_cap_lines
+from .payroll_bounds import (
+    payroll_amount_status as _payroll_amount_status,
+    room_amount_fields as _room_amount_fields,
+    threshold_state as _threshold_state,
+)
 from .roster_population import roster_population_status
 from .cba_two_way import (
     _case_insensitive_value, _salary_column_season, merge_dead_rows, payroll_evidence_season, 
@@ -794,40 +799,6 @@ def _salary_date(con: object = None) -> str | None:
             con.close()
     return None
 
-
-def _sum_semantics(unknown_count: int) -> str:
-    return "known_amounts_partial_sum" if unknown_count else "exact"
-
-
-def _amount_unknown_count(rows: list[dict]) -> int:
-    return sum(1 for row in rows if row.get("amount_unknown"))
-
-
-def _payroll_amount_status(players: list[dict], dead: list[dict]) -> dict[str, Any]:
-    roster_unknown = _amount_unknown_count(players)
-    dead_unknown = _amount_unknown_count(dead)
-    unknown = roster_unknown + dead_unknown
-    return {"amount_unknown": bool(unknown),
-            "unknown_amount_count": unknown,
-            "roster_unknown_amount_count": roster_unknown,
-            "dead_unknown_amount_count": dead_unknown,
-            "payroll_semantics": _sum_semantics(unknown),
-            "roster_payroll_semantics": _sum_semantics(roster_unknown),
-            "dead_money_semantics": _sum_semantics(dead_unknown)}
-
-
-def _room_amount_fields(key: str, upper_bound: int, partial: bool) -> dict[str, Any]:
-    if not partial:
-        return {key: upper_bound}
-    return {key: None, key + "_upper_bound": upper_bound}
-
-
-def _threshold_state(total: int, line: int, partial: bool) -> bool | None:
-    if total > line:
-        return True
-    if partial:
-        return None
-    return False
 
 
 @tool(description='Payroll plus apron room for one abbreviation, on the salary-ledger basis. Exact cap/tax/apron lines are resolved for the evaluation season; missing coverage is reported as unavailable rather than substituted. Any all-30-teams sweep or league-wide analysis is ONE sql_exec over the warehouse table the ask names (or silver_cap_room for committed-salary audits), never per-team calls of this tool. Never answer a league-wide payroll-tier, committed-salary, over-tax or over-apron audit from this tool: those audits are ONE sql_exec over silver_cap_room unless the ask names a specific table — a named table is authoritative (COMMITTED_SALARY plus the projected cap/tax/apron lines per team), and the payroll basis here differs, so per-team fanout totals produce wrong tier counts — not a data gap. Team-level only, no player salaries: an individual player salary lives in silver_salaries (PLAYER_NAME, TEAM, SALARY for the row-season cap hit; SALARY_YYYY_YY only for that exact contract year), and trade legality or matching-band math for a named swap goes to get_trade_check, which already returns both sides salaries, the ceiling and the verdict.')

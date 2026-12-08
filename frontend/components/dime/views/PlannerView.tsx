@@ -82,10 +82,10 @@ function PlayerIdentity({ name, team, playerIds }: { name: string; team: string;
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
 const LINE_TICKS = [
-  { key: "cap" as const, name: "cap" },
-  { key: "tax" as const, name: "tax" },
-  { key: "apron1" as const, name: "apron 1" },
-  { key: "apron2" as const, name: "apron 2" },
+  { key: "cap" as const, name: "cap", color: "var(--ink-2)" },
+  { key: "tax" as const, name: "tax", color: "var(--accent)" },
+  { key: "apron1" as const, name: "apron 1", color: "var(--orange)" },
+  { key: "apron2" as const, name: "apron 2", color: "var(--red)" },
 ];
 
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
@@ -131,45 +131,52 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
             }}
           />
         )}
-        {ticks.map((tick) => {
-          const lowerLane = tick.key === "tax" || tick.key === "apron2";
-          return (
-            <Fragment key={tick.key}>
-              <span className="absolute -inset-y-[3px] hidden w-px -translate-x-1/2 bg-ink-3 xl:block" style={{ left: `${pos(tick.value)}%` }} />
-              {lowerLane && (
-                <span
-                  aria-hidden="true"
-                  className="absolute hidden w-px -translate-x-1/2 bg-ink-3/50 xl:block"
-                  style={{ left: `${pos(tick.value)}%`, top: "calc(100% + 3px)", height: "34px" }}
-                />
-              )}
-            </Fragment>
-          );
-        })}
+        {ticks.map((tick) => (
+          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />
+        ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
         )}
       </span>
-      <span aria-hidden="true" className="relative mt-1 hidden h-16 w-full text-meta leading-none xl:block">
-        {ticks.map((tick) => (
-          <span
-            key={tick.key}
-            className={`absolute flex w-max -translate-x-1/2 flex-col items-center whitespace-nowrap text-center ${tick.key === "tax" || tick.key === "apron2" ? "top-8" : "top-0"}`}
-            style={{ left: `${pos(tick.value)}%` }}
-          >
-            <span className="text-ink-2">{tick.name}</span>
-            <span className="mt-1 font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
-      </span>
-      <span aria-hidden="true" className="mt-2 flex w-full flex-wrap gap-x-4 gap-y-1 text-meta leading-none xl:hidden">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="text-ink-2">{tick.name}</span>
-            <span className="font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
-      </span>
+    </div>
+  );
+}
+
+function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
+  const linedBlocks = blocks.filter((block): block is ProjectionSeason & { lines: NonNullable<ProjectionSeason["lines"]> } => block.lines != null);
+  return (
+    <div className="min-w-0 text-meta leading-none">
+      <table className="w-fit border-collapse">
+        <thead>
+          <tr>
+            <th scope="col" className="pr-4 text-left font-semibold text-ink-3">
+              cap lines
+            </th>
+            {linedBlocks.map((block) => (
+              <th key={block.season} scope="col" className="px-2 text-right font-semibold text-ink-3">
+                {block.season}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {LINE_TICKS.map((tick) => (
+            <tr key={tick.key}>
+              <th scope="row" className="pr-4 pt-1 text-left font-semibold text-ink-2">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
+                  {tick.name}
+                </span>
+              </th>
+              {linedBlocks.map((block) => (
+                <td key={block.season} className="px-2 pt-1 text-right font-semibold tabular-nums text-ink">
+                  {formatMoney(block.lines[tick.key])}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -199,7 +206,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   const leftBoundary = separator ? "border-t border-line/70 pt-3" : "";
-  const railBoundary = separator ? "pt-3 md:border-t md:border-line/70" : "";
+  const railBoundary = separator ? "pt-3 lg:border-t lg:border-line/70" : "";
   return (
     <Fragment>
       <div className={`min-w-0 ${leftBoundary}`}>
@@ -519,13 +526,13 @@ export default function PlannerView() {
           )}
 
           <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
-            <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
+            <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
               {coveredSeasons.map((block, index) => (
                 <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
               ))}
               {coveredSeasons.length > 0 && (
                 <Fragment>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-end pb-0.5 text-meta text-ink-2 md:flex-col md:items-start md:gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-end pb-0.5 text-meta text-ink-2 lg:flex-col lg:items-start lg:gap-1.5">
                     <span className="flex items-center gap-1.5">
                       <span className="h-2 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
                       payroll
@@ -535,7 +542,10 @@ export default function PlannerView() {
                       over the cap
                     </span>
                   </div>
-                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 self-end [&>span]:text-ink-2" />
+                  <div className="min-w-0 self-end">
+                    <PayrollThresholdLegend blocks={coveredSeasons} />
+                    <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="mt-1.5 min-w-0 [&>span]:text-ink-2" />
+                  </div>
                 </Fragment>
               )}
               {beyondCoverageSeasons.length > 0 && <BeyondCoverageContinuation blocks={beyondCoverageSeasons} />}

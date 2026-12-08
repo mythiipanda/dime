@@ -19,6 +19,8 @@ foundation.
   model quota.
 - Radix overlay DOM tests need the DOM installed before importing components;
   query portaled content through `document`, not only the React root.
+- Intentionally changing a replay-covered surface requires regenerating its
+  goldens in the same PR; see `e2e/README.md`.
 
 ## Design skills
 

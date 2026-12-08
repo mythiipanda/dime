@@ -1,8 +1,9 @@
 from contextlib import contextmanager
 import sys
+from typing import Any
 
 
-def _pkg():
+def _pkg() -> Any:
     return sys.modules[__package__]
 
 
