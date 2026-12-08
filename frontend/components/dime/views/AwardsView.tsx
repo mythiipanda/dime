@@ -209,7 +209,10 @@ function ScoreValue({ score, delta, lead, large, domain }: { score: number; delt
       ) : null}
       {fraction !== null ? (
         <span aria-hidden="true" className={`relative mt-2 block w-full ${large ? "h-2" : "h-1.5"}`}>
-          <span className="absolute inset-x-0 bottom-0 h-px bg-line-strong" />
+          <span
+            className="absolute inset-0"
+            style={{ backgroundColor: "color-mix(in srgb, var(--ink) 9%, transparent)" }}
+          />
           <span
             className={`absolute bottom-0 right-0 ${large ? "h-2" : "h-1.5"}`}
             style={{
@@ -459,9 +462,11 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                   <span>{projectionScaleFormat(scoreDomain[1])}</span>
                 </span>
                 <span aria-hidden="true" className="relative mt-1 block h-2 w-full">
-                  <span className="absolute inset-x-0 bottom-0 h-px bg-ink-3" />
+                  <span
+                    className="absolute inset-0"
+                    style={{ backgroundColor: "color-mix(in srgb, var(--ink) 9%, transparent)" }}
+                  />
                   <span className="absolute bottom-0 left-0 h-2 w-px bg-ink-3" />
-                  <span className="absolute bottom-0 left-1/2 h-1.5 w-px bg-line-strong" />
                   <span className="absolute bottom-0 right-0 h-2 w-px bg-ink-3" />
                 </span>
               </span>
