@@ -551,14 +551,14 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-8 sm:py-4">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Opponent prep · {shownOpponent}</h1>
+          <h1 className="font-head text-lg font-semibold tracking-tight text-ink">Opponent prep · {shownOpponent}</h1>
           {onAsk && data && (
             <button
               type="button"
-              className="mt-1 text-meta font-bold text-ink-3 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+              className="mt-0.5 text-meta font-bold text-ink-3 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
               onClick={() => onAsk(
                 `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
                 {
@@ -580,10 +580,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           )}
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="grid grid-cols-2 gap-y-1 text-meta font-bold text-ink-3">
+          <div className="grid grid-cols-2 gap-y-1 text-meta font-bold leading-none text-ink-3">
             <label htmlFor="scout-team">Our team</label>
             <label htmlFor="scout-opponent">Opponent</label>
-            <div className="col-span-2 flex h-12 w-64 rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-10">
+            <div className="col-span-2 flex h-10 w-64 rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-9">
               <span className="relative flex-1">
                 <TeamColorDot abbrev={team} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <select id="scout-team" value={team} onChange={(event) => changeTeam(event.target.value)} className={matchupSelectClass}>
@@ -632,12 +632,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-4 border-y border-line py-4">
+            <section className="mt-2 border-y border-line py-2">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                   <div className="tabular-nums">
                     <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
-                    <div className="mt-1.5 text-meta font-bold leading-none text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</div>
+                    <div className="mt-1 text-meta font-bold leading-none text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</div>
                   </div>
                   <div className="w-full max-w-md min-w-0">
                     <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
@@ -666,7 +666,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </section>
           )}
 
-          <div className="mt-10 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
+          <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
             <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
               <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, rotationPlayers.length === 0)}>
                 <RotationTable key={shownOpponent} players={rotationPlayers} teamAbbrev={shownOpponent} />
