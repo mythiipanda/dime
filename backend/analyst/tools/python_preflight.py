@@ -38,7 +38,11 @@ def _violation(code_lines: list[str], lineno: int) -> dict[str, Any]:
     }
 
 
-def _constant_blocked_import(node: ast.AST) -> str | None:
+def _constant_blocked_import(
+        node: ast.AST,
+        importlib_names: set[str],
+        import_module_names: set[str],
+        ) -> str | None:
     if not isinstance(node, ast.Call) or not node.args:
         return None
     first = node.args[0]
@@ -50,14 +54,31 @@ def _constant_blocked_import(node: ast.AST) -> str | None:
     func = node.func
     if isinstance(func, ast.Name) and func.id == "__import__":
         return first.value
+    if isinstance(func, ast.Name) and func.id in import_module_names:
+        return first.value
     if (
         isinstance(func, ast.Attribute)
         and func.attr == "import_module"
         and isinstance(func.value, ast.Name)
-        and func.value.id == "importlib"
+        and func.value.id in importlib_names
     ):
         return first.value
     return None
+
+
+def _importlib_aliases(tree: ast.AST) -> tuple[set[str], set[str]]:
+    importlib_names = {"importlib"}
+    import_module_names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or "importlib")
+        elif isinstance(node, ast.ImportFrom) and node.module == "importlib":
+            for alias in node.names:
+                if alias.name == "import_module":
+                    import_module_names.add(alias.asname or alias.name)
+    return importlib_names, import_module_names
 
 
 def ast_import_violations(code: str) -> list[dict[str, Any]]:
@@ -68,6 +89,7 @@ def ast_import_violations(code: str) -> list[dict[str, Any]]:
     code_lines = code.split("\n")
     violations: list[dict[str, Any]] = []
     seen: set[tuple[int, str]] = set()
+    importlib_names, import_module_names = _importlib_aliases(tree)
 
     def add(node: ast.AST) -> None:
         lineno = int(getattr(node, "lineno", 1) or 1)
@@ -83,6 +105,6 @@ def ast_import_violations(code: str) -> list[dict[str, Any]]:
         elif isinstance(node, ast.ImportFrom):
             if node.module and _blocked_root(node.module):
                 add(node)
-        elif _constant_blocked_import(node):
+        elif _constant_blocked_import(node, importlib_names, import_module_names):
             add(node)
     return violations

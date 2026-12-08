@@ -62,6 +62,9 @@ def test_ast_preflight_catches_dynamic_escape_imports():
     cases = [
         ("__import__('subprocess').run(['id'])\n", 1),
         ("import importlib\nimportlib.import_module('ctypes')\n", 2),
+        ("import importlib as il\nil.import_module('multiprocessing')\n", 2),
+        ("from importlib import import_module\nimport_module('ctypes')\n", 2),
+        ("from importlib import import_module as im\nim('subprocess')\n", 2),
         ("import subprocess\n", 1),
         ("from urllib import request\n", 1),
     ]
@@ -81,7 +84,9 @@ def test_ast_preflight_allows_scientific_imports_and_nonconstant_strings():
         "import scipy.stats\n"
         "import sklearn.linear_model\n"
         "import statsmodels.api\n"
+        "import importlib\n"
         "name = 'subprocess'\n"
+        "importlib.import_module(name)\n"
         "out = 1\n"
     )
     assert core._run_python_violations(code) == []
