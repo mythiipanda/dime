@@ -211,6 +211,13 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
+            <div aria-hidden className="relative h-3 text-meta leading-none tabular-nums text-ink-3">
+              <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
+              {r.signed && (
+                <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
+              )}
+              <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
+            </div>
           </div>
           {valueTag(bName, r.fmt(r.home), homeLead, "right")}
         </div>
