@@ -205,9 +205,9 @@ function PairedMetricBars({
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         return (
           <Fragment key={index}>
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
+            <span className="flex min-w-0 items-center whitespace-nowrap leading-none">
               <PlayerSlotDot index={index} className="self-center" />
-              <span className={`text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
+              <span className="sr-only">{playerNames[index] ?? ""}</span>
             </span>
             <DataBar
               value={numericValues[index]}
