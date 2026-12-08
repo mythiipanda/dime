@@ -18,7 +18,7 @@ function ApronWarning({
   hardCap?: string | null;
 }) {
   return (
-    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-1 text-body font-extrabold leading-tight text-orange">
+    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-0.5 text-body font-extrabold leading-tight text-orange">
       {hardCap
         ? `${team} hard-capped at the ${hardCap}`
         : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
@@ -28,7 +28,7 @@ function ApronWarning({
 
 function verdictClass(legal: boolean | null, quiet = false) {
   const base = quiet
-    ? "font-head text-ui font-bold leading-tight tracking-tight"
+    ? "font-head text-meta font-semibold leading-tight tracking-tight"
     : "font-head text-body font-extrabold leading-tight tracking-tight";
   if (legal === null) return `${base} text-ink`;
   return legal ? `${base} text-green` : `${base} text-red`;
