@@ -206,7 +206,7 @@ function ScoreValue({ score, delta, large }: { score: number; delta?: number; la
 
 const XL_EVIDENCE_COL_START = ["xl:col-start-4", "xl:col-start-5", "xl:col-start-6"];
 
-function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: string; xlColIndex?: number }) {
+function DriverEvidence({ driver, stat, xlColIndex, tag }: { driver?: Driver; stat: string; xlColIndex?: number; tag?: string }) {
   const label = stat.toLowerCase();
   const xlPlacement = xlColIndex !== undefined ? `${XL_EVIDENCE_COL_START[xlColIndex] ?? ""} xl:row-start-1 xl:self-center` : "";
   if (!driver) {
@@ -222,8 +222,13 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
   return (
     <span className={`flex items-baseline gap-1 whitespace-nowrap xl:justify-end ${xlPlacement}`}>
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="text-ui font-bold tabular-nums text-ink xl:text-right">{parts.value}</span>
-      <span className="inline-block w-9 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z{driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      <span className="flex min-w-0 flex-col xl:items-end">
+        <span className="flex items-baseline gap-1 whitespace-nowrap">
+          <span className="text-ui font-bold tabular-nums text-ink xl:text-right">{parts.value}</span>
+          <span className="inline-block w-9 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z{driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+        </span>
+        {tag ? <span className="max-w-full truncate text-meta leading-4 text-ink-3">{tag}</span> : null}
+      </span>
     </span>
   );
 }
@@ -240,26 +245,38 @@ function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFra
   );
 }
 
+function evidencedColumnStats(candidate: Candidate, columns: string[]): Set<string> {
+  const driverStats = new Set(candidate.drivers.map((driver) => driver.stat.toLowerCase()));
+  return new Set(columns.filter((stat) => driverStats.has(stat.toLowerCase())).map((stat) => stat.toLowerCase()));
+}
+
+function evidencedForFragment(candidate: Candidate, columns: string[]): CaseFragment | null {
+  if (!candidate.case_for) return null;
+  const fragment = parseCaseFor(candidate.case_for);
+  if (!fragment) return null;
+  return evidencedColumnStats(candidate, columns).has(fragment.stat.toLowerCase()) ? fragment : null;
+}
+
 function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate; columns: string[]; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
-  const driverStats = new Set(candidate.drivers.map((driver) => driver.stat.toLowerCase()));
-  const evidenceStats = new Set(columns.filter((stat) => driverStats.has(stat.toLowerCase())).map((stat) => stat.toLowerCase()));
+  const evidenceStats = evidencedColumnStats(candidate, columns);
   const fragments = [
     candidate.case_for ? parseCaseFor(candidate.case_for) : null,
     candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null,
   ];
   const [forFragment, againstFragment] = fragments;
+  const forConsumed = forFragment !== null && evidenceStats.has(forFragment.stat.toLowerCase());
   const fallback = [
     forFragment || !candidate.case_for ? "" : candidate.case_for,
     againstFragment || !candidate.case_against || repeatAverage ? "" : candidate.case_against,
   ].filter(Boolean);
-  if (!forFragment && !againstFragment && fallback.length === 0) return null;
+  if ((!forFragment || forConsumed) && !againstFragment && fallback.length === 0) return null;
   return (
     <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 whitespace-normal text-meta leading-4 text-ink-2 xl:flex-row xl:flex-wrap xl:items-baseline xl:gap-x-3 ${className}`}>
-      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
+      {forFragment && !forConsumed ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
       {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} role="against" /> : null}
       {fallback.length > 0 ? <span className="min-w-0">{fallback.join(" · ")}</span> : null}
     </div>
@@ -291,6 +308,8 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
   const delta = leader ? leadGap : candidate.score - leaderScore;
+  const consumedFor = evidencedForFragment(candidate, columns);
+  const consumedStat = consumedFor?.stat.toLowerCase() ?? null;
   return (
     <div
       className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(10rem,12rem)_repeat(3,5.25rem)_minmax(22rem,1fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
@@ -307,7 +326,15 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
         <ScoreValue score={candidate.score} delta={delta} large={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
-        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
+        {columns.map((stat, index) => (
+          <DriverEvidence
+            key={stat}
+            stat={stat}
+            driver={byStat.get(stat)}
+            xlColIndex={index}
+            tag={consumedStat === stat.toLowerCase() && byStat.has(stat) ? consumedFor?.qualifier : undefined}
+          />
+        ))}
       </div>
       <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0 xl:pl-3" />
     </div>
