@@ -208,13 +208,13 @@ function ScoreValue({ score, delta, lead, large, domain }: { score: number; delt
         </span>
       ) : null}
       {fraction !== null ? (
-        <span aria-hidden="true" className="relative mt-1 block h-1 w-full">
-          <span className="absolute inset-x-0 bottom-0 h-px bg-line" />
+        <span aria-hidden="true" className={`relative mt-1 block w-full ${large ? "h-1.5" : "h-1"}`}>
+          <span className="absolute inset-x-0 bottom-0 h-px bg-line-strong" />
           <span
-            className="absolute bottom-0 right-0 h-1"
+            className={`absolute bottom-0 right-0 ${large ? "h-1.5" : "h-1"}`}
             style={{
               width: `${Math.max(3, fraction * 100)}%`,
-              backgroundColor: lead ? "var(--accent)" : "color-mix(in srgb, var(--ink) 42%, transparent)",
+              backgroundColor: lead ? "var(--accent)" : "color-mix(in srgb, var(--ink) 58%, transparent)",
             }}
           />
         </span>
@@ -454,14 +454,15 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
                 className="mt-0.5 block w-full"
               >
-                <span className="flex w-full items-baseline justify-between whitespace-nowrap text-meta font-normal tabular-nums text-ink-3">
+                <span className="flex w-full items-baseline justify-between whitespace-nowrap text-meta font-medium tabular-nums text-ink-2">
                   <span>{projectionScaleFormat(scoreDomain[0])}</span>
                   <span>{projectionScaleFormat(scoreDomain[1])}</span>
                 </span>
-                <span aria-hidden="true" className="relative mt-px block h-1 w-full">
-                  <span className="absolute inset-x-0 bottom-0 h-px bg-line-strong" />
-                  <span className="absolute bottom-0 left-0 h-1 w-px bg-line-strong" />
-                  <span className="absolute bottom-0 right-0 h-1 w-px bg-line-strong" />
+                <span aria-hidden="true" className="relative mt-px block h-1.5 w-full">
+                  <span className="absolute inset-x-0 bottom-0 h-px bg-ink-3" />
+                  <span className="absolute bottom-0 left-0 h-1.5 w-px bg-ink-3" />
+                  <span className="absolute bottom-0 left-1/2 h-1 w-px bg-line-strong" />
+                  <span className="absolute bottom-0 right-0 h-1.5 w-px bg-ink-3" />
                 </span>
               </span>
             </span>
