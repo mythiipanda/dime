@@ -1,6 +1,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { objectValue, type SourceRecord } from "./python-tools.js";
 import { canonicalArgsKey, normalizeLoopArgs, type AnalystEvent } from "./pi-execution.js";
+import { exactBytesHash, sqlCacheIdentity } from "./evidence-cache.js";
 
 export type CompositionGate = {
     readonly directiveFired: boolean;
@@ -255,20 +256,47 @@ export function buildCallCeilingStopRecord(toolName: string, callId: string, cou
     return { record, payload };
 }
 
-function normalizeSqlIdentity(sql: string): string {
-    return sql
-        .replace(/--[^\n]*/g, " ")
-        .replace(/\/\*[\s\S]*?\*\//g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .replace(/[\s;]+$/, "")
-        .toLowerCase();
+const EVALUATION_DATE_TOOLS = new Set([
+    "get_cap_scenario",
+    "get_trade_check",
+    "get_trade_legality",
+    "get_trade_partners"
+]);
+
+export function leagueEvaluationDate(now: Date = new Date()): string {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(now);
+    const values = Object.fromEntries(parts.filter(part => part.type !== "literal").map(part => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
+export function materializeEvaluationDateArg(toolName: string, args: Record<string, unknown>, now?: Date): Record<string, unknown> {
+    if (!EVALUATION_DATE_TOOLS.has(toolName))
+        return args;
+    const value = args.evaluation_date;
+    if (value === undefined || value === null || value === "") {
+        try {
+            args.evaluation_date = leagueEvaluationDate(now);
+        }
+        catch {
+        }
+    }
+    return args;
 }
 
 export function loopArgsKey(toolName: string, rawArgs: unknown): string {
-    const plain = rawArgs !== null && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? { ...(rawArgs as Record<string, unknown>) } : {};
+    const source = rawArgs !== null && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {};
+    materializeEvaluationDateArg(toolName, source);
+    const plain = { ...source };
+    materializeEvaluationDateArg(toolName, plain);
+    if (EVALUATION_DATE_TOOLS.has(toolName) && typeof plain.evaluation_date === "string")
+        plain.evaluation_date = `evaluation-date-sha256:${exactBytesHash(plain.evaluation_date)}`;
     if (toolName === "sql_exec" && typeof plain.sql === "string")
-        plain.sql = normalizeSqlIdentity(plain.sql);
+        plain.sql = sqlCacheIdentity(plain.sql);
     return `${toolName}:${canonicalArgsKey(normalizeLoopArgs(plain))}`;
 }
 

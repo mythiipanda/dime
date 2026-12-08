@@ -499,6 +499,79 @@ _TABLE_FREE_UNSAFE_NODES = {
     "pragma_table_info", "read_blob", "read_text",
 }
 
+_VOLATILE_NODE_TYPES = {
+    "currentdate": "current_date",
+    "currenttime": "current_time",
+    "currenttimestamp": "current_timestamp",
+    "currentversion": "version",
+    "localtime": "localtime",
+    "localtimestamp": "localtimestamp",
+    "rand": "random",
+    "uuid": "uuid",
+}
+_VOLATILE_FUNCTION_NAMES = {
+    "clock_timestamp",
+    "current_connection_id",
+    "current_date",
+    "current_query",
+    "current_query_id",
+    "current_transaction_id",
+    "currval",
+    "error",
+    "current_localtime",
+    "current_localtimestamp",
+    "current_time",
+    "current_timestamp",
+    "gen_random_uuid",
+    "get_current_timestamp",
+    "localtime",
+    "localtimestamp",
+    "nextval",
+    "now",
+    "random",
+    "setseed",
+    "sleep_ms",
+    "statement_timestamp",
+    "stats",
+    "today",
+    "transaction_timestamp",
+    "uuid",
+    "uuidv4",
+    "uuidv7",
+    "version",
+    "write_log",
+}
+
+
+def sql_volatile_functions(sql: str) -> list[str]:
+    try:
+        from sqlglot import exp as _sql_exp, parse_one as _parse_one
+        statement = _parse_one((sql or "").strip().rstrip(";"), read="duckdb")
+    except Exception:
+        return []
+    found: set[str] = set()
+    for node in statement.walk():
+        node_name = type(node).__name__.lower()
+        if node_name in _VOLATILE_NODE_TYPES:
+            found.add(_VOLATILE_NODE_TYPES[node_name])
+        if isinstance(node, _sql_exp.Anonymous):
+            function_name = str(node.name or "").lower()
+            if function_name in _VOLATILE_FUNCTION_NAMES:
+                found.add(function_name)
+    return sorted(found)
+
+
+def sql_cacheability(sql: str) -> dict[str, Any]:
+    volatile = sql_volatile_functions(sql)
+    inputs = ["warehouse_sha256", "implementation_revision"]
+    if volatile:
+        inputs.append("volatile_execution_context")
+    return {
+        "cacheable": not volatile,
+        "volatile_functions": volatile,
+        "invalidation_inputs": inputs,
+    }
+
 
 def _blank_string_literals(sql: str) -> str:
     out = []
@@ -727,6 +800,7 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
             "rows": dicts,
             "tables": validated_tables,
             "sql": sql,
+            "cacheability": sql_cacheability(sql),
             "capped": truncated or bytes_capped,
             "bytes_capped": bytes_capped,
             "total_rows": total_rows,
@@ -788,7 +862,9 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
             "columns": names,
             "rows": dicts,
             "tables": validated_tables,
-            "sql": sql, "capped": capped or bytes_capped,
+            "sql": sql,
+            "cacheability": sql_cacheability(sql),
+            "capped": capped or bytes_capped,
             "bytes_capped": bytes_capped,
             "total_rows": len(rows),
             "ms": int((_time.time() - t0) * 1000)}
