@@ -153,7 +153,20 @@ function TeamTag({ team }: { team: string }) {
   );
 }
 
-function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; leader?: boolean }) {
+function PlayerTeamLine({ candidate, leader = false, truncateIdentity = false }: { candidate: Candidate; leader?: boolean; truncateIdentity?: boolean }) {
+  if (truncateIdentity) {
+    return (
+      <span
+        className="flex min-w-0 items-baseline gap-1.5 leading-snug"
+        title={`${candidate.player} · ${candidate.team}`}
+      >
+        <span className="min-w-0 truncate font-medium leading-snug text-ui text-ink">
+          {candidate.player}
+        </span>
+        <TeamTag team={candidate.team} />
+      </span>
+    );
+  }
   return (
     <span
       className="block min-w-0 whitespace-normal leading-snug lg:whitespace-nowrap"
@@ -289,11 +302,11 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
   const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
-    <div className={`grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 border-t px-2 py-1.5 ${leader ? "border-line-strong" : "border-line"}`}>
+    <div className={`grid grid-cols-[1rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-1.5 ${leader ? "border-line-strong" : "border-line"}`}>
       <span className={`text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{candidate.rank}</span>
       <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={26} />
       <div className="min-w-0">
-        <PlayerTeamLine candidate={candidate} />
+        <PlayerTeamLine candidate={candidate} truncateIdentity />
         {edge && edgeParts ? (
           <span className="mt-px flex min-w-0 items-baseline gap-1 whitespace-nowrap">
             <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
