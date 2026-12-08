@@ -3,10 +3,10 @@ import sys
 
 import pytest
 
-import backend.shared.tools.sql_exec  # noqa: F401
-sql_exec_mod = sys.modules["backend.shared.tools.sql_exec"]
+import shared.tools.sql_exec  # noqa: F401
+sql_exec_mod = sys.modules["shared.tools.sql_exec"]
 sql_exec = sql_exec_mod.sql_exec
-from backend.shared.tools.league import RERUN_ROW_CAP
+from shared.tools.league import RERUN_ROW_CAP
 
 SQL_OK = "SELECT PLAYER, PTS FROM silver_player_season"
 
