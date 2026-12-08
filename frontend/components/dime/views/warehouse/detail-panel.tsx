@@ -5,7 +5,7 @@ import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtRows, fmtTime, isIdColumn, isNumericType, NO_BAR_RE, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, columnNumericRange, unitCount, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
+import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, unitCount, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
 
@@ -51,17 +51,11 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   }, [detail, query]);
   const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
   const sampleShape = useMemo(() => {
-    if (!detail) return { maxima: new Map<string, number>(), playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
-    const maxima = new Map<string, number>();
-    detail.columns.forEach(column => {
-      if (!isNumericType(column.type) || NO_BAR_RE.test(column.name)) return;
-      const { max, min } = columnNumericRange(detail.rows, column.name);
-      if (max > 0 && !(min > 0 && max / min < 3)) maxima.set(column.name, max);
-    });
+    if (!detail) return { playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
     const playerIdCol = detail.columns.find(column => PLAYER_ID_RE.test(column.name))?.name ?? null;
     const playerNameCol = detail.columns.find(column => PLAYER_NAME_RE.test(column.name))?.name ?? null;
     const teamCols = new Set(detail.columns.filter(column => TEAM_RE.test(column.name)).map(column => column.name));
-    return { maxima, playerIdCol, playerNameCol, teamCols };
+    return { playerIdCol, playerNameCol, teamCols };
   }, [detail]);
   const sampleNoise = useMemo(() => {
     if (!detail) return new Set<string>();

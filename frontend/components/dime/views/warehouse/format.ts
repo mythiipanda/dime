@@ -62,8 +62,6 @@ export function isIdColumn(name: string): boolean {
   return ID_RE.test(name) || CAMEL_ID_RE.test(name);
 }
 
-export const NO_BAR_RE = /(^|_)(id|season|year)$/i;
-
 const UPPER_TOKENS = new Set(["w", "l", "g", "gp", "gs", "pts", "reb", "ast", "stl", "blk", "tov", "to", "pf", "fg", "fga", "fgm", "fg2", "fg2a", "fg2m", "fg3", "fg3a", "fg3m", "ft", "fta", "ftm", "oreb", "dreb", "min", "usg", "ts", "efg", "pie", "ortg", "drtg", "ws", "bpm", "vorp", "per", "id", "nba", "dd", "td"]);
 const LABEL_ALIASES: Record<string, string> = {
   team_abbreviation: "Team",
@@ -91,19 +89,6 @@ export function columnLabel(column: WarehouseColumn): string {
 
 export function columnFullLabel(column: WarehouseColumn): string {
   return column.unit ? `${column.name} (${column.unit})` : column.name;
-}
-
-export function columnNumericRange(rows: Record<string, unknown>[], name: string): { max: number; min: number } {
-  let max = 0;
-  let min = Infinity;
-  rows.forEach(row => {
-    const value = row[name];
-    if (typeof value === "number" && Number.isFinite(value)) {
-      max = Math.max(max, Math.abs(value));
-      min = Math.min(min, Math.abs(value));
-    }
-  });
-  return { max, min };
 }
 
 export function unitCount(columns: WarehouseColumn[]): number {
