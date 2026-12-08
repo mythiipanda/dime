@@ -104,8 +104,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its midpoint once");
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
-    assert.match(text, /cap\s*\$165\.0M/, "cap tick is labeled with its exact value beside the rail");
-    assert.match(text, /apron 1\s*\$209\.0M/, "first-apron tick is labeled with its exact value beside the rail");
+    assert.match(text, /cap\s*\$165\.0M/, "cap line keeps its exact value in the shared ledger");
+    assert.match(text, /apron 1\s*\$209\.0M/, "first-apron line keeps its exact value in the shared ledger");
     assert.doesNotMatch(text, /Shared scale/, "detached tactical scale furniture is removed");
     assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
     root.unmount();
