@@ -108,7 +108,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       let last = -1;
       region.querySelectorAll("tbody tr").forEach((tr, index) => {
         const rect = tr.getBoundingClientRect();
-        if (rect.bottom > headerBottom && rect.top < regionRect.bottom - 1) {
+        if (rect.top >= headerBottom - 1 && rect.bottom <= regionRect.bottom + 1) {
           if (first < 0) first = index;
           last = index;
         }
