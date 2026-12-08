@@ -18,7 +18,7 @@ function ApronWarning({
   hardCap?: string | null;
 }) {
   return (
-    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-0.5 text-body font-extrabold leading-tight text-orange">
+    <span className="inline-flex items-center rounded-control bg-orange-tint px-1.5 py-0.5 text-meta font-semibold leading-tight text-orange">
       {hardCap
         ? `${team} hard-capped at the ${hardCap}`
         : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
@@ -26,10 +26,8 @@ function ApronWarning({
   );
 }
 
-function verdictClass(legal: boolean | null, quiet = false) {
-  const base = quiet
-    ? "font-head text-meta font-semibold leading-tight tracking-tight"
-    : "font-head text-body font-extrabold leading-tight tracking-tight";
+function verdictClass(legal: boolean | null) {
+  const base = "font-head text-body font-bold leading-tight tracking-tight";
   if (legal === null) return `${base} text-ink`;
   return legal ? `${base} text-green` : `${base} text-red`;
 }
@@ -56,38 +54,28 @@ function EvaluationBody({
   salaryDate?: string;
 }) {
   const parts = disclaimer ? splitDisclaimer(disclaimer) : null;
-  const warningIsPrimary = legal === true && Boolean(constraints);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        {warningIsPrimary && constraints && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {constraints}
-          </div>
-        )}
-        <div className={verdictClass(legal, warningIsPrimary)}>{verdict}</div>
-        {!warningIsPrimary && constraints && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {constraints}
-          </div>
-        )}
+        <div className={verdictClass(legal)}>{verdict}</div>
         {salaryDate && (
           <div className="ml-auto text-meta text-ink-3">
             salaries as of {salaryDate.slice(0, 10)}
           </div>
         )}
       </div>
-      {parts && (
-        <div className="flex flex-col gap-0.5">
-          <div className="text-meta font-semibold leading-snug text-ink-2">
-            {parts.lead}
-          </div>
-          {parts.rest && (
-            <div className="text-meta leading-snug text-ink-3">
-              {parts.rest}
+      {(constraints || parts) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {constraints}
+          {parts && (
+            <div className="text-meta font-semibold leading-snug text-ink-2">
+              {parts.lead}
             </div>
           )}
         </div>
+      )}
+      {parts?.rest && (
+        <div className="text-meta leading-snug text-ink-3">{parts.rest}</div>
       )}
       {issues.length > 0 && (
         <div className="space-y-0.5 text-meta leading-snug text-ink-2">
