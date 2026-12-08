@@ -254,6 +254,35 @@ export default function ArtifactTable<T extends (string | number | null | number
     return visible.length >= 2 ? visible : columns.map((_, i) => i);
   }, [columns, rows]);
 
+  const flexCol = columns[emphasisCol]?.numeric ? emphasisCol : primaryNumericCol;
+  const columnWidthByIndex = useMemo(() => {
+    if (flexCol < 0) return null;
+    const lenOf = (value: unknown, i: number): number => {
+      if (value == null || value === "") return 1;
+      if (Array.isArray(value)) return 13;
+      if (typeof value === "number") {
+        const precision = precisionByColumn[i] ?? (Number.isInteger(value) ? 0 : 2);
+        const fixed = Math.abs(value).toFixed(precision);
+        const intLen = fixed.split(".")[0].length;
+        return fixed.length + Math.floor((intLen - 1) / 3) + (value < 0 ? 1 : 0);
+      }
+      return String(value).length;
+    };
+    return columns.map((column, i) => {
+      if (i === flexCol) return null;
+      let widest = (column.label ?? "").length;
+      for (const row of rows) widest = Math.max(widest, lenOf(row[i], i));
+      const key = (column.key ?? "").toLowerCase();
+      const label = (column.label ?? "").toLowerCase();
+      const isPlayer = ["player", "player_name"].includes(key) || label === "player";
+      const isTeam = key === "team" || key === "team_abbr" || label === "team";
+      let extra = 30;
+      if (isPlayer && playerIdIdx >= 0) extra += 34;
+      if (isTeam) extra += 16;
+      return `calc(${Math.min(widest, 36)}ch + ${extra}px)`;
+    });
+  }, [columns, rows, flexCol, precisionByColumn, playerIdIdx]);
+
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
     const value = row[i];
@@ -325,7 +354,13 @@ export default function ArtifactTable<T extends (string | number | null | number
         return current == null ? (delta === 1 ? 0 : rows - 1) : Math.max(0, Math.min(rows - 1, current + delta));
       });
     }} className="artifact-table-region min-h-0 max-h-[calc(36px_+_35px_*_14)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full text-ui">
+    <table className={`w-full text-ui${columnWidthByIndex ? " table-fixed" : ""}`}>
+      {columnWidthByIndex ? <colgroup>
+        {showRank ? <col style={{ width: "2.5rem" }} /> : null}
+        {visibleColIdx.map(i => (
+          <col key={columns[i].key} style={columnWidthByIndex[i] ? { width: columnWidthByIndex[i] as string } : undefined} />
+        ))}
+      </colgroup> : null}
       <caption className="sr-only">{title}</caption>
       <thead className="sticky top-0 z-10 bg-surface">
         <tr className="">
