@@ -518,7 +518,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
                       <span className="truncate">{career?.meta?.player ?? player}</span>
-                      <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                      {arc[arc.length - 1]?.team_abbreviation && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                          <span className="font-head text-ui font-semibold text-ink-3">{arc[arc.length - 1]?.team_abbreviation}</span>
+                        </span>
+                      )}
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button
@@ -575,8 +580,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   {headerSegments.map((seg) => (
                     <div key={seg.label} className="min-w-0">
                       <dt className="whitespace-nowrap text-meta font-semibold uppercase tracking-wide text-ink-3">{seg.label}</dt>
-                      <dd className="mt-0.5 text-ui font-semibold tabular-nums text-ink">{seg.value}</dd>
-                      {seg.note && <dd className="whitespace-nowrap text-meta tabular-nums text-ink-3">{seg.note}</dd>}
+                      <dd className="mt-1 font-head text-xl font-bold leading-none tabular-nums text-ink">{seg.value}</dd>
+                      {seg.note && <dd className="mt-1 whitespace-nowrap text-meta tabular-nums text-ink-3">{seg.note}</dd>}
                     </div>
                   ))}
                 </dl>
