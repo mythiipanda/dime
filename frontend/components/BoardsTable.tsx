@@ -28,7 +28,6 @@ export function boardColumnScale(board: Board, metricId: string): readonly [numb
 
 function formatBoardScaleValue(value: number, presentation?: BoardPresentation): string {
   if (!presentation) return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  if (presentation.format === "percent") return value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return formatBoardValue(value, presentation);
 }
 
