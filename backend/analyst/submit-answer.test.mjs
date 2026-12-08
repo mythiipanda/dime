@@ -22,6 +22,7 @@ import { sourceResult } from "./dist/python-tools.js";
 import { appendAuditGapDisclosure, auditGapDisclosure, auditGapSignature, packagingOnlyAuditGaps } from "./dist/pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./dist/pi-submit-audit.js";
 import { auditAnswerNumbers } from "./dist/verify-answer.js";
+import { attachVerdict } from "./test-helpers/verdict-oracle.mjs";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
   const result = error !== undefined ? { rows, error } : meta !== undefined ? { rows, meta } : { rows };
@@ -2886,6 +2887,7 @@ function tradeCheckSource(overrides = {}) {
   source.response.structuredContent.legal = legal;
   source.response.structuredContent.issues = issues;
   source.response.structuredContent.checks = checks;
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
   return source;
 }
 
@@ -2895,7 +2897,9 @@ function tradeCheckDictSource() {
     team_b: { team: "TOR", out: 19500000, players: ["Jakob Poeltl"], payroll: 201188888, allowed_in: 28596000, match_rule: "outgoing plus $9.096M", hard_cap: "first apron" },
     legal: true, issues: [], checks: [{ rule: "salary matching", note: "fits" }]
   };
-  return makeSourceRecord("trade-dict-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+  const source = makeSourceRecord("trade-dict-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
+  return source;
 }
 
 function tradeLegalitySource() {
@@ -2907,6 +2911,7 @@ function tradeLegalitySource() {
   source.response.structuredContent.legal = true;
   source.response.structuredContent.issues = [];
   source.response.structuredContent.checks = [{ rule: "salary matching", note: "fits" }];
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_legality").verdict;
   return source;
 }
 
@@ -2988,6 +2993,7 @@ test("trade_verdict resolves exact cap lines, hard-cap chain and decisive dollar
   const source = makeSourceRecord("luka-giannis-src", { rows, tool: "get_trade_legality", meta });
   source.response.structuredContent.legal = false;
   source.response.structuredContent.issues = ["LAL cannot use expanded salary matching because post-trade payroll proxy ($209,989,325) would exceed the first apron ($209,015,000); the transaction is prohibited"];
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_legality").verdict;
   const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "luka-giannis-src" }] }, () => source);
   const verdict = result.artifacts[0];
   assert.equal(verdict.legal, false);
@@ -3024,6 +3030,7 @@ test("trade_verdict derives the same kill-shot margin from two-team check rows",
   };
   const meta = { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_history", cap_lines_projected: false };
   const source = makeSourceRecord("check-luka-src", { rows, tool: "get_trade_check", meta });
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
   const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "check-luka-src" }] }, () => source);
   const verdict = result.artifacts[0];
   const lal = verdict.teams.find(team => team.team === "LAL");

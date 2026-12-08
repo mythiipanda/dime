@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { resolveTradeVerdict } from "./dist/trade-verdict.js";
 import { resolveCapSummary } from "./dist/cap-summary.js";
 import { tradeConstructionFromArgs, capConstructionFromArgs } from "./dist/construction.js";
+import { attachVerdict } from "./test-helpers/verdict-oracle.mjs";
 
 function record(tool, args, result) {
   return { ref: "r1", callId: "c1", tool, args, response: { content: [], structuredContent: result, isError: false } };
@@ -15,14 +16,14 @@ const tradeArgs = {
   ]),
   season: "2026-27",
 };
-const tradeResult = {
+const tradeResult = attachVerdict({
   legal: true,
   rows: [
     { team: "DAL", players_out: ["Klay Thompson"], players_in: ["Kyle Kuzma"], outgoing: 16000000, incoming: 15000000, payroll_before: 189000000, payroll_after: 188000000 },
     { team: "MIL", players_out: ["Kyle Kuzma"], players_in: ["Klay Thompson"], outgoing: 15000000, incoming: 16000000, payroll_before: 170000000, payroll_after: 171000000 },
   ],
   issues: [],
-};
+}, "get_trade_legality");
 
 test("trade_verdict embeds the construction validated against the object payload shape", () => {
   const out = resolveTradeVerdict({ kind: "trade_verdict", title: "t", ref: "r1" }, () => record("get_trade_legality", tradeArgs, tradeResult));

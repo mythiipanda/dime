@@ -106,6 +106,7 @@
     "rows",
     "columns",
     "meta",
+    "verdict",
     "legal",
     "issues",
     "checks"
@@ -165,7 +166,8 @@
     "legal",
     "issues",
     "checks",
-    "meta"
+    "meta",
+    "verdict"
    ],
    "row_required_keys": [
     "team",
@@ -1138,6 +1140,43 @@
       "tpe_creation": null
      }
     ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 188000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 16000000,
+       "matching_margin": 5000000,
+       "cap_room_after": -28000000,
+       "tax_room_after": 7000000,
+       "apron1_room": 17000000,
+       "apron2_room": 27000000,
+       "hard_cap_lines": []
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 171000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 15000000,
+       "matching_margin": 3000000,
+       "cap_room_after": -11000000,
+       "tax_room_after": 24000000,
+       "apron1_room": 34000000,
+       "apron2_room": 44000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "NYK",
+      "rule": "salary matching",
+      "incoming": 16000000,
+      "allowed_incoming": 19000000,
+      "margin": 3000000
+     }
+    },
     "checks": [
      {
       "rule": "salary matching",
@@ -1369,6 +1408,53 @@
      ],
      "salary_date": "2026-10-01"
     },
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 214000000,
+       "matching_failed": true,
+       "aggregates": true,
+       "outgoing_matching": 30000000,
+       "matching_margin": -4000000,
+       "cap_room_after": -54000000,
+       "tax_room_after": -19000000,
+       "apron1_room": -9000000,
+       "apron2_room": 1000000,
+       "hard_cap_lines": [
+        {
+         "apron": "first apron",
+         "amount": 205000000,
+         "room": -9000000,
+         "violated": true,
+         "causes": [
+          "expanded salary matching"
+         ]
+        }
+       ]
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 146000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 34000000,
+       "matching_margin": 12000000,
+       "cap_room_after": 14000000,
+       "tax_room_after": 49000000,
+       "apron1_room": 59000000,
+       "apron2_room": 69000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 34000000,
+      "allowed_incoming": 30000000,
+      "margin": -4000000
+     }
+    },
     "meta": {
      "season": "2026-27",
      "cap_lines": {
@@ -1596,6 +1682,53 @@
       ]
      }
     ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 214000000,
+       "matching_failed": true,
+       "aggregates": true,
+       "outgoing_matching": 30000000,
+       "matching_margin": -4000000,
+       "cap_room_after": -54000000,
+       "tax_room_after": -19000000,
+       "apron1_room": -9000000,
+       "apron2_room": 1000000,
+       "hard_cap_lines": [
+        {
+         "apron": "first apron",
+         "amount": 205000000,
+         "room": -9000000,
+         "violated": true,
+         "causes": [
+          "expanded salary matching"
+         ]
+        }
+       ]
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 146000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 34000000,
+       "matching_margin": 12000000,
+       "cap_room_after": 14000000,
+       "tax_room_after": 49000000,
+       "apron1_room": 59000000,
+       "apron2_room": 69000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 34000000,
+      "allowed_incoming": 30000000,
+      "margin": -4000000
+     }
+    },
     "columns": [
      "side",
      "team",
@@ -1776,6 +1909,43 @@
       "picks_in": []
      }
     ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 203000000,
+       "matching_failed": true,
+       "aggregates": false,
+       "outgoing_matching": 10000000,
+       "matching_margin": -12000000,
+       "cap_room_after": -43000000,
+       "tax_room_after": -8000000,
+       "apron1_room": 2000000,
+       "apron2_room": 12000000,
+       "hard_cap_lines": []
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 156000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 24000000,
+       "matching_margin": 20000000,
+       "cap_room_after": 4000000,
+       "tax_room_after": 39000000,
+       "apron1_room": 49000000,
+       "apron2_room": 59000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 24000000,
+      "allowed_incoming": 12000000,
+      "margin": -12000000
+     }
+    },
     "checks": [
      {
       "rule": "salary matching",
