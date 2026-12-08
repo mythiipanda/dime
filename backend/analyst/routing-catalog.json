@@ -84,5 +84,91 @@
       "silver_shots": "| `silver_shots` / `silver_hist_shots` | Player shot events, one row per attempt: `shot_result` Made/Missed, `shot_value` 2/3, `shot_distance` feet, `x_legacy`/`y_legacy` court geometry in tenths of feet, `sub_type` carries the shot-type detail (Jump Shot, Driving Layup Shot, Alley Oop Dunk Shot… — `action_type` is only the generic Made/Missed Shot), `_season` label, game_id prefixes 002 regular season / 004 playoffs. Filter regular season with `SUBSTR(game_id,1,3)='002'`. Rim rate traps: some 3PT rows carry bogus small distances, so rim attempts are `shot_value=2 AND shot_distance<=4`, never distance alone. `silver_shots` (current season, uppercase NBA columns) carries DUPLICATE shot-event rows for some players/games — dedupe by `(GAME_ID, GAME_EVENT_ID)` before any aggregation or counting stats double (verified: LeBron 2025-26 raw 1838 rows vs 919 unique). Position-pool shot cuts join `silver_boxscores` for position (game-level rows — pool semantics per the position note below) and aggregate `SUM` per player. | Playtype tags (spot-up, P&R ball-handler) — use playtype tables. |",
       "silver_zone_splits": "| `silver_zone_splits` | Player/team shooting by the five warehouse zones (0-3ft, 3-10ft, 10-16ft, 16ft-3P, 3P). Columns: PLAYER_ID, ZONE, FGA, FGM, FGA_PCT (the zone's attempt share), FG_PCT — one row per player-season-zone. | Below-zone distance detail (query shots). |"
     }
+  },
+  "skillFamilies": {
+    "lineups": {
+      "skill": "lineups-and-rotations",
+      "tools": [
+        "get_lineups",
+        "get_lineup_stats",
+        "get_lineup_leaders",
+        "get_wowy",
+        "get_lineup_on_off",
+        "get_lineup_matchup_matrix"
+      ],
+      "tables": [
+        "silver_lineups",
+        "silver_hist_lineups",
+        "silver_stints"
+      ]
+    },
+    "shotZones": {
+      "skill": "shot-diet-and-spatial",
+      "tools": [
+        "get_shot_zones",
+        "get_zone_deltas",
+        "get_team_shot_zones",
+        "get_shot_zone_leaders",
+        "get_shot_chart",
+        "get_shot_compare",
+        "search_shots"
+      ],
+      "tables": [
+        "silver_zone_splits",
+        "silver_shots",
+        "silver_hist_shots"
+      ]
+    },
+    "capPlanning": {
+      "skill": "free-agency-and-cap",
+      "tools": [
+        "get_cap_ledger",
+        "get_cap_table",
+        "get_cap_scenario",
+        "get_free_agents",
+        "get_fa_plan"
+      ],
+      "tables": [
+        "silver_cap_room",
+        "silver_cap_players",
+        "silver_salaries",
+        "silver_contracts",
+        "silver_free_agents"
+      ]
+    },
+    "tradeAndCapRules": {
+      "skill": "cba-trade-analysis",
+      "tools": [
+        "get_trade_check",
+        "get_trade_legality",
+        "get_trade_value",
+        "get_trade_partners",
+        "get_trade_targets",
+        "get_salary_history",
+        "get_draft_capital"
+      ],
+      "tables": [
+        "silver_cap_history",
+        "silver_hist_salaries"
+      ]
+    },
+    "playtypes": {
+      "skill": "tracking-and-synergy",
+      "tools": [
+        "get_playtype_profile",
+        "get_possession_log"
+      ],
+      "tables": [
+        "silver_hist_possessions"
+      ]
+    },
+    "scouting": {
+      "skill": "game-prep-and-rotations",
+      "tools": [
+        "get_scout_pack",
+        "get_opponent_scout"
+      ],
+      "tables": []
+    }
   }
 }
