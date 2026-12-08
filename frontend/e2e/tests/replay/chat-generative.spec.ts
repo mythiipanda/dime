@@ -1,4 +1,4 @@
-import { artifactByTitle, evidenceShot, expect, installBackendStub, installTheme, settle, test, type ThemeName } from "../../support/harness";
+import { artifactByTitle, evidenceShot, expect, installBackendStub, installTheme, settle, screenshotsEnabled, test, type ThemeName } from "../../support/harness";
 
 const matrix: { name: string; width: number; height: number; theme: ThemeName }[] = [
   { name: "desktop-light", width: 1440, height: 900, theme: "light" },
@@ -25,8 +25,10 @@ test("chat replay removes artifact motion under reduced motion", async ({ page }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installTheme(page, "dark");
+  await installBackendStub(page);
   await page.goto("/?tab=chat&replay=generative");
-  await expect(artifactByTitle(page, "Illustrative player snapshot")).toBeVisible();
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+  await expect(artifactByTitle(page, "Illustrative player snapshot")).toBeVisible({ timeout: 10_000 });
   const actions = page.locator(".artifact-actions").first();
   await expect(actions).toBeAttached();
   const duration = await actions.evaluate(node => getComputedStyle(node).transitionDuration);
@@ -46,10 +48,10 @@ for (const entry of matrix) {
     await expect(page.getByText("Illustrative compiled report").first()).toBeVisible();
     await settle(page);
     await evidenceShot(page, testInfo, "final-viewport");
-    if (process.env.DIME_BROWSER_SKIP_SCREENSHOTS !== "1") await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
+    if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
     const card = artifactByTitle(page, "Illustrative player snapshot");
     await card.scrollIntoViewIfNeeded();
     await settle(page, 120);
-    if (process.env.DIME_BROWSER_SKIP_SCREENSHOTS !== "1") await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
+    if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
   });
 }

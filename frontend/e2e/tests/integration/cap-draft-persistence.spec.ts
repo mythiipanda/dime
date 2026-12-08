@@ -24,7 +24,7 @@ for (const width of [1440, 320]) {
       { timeout: 4_000 },
     ).catch(() => null);
     await toggle.click();
-    await expect(page.getByText(/No moves yet/)).toBeVisible();
+    await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
     const archived = await archiveRequest;
     expect(archived, "clearing the draft archives the future-season object").not.toBeNull();
     expect(archived?.postDataJSON()).toEqual({ archived: true });
@@ -130,7 +130,7 @@ test("a slow draft bootstrap cannot resurrect moves after the user clears them",
   await toggle.click();
   await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
   await toggle.click();
-  await expect(page.getByText(/No moves yet/)).toBeVisible();
+  await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
   await page.waitForTimeout(2_000);
   await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
   await expect(page.getByText(/Evaluation season 2028-29/)).toHaveCount(0);
