@@ -955,7 +955,7 @@ export default function CapSheetView({
                       <th
                         key={season}
                         scope="col"
-                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page px-2 pb-1.5 pt-2 text-right align-bottom"
+                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-3.5 pb-1.5 pt-2 text-right align-bottom"
                       >
                         <span className="block text-ui font-bold leading-4 text-ink-2">
                           {season}
