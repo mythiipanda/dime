@@ -31,7 +31,7 @@ function PlayerCell({ id, name }: { id: unknown; name: string }) {
   const url = playerHeadshotUrl(id);
   return <span className="flex min-w-0 items-center gap-2">
     {url ? <img src={url} alt="" loading="lazy" width={30} height={22} className="h-[22px] w-[30px] shrink-0 rounded bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-    <span className="min-w-0 truncate">{name}</span>
+    <span className="min-w-0 truncate font-medium text-ink">{name}</span>
   </span>;
 }
 
@@ -94,7 +94,7 @@ function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, s
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
   if (!numeric && shape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) return <TeamCell value={raw} />;
   if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <PlayerCell id={shape.playerIdCol ? row[shape.playerIdCol] : null} name={raw} />;
-  if (numeric && typeof raw === "number") return <span className="text-ui font-semibold leading-none tabular-nums text-ink">{fmtCell(raw, isIdColumn(column.name) ? null : precision)}</span>;
+  if (numeric && typeof raw === "number") return <span className="text-ui font-medium leading-none tabular-nums text-ink-2">{fmtCell(raw, isIdColumn(column.name) ? null : precision)}</span>;
   return fmtCell(raw);
 }
 
