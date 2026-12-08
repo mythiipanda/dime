@@ -219,6 +219,164 @@ def outgoing_needed(incoming: int, over_apron1: bool,
     return needed
 
 
+def witness_incoming_fits(incoming: int, outgoing: int, over_apron1: bool,
+                          cap_room: int = 0, *, season: str = "2026-27",
+                          lines: dict[str, Any] | None = None,
+                          apron_match_percent: int = 100) -> bool:
+    incoming = int(incoming or 0)
+    outgoing = int(outgoing or 0)
+    if incoming <= 0:
+        return True
+    if over_apron1:
+        return incoming * 100 <= outgoing * int(apron_match_percent)
+    if outgoing < 0:
+        return False
+    if cap_room > 0 and incoming <= outgoing + int(cap_room) + TPE_CUSHION:
+        return True
+    if outgoing <= 0:
+        return False
+    band = expanded_tpe_band(season, lines)
+    if outgoing <= band["low_max"]:
+        return incoming <= outgoing * 2 + TPE_CUSHION
+    if outgoing <= band["mid_max"]:
+        return incoming <= outgoing + band["cushion"]
+    return incoming * 4 <= outgoing * 5 + TPE_CUSHION * 4
+
+
+def validate_allowed_incoming_witness(
+        outgoing: int, over_apron1: bool, claimed_allowed: int,
+        cap_room: int = 0, *, season: str = "2026-27",
+        lines: dict[str, Any] | None = None,
+        apron_match_percent: int = 100) -> list[str]:
+    violations: list[str] = []
+    kwargs = {"season": season, "lines": lines,
+              "apron_match_percent": apron_match_percent}
+    claimed = int(claimed_allowed)
+    if claimed < 0:
+        violations.append(f"claimed allowed incoming {claimed} is negative")
+        return violations
+    if int(outgoing or 0) <= 0 and int(cap_room or 0) <= 0:
+        if claimed != 0:
+            violations.append(
+                f"claimed allowed incoming {claimed} but no matching "
+                "structure exists with zero outgoing and zero cap room")
+        return violations
+    if claimed and not witness_incoming_fits(
+            claimed, outgoing, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed allowed incoming {claimed} does not itself fit "
+            f"against outgoing {outgoing}")
+    if witness_incoming_fits(
+            claimed + 1, outgoing, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed allowed incoming {claimed} is not maximal: "
+            f"{claimed + 1} still fits against outgoing {outgoing}")
+    return violations
+
+
+def validate_outgoing_needed_witness(
+        incoming: int, over_apron1: bool, claimed_needed: int,
+        cap_room: int = 0, *, season: str = "2026-27",
+        lines: dict[str, Any] | None = None,
+        apron_match_percent: int = 100) -> list[str]:
+    violations: list[str] = []
+    kwargs = {"season": season, "lines": lines,
+              "apron_match_percent": apron_match_percent}
+    claimed = int(claimed_needed)
+    incoming = int(incoming or 0)
+    if claimed < 0:
+        violations.append(f"claimed needed outgoing {claimed} is negative")
+        return violations
+    if incoming <= 0:
+        if claimed != 0:
+            violations.append(
+                f"claimed needed outgoing {claimed} but no incoming "
+                "salary requires matching")
+        return violations
+    if not witness_incoming_fits(
+            incoming, claimed, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed needed outgoing {claimed} does not cover "
+            f"incoming {incoming}")
+    if claimed > 0 and witness_incoming_fits(
+            incoming, claimed - 1, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed needed outgoing {claimed} is not minimal: "
+            f"{claimed - 1} already covers incoming {incoming}")
+    return violations
+
+
+def witness_hard_cap_aprons(*, aggregates: bool = False, cash_out: int = 0,
+                            prior_tpe: bool = False, snt_tpe: bool = False,
+                            is_snt_receiver: bool = False,
+                            snt_receiver_apron: str = "first apron",
+                            expanded_matching: bool = False,
+                            used_ntmle: bool = False, used_bae: bool = False,
+                            used_tmle: bool = False,
+                            signed_high_salary_waived_player: bool = False
+                            ) -> list[str]:
+    aprons: list[str] = []
+
+    def add(apron: str) -> None:
+        if apron not in aprons:
+            aprons.append(apron)
+
+    if aggregates:
+        add("second apron")
+    if cash_out:
+        add("second apron")
+    if prior_tpe:
+        add("first apron")
+    if snt_tpe:
+        add("second apron")
+    if is_snt_receiver:
+        add(snt_receiver_apron)
+    if expanded_matching:
+        add("first apron")
+    if used_ntmle:
+        add("first apron")
+    if used_bae:
+        add("first apron")
+    if used_tmle:
+        add("second apron")
+    if signed_high_salary_waived_player:
+        add("first apron")
+    return aprons
+
+
+def validate_hard_cap_witness(
+        payroll_after: int, result: dict[str, Any], *,
+        lines: dict[str, Any], **triggers: Any) -> list[str]:
+    violations: list[str] = []
+    line_keys = {"first apron": "apron1", "second apron": "apron2"}
+    expected_aprons = witness_hard_cap_aprons(**triggers)
+    actual_aprons = list(result.get("aprons") or [])
+    if sorted(actual_aprons) != sorted(expected_aprons):
+        violations.append(
+            f"hard-cap aprons {actual_aprons} do not match the "
+            f"trigger-witness aprons {expected_aprons}")
+    expected_violations = sorted(
+        apron for apron in expected_aprons
+        if int(payroll_after) > int(lines[line_keys[apron]]))
+    actual_violations = sorted(result.get("violations") or [])
+    if actual_violations != expected_violations:
+        violations.append(
+            f"hard-cap violations {actual_violations} do not match the "
+            f"payroll-witness violations {expected_violations} at "
+            f"payroll {payroll_after}")
+    joined = str(result.get("hard_cap") or "")
+    reconstructed = "+".join(actual_aprons)
+    if joined != reconstructed:
+        violations.append(
+            f"hard_cap string {joined!r} is not the join of the "
+            f"apron list {actual_aprons}")
+    if actual_violations and not list(result.get("issues") or []):
+        violations.append(
+            "hard-cap violations exist but no prohibition issues "
+            "were emitted")
+    return violations
+
+
 def used_expanded_matching(incoming: int, outgoing: int,
                            cap_room: int = 0,
                            cushion: int = TPE_CUSHION) -> bool:
