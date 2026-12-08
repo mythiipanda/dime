@@ -18,7 +18,7 @@ function ApronWarning({
   hardCap?: string | null;
 }) {
   return (
-    <span className="inline-flex items-center rounded-control bg-orange-tint px-1.5 py-0.5 text-meta font-semibold leading-tight text-orange">
+    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-0.5 text-ui font-bold leading-tight text-orange ring-1 ring-inset ring-orange/30">
       {hardCap
         ? `${team} hard-capped at the ${hardCap}`
         : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
