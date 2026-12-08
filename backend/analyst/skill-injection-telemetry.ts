@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 export const SKILL_INJECTION_TRACE = "skill_injection_measurement";
-export const SKILL_INJECTION_SCHEMA = "dime.skill-injection-measurement/v1";
+const SKILL_INJECTION_SCHEMA = "dime.skill-injection-measurement/v1";
 
 const TABLE_TOKEN_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
 
@@ -34,7 +34,7 @@ function stringList(value: unknown, label: string): string[] {
     return value as string[];
 }
 
-export function buildSkillFamilyIndex(catalog: unknown): SkillFamilyIndex {
+function buildSkillFamilyIndex(catalog: unknown): SkillFamilyIndex {
     const root = catalog as { skillFamilies?: unknown };
     if (!root || typeof root !== "object" || !root.skillFamilies || typeof root.skillFamilies !== "object")
         throw new TypeError("routing catalog must carry a skillFamilies object");

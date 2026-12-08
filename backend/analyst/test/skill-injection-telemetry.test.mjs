@@ -4,19 +4,21 @@ import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-    buildSkillFamilyIndex,
     createSkillInjectionTelemetry,
     loadSkillFamilyIndex,
-    SKILL_INJECTION_SCHEMA,
     SKILL_INJECTION_TRACE
 } from "../dist/skill-injection-telemetry.js";
+
+function indexFromCatalog(shape) {
+    return loadSkillFamilyIndex(() => JSON.stringify(shape));
+}
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const analystDir = resolve(testDir, "..");
 const catalog = JSON.parse(readFileSync(resolve(analystDir, "routing-catalog.json"), "utf8"));
 
 function fixtureIndex() {
-    return buildSkillFamilyIndex({
+    return indexFromCatalog({
         skillFamilies: {
             shotZones: {
                 skill: "shot-diet-and-spatial",
@@ -51,7 +53,6 @@ test("measurement schema contract: exact keys, types and values on a first tool 
         "skill_loaded_before_first_use",
         "surface"
     ]);
-    assert.equal(record.schema, SKILL_INJECTION_SCHEMA);
     assert.equal(record.schema, "dime.skill-injection-measurement/v1");
     assert.equal(record.family, "shotZones");
     assert.equal(record.skill, "shot-diet-and-spatial");
@@ -147,22 +148,22 @@ test("load_skill args with a non-string name are ignored", () => {
     assert.strictEqual(measurements[0].skill_loaded_before_first_use, false);
 });
 
-test("buildSkillFamilyIndex rejects duplicate tools, duplicate tables and missing skills", () => {
-    assert.throws(() => buildSkillFamilyIndex({
+test("catalog validation rejects duplicate tools, duplicate tables and missing skills", () => {
+    assert.throws(() => indexFromCatalog({
         skillFamilies: {
             a: { skill: "s1", tools: ["get_x"], tables: [] },
             b: { skill: "s2", tools: ["get_x"], tables: [] }
         }
     }), /claimed by both/);
-    assert.throws(() => buildSkillFamilyIndex({
+    assert.throws(() => indexFromCatalog({
         skillFamilies: {
             a: { skill: "s1", tools: [], tables: ["silver_x"] },
             b: { skill: "s2", tools: [], tables: ["SILVER_X"] }
         }
     }), /claimed by both/);
-    assert.throws(() => buildSkillFamilyIndex({ skillFamilies: { a: { tools: [], tables: [] } } }), /must name its skill/);
-    assert.throws(() => buildSkillFamilyIndex({}), /skillFamilies/);
-    assert.throws(() => buildSkillFamilyIndex({ skillFamilies: {} }), /must not be empty/);
+    assert.throws(() => indexFromCatalog({ skillFamilies: { a: { tools: [], tables: [] } } }), /must name its skill/);
+    assert.throws(() => indexFromCatalog({}), /skillFamilies/);
+    assert.throws(() => indexFromCatalog({ skillFamilies: {} }), /must not be empty/);
 });
 
 test("shipped routing catalog skillFamilies parse into a valid index", () => {
