@@ -123,13 +123,13 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         </EvidenceTd>; })}
       </tr>)}</tbody>
       {board.rows.length > 1 && board.columns.some(column => domains[column.metric_id]) && <tfoot><tr>
-        <th scope="col" className="sticky left-0 z-10 border-r border-line-soft bg-page px-2 py-1"><span className="block text-right text-meta font-normal leading-4 text-ink-3">Scale</span></th>
+        <th scope="col" className="sticky left-0 z-10 border-t border-r border-line bg-page px-2 pb-1 pt-2"><span className="block text-right text-meta font-normal leading-4 text-ink-3">Scale</span></th>
         {board.columns.map(({ metric_id, presentation }) => {
           const domain = domains[metric_id];
-          if (!domain) return <td key={metric_id} className="px-2 py-1 sm:px-3" />;
+          if (!domain) return <td key={metric_id} className="border-t border-line px-2 pb-1 pt-2 sm:px-3" />;
           const metric = metrics.find(item => item.id === metric_id);
           const rangePresentation = metric ? metricPresentation(metric) : presentation;
-          return <td key={metric_id} className="px-2 py-1 sm:px-3" aria-label={`${metric?.label || presentation?.label || metric_id} scale ${formatBoardValue(domain.min, rangePresentation)} to ${formatBoardValue(domain.max, rangePresentation)}`}><span aria-hidden="true" className="flex items-baseline justify-between gap-1 whitespace-nowrap text-meta tabular-nums text-ink-3"><span className="min-w-0 truncate">{formatBoardValue(domain.min, rangePresentation)}</span><span className="min-w-0 truncate">{formatBoardValue(domain.max, rangePresentation)}</span></span></td>;
+          return <td key={metric_id} className="border-t border-line px-2 pb-1.5 pt-2 sm:px-3" aria-label={`${metric?.label || presentation?.label || metric_id} scale ${formatBoardValue(domain.min, rangePresentation)} to ${formatBoardValue(domain.max, rangePresentation)}`}><span aria-hidden="true" className="relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3"><span className="absolute inset-x-0 top-0 h-px bg-line" /><span className="absolute left-0 top-0 h-0.5 w-px bg-line-strong" /><span className="absolute left-1/2 top-0 h-0.5 w-px -translate-x-1/2 bg-line-strong" /><span className="absolute right-0 top-0 h-0.5 w-px bg-line-strong" /><span className="shrink-0">{formatBoardValue(domain.min, rangePresentation)}</span><span className="shrink-0">{formatBoardValue(domain.max, rangePresentation)}</span></span></td>;
         })}
       </tr></tfoot>}
     </table>
