@@ -1,3 +1,6 @@
+const SEASON_TOKEN = "[[season]]";
+const GENERATED_STRING_CHUNK = 360;
+
 function moneyMillions(value) {
     const text = (value / 1_000_000).toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
     return `$${text}M`;
@@ -25,56 +28,98 @@ function renderTemplate(text, values) {
     return rendered;
 }
 
-function replaceAnchored(text, before, after, replacement) {
-    const startIndex = text.indexOf(before);
-    if (startIndex < 0)
-        throw new Error(`missing generated-section leading anchor ${before.slice(0, 100)}`);
-    const contentStart = startIndex + before.length;
-    const endIndex = text.indexOf(after, contentStart);
-    if (endIndex < 0)
-        throw new Error(`missing generated-section trailing anchor ${after.slice(0, 100)}`);
-    return text.slice(0, contentStart) + replacement + text.slice(endIndex);
+function textContent(value, label) {
+    if (typeof value === "string")
+        return value;
+    if (!value || typeof value !== "object")
+        throw new Error(`${label} must be a routing catalog text entry`);
+    if (typeof value.text === "string")
+        return value.text;
+    if (Array.isArray(value.chunks) && value.chunks.every(chunk => typeof chunk === "string"))
+        return value.chunks.join("");
+    throw new Error(`${label} must carry text or string chunks`);
 }
 
-function escapeTypeScriptStringContent(text) {
-    return text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
-}
-
-export function renderRuntimeSource(text, catalog) {
-    let rendered = text;
-    for (const slice of Object.values(catalog.runtimeSlices))
-        rendered = replaceAnchored(rendered, slice.before, slice.after, escapeTypeScriptStringContent(slice.text));
-    return rendered;
-}
-
-export function renderRoutingDetail(text, catalog, constants) {
-    const values = cbaTemplateValues(catalog, constants);
-    let rendered = text;
-    for (const slice of Object.values(catalog.detailSlices))
-        rendered = replaceAnchored(rendered, slice.before, slice.after, renderTemplate(slice.text, values));
-    return rendered;
-}
-
-function warehouseRowPrefix(key) {
-    return `| \`${key}`;
-}
-
-export function renderWarehouseGuide(text, catalog) {
-    const lines = text.split("\n");
-    const keys = Object.values({
-        cap: catalog.warehouseRows.cap,
-        lineup: catalog.warehouseRows.lineup,
-        shotZones: catalog.warehouseRows.shotZones,
-    }).flat();
-    for (const key of keys) {
-        const row = catalog.warehouseRows.rows[key];
-        if (!row)
-            throw new Error(`routing catalog lacks warehouse row ${key}`);
-        const prefix = warehouseRowPrefix(key);
-        const matches = lines.map((line, index) => line.startsWith(prefix) ? index : -1).filter(index => index >= 0);
-        if (matches.length !== 1)
-            throw new Error(`warehouse guide must carry exactly one generated row for ${key}; found ${matches.length}`);
-        lines[matches[0]] = row;
+function resolvePart(part, catalog, sliceSet, label) {
+    if (part && typeof part === "object" && typeof part.slice === "string") {
+        const slice = catalog[sliceSet]?.[part.slice];
+        if (!slice)
+            throw new Error(`${label} references missing ${sliceSet} slice ${part.slice}`);
+        return textContent(slice, `${label}.${part.slice}`);
     }
-    return lines.join("\n");
+    if (part && typeof part === "object" && typeof part.row === "string") {
+        const row = catalog.warehouseRows?.rows?.[part.row];
+        if (!row)
+            throw new Error(`${label} references missing warehouse row ${part.row}`);
+        return textContent(row, `${label}.${part.row}`);
+    }
+    return textContent(part, label);
+}
+
+function resolveEntry(entry, catalog, sliceSet, label) {
+    if (Array.isArray(entry?.segments))
+        return entry.segments.map((part, index) => resolvePart(part, catalog, sliceSet, `${label}.segments[${index}]`)).join("");
+    return resolvePart(entry, catalog, sliceSet, label);
+}
+
+export function systemPromptEntries(catalog) {
+    return catalog.systemPrompt.map((entry, index) => resolveEntry(entry, catalog, "runtimeSlices", `systemPrompt[${index}]`));
+}
+
+function stringChunks(text) {
+    const characters = Array.from(text);
+    const chunks = [];
+    for (let index = 0; index < characters.length; index += GENERATED_STRING_CHUNK)
+        chunks.push(characters.slice(index, index + GENERATED_STRING_CHUNK).join(""));
+    return chunks.length ? chunks : [""];
+}
+
+function expressionTokens(text) {
+    const pieces = text.split(SEASON_TOKEN);
+    const tokens = [];
+    pieces.forEach((piece, index) => {
+        for (const chunk of stringChunks(piece)) {
+            if (chunk)
+                tokens.push(JSON.stringify(chunk));
+        }
+        if (index < pieces.length - 1)
+            tokens.push("season");
+    });
+    return tokens.length ? tokens : ["\"\""];
+}
+
+export function renderGeneratedPromptSource(catalog) {
+    const entries = systemPromptEntries(catalog);
+    const lines = [
+        "export function renderSystemPrompt(season: string): string {",
+        "    return [",
+    ];
+    for (const entry of entries) {
+        const tokens = expressionTokens(entry);
+        if (tokens.length === 1) {
+            lines.push(`        ${tokens[0]},`);
+            continue;
+        }
+        lines.push(`        ${tokens[0]}`);
+        for (const [index, token] of tokens.slice(1).entries()) {
+            const suffix = index === tokens.length - 2 ? "," : "";
+            lines.push(`            + ${token}${suffix}`);
+        }
+    }
+    lines.push("    ].join(\"\\n\");", "}");
+    return `${lines.join("\n")}\n`;
+}
+
+export function renderRoutingDetailDocument(catalog, constants) {
+    const values = cbaTemplateValues(catalog, constants);
+    const lines = catalog.toolRoutingDetail.map((entry, index) => {
+        const text = resolveEntry(entry, catalog, "detailSlices", `toolRoutingDetail[${index}]`);
+        return renderTemplate(text, values);
+    });
+    return `${lines.join("\n")}\n`;
+}
+
+export function renderWarehouseGuideDocument(catalog) {
+    const lines = catalog.warehouseGuide.map((entry, index) => resolveEntry(entry, catalog, "detailSlices", `warehouseGuide[${index}]`));
+    return `${lines.join("\n")}\n`;
 }

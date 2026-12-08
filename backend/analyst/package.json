@@ -6,7 +6,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "test": "node check-import-cycles.mjs && python verify.py && node --test test/*.test.mjs",
+    "test": "node check-import-cycles.mjs && node gen-routing-catalog.mjs --check && python verify.py && node --test test/*.test.mjs",
     "check": "node check-import-cycles.mjs && tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "prebuild": "node gen-manifest.mjs",

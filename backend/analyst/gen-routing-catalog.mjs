@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderRoutingDetail, renderRuntimeSource, renderWarehouseGuide } from "./routing-catalog-lib.mjs";
+import { renderGeneratedPromptSource, renderRoutingDetailDocument, renderWarehouseGuideDocument } from "./routing-catalog-lib.mjs";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const check = process.argv.includes("--check");
@@ -32,22 +32,22 @@ function loadCbaConstants() {
 const constants = loadCbaConstants();
 const targets = [
     {
-        path: resolve(dir, "runtime.ts"),
-        render: text => renderRuntimeSource(text, catalog),
+        path: resolve(dir, "routing-prompt.generated.ts"),
+        render: () => renderGeneratedPromptSource(catalog),
     },
     {
         path: resolve(dir, "skills", "tool-routing-detail", "SKILL.md"),
-        render: text => renderRoutingDetail(text, catalog, constants),
+        render: () => renderRoutingDetailDocument(catalog, constants),
     },
     {
         path: resolve(dir, "skills", "warehouse-guide", "SKILL.md"),
-        render: text => renderWarehouseGuide(text, catalog),
+        render: () => renderWarehouseGuideDocument(catalog),
     },
 ];
 
 const outputs = targets.map(target => {
-    const current = readFileSync(target.path, "utf8");
-    return { path: target.path, current, expected: target.render(current) };
+    const current = existsSync(target.path) ? readFileSync(target.path, "utf8") : "";
+    return { path: target.path, current, expected: target.render() };
 });
 const stale = outputs.filter(output => output.expected !== output.current);
 if (!check) {
