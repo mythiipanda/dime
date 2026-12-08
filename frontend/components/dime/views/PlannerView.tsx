@@ -88,7 +88,50 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
+type TickLabel = { key: string; name: string; value: number; pct: number; left: number; right: number; row: number; alignRight: boolean };
+
+const LABEL_ROW_HEIGHT = 16;
+
+function assignTickRows(ticks: { key: string; name: string; value: number; pct: number }[], widthPx: number): TickLabel[] {
+  const px = widthPx > 0 ? widthPx : 800;
+  const gapPx = 8;
+  const items = ticks.map((tick) => {
+    const text = `${tick.name} ${formatMoney(tick.value)}`;
+    const w = text.length * 6.9 + 8;
+    const x = (tick.pct / 100) * px;
+    const alignRight = x - w >= 0;
+    const left = alignRight ? x - w : x;
+    return { ...tick, x, w, left, right: left + w, alignRight };
+  });
+  const rows: { left: number; right: number }[][] = [[], [], [], []];
+  const placed = items.map((item) => {
+    let chosen = -1;
+    for (let row = 0; row < rows.length; row += 1) {
+      const collides = rows[row].some((span) => item.left < span.right + gapPx && item.right > span.left - gapPx);
+      if (!collides) {
+        chosen = row;
+        break;
+      }
+    }
+    if (chosen === -1) chosen = rows.length - 1;
+    rows[chosen].push({ left: item.left, right: item.right });
+    return { key: item.key, name: item.name, value: item.value, pct: item.pct, left: item.left, right: item.right, row: chosen, alignRight: item.alignRight };
+  });
+  return placed;
+}
+
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
+  const railRef = useRef<HTMLSpanElement>(null);
+  const [railWidth, setRailWidth] = useState(0);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    setRailWidth(el.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setRailWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -103,22 +146,33 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] }))
     .filter((tick) => Number.isFinite(tick.value))
-    .sort((a, b) => a.value - b.value);
+    .sort((a, b) => a.value - b.value)
+    .map((tick) => ({ ...tick, pct: pos(tick.value) }));
+  const labels = assignTickRows(ticks, railWidth);
+  const aboveRows = labels.filter((label) => label.row % 2 === 0);
+  const belowRows = labels.filter((label) => label.row % 2 === 1);
+  const aboveHeight = aboveRows.length > 0 ? (Math.max(...aboveRows.map((label) => label.row)) / 2) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
+  const belowHeight = belowRows.length > 0 ? ((Math.max(...belowRows.map((label) => label.row)) - 1) / 2) * LABEL_ROW_HEIGHT + LABEL_ROW_HEIGHT : 0;
+  const renderLabel = (label: TickLabel, slotIndex: number, position: "above" | "below") => (
+    <span
+      key={label.key}
+      className="absolute flex items-baseline gap-1.5 whitespace-nowrap"
+      style={{
+        ...(label.alignRight ? { right: `${100 - label.pct}%` } : { left: `${label.pct}%` }),
+        ...(position === "above" ? { bottom: slotIndex * LABEL_ROW_HEIGHT } : { top: slotIndex * LABEL_ROW_HEIGHT }),
+      }}
+    >
+      <span className="font-semibold text-ink-2">{label.name}{" "}</span>
+      <span className="font-bold tabular-nums text-ink">{formatMoney(label.value)}</span>
+    </span>
+  );
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="relative mb-1 block h-12 text-ui leading-none">
-        {ticks.map((tick, index) => (
-          <span
-            key={tick.key}
-            className={`absolute flex items-baseline gap-1.5 whitespace-nowrap ${index % 3 === 0 ? "bottom-0" : index % 3 === 1 ? "bottom-4" : "bottom-8"}`}
-            style={{ left: `${pos(tick.value)}%`, transform: `translateX(-${pos(tick.value)}%)` }}
-          >
-            <span className="font-semibold text-ink-2">{tick.name}{" "}</span>
-            <span className="font-bold tabular-nums text-ink">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
+      <span className="relative mb-1.5 block text-ui leading-none" style={{ height: Math.max(aboveHeight, LABEL_ROW_HEIGHT) }}>
+        {aboveRows.map((label) => renderLabel(label, label.row / 2, "above"))}
       </span>
       <span
+        ref={railRef}
         className="relative block h-2 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
@@ -152,6 +206,11 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
         )}
       </span>
+      {belowRows.length > 0 && (
+        <span className="relative mt-1.5 block text-ui leading-none" style={{ height: belowHeight }}>
+          {belowRows.map((label) => renderLabel(label, (label.row - 1) / 2, "below"))}
+        </span>
+      )}
     </div>
   );
 }
