@@ -56,6 +56,9 @@ export {
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
 import { composeCapSheetSubmission, createCapSheetFastPath } from "./fastpath.js";
+import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
+export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
+export type { TerminalOutcome } from "./pi-terminal.js";
 
 
 const WORKSPACE_ARTIFACT_EXTENSIONS = new Set([".parquet", ".csv", ".json", ".md", ".png", ".tsv", ".txt"]);
@@ -68,96 +71,6 @@ const ABORT_GRACE_MS = 10_000;
 const HARD_KILL_GRACE_MS = 5_000;
 const ABANDON_SENTINEL = Symbol("abandon-sentinel");
 const TRACE_RESULT_PREVIEW_CHARS = 4096;
-const BRIDGE_CLOSE_TIMEOUT_MS = 2_000;
-const BRIDGE_CLOSE_REAP_MS = 150;
-
-export type TerminalOutcome = "answer" | "failure" | "client_abort";
-
-type TerminalOutcomeCounts = Record<TerminalOutcome, number> & {
-    suppressed_terminal_events: number;
-    closed_runs: number;
-};
-
-const terminalOutcomeCounts: TerminalOutcomeCounts = {
-    answer: 0,
-    failure: 0,
-    client_abort: 0,
-    suppressed_terminal_events: 0,
-    closed_runs: 0,
-};
-
-export function terminalOutcomeMetrics(): TerminalOutcomeCounts {
-    return { ...terminalOutcomeCounts };
-}
-
-function terminalEventOutcome(event: AnalystEvent): TerminalOutcome | undefined {
-    if (event.type === "answer")
-        return "answer";
-    if (event.type === "failure")
-        return "failure";
-    if (event.type === "client_abort")
-        return "client_abort";
-    return undefined;
-}
-
-export function createTerminalOutcomeGate(recordOutcome: (outcome: TerminalOutcome) => void = outcome => { terminalOutcomeCounts[outcome] += 1; }) {
-    let outcome: TerminalOutcome | undefined;
-    return {
-        accept(event: AnalystEvent): boolean {
-            const next = terminalEventOutcome(event);
-            if (!next)
-                return true;
-            if (outcome) {
-                terminalOutcomeCounts.suppressed_terminal_events += 1;
-                return false;
-            }
-            outcome = next;
-            recordOutcome(next);
-            return true;
-        },
-        get outcome() {
-            return outcome;
-        }
-    };
-}
-
-function canonicalTerminalJson(value: unknown): string {
-    if (value === undefined || typeof value === "function" || typeof value === "symbol")
-        return "null";
-    if (typeof value === "string")
-        return JSON.stringify(value.trim().replace(/\s+/g, " "));
-    if (value === null || typeof value !== "object")
-        return JSON.stringify(value) ?? "null";
-    if (Array.isArray(value))
-        return "[" + value.map(item => canonicalTerminalJson(item)).join(",") + "]";
-    const entries = Object.entries(value as Record<string, unknown>)
-        .filter(([, entry]) => entry !== undefined && typeof entry !== "function" && typeof entry !== "symbol")
-        .sort(([left], [right]) => left.localeCompare(right));
-    return "{" + entries.map(([key, entry]) => JSON.stringify(key) + ":" + canonicalTerminalJson(entry)).join(",") + "}";
-}
-
-function normalizeAuditText(text: string): string {
-    return text.trim().replace(/\s+/g, " ");
-}
-
-export function submissionAuditContentKey(submission: Pick<AnswerSubmission, "blocks" | "artifacts">): string {
-    return canonicalTerminalJson({ artifacts: submission.artifacts ?? [], blocks: submission.blocks });
-}
-
-const FATAL_AUDIT_GAP_KEYS = new Set([
-    "no_evidence_on_data_ask",
-    "season_misalignments",
-    "surrender_with_evidence",
-    "unevidenced_asks",
-    "unsupported_claims",
-]);
-
-export function auditGapsAreFatal(gaps: Record<string, unknown> | undefined): boolean {
-    if (!gaps)
-        return true;
-    return Object.keys(gaps).some(key => FATAL_AUDIT_GAP_KEYS.has(key));
-}
-
 type TracedResult = Pick<Extract<AnalystEvent, { type: "tool_result" }>, "result" | "result_sha256" | "result_bytes" | "result_truncated">;
 
 function tracedResult(payload: unknown): TracedResult {
@@ -1558,7 +1471,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
     const connectTools = deps.connectTools ?? acquirePythonTools;
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
-    const bridgeCloseTimeoutMs = deps.bridgeCloseTimeoutMs ?? BRIDGE_CLOSE_TIMEOUT_MS;
     const createSession = deps.createSession ?? createAnalystSession;
     return {
         async *stream(input: unknown, signal?: AbortSignal): AsyncGenerator<AnalystEvent> {
@@ -1575,7 +1487,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 if (!terminalGate.accept(event))
                     return;
                 if (event.type === "closed")
-                    terminalOutcomeCounts.closed_runs += 1;
+                    recordTerminalRunClosed();
                 if (event.type === "source")
                     recordLedgerEvidence(planLedger, event.record.ref);
                 if (typeof traceSink === "function") {
@@ -1710,40 +1622,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 const closeBridge = () => {
                     if (!bridgeClosePromise && bridge) {
                         const closingBridge = bridge;
-                        const closingPid = bridgePid ?? closingBridge.pid;
-                        bridgeClosePromise = (async () => {
-                            let expired = false;
-                            let timeout: ReturnType<typeof setTimeout> | undefined;
-                            const closing = Promise.resolve().then(() => closingBridge.close()).then(() => false, () => false);
-                            const deadline = new Promise<true>(resolve => {
-                                timeout = setTimeout(() => {
-                                    expired = true;
-                                    resolve(true);
-                                }, bridgeCloseTimeoutMs);
-                                timeout.unref();
-                            });
-                            await Promise.race([closing, deadline]);
-                            if (timeout)
-                                clearTimeout(timeout);
-                            if (!expired)
-                                return;
-                            if (closingPid !== undefined)
-                                try {
-                                    process.kill(closingPid, "SIGKILL");
-                                }
-                                catch {
-                                }
-                            let reapTimer: ReturnType<typeof setTimeout> | undefined;
-                            await Promise.race([
-                                closing,
-                                new Promise<void>(resolve => {
-                                    reapTimer = setTimeout(resolve, BRIDGE_CLOSE_REAP_MS);
-                                    reapTimer.unref();
-                                })
-                            ]);
-                            if (reapTimer)
-                                clearTimeout(reapTimer);
-                        })();
+                        bridgeClosePromise = closeBridgeProcess({
+                            close: () => closingBridge.close(),
+                            pid: bridgePid ?? closingBridge.pid,
+                            timeoutMs: deps.bridgeCloseTimeoutMs,
+                        });
                     }
                     return bridgeClosePromise;
                 };

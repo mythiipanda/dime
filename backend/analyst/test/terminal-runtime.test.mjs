@@ -106,6 +106,7 @@ function makeSessionFactory(behavior) {
 
 async function runScenario(behavior, options = {}) {
     const root = mkdtempSync(join(tmpdir(), "dime-terminal-runtime-"));
+    const eventLoopKeepalive = setTimeout(() => {}, 2000);
     try {
         const execution = createPiExecution({
             resolveRuntime: async () => ({ runtime: { fixture: true }, model: { fixture: true } }),
@@ -121,6 +122,7 @@ async function runScenario(behavior, options = {}) {
         return events;
     }
     finally {
+        clearTimeout(eventLoopKeepalive);
         rmSync(root, { recursive: true, force: true });
     }
 }
