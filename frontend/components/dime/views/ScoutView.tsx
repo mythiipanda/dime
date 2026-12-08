@@ -218,7 +218,7 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
 }
 
 function EdgeComparisonTable({ a, b, winner }: { a: EdgeSide; b: EdgeSide; winner?: string }) {
-  const headCell = "pb-1 text-right text-meta font-bold text-ink-3";
+  const headCell = "pb-1.5 text-right text-meta font-bold text-ink-2";
   const numCell = "py-0.5 text-right align-baseline tabular-nums text-ui text-ink-2";
   return (
     <table className="w-full table-fixed border-collapse tabular-nums">
@@ -239,7 +239,7 @@ function EdgeComparisonTable({ a, b, winner }: { a: EdgeSide; b: EdgeSide; winne
             <tr
               key={side.abbrev}
               className="border-t border-line"
-              style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
+              style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)` } : undefined}
             >
               <th scope="row" className="py-1.5 text-left">
                 <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
@@ -640,9 +640,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-2 border-y border-line py-2">
+            <section className="mt-2 border-y border-line bg-surface py-3.5">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                   {(() => {
                     const tied = Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating);
                     const winnerSide = tied ? null : Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a : edgeTeams.b;
@@ -661,7 +661,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                             {tied ? "Net-rating edge" : `${winnerSide?.abbrev} net-rating edge`}
                           </div>
                         </div>
-                        <div className="min-w-0 w-full max-w-md flex-1 sm:min-w-80">
+                        <div className="min-w-0 w-full max-w-xl flex-1 sm:min-w-96">
                           <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} winner={winnerSide?.abbrev} />
                         </div>
                       </>
