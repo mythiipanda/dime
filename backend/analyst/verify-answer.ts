@@ -967,6 +967,7 @@ type RowSeasonResolution = {
 type SeasonSemanticsIndex = {
     encodings: Map<string, string>;
     resolved: Map<string, string>;
+    blocked: Set<string>;
 };
 function normalizeSeasonKey(key: string): string {
     return key.replace(/[_\-\s]/g, "").toLowerCase();
@@ -980,11 +981,25 @@ function seasonSemanticsIndex(evidence: unknown): SeasonSemanticsIndex {
     const semantics = objectValue(season?.semantics);
     const encodings = new Map<string, string>();
     const resolved = new Map<string, string>();
+    const blocked = new Set<string>();
+    const scope = objectValue(objectValue(card?.query)?.scope);
+    const lineage = objectValue(scope?.season_lineage);
+    for (const rawOutput of Array.isArray(lineage?.output_columns) ? lineage.output_columns : []) {
+        const output = objectValue(rawOutput);
+        if (!output || typeof output.column !== "string")
+            continue;
+        const key = output.column.toLowerCase();
+        if (output.status === "certified" && typeof output.encoding === "string")
+            encodings.set(key, output.encoding);
+        else
+            blocked.add(key);
+    }
     for (const raw of Array.isArray(semantics?.season_columns) ? semantics.season_columns : []) {
         const item = objectValue(raw);
         if (!item || typeof item.column !== "string" || typeof item.encoding !== "string" || item.attribution_supported === false)
             continue;
-        encodings.set(item.column.toLowerCase(), item.encoding);
+        if (!blocked.has(item.column.toLowerCase()) && !encodings.has(item.column.toLowerCase()))
+            encodings.set(item.column.toLowerCase(), item.encoding);
     }
     for (const raw of Array.isArray(semantics?.resolved_labels) ? semantics.resolved_labels : []) {
         const item = objectValue(raw);
@@ -994,10 +1009,12 @@ function seasonSemanticsIndex(evidence: unknown): SeasonSemanticsIndex {
         if (label)
             resolved.set(`${item.column.toLowerCase()}\u0000${String(item.observed)}`, label);
     }
-    return { encodings, resolved };
+    return { encodings, resolved, blocked };
 }
 function decodeSeasonValue(key: string, value: unknown, index: SeasonSemanticsIndex): string | undefined {
     const lower = key.toLowerCase();
+    if (index.blocked.has(lower))
+        return undefined;
     const exact = index.resolved.get(`${lower}\u0000${String(value)}`);
     if (exact)
         return exact;
@@ -1017,6 +1034,9 @@ function certifiedUniformSeason(evidence: unknown): string | undefined {
     const card = objectValue(evidence);
     const query = objectValue(card?.query);
     const scope = objectValue(query?.scope);
+    const lineage = objectValue(scope?.season_lineage);
+    if (lineage && lineage.status !== "certified_uniform")
+        return undefined;
     const uniform = objectValue(scope?.uniform_season);
     if (!uniform || uniform.basis !== "enforced_sql_filter")
         return undefined;

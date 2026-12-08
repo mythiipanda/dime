@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { auditAnswerNumbers, createVerifyAnswerNumbersTool } from "./dist/verify-answer.js";
 
-function makeSourceRecord(ref, { rows = [], isError = false, error } = {}) {
-  const result = error !== undefined ? { rows, error } : { rows };
+function makeSourceRecord(ref, { rows = [], isError = false, error, ...rest } = {}) {
+  const result = error !== undefined ? { rows, error, ...rest } : { rows, ...rest };
   return {
     ref,
     callId: "call-" + ref,
@@ -870,4 +870,97 @@ test("directional inversion: mixed over-and-under sentence is too ambiguous to j
   const { auditDirectionalConsistency } = await import("./dist/verify-answer.js");
   const text = "Miami is over the tax line but under the second apron, with a payroll of $206.9 million against a second apron line of $221.7 million.";
   assert.equal(auditDirectionalConsistency(text).length, 0);
+});
+
+function uniformNestedRecord(ref, lineageStatus) {
+  return makeSourceRecord(ref, {
+    rows: [{ player: "X", ppg: 33.4, gp: 64 }],
+    meta: {
+      scope: {
+        status: "partial",
+        basis: "executed_sql_syntax",
+        season_lineage: { status: lineageStatus, ...(lineageStatus === "unknown" ? { reason: "mixed_source_seasons" } : {}) },
+        uniform_season: {
+          season_label: "2025-26",
+          basis: "enforced_sql_filter",
+          table: "silver_hist_player_seasons",
+          column: "season",
+          encoding: "end_year_numeric",
+          operator: "eq",
+          constraint_count: 2,
+        },
+      },
+    },
+  });
+}
+
+test("nested uniform season certificate suppresses current-only impossible-games audit for non-current rows", async () => {
+  const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+  const flags = auditImpossibleGamesPlayed(
+    "Who are the top scorers this season?",
+    [uniformNestedRecord("certified", "certified_uniform")],
+    new Date(Date.UTC(2026, 10, 20))
+  );
+  assert.deepEqual(flags, []);
+});
+
+test("typed unknown nested lineage rejects an attached uniform-season claim", async () => {
+  const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+  for (const status of ["unknown", "traced"]) {
+    const flags = auditImpossibleGamesPlayed(
+      "Who are the top scorers this season?",
+      [uniformNestedRecord(status, status)],
+      new Date(Date.UTC(2026, 10, 20))
+    );
+    assert.equal(flags.length, 1);
+    assert.match(flags[0], /64/);
+  }
+});
+
+function seasonOutputRecord(ref, output, value) {
+  return makeSourceRecord(ref, {
+    rows: [{ player: "X", gp: 64, season: value }],
+    meta: {
+      scope: {
+        status: "partial",
+        basis: "executed_sql_syntax",
+        season_lineage: {
+          status: "unknown",
+          reason: "mixed_source_seasons",
+          output_columns: [output],
+        },
+      },
+    },
+  });
+}
+
+test("certified nested season output decodes row season through the source encoding", async () => {
+  const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+  const record = seasonOutputRecord("direct-certified", {
+    column: "season",
+    status: "certified",
+    encoding: "end_year_numeric",
+    table: "silver_hist_player_seasons",
+    source_column: "season",
+  }, 2026);
+  assert.deepEqual(
+    auditImpossibleGamesPlayed("Who are the top scorers this season?", [record], new Date(Date.UTC(2026, 10, 20))),
+    []
+  );
+});
+
+test("unknown nested season output blocks canonical-label fallback instead of false proof", async () => {
+  const { auditImpossibleGamesPlayed } = await import("./dist/verify-answer.js");
+  const record = seasonOutputRecord("direct-unknown", {
+    column: "season",
+    status: "unknown",
+    reason: "expression_output_lineage_unknown",
+  }, "2025-26");
+  const flags = auditImpossibleGamesPlayed(
+    "Who are the top scorers this season?",
+    [record],
+    new Date(Date.UTC(2026, 10, 20))
+  );
+  assert.equal(flags.length, 1);
+  assert.match(flags[0], /64/);
 });
