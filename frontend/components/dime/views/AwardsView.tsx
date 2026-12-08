@@ -215,22 +215,25 @@ function ScoreValue({ score, delta, lead, large, domain }: { score: number; delt
   );
 }
 
-function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
+const XL_EVIDENCE_COL_START = ["xl:col-start-4", "xl:col-start-5", "xl:col-start-6"];
+
+function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: string; xlColIndex?: number }) {
   const label = stat.toLowerCase();
+  const xlPlacement = xlColIndex !== undefined ? `${XL_EVIDENCE_COL_START[xlColIndex] ?? ""} xl:row-start-1 xl:self-center` : "";
   if (!driver) {
     return (
-      <span className="flex items-baseline gap-1 whitespace-nowrap xl:justify-end">
+      <span className={`flex items-baseline gap-1 whitespace-nowrap xl:justify-end ${xlPlacement}`}>
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span className="text-ui font-bold tabular-nums text-ink-3 xl:w-10 xl:text-right">—</span>
+        <span className="text-ui font-bold tabular-nums text-ink-3 xl:w-full xl:text-right">—</span>
       </span>
     );
   }
   const parts = driverParts(driver);
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap xl:justify-end">
+    <span className={`flex items-baseline gap-1 whitespace-nowrap xl:justify-end ${xlPlacement}`}>
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="text-ui font-bold tabular-nums text-ink xl:w-10 xl:text-right">{parts.value}</span>
-      <span className="inline-block w-10 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z {driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
+      <span className="text-ui font-bold tabular-nums text-ink xl:text-right">{parts.value}</span>
+      <span className="inline-block w-9 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">z{driver.z >= 0 ? "+" : ""}{driver.z.toFixed(1)}</span>
     </span>
   );
 }
@@ -279,7 +282,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(12rem,14rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(8rem,1fr)_6.5rem] ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,minmax(4.75rem,5.25rem))_minmax(10rem,1fr)_6rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-4 hover:bg-surface" : "border-line py-1.5 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -292,8 +295,8 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-8">
         <ScoreValue score={candidate.score} delta={delta} lead={leader} large={leader} domain={domain} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:col-start-4 xl:col-end-7">
-        {columns.map((stat) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} />)}
+      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
+        {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
       </div>
       <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
     </div>
@@ -406,17 +409,17 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(12rem,14rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(5.5rem,6.25rem)_minmax(8rem,1fr)_6.5rem]">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,16rem)_minmax(14rem,1fr)_6.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,minmax(4.75rem,5.25rem))_minmax(10rem,1fr)_6rem] xl:gap-x-3">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
-            <span className="grid grid-cols-3 gap-x-3 xl:col-start-4 xl:col-end-7" aria-label="Evidence">
-              {columns.map((stat) => (
-                <span key={stat} className="min-w-0 truncate text-meta font-bold text-ink-2 xl:text-right">{stat.toLowerCase()}</span>
+            <span className="grid grid-cols-3 gap-x-3 xl:contents" aria-label="Evidence">
+              {columns.map((stat, index) => (
+                <span key={stat} className={`min-w-0 truncate text-meta font-bold text-ink-2 xl:text-right ${XL_EVIDENCE_COL_START[index] ?? ""}`}>{stat.toLowerCase()}</span>
               ))}
             </span>
-            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:block">Case</span>
-            <span className="min-w-0 self-end text-right">
+            <span className="hidden min-w-0 truncate text-meta font-bold text-ink-2 xl:col-start-7 xl:block">Case</span>
+            <span className="min-w-0 self-end text-right xl:col-start-8">
               <span className="block text-meta font-bold text-ink-2">Projection</span>
               <span
                 aria-label={`Projection scale from ${projectionScaleFormat(scoreDomain[0])} to ${projectionScaleFormat(scoreDomain[1])}`}
