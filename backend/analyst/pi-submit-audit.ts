@@ -4,7 +4,7 @@ import {
     appendAuditGapDisclosure,
     auditGapSignature,
     packagingOnlyAuditGaps,
-    flagAcknowledgedByOmissions,
+    filterOmissionAcknowledgedFlags,
 } from "./pi-runtime-policy.js";
 import {
     artifactKindSkeletons,
@@ -118,33 +118,37 @@ type SubmissionAuditFlags = {
 
 function collectSubmissionAuditFlags(params: SubmissionPreAuditParams, submission: AnswerSubmission, audit: NumericAudit): SubmissionAuditFlags {
     const omitted = submission.omitted ?? [];
-    const missingArtifacts = audit.missing_in_artifacts
-        .map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload near "${compactAuditContext(claim.context)}"; copy this value into the matching artifact row, adding a numeric column when none fits, without removing prose or neighboring rows`)
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
+    const missingArtifacts = filterOmissionAcknowledgedFlags(
+        "missing_in_artifacts",
+        audit.missing_in_artifacts.map(claim => `${claim.raw} — prose-stated figure missing from every artifact payload near "${compactAuditContext(claim.context)}"; copy this value into the matching artifact row, adding a numeric column when none fits, without removing prose or neighboring rows`),
+        omitted
+    );
     const undeliveredCompileAsks = params.hasCompileContext ? askClauses(params.start.q ?? "")
         .filter(clause => DELIVERABLE_CLAUSE_RE.test(clause))
         .filter(clause => !params.deliverableCoveredByCompile(clause))
         .filter(clause => !audit.uncovered_asks.includes(clause)) : [];
-    const uncoveredAsks = (params.hasCompileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !DELIVERABLE_CLAUSE_RE.test(flag)))
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted))
-        .filter(flag => !params.deliverableCoveredByCompile(flag));
-    const noArtifacts = audit.no_artifacts_on_artifact_ask
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-    const proseTables = (audit.prose_table_without_artifact ?? [])
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-    const metricGaps = audit.metric_value_gaps
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-    const missingTables = missingRequiredTables(params.start.q, params.consultedTables)
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-    const unsupportedClaims = audit.unsupported_claims
-        .map(flag => unsupportedRepairFlag(flag));
-    const unevidencedAsks = audit.unevidenced_asks;
-    const missingEntities = audit.missing_entities
-        .filter(flag => !flagAcknowledgedByOmissions(flag, omitted));
-    const seasonMisalignments = audit.season_misalignments ?? [];
-    const surrenderFlags = auditSurrenderClaims(
-        submission,
-        params.contextSources()
+    const uncoveredAsks = filterOmissionAcknowledgedFlags(
+        "uncovered_asks",
+        (params.hasCompileContext ? [...audit.uncovered_asks, ...undeliveredCompileAsks] : audit.uncovered_asks.filter(flag => !DELIVERABLE_CLAUSE_RE.test(flag)))
+            .filter(flag => !params.deliverableCoveredByCompile(flag)),
+        omitted
+    );
+    const noArtifacts = filterOmissionAcknowledgedFlags("no_artifacts_on_artifact_ask", audit.no_artifacts_on_artifact_ask, omitted);
+    const proseTables = filterOmissionAcknowledgedFlags("prose_table_without_artifact", audit.prose_table_without_artifact ?? [], omitted);
+    const metricGaps = filterOmissionAcknowledgedFlags("metric_value_gaps", audit.metric_value_gaps, omitted);
+    const missingTables = filterOmissionAcknowledgedFlags("missing_required_tables", missingRequiredTables(params.start.q, params.consultedTables), omitted);
+    const unsupportedClaims = filterOmissionAcknowledgedFlags(
+        "unsupported_claims",
+        audit.unsupported_claims.map(flag => unsupportedRepairFlag(flag)),
+        omitted
+    );
+    const unevidencedAsks = filterOmissionAcknowledgedFlags("unevidenced_asks", audit.unevidenced_asks, omitted);
+    const missingEntities = filterOmissionAcknowledgedFlags("missing_entities", audit.missing_entities, omitted);
+    const seasonMisalignments = filterOmissionAcknowledgedFlags("season_misalignments", audit.season_misalignments ?? [], omitted);
+    const surrenderFlags = filterOmissionAcknowledgedFlags(
+        "surrender_with_evidence",
+        auditSurrenderClaims(submission, params.contextSources()),
+        omitted
     );
     const zeroEvidenceOnSubmit = params.dataToolCalls() === 0
         && (params.start.sources?.length ?? 0) === 0

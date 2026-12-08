@@ -160,17 +160,85 @@ export function appendAuditGapDisclosure<S extends { omitted?: string[]; host_no
     return submission;
 }
 
-export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
-    const tokens = flag.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+export type OmissionClass = "hard_violation" | "soft_missing_subpart";
+
+export type OmissionClassification = {
+    readonly gapKey: string;
+    readonly omissionClass: OmissionClass;
+    readonly acknowledgeable: boolean;
+};
+
+export type StructuredOmission = {
+    readonly entry: string;
+    readonly flag: string;
+    readonly gapKey: string;
+    readonly omissionClass: OmissionClass;
+    readonly acknowledgeable: boolean;
+};
+
+const SOFT_MISSING_SUBPART_AUDIT_GAP_KEYS = new Set([
+    "missing_in_artifacts",
+    "uncovered_asks",
+    "no_artifacts_on_artifact_ask",
+    "prose_table_without_artifact",
+    "metric_value_gaps",
+    "missing_required_tables",
+    "missing_entities",
+]);
+
+export function classifyOmissionGap(gapKey: string): OmissionClassification {
+    const omissionClass: OmissionClass = SOFT_MISSING_SUBPART_AUDIT_GAP_KEYS.has(gapKey) ? "soft_missing_subpart" : "hard_violation";
+    return {
+        gapKey,
+        omissionClass,
+        acknowledgeable: omissionClass === "soft_missing_subpart",
+    };
+}
+
+function omissionFlagVariants(flag: string): string[] {
+    const variants = [flag];
+    const askedVia = /\(asked via "([^"]+)"\)\s*$/.exec(flag);
+    if (askedVia?.[1])
+        variants.push(askedVia[1]);
+    const metricKey = /^([a-z0-9_]+)\s+\(asked via /i.exec(flag);
+    if (metricKey?.[1])
+        variants.push(metricKey[1].replace(/_/g, " "));
+    return [...new Set(variants)];
+}
+
+function omissionEntryMatchesVariant(variant: string, entry: string): boolean {
+    const tokens = variant.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
     if (tokens.length === 0)
         return false;
-    return omitted.some(item => {
-        const norm = item.toLowerCase();
-        if (norm.includes(flag.toLowerCase()) || flag.toLowerCase().includes(norm))
-            return true;
-        const hits = tokens.filter(t => norm.includes(t)).length;
-        return hits / tokens.length >= 0.6;
-    });
+    const norm = entry.toLowerCase();
+    if (norm.includes(variant.toLowerCase()) || variant.toLowerCase().includes(norm))
+        return true;
+    const hits = tokens.filter(t => norm.includes(t)).length;
+    return hits / tokens.length >= 0.6;
+}
+
+function omissionEntryMatchesFlag(flag: string, entry: string): boolean {
+    return omissionFlagVariants(flag).some(variant => omissionEntryMatchesVariant(variant, entry));
+}
+
+export function structuredOmissionForFlag(gapKey: string, flag: string, omitted: readonly string[]): StructuredOmission | undefined {
+    const classification = classifyOmissionGap(gapKey);
+    const entry = omitted.find(item => omissionEntryMatchesFlag(flag, item));
+    return entry === undefined ? undefined : {
+        entry,
+        flag,
+        gapKey,
+        omissionClass: classification.omissionClass,
+        acknowledgeable: classification.acknowledgeable,
+    };
+}
+
+export function filterOmissionAcknowledgedFlags(gapKey: string, flags: readonly string[], omitted: readonly string[]): string[] {
+    return flags.filter(flag => structuredOmissionForFlag(gapKey, flag, omitted)?.acknowledgeable !== true);
+}
+
+export function flagAcknowledgedByOmissions(flag: string, omitted: string[]): boolean {
+    return omitted.some(item => omissionEntryMatchesFlag(flag, item));
 }
 
 function intEnv(name: string, fallback: number): number {
