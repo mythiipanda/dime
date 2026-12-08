@@ -362,6 +362,15 @@ jobs:
             git diff -- tool-manifest.generated.ts
             exit 1
           fi
+      - name: Reject drift in the generated artifact types
+        working-directory: backend/analyst
+        run: |
+          node gen-artifact-types.mjs
+          if ! git diff --quiet -- ../../frontend/lib/stream/artifact-types.generated.ts; then
+            echo "::error::artifact-types.generated.ts is stale. Run 'node gen-artifact-types.mjs' in backend/analyst and commit the result."
+            git diff -- ../../frontend/lib/stream/artifact-types.generated.ts
+            exit 1
+          fi
   container-smoke:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.container == 'true') || (github.event_name == 'push' && needs.changes.outputs.container == 'true')
     needs: [changes]

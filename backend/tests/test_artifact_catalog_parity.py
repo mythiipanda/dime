@@ -70,3 +70,23 @@ def test_live_catalog_field_inventory_matches_typebox_schemas():
     assert failures == []
     assert catalog["modelKinds"]["memo"]["typeboxSchema"] is True
     assert "sections[].heading" in catalog["modelKinds"]["memo"]["fields"]["required"]
+
+
+def test_typebox_kind_extraction_ignores_frontend_payload_schema_literals():
+    parity = load_parity_module()
+    sample = """
+const artifactSchemas = {
+    table: Type.Object({
+        kind: Type.Literal("table"),
+        title: label
+    }, { additionalProperties: false })
+} as const;
+const artifactPayloadSchemas = {
+    trade_verdict: Type.Object({
+        kind: Type.Literal("trade_verdict"),
+        title: label
+    }, { additionalProperties: false })
+} as const;
+"""
+    assert parity.extract_typebox_kinds(sample) == {"table"}
+    assert parity.extract_typebox_kinds('kind: Type.Literal("memo")') == {"memo"}

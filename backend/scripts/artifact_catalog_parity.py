@@ -15,7 +15,7 @@ SKILL = ANALYST / "skills" / "visual-artifacts" / "SKILL.md"
 SKILLS_DIR = ANALYST / "skills"
 CONTRACT_TEST = ANALYST / "test" / "artifact-kind-contract.test.mjs"
 GENERATIVE_TEST = ANALYST / "generative-props.test.mjs"
-FRONTEND_TYPES = ROOT / "frontend" / "lib" / "stream" / "types.ts"
+FRONTEND_TYPES = ROOT / "frontend" / "lib" / "stream" / "artifact-types.generated.ts"
 FRONTEND_ARTIFACTS = ROOT / "frontend" / "lib" / "stream" / "artifacts.ts"
 DESIGN = ROOT / "DESIGN.md"
 GLOSSARY = ROOT / "GLOSSARY.md"
@@ -72,7 +72,13 @@ def extract_runtime_visuals(text):
 
 
 def extract_typebox_kinds(text):
-    return set(re.findall(r'kind: Type\.Literal\("([a-z_]+)"\)', text))
+    match = re.search(r"(?:export\s+)?const\s+artifactSchemas\s*=\s*\{", text)
+    if not match:
+        return set(re.findall(r'kind: Type\.Literal\("([a-z_]+)"\)', text))
+    brace = text.find("{", match.end() - 1)
+    end = matching_delimiter(text, brace)
+    segment = text[brace:end + 1] if end != -1 else text[brace:]
+    return set(re.findall(r'kind: Type\.Literal\("([a-z_]+)"\)', segment))
 
 
 def matching_delimiter(text, start, opening="{", closing="}"):
@@ -373,7 +379,7 @@ def scan():
     skill_text = read(SKILL)
     compare_kinds("visual-artifacts SKILL.md frontmatter", extract_frontmatter_kinds(skill_text), model, failures)
     compare_kinds("visual-artifacts SKILL.md selection matrix", extract_matrix_kinds(skill_text), model, failures)
-    compare_kinds("frontend DimeArtifact union", extract_union_kinds(read(FRONTEND_TYPES)), union, failures)
+    compare_kinds("frontend generated DimeArtifact union", extract_union_kinds(read(FRONTEND_TYPES)), union, failures)
     compare_kinds("pi-execution.ts host-injected kinds", extract_injected_kinds(read(PI_EXECUTION)), host, failures)
     compare_kinds("frontend ARTIFACT_RESOLVERS", extract_resolver_kinds(read(FRONTEND_ARTIFACTS)), union, failures)
     compare_kinds("DESIGN.md allowlisted catalog", extract_design_kinds(read(DESIGN)), model, failures)
