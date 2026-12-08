@@ -390,19 +390,18 @@ export function DraftBoardPanel({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched{statsMissing ? ` (${statsMissing} missing)` : ""}</span>
           {selectionActive ? (
-            <span className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-meta text-ink">
-              <span className="font-semibold tabular-nums">{selected.length} selected</span>
-              <span className="max-w-64 truncate text-ink-2">{selectedRows.map(row => row.name).join(" · ")}</span>
+            <span className="flex items-center gap-2 text-meta">
+              <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
               {selected.length >= 2 ? (
-                <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 hover:underline">Jump to comparison</a>
+                <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="text-accent underline-offset-2 hover:underline">Compare</a>
               ) : null}
-              <button type="button" onClick={() => setSelected([])} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
+              <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
           {pinArtifact ? <PinButton artifact={pinArtifact} /> : null}
-          <Button size="sm" variant="ghost" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+          <Button size="sm" variant="accent" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
             {creatingBoard ? "Creating board…" : "Create ranked board"}
           </Button>
         </div>
