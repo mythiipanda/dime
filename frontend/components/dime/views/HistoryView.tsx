@@ -585,13 +585,17 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                           series={[{ name: "raptor impact", values: raptorSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
                           xLabels={raptorSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
-                          xLabel={raptorCoverageNote}
                           height={208}
                           marks={[
                             ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
                             { value: 0, label: "league 0" },
                           ]}
                         />
+                        {raptorCoverageNote && (
+                          <p className="mt-1 border-t border-line/60 pt-1.5 text-ui font-medium tabular-nums text-ink-2">
+                            {raptorCoverageNote}
+                          </p>
+                        )}
                       </div>
                     )}
                   </>
