@@ -448,7 +448,6 @@ export default function ArtifactTable<T extends (string | number | null | number
                           <DataBar
                             value={barValue}
                             domain={[emphasisBarScale.lo, emphasisBarScale.hi]}
-                            anchor="right"
                             tone={leader ? "accent" : "ink"}
                             size="dense"
                             labelPosition="hidden"
