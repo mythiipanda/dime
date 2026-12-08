@@ -92,6 +92,22 @@ export function seasonsNear(text: string): string[] {
     return out;
 }
 
+export type SeasonMention = {
+    season: string;
+    index: number;
+    length: number;
+};
+
+export function seasonMentions(text: string): SeasonMention[] {
+    const out: SeasonMention[] = [];
+    for (const match of text.matchAll(TEXT_SEASON_RE)) {
+        const label = normalizeSeasonLabel(match[0]);
+        if (label)
+            out.push({ season: label, index: match.index ?? 0, length: match[0].length });
+    }
+    return out;
+}
+
 export function seasonFromEndYear(value: unknown): string | undefined {
     const text = String(value);
     if (!/^\d{4}$/.test(text))
