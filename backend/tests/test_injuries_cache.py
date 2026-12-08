@@ -51,3 +51,20 @@ def test_injuries_cache_bounded(monkeypatch):
         st.get_injuries.invoke({"team": "BOS", "season": f"20{i:02d}-99"})
     assert len(st._injuries_cache) <= 16
     _reset()
+
+
+def test_injury_impact_rejects_unparseable_season_before_live_feeds(monkeypatch):
+    import asyncio
+
+    from shared.tools import league
+    from shared.tools.team import scouting
+
+    def forbidden_fetch(*args, **kwargs):
+        raise AssertionError("invalid season reached the warehouse/live feed path")
+
+    monkeypatch.setattr(league, "_warehouse_or_live", forbidden_fetch)
+    result = asyncio.run(scouting.get_injury_impact.ainvoke({"team": "BOS", "season": "garbage"}))
+    assert result["tool"] == "get_injury_impact"
+    assert result["ok"] is False
+    assert "couldn't match 'garbage' to a season" in result["error"]
+    assert "rows" not in result
