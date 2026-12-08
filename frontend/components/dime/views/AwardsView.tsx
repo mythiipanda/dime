@@ -77,20 +77,27 @@ function winnerLabel(winner: WinnerReference): string {
   return `${winner.season} ${winner.player}${share}`;
 }
 
-function compactCaseFor(text: string): string {
+type CaseFragment = {
+  stat: string;
+  value?: string;
+  qualifier: string;
+  detail?: string;
+};
+
+function parseCaseFor(text: string): CaseFragment | null {
   const poolLeader = text.match(/^leads the pool in (.+?) at (.+)$/);
-  if (poolLeader) return `Pool-best ${poolLeader[1]} at ${poolLeader[2]}`;
-  const edge = text.match(/^strongest edge is (.+?) at (.+?) \(z ([^)]+)\)$/);
-  if (edge) return `${edge[1]} edge at ${edge[2]} · z ${edge[3]}`;
-  return text;
+  if (poolLeader) return { stat: poolLeader[1], value: poolLeader[2], qualifier: "pool-best" };
+  const edge = text.match(/^strongest edge is (.+?) at (.+?) \(z [^)]+\)$/);
+  if (edge) return { stat: edge[1], value: edge[2], qualifier: "top edge" };
+  return null;
 }
 
-function compactCaseAgainst(text: string): string {
+function parseCaseAgainst(text: string): CaseFragment | null {
   const average = text.match(/^no clear weakness - closest to the pool average in (.+?) \((.+)\)$/);
-  if (average) return `Nearest pool average: ${average[1]} ${average[2]}`;
+  if (average) return { stat: average[1], value: average[2], qualifier: "nearest avg" };
   const weakest = text.match(/^weakest edge is (.+?) \((.+?) vs pool avg (.+)\)$/);
-  if (weakest) return `Weakest edge ${weakest[1]}: ${weakest[2]} vs pool avg ${weakest[3]}`;
-  return text;
+  if (weakest) return { stat: weakest[1], value: weakest[2], qualifier: "weakest", detail: `pool avg ${weakest[3]}` };
+  return null;
 }
 
 function driverParts(driver: Driver): { value: string; label: string } {
@@ -238,18 +245,39 @@ function DriverEvidence({ driver, stat, xlColIndex }: { driver?: Driver; stat: s
   );
 }
 
-function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
+function CaseFragmentView({ fragment, evidenceStats }: { fragment: CaseFragment; evidenceStats: Set<string> }) {
+  const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-medium text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>
+      {" "}
+      <span className="text-ink-3">{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+    </span>
+  );
+}
+
+function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate; columns: string[]; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
-  const parts = [
-    candidate.case_for ? compactCaseFor(candidate.case_for) : "",
-    candidate.case_against && !repeatAverage ? compactCaseAgainst(candidate.case_against) : "",
+  const driverStats = new Set(candidate.drivers.map((driver) => driver.stat.toLowerCase()));
+  const evidenceStats = new Set(columns.filter((stat) => driverStats.has(stat.toLowerCase())).map((stat) => stat.toLowerCase()));
+  const fragments = [
+    candidate.case_for ? parseCaseFor(candidate.case_for) : null,
+    candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null,
+  ];
+  const [forFragment, againstFragment] = fragments;
+  const fallback = [
+    forFragment || !candidate.case_for ? "" : candidate.case_for,
+    againstFragment || !candidate.case_against || repeatAverage ? "" : candidate.case_against,
   ].filter(Boolean);
+  if (!forFragment && !againstFragment && fallback.length === 0) return null;
   return (
-    <div className={`mt-0.5 min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
-      {parts.join(" · ")}
+    <div className={`mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 whitespace-normal text-meta leading-4 text-ink-2 ${className}`}>
+      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} /> : null}
+      {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} /> : null}
+      {fallback.length > 0 ? <span className="min-w-0">{fallback.join(" · ")}</span> : null}
     </div>
   );
 }
@@ -298,7 +326,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap, domain }:
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0 xl:contents">
         {columns.map((stat, index) => <DriverEvidence key={stat} stat={stat} driver={byStat.get(stat)} xlColIndex={index} />)}
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-span-3 lg:col-start-3 lg:row-start-2 xl:col-start-7 xl:col-end-8 xl:row-start-1 xl:mt-0" />
     </div>
   );
 }
