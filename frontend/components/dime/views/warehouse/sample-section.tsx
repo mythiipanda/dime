@@ -53,7 +53,7 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {sampleColumns.length} columns</span>{schemaDisclosure}</div>
+      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-body font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {sampleColumns.length} columns</span>{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
         {detail.seasons.length ? <select aria-label="Filter sample rows by season" className="h-8 rounded-control bg-field px-3 text-ui font-medium text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select> : null}
         {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>
@@ -63,14 +63,13 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
             {sampleNoise.size ? <ColumnToggle checked={showTechnical} label="Technical columns" onToggle={onToggleTechnical} /> : null}
           </PopoverContent>
         </Popover> : null}
-        <span aria-hidden="true" className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" />
-        <div className="flex items-center gap-1 whitespace-nowrap">
-          <Button variant="quiet" size="sm" disabled={!canPrevious} onClick={onPrevious}><ChevronLeft width={13} height={13} /> Previous</Button>
-          <span className="px-1 text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span>
-          <Button variant="quiet" size="sm" disabled={!canNext} onClick={onNext}>Next <ChevronRight width={13} height={13} /></Button>
-        </div>
       </div>
     </div>
     {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${page}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} hiddenColumns={sampleColumns.length - gridColumns.length} onExpandColumns={onToggleAllColumns} /> : <DataState tone="absent" label="No rows match this selection" />}
+    {detail.rows.length ? <div className="mt-2 flex items-center justify-end gap-1 whitespace-nowrap">
+      <Button variant="quiet" size="sm" disabled={!canPrevious} onClick={onPrevious}><ChevronLeft width={13} height={13} /> Previous</Button>
+      <span className="px-1 text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span>
+      <Button variant="quiet" size="sm" disabled={!canNext} onClick={onNext}>Next <ChevronRight width={13} height={13} /></Button>
+    </div> : null}
   </section>;
 }
