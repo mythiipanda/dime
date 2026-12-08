@@ -229,7 +229,16 @@ export default function ArtifactTable<T extends (string | number | null | number
     if (/season|year/.test(key) || /season|year/.test(label)) return null;
     const range = rangeByColumn[emphasisCol];
     if (!range || range.min < 0 || range.max <= 0) return null;
-    return { lo: 0, hi: range.max, max: range.max };
+    let lo = 0;
+    if (range.min / range.max >= 0.5) {
+      const spread = range.max - range.min;
+      const step = 10 ** Math.floor(Math.log10(spread));
+      let floor = Math.floor(range.min / step) * step;
+      const fraction = (base: number) => (range.min - base) / (range.max - base);
+      if (fraction(floor) < 0.05) floor -= step;
+      if (floor >= 0 && fraction(floor) <= 0.5) lo = floor;
+    }
+    return { lo, hi: range.max, max: range.max };
   }, [columns, emphasisCol, rangeByColumn]);
 
   const precisionByColumn = useMemo(() => columns.map((column, i) => {
@@ -433,7 +442,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                             labelPosition="hidden"
                             className="w-full"
                             barClassName={leader ? undefined : "opacity-60"}
-                            ariaLabel={`${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
+                            ariaLabel={emphasisBarScale.lo > 0 ? `${c.label} ${barValue}, column range ${emphasisBarScale.lo} to ${emphasisBarScale.max}` : `${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
                           />
                         </span>
                         <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
