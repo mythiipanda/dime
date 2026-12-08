@@ -110,9 +110,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /2026-27/);
     assert.match(text, /team win%[\s\S]{0,16}78\.0/);
     assert.match(text, /ts%[\s\S]{0,24}62\.0/);
-    assert.match(text, /team win% pool-best/);
-    assert.doesNotMatch(text, /team win% 78\.0 pool-best/, "the case line never repeats a value already shown in the evidence columns");
-    assert.match(text, /RPG 10\.0 weakest · pool avg 8\.0/);
+    assert.match(text, /team win%\s*best in pool/);
+    assert.doesNotMatch(text, /team win% 78\.0 best in pool/, "the case line never repeats a value already shown in the evidence columns");
+    assert.match(text, /RPG 10\.0\s*weakest edge · pool avg 8\.0/);
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
     assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
