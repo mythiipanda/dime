@@ -40,11 +40,11 @@ export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise,
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} columns shown</span>{schemaDisclosure}</div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {sampleColumns.length} columns</span>{schemaDisclosure}</div>
+      <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={onToggleAllColumns}>{showAllColumns ? `Show ${PRIORITY_COLUMN_COUNT} priority columns` : `Show all ${sampleColumns.length} columns`}</Button> : null}
-          {sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={onToggleTechnical}>{showTechnical ? "Hide technical columns" : `Show ${sampleNoise.size} technical columns`}</Button> : null}
+          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={onToggleAllColumns}>{showAllColumns ? "Show priority columns" : "Show all columns"}</Button> : null}
+          {sampleNoise.size ? <Button variant="quiet" size="sm" aria-pressed={showTechnical} onClick={onToggleTechnical}>{showTechnical ? "Hide technical columns" : "Show technical columns"}</Button> : null}
         </div>
         <div className="flex items-center gap-2 whitespace-nowrap">
           <Button variant="quiet" size="sm" disabled={!canPrevious} onClick={onPrevious}><ChevronLeft width={13} height={13} /> Previous</Button>
