@@ -132,7 +132,11 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />
+          <span
+            key={tick.key}
+            className="absolute -inset-y-[4px] w-[2px] -translate-x-1/2"
+            style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }}
+          />
         ))}
         {inkWidth > 0 && inkWidth < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${inkWidth}%` }} aria-hidden="true" />
@@ -164,7 +168,7 @@ function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
             <tr key={tick.key}>
               <th scope="row" className="pr-4 pt-1 text-left font-semibold text-ink-2">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
+                  <span className="h-3 w-[2px] shrink-0" style={{ backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
                   {tick.name}
                 </span>
               </th>
@@ -533,21 +537,25 @@ export default function PlannerView() {
                 <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
               ))}
               {coveredSeasons.length > 0 && (
+                <div className="min-w-0 lg:col-start-2">
+                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
+                </div>
+              )}
+              {coveredSeasons.length > 0 && (
                 <div className="min-w-0 self-end lg:col-start-2">
                   <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
                     <PayrollThresholdLegend blocks={coveredSeasons} />
                     <div className="flex items-center gap-x-4 pb-0.5 text-meta text-ink-2">
                       <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
+                        <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
                         payroll
                       </span>
                       <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
+                        <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
                         over the cap
                       </span>
                     </div>
                   </div>
-                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="mt-1.5 min-w-0 [&>span]:text-ink-2" />
                 </div>
               )}
               {beyondCoverageSeasons.length > 0 && <BeyondCoverageContinuation blocks={beyondCoverageSeasons} />}
