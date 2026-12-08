@@ -320,9 +320,7 @@ export function DraftBoardPanel({
               <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 hover:underline">View comparison</a>
               <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
             </span>
-          ) : (
-            <span className="text-meta text-ink-3">Select 2-4 prospects to compare</span>
-          )}
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
@@ -404,6 +402,7 @@ export function DraftBoardPanel({
         </table>
       </div>
 
+      {selectedRows.length > 0 && (
       <section id="prospect-comparison" aria-labelledby="prospect-comparison-heading" className="scroll-mt-2 border-t border-line pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -427,6 +426,7 @@ export function DraftBoardPanel({
         ) : null}
         {compare?.provenance && selectedRows.length >= 2 && !compareError ? <SourceLine table={compare.provenance.table} asOf={compare.provenance.as_of} /> : null}
       </section>
+      )}
     </div>
   );
 }
