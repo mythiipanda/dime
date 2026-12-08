@@ -22,6 +22,7 @@ import {
     ZERO_EVIDENCE_DATA_ASK_FLAG,
 } from "./verify-answer.js";
 import { validateRewrittenSubmissionArtifacts, type AnswerSubmission } from "./submit-tool.js";
+import { fatalAuditGapKeys } from "./pi-terminal.js";
 import { mergeCapSheetFastPathArtifacts, type CapSheetFacts } from "./fastpath.js";
 import type { SourceRecord } from "./python-tools.js";
 import type { AnalystContext, AnalystEvent } from "./pi-execution.js";
@@ -56,6 +57,7 @@ export type SubmissionPreAuditParams = {
     connectedResultCount: () => number;
     startedAt: number;
     setLastRejected: (submission: AnswerSubmission) => void;
+    markFatalRejected?: (submission: AnswerSubmission) => void;
     fastPathFacts?: () => CapSheetFacts | undefined;
 };
 
@@ -71,19 +73,6 @@ function unsupportedRepairFlag(flag: string): string {
     return flag
         .replace("verify with sql_exec and correct or drop this figure", "verify with sql_exec and correct this figure; delete it only when the ask does not need it")
         .replace("recompute it in sql_exec or delete it from the text", "recompute it in sql_exec and replace the figure; delete it only when the ask does not need it");
-}
-
-const FATAL_AUDIT_GAP_KEYS = new Set([
-    "unsupported_claims",
-    "unevidenced_asks",
-    "season_misalignments",
-    "surrender_with_evidence",
-    "no_evidence_on_data_ask",
-    "limitation_challenges",
-]);
-
-function fatalAuditGapKeys(gaps: Record<string, unknown> | undefined): string[] {
-    return Object.keys(gaps ?? {}).filter(key => FATAL_AUDIT_GAP_KEYS.has(key)).sort();
 }
 
 function mirrorArtifactsIntoSubmission(params: SubmissionPreAuditParams, submission: AnswerSubmission, audit: NumericAudit): NumericAudit {
@@ -340,6 +329,8 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             appendAuditGapDisclosure(submission, gaps, "audit-rejected draft preserved with disclosed gaps");
             params.setLastRejected(submission);
         }
+        else
+            params.markFatalRejected?.(submission);
         params.emit({ type: "tool_call", name: "submit_answer_audit" });
         params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(gaps) });
         const postCapNote = fatalCorrectnessGap

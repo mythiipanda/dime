@@ -313,6 +313,7 @@ function answerPayload(event: Extract<AnalystEvent, { type: "answer" }>) {
         text_sha256: createHash("sha256").update(event.text).digest("hex"),
         text_chars: event.text.length,
         ...(event.reasoning ? { reasoning_chars: event.reasoning.length } : {}),
+        ...(event.path ? { answer_path: event.path } : {}),
         ...(event.submission ? {
             blocks: event.submission.blocks.length,
             artifacts: event.submission.artifacts?.length ?? 0,
@@ -389,6 +390,9 @@ export class RunTraceRecorder {
     private guardDecisionCount = 0;
     private cacheHitCount = 0;
     private observedEvents = new WeakSet<object>();
+    private terminalOutcome: "answer" | "failure" | "client_abort" | undefined;
+    private terminalEventCount = 0;
+    private duplicateTerminalEventCount = 0;
     private ended = false;
 
     constructor(readonly journal: RunJournal, readonly runId: string, readonly baseContext: TraceContextSizes = {}, initialSourceRefs: string[] = []) {
@@ -436,6 +440,13 @@ export class RunTraceRecorder {
         const now = Date.now();
         const name = nameFor(event);
         const transition = transitionFor(event);
+        if (event.type === "answer" || event.type === "failure" || event.type === "client_abort") {
+            this.terminalEventCount += 1;
+            if (this.terminalOutcome)
+                this.duplicateTerminalEventCount += 1;
+            else
+                this.terminalOutcome = event.type === "answer" ? "answer" : event.type === "failure" ? "failure" : "client_abort";
+        }
         if (event.type === "tool_call" && name === "provider_retry")
             this.retryCount += 1;
         if (event.type === "tool_result" && name === "provider_retry" && event.status === "fail")
@@ -488,6 +499,8 @@ export class RunTraceRecorder {
         context.provider_retry_failures = this.retryFailureCount;
         context.guard_decisions = this.guardDecisionCount;
         context.cache_hits = this.cacheHitCount;
+        context.terminal_events = this.terminalEventCount;
+        context.duplicate_terminal_events = this.duplicateTerminalEventCount;
         this.write({
             event: event.type === "trace" ? event.trace : event.type,
             transition,
@@ -503,12 +516,18 @@ export class RunTraceRecorder {
     }
 
     private updateState(event: AnalystEvent, name: string | undefined) {
+        if (this.lifecycleState === "completed" || this.lifecycleState === "failed" || this.lifecycleState === "aborted")
+            return;
         if (event.type === "failure") {
             this.lifecycleState = "failed";
             return;
         }
         if (event.type === "answer") {
             this.lifecycleState = "completed";
+            return;
+        }
+        if (event.type === "client_abort") {
+            this.lifecycleState = "aborted";
             return;
         }
         if (event.type === "closed")
@@ -560,7 +579,9 @@ export class RunTraceRecorder {
                 provider_retries: this.retryCount,
                 provider_retry_failures: this.retryFailureCount,
                 guard_decisions: this.guardDecisionCount,
-                cache_hits: this.cacheHitCount
+                cache_hits: this.cacheHitCount,
+                terminal_events: this.terminalEventCount,
+                duplicate_terminal_events: this.duplicateTerminalEventCount
             }),
             source_refs: [...this.sourceRefs],
             ...(input.name ? { name: input.name } : {}),

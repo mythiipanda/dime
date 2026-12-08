@@ -6,6 +6,7 @@ import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { validationDetails, validationDetail } from "./http-validation.js";
+import { writeChatEventStream } from "./http-terminal.js";
 import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
@@ -931,30 +932,14 @@ export function createProductServer(options: {
         const resetHeartbeat = () => { clearTimeout(heartbeat); heartbeat = setTimeout(() => { res.write(encodeEvent({ type: "ping", data: { ok: true } })); resetHeartbeat(); }, 15000); };
         resetHeartbeat();
         res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
-        let abnormal = false;
         try {
-            try {
-                for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
-                    if (!detached) {
-                        res.write(encodeEvent(event));
-                        resetHeartbeat();
-                    }
-                }
-            }
-            catch (streamError) {
-                abnormal = true;
-                if (!res.destroyed && !res.writableEnded) {
-                    const message = streamError instanceof Error ? streamError.message.slice(0, 200) : "stream failed";
-                    res.write(encodeEvent({ type: "failure", data: { kind: "stream_error", message } }));
-                }
-            }
-            if (!res.destroyed && !res.writableEnded && controller.signal.aborted) {
-                abnormal = true;
-                res.write(encodeEvent({ type: "failure", data: { kind: "timeout", message: "The run timed out before finishing." } }));
-            }
-            if (abnormal && !res.destroyed && !res.writableEnded) {
-                res.write(encodeEvent({ type: "graph_end", data: {} }));
-            }
+            await writeChatEventStream({
+                res,
+                events: analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs }),
+                detached: () => detached,
+                resetHeartbeat,
+                aborted: () => controller.signal.aborted,
+            });
         }
         finally {
             clearTimeout(timer);
