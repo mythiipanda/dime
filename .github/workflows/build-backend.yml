@@ -134,8 +134,94 @@ jobs:
       - name: Build the frontend production bundle
         run: npm run build
         working-directory: frontend
-  browser-smoke:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true')
+  browser-replay:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.frontend == 'true')
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DIME_BROWSER_WORKERS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - uses: oven-sh/setup-bun@v2
+      - name: Cache bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock', '**/bun.lockb') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+        working-directory: frontend
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+      - name: Install the Chromium headless browser runtime
+        run: npx playwright install --with-deps --only-shell chromium
+        working-directory: frontend
+      - name: Run provider-free replay browser proof
+        run: npm run test:browser:replay
+        working-directory: frontend
+      - name: Upload replay browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-replay-proof-${{ github.sha }}
+          path: frontend/e2e/artifacts/replay
+          if-no-files-found: ignore
+          retention-days: 7
+  browser-integration:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.analyst == 'true'))
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DIME_BROWSER_WORKERS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            backend/requirements.txt
+            backend/requirements-test.txt
+      - name: Install backend, analyst, and frontend dependencies
+        run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & (cd frontend && bun install --frozen-lockfile) & wait
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+      - name: Install the Chromium headless browser runtime
+        run: npx playwright install --with-deps --only-shell chromium
+        working-directory: frontend
+      - name: Run backend-integration browser proof
+        run: npm run test:browser:integration
+        working-directory: frontend
+      - name: Upload integration browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-integration-proof-${{ github.sha }}
+          path: frontend/e2e/artifacts/integration
+          if-no-files-found: ignore
+          retention-days: 7
+  browser-regression:
+    if: github.event_name == 'schedule'
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -157,28 +243,28 @@ jobs:
             backend/requirements.txt
             backend/requirements-test.txt
       - uses: ./.github/actions/fetch-warehouse
-        if: github.event_name == 'schedule'
         with:
           hf_token: ${{ secrets.HF_TOKEN }}
       - name: Install backend, analyst, and frontend dependencies
         run: uv pip install --system -r backend/requirements.txt -q & (cd backend/analyst && bun install --frozen-lockfile) & (cd frontend && bun install --frozen-lockfile) & wait
-      - name: Install the Chromium browser runtime
-        run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+      - name: Install the Chromium headless browser runtime
+        run: npx playwright install --with-deps --only-shell chromium
         working-directory: frontend
-      - name: Run provider-free browser smoke
-        if: github.event_name != 'schedule'
-        run: npm run test:browser:smoke
-        working-directory: frontend
-      - name: Run provider-free browser regression
-        if: github.event_name == 'schedule'
+      - name: Run warehouse-backed browser regression
         run: npm run test:browser:regression
         working-directory: frontend
-      - name: Upload browser evidence
+      - name: Upload regression browser evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-proof-${{ github.sha }}
-          path: frontend/e2e/artifacts
+          name: browser-regression-proof-${{ github.sha }}
+          path: frontend/e2e/artifacts/regression
           if-no-files-found: ignore
           retention-days: 7
   analyst:
@@ -267,8 +353,8 @@ jobs:
             exit 1
           fi
   build:
-    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') && (needs.container-smoke.result == 'success' || needs.container-smoke.result == 'skipped') }}
-    needs: [changes, test, analyst, container-smoke]
+    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') && (needs.container-smoke.result == 'success' || needs.container-smoke.result == 'skipped') && (needs.browser-replay.result == 'success' || needs.browser-replay.result == 'skipped') && (needs.browser-integration.result == 'success' || needs.browser-integration.result == 'skipped') && (needs.browser-regression.result == 'success' || needs.browser-regression.result == 'skipped') }}
+    needs: [changes, test, analyst, container-smoke, browser-replay, browser-integration, browser-regression]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

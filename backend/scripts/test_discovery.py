@@ -7,9 +7,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[2]
-ANALYST = ROOT / "backend" / "analyst"
-FRONTEND = ROOT / "frontend"
 EXEMPTIONS = SCRIPT.with_name("test_discovery_exemptions.json")
+E2E_TIERS = {"replay", "integration", "regression", "live"}
 
 
 def string_literals(path, suffix):
@@ -53,10 +52,10 @@ def filesystem_tests(root, suffixes, skipped_dirs):
     return sorted(found)
 
 
-def load_exemptions():
-    if not EXEMPTIONS.exists():
+def load_exemptions(path=EXEMPTIONS):
+    if not path.exists():
         return {}
-    raw = json.loads(EXEMPTIONS.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("exemption ledger must be a JSON object")
     exemptions = raw.get("exemptions", {})
@@ -65,13 +64,90 @@ def load_exemptions():
     return exemptions
 
 
-def scan():
+def has_test_function(path):
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return False
+    return any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_") for node in ast.walk(tree))
+
+
+GENERIC_FIXTURE_TOKENS = {"fixture", "fixtures", "awards", "slice1", "slice2", "pre", "test", "sample", "json", "html"}
+
+
+def fixture_stem_used(stem, test_text):
+    if stem in test_text:
+        return True
+    parts = [part for part in stem.replace("-", "_").split("_") if part and part not in GENERIC_FIXTURE_TOKENS]
+    for size in range(1, min(3, len(parts)) + 1):
+        for index in range(0, len(parts) - size + 1):
+            token = "_".join(parts[index:index + size])
+            if len(token) >= 4 and token in test_text:
+                return True
+    return False
+
+
+def python_discovery_failures(root):
     failures = []
-    exemptions = load_exemptions()
-    verify_tests = string_literals(ANALYST / "verify.py", ".test.mjs")
-    analyst_patterns = test_patterns(ANALYST / "package.json")
-    wildcard_matches = matched_files(ANALYST, analyst_patterns)
-    root_tests = filesystem_tests(ANALYST, {".mjs"}, {"test", "node_modules", "dist"})
+    tests_root = root / "backend" / "tests"
+    if not tests_root.exists():
+        return ["backend/tests: python test root is missing"]
+    test_files = sorted(tests_root.glob("test_*.py"))
+    for path in sorted(tests_root.rglob("*.py")):
+        relative = path.relative_to(tests_root)
+        if "__pycache__" in relative.parts or path.name == "__init__.py":
+            continue
+        shallow_selected = len(relative.parts) == 1 and path.name.startswith("test_") and path.name.endswith(".py")
+        if shallow_selected:
+            continue
+        if path.name.startswith("test_") or path.name.endswith("_test.py") or has_test_function(path):
+            failures.append(f"backend/tests/{relative.as_posix()}: python test is outside the CI backend/tests/test_*.py shard glob")
+    test_text = "\n".join(path.read_text(encoding="utf-8", errors="ignore") for path in test_files)
+    fixtures_root = tests_root / "fixtures"
+    if fixtures_root.exists():
+        for path in sorted(fixtures_root.rglob("*")):
+            if path.is_file() and not fixture_stem_used(path.stem, test_text):
+                failures.append(f"backend/tests/{path.relative_to(tests_root).as_posix()}: fixture is not referenced by any discovered python test")
+    return failures
+
+
+def e2e_discovery_failures(root):
+    failures = []
+    tests_root = root / "frontend" / "e2e" / "tests"
+    if not tests_root.exists():
+        return ["frontend/e2e/tests: browser spec root is missing"]
+    names = {}
+    for path in sorted(tests_root.rglob("*.spec.ts")):
+        relative = path.relative_to(tests_root)
+        owner = relative.parts[0] if len(relative.parts) > 1 and relative.parts[0] in E2E_TIERS else None
+        if owner is None:
+            failures.append(f"frontend/e2e/tests/{relative.as_posix()}: browser spec is unreachable because no tier owns it")
+            continue
+        names.setdefault(path.name, set()).add(owner)
+    for name, owners in sorted(names.items()):
+        if len(owners) != 1:
+            failures.append(f"frontend/e2e/tests: {name} has multiple tier owners: {', '.join(sorted(owners))}")
+    for path in sorted(tests_root.rglob("*")):
+        if not path.is_file() or path.suffix == ".ts":
+            continue
+        relative = path.relative_to(tests_root)
+        snapshot_parent = path.parent.name.endswith(".spec.ts-snapshots")
+        owning_spec = path.parent.parent / path.parent.name[: -len("-snapshots")] if snapshot_parent else None
+        if not snapshot_parent or owning_spec is None or not owning_spec.exists() or path.suffix != ".png":
+            failures.append(f"frontend/e2e/tests/{relative.as_posix()}: browser fixture is not owned by a tiered spec snapshot oracle")
+    return failures
+
+
+def scan(root=ROOT):
+    root = Path(root)
+    analyst = root / "backend" / "analyst"
+    frontend = root / "frontend"
+    failures = []
+    exemptions = load_exemptions(root / "backend" / "scripts" / "test_discovery_exemptions.json")
+    verify_tests = string_literals(analyst / "verify.py", ".test.mjs")
+    analyst_patterns = test_patterns(analyst / "package.json")
+    wildcard_matches = matched_files(analyst, analyst_patterns)
+    root_tests = filesystem_tests(analyst, {".mjs"}, {"test", "node_modules", "dist"})
     root_tests = [name for name in root_tests if "/" not in name and name.endswith(".test.mjs")]
     for name in root_tests:
         if name in verify_tests or name in wildcard_matches:
@@ -79,7 +155,7 @@ def scan():
         reason = exemptions.get(f"backend/analyst/{name}")
         if not isinstance(reason, str) or len(reason.strip()) < 20:
             failures.append(f"backend/analyst/{name}: unreachable from npm test and lacking a substantive exemption")
-    nested_tests = filesystem_tests(ANALYST / "test", {".mjs"}, set())
+    nested_tests = filesystem_tests(analyst / "test", {".mjs"}, set())
     for name in nested_tests:
         relative = f"test/{name}"
         if relative not in wildcard_matches:
@@ -87,9 +163,9 @@ def scan():
             reason = exemptions.get(ledger_name)
             if not isinstance(reason, str) or len(reason.strip()) < 20:
                 failures.append(f"{ledger_name}: unmatched by backend/analyst package test glob")
-    frontend_patterns = test_patterns(FRONTEND / "package.json")
-    frontend_matches = matched_files(FRONTEND, frontend_patterns)
-    frontend_tests = filesystem_tests(FRONTEND, {".ts", ".tsx"}, {"node_modules", ".next", "e2e"})
+    frontend_patterns = test_patterns(frontend / "package.json")
+    frontend_matches = matched_files(frontend, frontend_patterns)
+    frontend_tests = filesystem_tests(frontend, {".ts", ".tsx"}, {"node_modules", ".next", "e2e"})
     frontend_tests = [name for name in frontend_tests if name.endswith((".test.ts", ".test.tsx"))]
     for name in frontend_tests:
         if name in frontend_matches:
@@ -98,6 +174,8 @@ def scan():
         reason = exemptions.get(ledger_name)
         if not isinstance(reason, str) or len(reason.strip()) < 20:
             failures.append(f"{ledger_name}: unmatched by frontend package test glob")
+    failures.extend(python_discovery_failures(root))
+    failures.extend(e2e_discovery_failures(root))
     existing = {f"backend/analyst/{name}" for name in root_tests}
     existing.update(f"backend/analyst/test/{name}" for name in nested_tests)
     existing.update(f"frontend/{name}" for name in frontend_tests)
@@ -140,7 +218,7 @@ def main(argv):
     if failures:
         print(f"FAIL  {len(failures)} test-discovery violation(s)")
         return 1
-    print("PASS  every discoverable unit test is reached or explicitly exempted")
+    print("PASS  every discoverable unit, python, and browser test is reached or explicitly owned")
     return 0
 
 

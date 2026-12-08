@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,7 +32,7 @@ function pipeLogs(child, file) {
 }
 
 async function terminate(child) {
-  if (!child) return;
+  if (!child || child.exitCode !== null) return;
   if (process.platform === "win32") {
     if (child.exitCode === null) await new Promise(resolve => execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], () => resolve()));
     return;
@@ -49,9 +50,17 @@ async function terminate(child) {
   signalGroup("SIGKILL");
 }
 
+async function assertPortFree(name, port) {
+  await new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", error => reject(new Error(`${name} port ${port} is already in use: ${error.message}`)));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve()));
+  });
+}
+
 async function waitHttp(name, url, child, timeoutMs) {
   const started = Date.now();
-  let exited = false;
+  let exited = child ? child.exitCode !== null : false;
   child?.once("exit", () => { exited = true; });
   while (Date.now() - started < timeoutMs) {
     if (exited) throw new Error(`${name} exited before becoming healthy`);
@@ -67,12 +76,13 @@ async function waitHttp(name, url, child, timeoutMs) {
 async function main() {
   const frontendPort = Number(process.env.DIME_REPLAY_FRONTEND_PORT ?? 3109);
   const frontendUrl = `http://127.0.0.1:${frontendPort}`;
-  const artifactRoot = path.join(frontendRoot, "e2e", "artifacts", "replay-ci");
+  const artifactRoot = path.join(frontendRoot, "e2e", "artifacts", "replay");
   await rm(artifactRoot, { recursive: true, force: true });
   await mkdir(artifactRoot, { recursive: true });
   let frontend;
   let exitCode = 1;
   try {
+    await assertPortFree("frontend", frontendPort);
     const devCommand = wrapCmd(npmCommand, ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", String(frontendPort)]);
     frontend = spawn(devCommand.command, devCommand.args, {
       cwd: frontendRoot,
@@ -81,13 +91,12 @@ async function main() {
     });
     pipeLogs(frontend, path.join(artifactRoot, "frontend.log"));
     await waitHttp("frontend", frontendUrl, frontend, 90_000);
-    await run(npxCommand, ["playwright", "test", "e2e/tests/smoke/chat-generative.spec.ts", "e2e/tests/smoke/chat-accessibility.spec.ts"], {
+    await run(npxCommand, ["playwright", "test", "e2e/tests/replay", ...process.argv.slice(2).filter(arg => arg.startsWith("--"))], {
       cwd: frontendRoot,
       env: {
         ...process.env,
         DIME_BROWSER_BACKEND_URL: "http://127.0.0.1:9",
         DIME_BROWSER_FRONTEND_URL: frontendUrl,
-        DIME_BROWSER_SKIP_SCREENSHOTS: "1",
         DIME_BROWSER_EVIDENCE_DIR: path.join(artifactRoot, "evidence"),
         DIME_BROWSER_TEST_OUTPUT: path.join(artifactRoot, "test-results"),
         DIME_BROWSER_RESULTS_JSON: path.join(artifactRoot, "results.json"),

@@ -7,9 +7,10 @@ export const frontendUrl = process.env.DIME_BROWSER_FRONTEND_URL ?? "http://loca
 
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: [async ({ page }, use) => {
+    await installExternalMediaStub(page);
     const errors: string[] = [];
     page.on("console", message => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() === "error") errors.push(`${message.text()} @ ${message.location().url}`);
     });
     page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
     await use(errors);
@@ -25,6 +26,16 @@ export async function installTheme(page: Page, theme: ThemeName): Promise<void> 
   await page.addInitScript(value => {
     window.localStorage.setItem("bui-theme", value);
   }, theme);
+}
+
+async function installExternalMediaStub(page: Page): Promise<void> {
+  await page.route("https://cdn.nba.com/headshots/**", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"),
+    });
+  });
 }
 
 export async function installBackendStub(page: Page): Promise<void> {
@@ -63,6 +74,10 @@ export async function evidenceShot(page: Page, testInfo: TestInfo, name: string,
 export async function settle(page: Page, ms = 250): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.waitForTimeout(ms);
+}
+
+export function screenshotsEnabled(): boolean {
+  return process.env.DIME_BROWSER_SKIP_SCREENSHOTS !== "1";
 }
 
 export function artifactByTitle(page: Page, title: string) {

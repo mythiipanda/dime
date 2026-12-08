@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +34,7 @@ function argsFor(argv) {
     else if (arg.startsWith("--")) passthrough.push(arg);
     else positional.push(arg);
   }
-  return { tier: positional[0] ?? "smoke", flags, passthrough };
+  return { tier: positional[0] ?? "integration", flags, passthrough };
 }
 
 function wrapCmd(command, args) {
@@ -64,16 +65,33 @@ async function terminate(child) {
     await new Promise(resolve => execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], () => resolve()));
     return;
   }
-  child.kill("SIGTERM");
+  const signalGroup = signal => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      try {
+        child.kill(signal);
+      } catch {}
+    }
+  };
+  signalGroup("SIGTERM");
   await new Promise(resolve => {
-    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 4000);
+    const timer = setTimeout(() => { signalGroup("SIGKILL"); resolve(); }, 4000);
     child.once("exit", () => { clearTimeout(timer); resolve(); });
+  });
+}
+
+async function assertPortFree(name, port) {
+  await new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", error => reject(new Error(`${name} port ${port} is already in use: ${error.message}`)));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve()));
   });
 }
 
 async function waitHttp(name, url, child, timeoutMs) {
   const started = Date.now();
-  let exited = false;
+  let exited = child ? child.exitCode !== null : false;
   child?.once("exit", () => { exited = true; });
   while (Date.now() - started < timeoutMs) {
     if (exited) throw new Error(`${name} exited before becoming healthy`);
@@ -87,10 +105,10 @@ async function waitHttp(name, url, child, timeoutMs) {
 }
 
 function testPaths(tier) {
-  if (tier === "smoke") return ["e2e/tests/smoke"];
-  if (tier === "regression") return ["e2e/tests/smoke", "e2e/tests/regression"];
-  if (tier === "live") return ["e2e/tests/smoke", "e2e/tests/regression", "e2e/tests/live"];
-  throw new Error(`unknown tier ${tier}; expected smoke, regression, or live`);
+  if (tier === "integration" || tier === "smoke") return ["e2e/tests/integration"];
+  if (tier === "regression") return ["e2e/tests/replay", "e2e/tests/integration", "e2e/tests/regression"];
+  if (tier === "live") return ["e2e/tests/replay", "e2e/tests/integration", "e2e/tests/regression", "e2e/tests/live"];
+  throw new Error(`unknown tier ${tier}; expected integration, regression, or live`);
 }
 
 async function main() {
@@ -106,7 +124,7 @@ async function main() {
   await mkdir(runtimeRoot, { recursive: true });
 
   let warehouse = process.env.DIME_WAREHOUSE ? path.resolve(process.env.DIME_WAREHOUSE) : path.join(backendRoot, "data", "warehouse.duckdb");
-  if (!process.env.DIME_WAREHOUSE && tier === "smoke") {
+  if (!process.env.DIME_WAREHOUSE && (tier === "integration" || tier === "smoke")) {
     warehouse = path.join(runtimeRoot, "warehouse.duckdb");
     await run(process.env.DIME_PI_PYTHON ?? "python", [path.join(analystRoot, "python_fixture.py")], {
       cwd: analystRoot,
@@ -129,6 +147,7 @@ async function main() {
     DIME_CONVERSATION_STORE: path.join(runtimeRoot, "conversations.sqlite3"),
     DIME_PI_SOURCES_DIR: path.join(runtimeRoot, "pi-sources"),
     DIME_PI_PRIVATE_DIR: path.join(runtimeRoot, "pi-private"),
+    CORS_ALLOWED_ORIGINS: process.env.CORS_ALLOWED_ORIGINS ?? frontendUrl,
   };
 
   let backend;
@@ -136,12 +155,15 @@ async function main() {
   let exitCode = 1;
   try {
     if (!flags.attach) {
+      await assertPortFree("backend", backendPort);
+      await assertPortFree("frontend", frontendPort);
       await run(npmCommand, ["run", "build"], { cwd: analystRoot });
       const manifestPath = path.join(runtimeRoot, "expected_asset_manifest.json");
       await run(process.execPath, [path.join("analyst", "dist", "host.js"), "manifest", manifestPath], { cwd: backendRoot, env: backendEnv });
       backend = spawn(process.execPath, [path.join("analyst", "dist", "host.js")], {
         cwd: backendRoot,
         env: { ...backendEnv, DIME_EXPECTED_ASSET_MANIFEST: manifestPath },
+        detached: process.platform !== "win32",
       });
       pipeLogs(backend, path.join(artifactRoot, "backend.log"));
       await waitHttp("backend", `${backendUrl}/api/health`, backend, 90_000);
@@ -150,6 +172,7 @@ async function main() {
       frontend = spawn(devCommand.command, devCommand.args, {
         cwd: frontendRoot,
         env: { ...process.env, NEXT_PUBLIC_BACKEND_URL: backendUrl },
+        detached: process.platform !== "win32",
       });
       pipeLogs(frontend, path.join(artifactRoot, "frontend.log"));
       await waitHttp("frontend", frontendUrl, frontend, 90_000);
