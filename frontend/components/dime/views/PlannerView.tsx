@@ -106,12 +106,11 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .sort((a, b) => a.value - b.value);
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="mb-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta leading-snug md:justify-end">
+      <span className="mb-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ui leading-snug md:justify-end">
         {ticks.map((tick) => (
-          <span key={tick.key} className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="inline-block h-[9px] w-[2px] self-center bg-ink-2" aria-hidden="true" />
-            <span className="text-ink-2">{tick.name}{" "}</span>
-            <span className="font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
+          <span key={tick.key} className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="font-semibold text-ink-2">{tick.name}{" "}</span>
+            <span className="font-bold tabular-nums text-ink">{formatMoney(tick.value)}</span>
           </span>
         ))}
       </span>
@@ -128,7 +127,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
             className="absolute inset-y-0 left-0"
             style={{
               width: `${underCapWidth}%`,
-              backgroundColor: `color-mix(in srgb, var(--ink-2) 40%, transparent)`,
+              backgroundColor: `color-mix(in srgb, var(--ink) 70%, transparent)`,
             }}
           />
         )}
@@ -143,7 +142,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           />
         )}
         {ticks.map((tick) => (
-          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-2/70" style={{ left: `${pos(tick.value)}%` }} />
+          <span key={tick.key} className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 bg-ink-2" style={{ left: `${pos(tick.value)}%` }} />
         ))}
         {inkWidth > 0 && (
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
