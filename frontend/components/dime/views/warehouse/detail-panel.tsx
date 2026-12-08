@@ -24,9 +24,10 @@ function ProvenanceItem({ label, value }: { label: string; value: string }) {
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
   const source = detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
+  const dataThrough = detail.freshness.data_through || detail.coverage.data_through;
   return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-1">
-    <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} />
-    <ProvenanceItem label="Data through" value={detail.freshness.data_through || "Not recorded"} />
+    {detail.freshness.last_fetch ? <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} /> : null}
+    {dataThrough ? <ProvenanceItem label="Data through" value={dataThrough} /> : null}
     <ProvenanceItem label="Coverage" value={coverageText(detail)} />
     <ProvenanceItem label="Source" value={source} />
   </dl>;
