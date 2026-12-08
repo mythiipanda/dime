@@ -679,51 +679,47 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {data && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
           {data.edge && (
-            <section className="mt-4">
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h2 className="font-head text-body font-bold text-ink">Edge</h2>
-                {edgeTeams ? (
-                  <span className="flex items-baseline gap-2 tabular-nums">
-                    {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} className="self-center" />}
-                    <span className="text-meta font-bold text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</span>
-                    <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</span>
-                  </span>
-                ) : null}
-              {data.provenance ? (
-                <QuietDetails className="text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
-                  <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
-                    {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
-                    {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
-                      <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
-                      <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
-                    </div>)}
-                  </dl>
-                </QuietDetails>
-              ) : null}
-              </div>
+            <section className="mt-4 border-y border-line py-2.5">
               {edgeTeams ? (
-                <div className="mt-3 border-y border-line py-3">
-                  <div className="grid gap-2">
-                    <div className="min-w-0">
-                      <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
-                      <DataBarScale
-                        domain={edgeDomain}
-                        signed
-                        unit="per 100"
-                        format={(value) => value === 0 ? "0 · league avg" : `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
-                        className="w-full"
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-                      <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
-                      {edgeTeams.thin.length > 0 ? (
-                        <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
-                      ) : null}
-                    </div>
+                <div className="grid gap-2">
+                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                    <span className="flex items-baseline gap-2 tabular-nums">
+                      {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? null : <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} className="self-center" />}
+                      <span className="text-meta font-bold text-ink-3">{Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}</span>
+                      <span className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</span>
+                    </span>
+                    <EdgeTeamContext a={edgeTeams.a} b={edgeTeams.b} />
+                    {edgeTeams.thin.length > 0 ? (
+                      <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
+                    ) : null}
+                    {data.provenance ? (
+                      <QuietDetails className="ml-auto text-meta font-bold text-ink-2 underline decoration-line-strong underline-offset-4" label={<>Inspect exact sources</>}>
+                        <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                          {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
+                          {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
+                            <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
+                            <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
+                          </div>)}
+                        </dl>
+                      </QuietDetails>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0">
+                    <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
+                    <DataBarScale
+                      domain={edgeDomain}
+                      signed
+                      unit="per 100"
+                      format={(value) => value === 0 ? "0 · league avg" : `${value > 0 ? "+" : ""}${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}`}
+                      className="w-full"
+                    />
                   </div>
                 </div>
               ) : (
-                <p className="mt-4 max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
+                <div>
+                  <h2 className="font-head text-body font-bold text-ink">Edge</h2>
+                  <p className="mt-2 max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
+                </div>
               )}
             </section>
           )}
