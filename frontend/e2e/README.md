@@ -30,3 +30,7 @@ Screenshot comparisons are platform-specific. Linux CI either uses checked-in
 Linux baselines or sets `DIME_BROWSER_SKIP_SCREENSHOTS=1`; it must never create
 missing snapshots during a CI run. Evidence screenshots and Playwright failure
 artifacts are still written under `e2e/artifacts/<tier>`.
+
+A lane that intentionally changes a replay-covered surface must regenerate its
+goldens in the same PR (`npm run test:browser:replay -- --update-snapshots`),
+review the pixel diff, and bless only intended deltas.
