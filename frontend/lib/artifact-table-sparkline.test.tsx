@@ -127,7 +127,7 @@ test("table provenance owns a full footer row below the record count", () => {
     dom.window.close();
 });
 
-test("table width follows content and metric columns stay tight", () => {
+test("table fills its card width and metric columns keep their minimums", () => {
     const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring leaders" columns={[
         { key: "rank", label: "Rank", numeric: true },
         { key: "player", label: "Player" },
@@ -136,8 +136,8 @@ test("table width follows content and metric columns stay tight", () => {
         { key: "gp", label: "GP", numeric: true },
     ]} rows={[[1, "Player One", "Boston Celtics", 31.4, 20]]} />));
     const table = dom.window.document.querySelector("table")!;
-    assert.equal(table.classList.contains("w-auto"), true);
-    assert.equal(table.classList.contains("min-w-full"), false);
+    assert.equal(table.classList.contains("w-full"), true);
+    assert.equal(table.classList.contains("w-auto"), false);
     const cells = [...dom.window.document.querySelectorAll("tbody td")] as unknown as HTMLElement[];
     assert.equal(cells[3].style.minWidth, "44px");
     assert.equal(cells[1].style.minWidth, "64px");
