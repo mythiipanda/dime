@@ -195,10 +195,15 @@ function canonicalZoneSort(zones: Zone[]): Zone[] {
   });
 }
 
-const PLAYER_SLOT_COLORS = ["var(--accent)", "var(--ink)", "var(--orange)", "var(--ink-3)"];
+const PLAYER_SLOT_COLORS = ["var(--accent)", "var(--orange)", "var(--ink)", "var(--ink-3)"];
+const PLAYER_SLOT_BAR_CLASSES: (string | undefined)[] = [undefined, "bg-orange", undefined, "bg-ink-3"];
 
 function playerSlotColor(index: number) {
   return PLAYER_SLOT_COLORS[index % PLAYER_SLOT_COLORS.length];
+}
+
+function playerBarClassName(index: number) {
+  return PLAYER_SLOT_BAR_CLASSES[index % PLAYER_SLOT_BAR_CLASSES.length];
 }
 
 function PlayerSlotDot({ index, className }: { index: number; className?: string }) {
@@ -254,6 +259,7 @@ function PairedMetricBars({
               anchor="left"
               tone={playerBarTone(index)}
               team={entry.team}
+              barClassName={playerBarClassName(index)}
               trackClassName="h-1.5"
               className="w-full min-w-0"
               labelPosition="hidden"
@@ -607,7 +613,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
   return (
     <div className="workspace-page">
-      <div className="ds-page-header mb-3">
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ds-page-title font-head">{matchupTitle}</h1>
                   </div>
@@ -627,7 +633,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       </div>
 
       {!data && (
-        <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2.5">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               {pick.name}
@@ -641,7 +647,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       )}
 
       {picks.length < 2 && (
-        <div className="border-y border-line py-7">
+        <div className="border-y border-line py-5">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
             <span className="text-meta text-ink-3">2025-26 season</span>
@@ -651,7 +657,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{featuredExample.label}</h2>
                 <Button size="sm" variant="secondary" loading={starterLoading === featuredExample.key} onClick={() => void loadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
               </div>
-              <div className="mt-5 grid gap-4 border-y border-line py-5 sm:grid-cols-2">
+              <div className="mt-4 grid gap-4 border-y border-line py-4 sm:grid-cols-2">
                 {featuredExample.players.map(examplePlayer => {
                   const player = previewPlayersById.get(examplePlayer.id);
                   const team = player?.season_line.row?.team ?? examplePlayer.team;
@@ -669,12 +675,12 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 })}
               </div>
               {!previewReady ? (
-                <div className="mt-5 space-y-3" role="status" aria-label="Loading comparison preview">
+                <div className="mt-4 space-y-3" role="status" aria-label="Loading comparison preview">
                   {PREVIEW_METRIC_KEYS.map(key => <Skeleton key={key} className="h-5 w-full" />)}
                 </div>
               ) : (
                 <>
-                  <div className="mt-5 min-w-0 text-meta">
+                  <div className="mt-4 min-w-0 text-meta">
                     <MetricCompareRows
                       metricDefs={previewMetrics}
                       playerNames={featuredExample.players.map(player => player.name)}
@@ -705,7 +711,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 </>
               )}
           </div>
-          <div className="mt-5 grid gap-3 border-t border-line pt-5 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
             {EXAMPLES.filter(example => example.key !== featuredExample.key).map(example => (
               <button
                 key={example.key}
@@ -769,12 +775,12 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
 
       {data && (
         <div>
-          <div className="mb-3 max-w-full overflow-x-auto border-y border-line/70">
+          <div className="mb-2 max-w-full overflow-x-auto border-y border-line/70">
             <div className="flex min-w-max items-stretch divide-x divide-line/40">
               {players.map((player, index) => {
                 const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
                 return (
-                  <div key={player.player_id} className="group flex min-w-0 items-center gap-3.5 px-6 py-3">
+                  <div key={player.player_id} className="group flex min-w-0 items-center gap-3 px-5 py-2">
                     <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} className="h-11 w-14 rounded-md" />
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 truncate text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
@@ -802,7 +808,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </div>
 
           {showVerdict && (
-            <div className="mb-5 border-b border-line pb-4">
+            <div className="mb-4 border-b border-line pb-3">
               <h2 className="font-head text-body font-bold leading-tight tracking-[-0.015em] text-ink">
                 {verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}
               </h2>
