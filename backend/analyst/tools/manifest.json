@@ -9,7 +9,7 @@
     "web": "Public web search and page fetch tools for current external sources."
   },
   "warehouse_query_tool": "get_dataset",
-  "warehouse_fallback_tool": "get_boxscore",
+  "warehouse_fallback_tool": "sql_exec",
   "shared_params": {
     "season_type": "'regular-season' or 'playoffs'. Default: {d}.",
     "player": "Full player name, e.g. 'Jayson Tatum' (not a numeric id).",
@@ -868,11 +868,6 @@
       "network_source": "stats.nba.com"
     },
     {
-      "name": "get_boxscore",
-      "namespace": "matchup",
-      "network_source": "stats.nba.com"
-    },
-    {
       "name": "get_award_race",
       "namespace": "league"
     },
@@ -908,7 +903,7 @@
       "name": "get_recap",
       "namespace": "league",
       "network_source": "stats.nba.com",
-      "live_only_fallback": "get_boxscore"
+      "live_only_fallback": "sql_exec"
     },
     {
       "name": "get_scouting_report",
