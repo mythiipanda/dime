@@ -932,9 +932,15 @@ export function createProductServer(options: {
         resetHeartbeat();
         res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
         let abnormal = false;
+        let terminalOutcomeWritten = false;
+        let graphEndWritten = false;
         try {
             try {
                 for await (const event of analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs })) {
+                    if (event.type === "failure" || event.type === "final_answer")
+                        terminalOutcomeWritten = true;
+                    if (event.type === "graph_end")
+                        graphEndWritten = true;
                     if (!detached) {
                         res.write(encodeEvent(event));
                         resetHeartbeat();
@@ -943,16 +949,19 @@ export function createProductServer(options: {
             }
             catch (streamError) {
                 abnormal = true;
-                if (!res.destroyed && !res.writableEnded) {
+                if (!terminalOutcomeWritten && !res.destroyed && !res.writableEnded) {
+                    terminalOutcomeWritten = true;
                     const message = streamError instanceof Error ? streamError.message.slice(0, 200) : "stream failed";
                     res.write(encodeEvent({ type: "failure", data: { kind: "stream_error", message } }));
                 }
             }
-            if (!res.destroyed && !res.writableEnded && controller.signal.aborted) {
+            if (!terminalOutcomeWritten && !res.destroyed && !res.writableEnded && controller.signal.aborted) {
                 abnormal = true;
+                terminalOutcomeWritten = true;
                 res.write(encodeEvent({ type: "failure", data: { kind: "timeout", message: "The run timed out before finishing." } }));
             }
-            if (abnormal && !res.destroyed && !res.writableEnded) {
+            if (abnormal && !graphEndWritten && !res.destroyed && !res.writableEnded) {
+                graphEndWritten = true;
                 res.write(encodeEvent({ type: "graph_end", data: {} }));
             }
         }

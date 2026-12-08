@@ -190,6 +190,8 @@ async function prepareRunWorkspace(paths: ReturnType<typeof productPaths>, ident
 type RunState = {
     answer?: string;
     reasoning?: string;
+    answerPath?: string;
+    terminalOutcome?: "answer" | "failure" | "client_abort";
     failed: boolean;
     streamed: boolean;
     submission?: AnswerSubmission;
@@ -235,9 +237,13 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
             state.fresh.push(event.record);
             return undefined;
         case "answer":
+            if (state.terminalOutcome)
+                return undefined;
+            state.terminalOutcome = "answer";
             state.answer = event.text;
             state.submission = event.submission;
             state.reasoning = event.reasoning;
+            state.answerPath = event.path;
             return undefined;
         case "custom_data":
             return {
@@ -260,8 +266,15 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "status":
             return { type: "status", data: { text: event.text } };
         case "failure":
+            if (state.terminalOutcome)
+                return undefined;
+            state.terminalOutcome = "failure";
             state.failed = true;
             return { type: "failure", data: { kind: event.kind, message: event.message } };
+        case "client_abort":
+            if (!state.terminalOutcome)
+                state.terminalOutcome = "client_abort";
+            return undefined;
         case "usage":
             return { type: "usage", data: { input: event.input, output: event.output, messages: event.messages, generationMs: event.generationMs, inputChars: event.inputChars, outputChars: event.outputChars, estInputTokens: event.estInputTokens, estOutputTokens: event.estOutputTokens, usageSource: event.usageSource } };
         case "tool_call":
@@ -455,7 +468,9 @@ export function createAnalyst(options: AnalystOptions) {
                 answer_chars: state.answer?.length ?? 0,
                 fresh_sources: state.fresh.length,
                 source_refs: state.records.map(record => record.ref),
-                submission_sha256: state.submission ? traceInputHash(state.submission) : undefined
+                submission_sha256: state.submission ? traceInputHash(state.submission) : undefined,
+                terminal_outcome: state.terminalOutcome ?? "missing",
+                answer_path: state.answerPath
             });
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
@@ -480,12 +495,27 @@ export function createAnalyst(options: AnalystOptions) {
                             return null;
                         }
                     } } } : {}) }, signal), modelWaitHeartbeatMs(), (elapsed) => ({ type: "status" as const, text: `Waiting on the model — no response for ${Math.round(elapsed / 1000)}s yet, still working.` }))) {
-                    recorder.observe(event);
+                    const duplicateTerminal = (event.type === "answer" || event.type === "failure" || event.type === "client_abort") && state.terminalOutcome !== undefined;
+                    if (!duplicateTerminal)
+                        recorder.observe(event);
                     const mapped = mapExecutionEvent(event, state);
                     if (mapped)
                         yield mapped;
                 }
-                if (signal?.aborted) {
+                if (!state.terminalOutcome) {
+                    if (signal?.aborted) {
+                        state.terminalOutcome = "client_abort";
+                        recorder.observe({ type: "client_abort" });
+                    }
+                    else {
+                        state.terminalOutcome = "failure";
+                        state.failed = true;
+                        const terminalFailure = { type: "failure" as const, kind: "incomplete_run", message: "The run closed before producing a terminal answer or failure." };
+                        recorder.observe(terminalFailure);
+                        yield { type: "failure", data: { kind: terminalFailure.kind, message: terminalFailure.message } };
+                    }
+                }
+                if (signal?.aborted && state.terminalOutcome !== "answer" && state.terminalOutcome !== "failure") {
                     recorder.finish("aborted", outcomePayload());
                     if (state.records.length || state.answer || state.submission)
                         await persistCompletedRun(options, store, identity, turnText, run, state).catch(() => undefined);
