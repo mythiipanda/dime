@@ -264,7 +264,7 @@ function Headline({ text, playerIds }: { text: string; playerIds: Record<string,
     if (hit.at > 0) parts.push(rest.slice(0, hit.at));
     parts.push(<span key={key++} className="inline-flex items-center gap-1.5 align-baseline">
       <HeadshotImg id={playerIds[hit.name]} name={hit.name} boxClass="size-[1.15em]" fontSize="0.42em" />
-      <span>{hit.name}</span>
+      <span style={primaryEntityTextStyle}>{hit.name}</span>
     </span>);
     rest = rest.slice(hit.at + hit.name.length);
   }
@@ -280,10 +280,13 @@ function tradeSides(text: string): { outgoing: string[]; incoming: string[] } | 
   return outgoing.length && incoming.length ? { outgoing, incoming } : null;
 }
 
+const primaryEntityTextStyle = { letterSpacing: "0", wordSpacing: "0.22em" } as const;
+const actionWordTextStyle = { wordSpacing: "0.16em" } as const;
+
 function PlayerIdentity({ name, id }: { name: string; id?: number }) {
   return <span className="inline-flex items-center gap-2">
     <HeadshotImg id={id} name={name} boxClass="size-8" fontSize="10px" />
-    <span className="whitespace-nowrap font-head text-body font-bold tracking-tight text-ink">{name}</span>
+    <span className="whitespace-nowrap font-head text-body font-bold text-ink" style={primaryEntityTextStyle}>{name}</span>
   </span>;
 }
 
@@ -343,14 +346,13 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   const sides = stepKind === "trade" ? tradeSides(headline) : null;
   return <article className="rounded-xl border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <h3 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
-        <span aria-label={`Move ${moveNumber}`} className="flex size-6 shrink-0 items-center justify-center rounded-control bg-inset text-meta font-bold tabular-nums text-ink-2 shadow-hairline">{moveNumber}</span>
-        <span className="shrink-0 self-center text-meta font-semibold uppercase tracking-wide text-ink-3">{stepKind}</span>
+      <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
         {sides ? <>
           <PlayerSide names={sides.outgoing} playerIds={playerIds} />
           <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">for</span>
           <PlayerSide names={sides.incoming} playerIds={playerIds} />
         </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
+        <span className="ml-auto shrink-0 self-center text-meta font-semibold uppercase tracking-wide text-ink-3">Move {moveNumber} · {stepKind}</span>
       </h3>
     </div>
     <section aria-label="Validation" className="mt-4 border-y border-line-soft py-3">
@@ -667,7 +669,7 @@ export default function ScenarioSimulatorView() {
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
             <div className={draftReady ? "border-t border-line-soft pt-2.5" : "pt-1"}>
-              <Button variant={draftReady ? "accent" : "secondary"} size="md" className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+              <Button variant={draftReady ? "accent" : "secondary"} size="md" className="w-full rounded-control font-semibold disabled:opacity-45" style={actionWordTextStyle} onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
             </div>
           </div>
         </Panel>
