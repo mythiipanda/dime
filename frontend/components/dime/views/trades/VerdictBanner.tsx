@@ -38,6 +38,28 @@ function ApronWarning({
   );
 }
 
+function BlockerRow({
+  team,
+  apron2,
+  hardCap,
+}: {
+  team: string;
+  apron2: boolean;
+  hardCap?: string | null;
+}) {
+  return (
+    <div className="flex items-center gap-2 text-ui leading-tight">
+      <span className="size-1.5 shrink-0 rounded-full bg-orange" aria-hidden="true" />
+      <span className="font-semibold text-ink">{team}</span>
+      <span className="font-medium text-orange">
+        {hardCap
+          ? `hard-capped at the ${hardCap}`
+          : `over the ${apron2 ? "second" : "first"} apron`}
+      </span>
+    </div>
+  );
+}
+
 function verdictClass(legal: boolean | null) {
   const base = "font-head text-title font-bold leading-tight tracking-tight";
   if (legal === null) return `${base} text-ink`;
@@ -60,20 +82,24 @@ function EvaluationBody({
   salaryDate?: string;
 }) {
   const failure = legal === false;
-  const inlineIssues = failure ? issues : [];
-  const detailIssues = failure ? [] : issues;
+  const indeterminate = legal === null;
+  const inlineIssues = failure || indeterminate ? issues : [];
+  const detailIssues = failure || indeterminate ? [] : issues;
   const hasDetails = detailIssues.length > 0 || Boolean(disclaimer);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <div className={verdictClass(legal)}>{verdict}</div>
-        {constraints}
+        {!indeterminate && constraints}
         {salaryDate && (
           <div className="ml-auto text-meta text-ink-3">
             salaries as of {salaryDate.slice(0, 10)}
           </div>
         )}
       </div>
+      {indeterminate && constraints && (
+        <div className="flex flex-col gap-1 pt-0.5">{constraints}</div>
+      )}
       {inlineIssues.length > 0 && (
         <div className="space-y-0.5 text-meta font-medium leading-snug text-ink-2">
           {inlineIssues.map((issue, index) => (
@@ -161,20 +187,32 @@ export function VerdictBanner({
           constraints={
             check.rows.team_a.over_apron1 || check.rows.team_b.over_apron1 ? (
               <>
-                {check.rows.team_a.over_apron1 && (
-                  <ApronWarning
-                    team={check.rows.team_a.team}
-                    apron2={check.rows.team_a.over_apron2 === true}
-                    legal={check.rows.legal}
-                  />
-                )}
-                {check.rows.team_b.over_apron1 && (
-                  <ApronWarning
-                    team={check.rows.team_b.team}
-                    apron2={check.rows.team_b.over_apron2 === true}
-                    legal={check.rows.legal}
-                  />
-                )}
+                {check.rows.team_a.over_apron1 &&
+                  (check.rows.legal === null ? (
+                    <BlockerRow
+                      team={check.rows.team_a.team}
+                      apron2={check.rows.team_a.over_apron2 === true}
+                    />
+                  ) : (
+                    <ApronWarning
+                      team={check.rows.team_a.team}
+                      apron2={check.rows.team_a.over_apron2 === true}
+                      legal={check.rows.legal}
+                    />
+                  ))}
+                {check.rows.team_b.over_apron1 &&
+                  (check.rows.legal === null ? (
+                    <BlockerRow
+                      team={check.rows.team_b.team}
+                      apron2={check.rows.team_b.over_apron2 === true}
+                    />
+                  ) : (
+                    <ApronWarning
+                      team={check.rows.team_b.team}
+                      apron2={check.rows.team_b.over_apron2 === true}
+                      legal={check.rows.legal}
+                    />
+                  ))}
               </>
             ) : null
           }
@@ -202,15 +240,24 @@ export function VerdictBanner({
                   .filter(
                     (row) => row.over_apron1 || row.over_apron2 || row.hard_cap,
                   )
-                  .map((row) => (
-                    <ApronWarning
-                      key={row.team}
-                      team={row.team}
-                      apron2={row.over_apron2 === true}
-                      hardCap={row.hard_cap}
-                      legal={check.legal}
-                    />
-                  ))}
+                  .map((row) =>
+                    check.legal === null ? (
+                      <BlockerRow
+                        key={row.team}
+                        team={row.team}
+                        apron2={row.over_apron2 === true}
+                        hardCap={row.hard_cap}
+                      />
+                    ) : (
+                      <ApronWarning
+                        key={row.team}
+                        team={row.team}
+                        apron2={row.over_apron2 === true}
+                        hardCap={row.hard_cap}
+                        legal={check.legal}
+                      />
+                    ),
+                  )}
               </>
             ) : null
           }
