@@ -594,7 +594,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   </tr>
                 </thead>
                 <tbody>
-                  {arc.map((row) => (
+                  {arc.map((row, rowIndex) => (
                     <tr
                       key={row.season}
                       className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
@@ -613,7 +613,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd className=" px-2 py-1 text-ink-2">
                         {row.team_abbreviation ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <TeamDot team={row.team_abbreviation} />
+                            <TeamDot
+                              team={row.team_abbreviation}
+                              className={rowIndex === 0 || arc[rowIndex - 1]?.team_abbreviation !== row.team_abbreviation ? undefined : "invisible"}
+                            />
                             <span className="tabular-nums text-ink-3">{row.team_abbreviation}</span>
                           </span>
                         ) : "-"}
