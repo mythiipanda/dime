@@ -4,7 +4,7 @@ description: Select grounded generative answer components from Dime's bounded ca
 
 # Dime Visual Artifacts & Multimodal Output Guide
 
-Dime empowers analysts to generate rich, interactive visual artifacts directly rendered in the user interface. This guide establishes selection criteria, schemas, and evidence grounding standards.
+Dime generates interactive visual artifacts rendered directly in the user interface. This guide establishes selection criteria, schemas, and evidence grounding standards.
 
 ## 1. Artifact Selection Matrix
 
@@ -206,7 +206,7 @@ set of comparison points a reader needs for orientation, usually 4 to 10 total
 labels, never every dense point. The renderer labels every point only in sparse
 scatter plots, then labels highlighted/labelFew/extreme points as space allows
 and states when labels are withheld; hover and the chart-data table carry the
-full set. Do not thin the underlying points just to make labels fit unless the
+full set. Do not thin the underlying points to make labels fit unless the
 question itself calls for a filtered cohort.
 
 ### `timeline`
@@ -381,7 +381,7 @@ average and exposes exact makes, FG%, league FG% and point deltas in its data ta
 ### `trade_verdict`
 
 Use after any trade-legality evaluation — the verdict IS the answer to a
-does-this-deal-work ask, and it belongs in an artifact, not just prose. The
+does-this-deal-work ask, and it belongs in an artifact, not only prose. The
 contract is the sharpest in the catalog: you supply exactly `title` and `ref`,
 where `ref` is the source reference of THIS run's `get_trade_check` or
 `get_trade_legality` result. The host resolves the verdict, per-team salary
@@ -408,7 +408,7 @@ the why, and showing them is the point.
 ### `cap_summary`
 
 Use after any `get_cap_scenario` evaluation — the cap position IS the answer
-to a can-they-afford-it ask, and it belongs in an artifact, not just prose.
+to a can-they-afford-it ask, and it belongs in an artifact, not only prose.
 The contract matches `trade_verdict`: you supply exactly `title` and `ref`,
 where `ref` is the source reference of THIS run's `get_cap_scenario` result.
 The host resolves payroll before/after, cap room, tax room, room under each

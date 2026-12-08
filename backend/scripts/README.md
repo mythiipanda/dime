@@ -15,3 +15,14 @@ Tool schema inputs regenerate `backend/tests/tool_schema_golden.json` through `b
 
 Lane coordination, review state, and merge authorization stay outside this
 mechanical gate.
+
+`backend/scripts/prose_lint.py` enforces the DESIGN.md voice rules on tracked
+prose surfaces: the banned hype and hedge vocabulary (`revolutionary`, `seamless`,
+`robust`, `unlock`, `simply`, `just` and kin) in markdown docs, skills, agent prompts
+and frontend or site copy, plus exclamation marks in markdown prose. Code
+blocks, inline code, HTML comments and meta files that define the vocabulary
+(DESIGN.md, the prose-craft skill, the linter and its test) are exempt;
+`leverage` and `elevate` stay out of the repo scan because they are domain
+terms in leverage-index and shooting contexts, though the explicit-file mode
+still flags them for generated answers. Passing file paths lints those files
+with the full slop-tell and density rules instead of scanning the repo.

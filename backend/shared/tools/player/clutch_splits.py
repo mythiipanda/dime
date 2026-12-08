@@ -288,7 +288,7 @@ def get_raptor_history(player: str, season: str = "") -> dict[str, Any]:
         where = f" in {season}" if season else ""
         pointer = (f" - silver_raptor_player covers {covered[0]} through {covered[-1]}; "
                    f"for post-2021-22 impact data query silver_rapm (current season) and "
-                   f"silver_rapm_prior (2021-22 onward) instead - RAPTOR itself simply does not "
+                   f"silver_rapm_prior (2021-22 onward) instead - RAPTOR itself does not "
                    f"exist for those seasons anywhere in the warehouse"
                    if covered else "")
         return {"tool": "get_raptor_history", "ok": False,

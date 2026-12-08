@@ -57,7 +57,7 @@ packing team · position · height/age into one quiet string ("SAS · F-C 7'4"
 235 · 22"). The identity column stays pinned when the table scrolls.
 
 **Earned when:** rows are people and the reader is scanning by recognition,
-not just name — leaderboards, comparison rows, comp searches. Never in pure
+not only name — leaderboards, comparison rows, comp searches. Never in pure
 team or cap tables.
 
 **How it renders in Dime:**
