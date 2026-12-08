@@ -9,6 +9,7 @@ import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
 import { resolveCapSummary } from "./cap-summary.js";
 import { assertArtifactMetricCoherence } from "./artifact-coherence.js";
+import { assertArtifactSemanticEvidence } from "./artifact-evidence.js";
 
 
 const anchorSelectorSchema = artifactAnchorSelectorSchema;
@@ -98,7 +99,7 @@ function validateArtifactSource(
     selector: ArtifactSourceSelector,
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[]
-): { record: SourceRecord; data: Record<string, unknown> } {
+): { record: SourceRecord; data: Record<string, unknown>; selector: ArtifactSourceSelector } {
     const stored = getSource(selector.ref);
     const record = stored ? normalizedValidationSourceRecord(stored) : undefined;
     if (!record) {
@@ -142,7 +143,7 @@ function validateArtifactSource(
             throw new Error(`Artifact source columns require at least one row on ref: ${selector.ref}`);
         checkColumns(rowData, 0);
     }
-    return { record, data };
+    return { record, data, selector };
 }
 
 function mergeSourcesProvenance(entries: { record: SourceRecord; data: Record<string, unknown> }[]): Record<string, unknown> {
@@ -185,7 +186,8 @@ function attachArtifactProvenance(
     artifact: Record<string, unknown>,
     getSource: (ref: string) => SourceRecord | undefined,
     availableRefs?: readonly string[],
-    fallbackRefs?: readonly string[]
+    fallbackRefs?: readonly string[],
+    artifactIndex = 0
 ): Record<string, unknown> {
     if (artifact.sources === undefined) {
         if (!fallbackRefs || fallbackRefs.length === 0)
@@ -206,11 +208,13 @@ function attachArtifactProvenance(
         });
         if (entries.length === 0)
             return artifact;
+        assertArtifactSemanticEvidence(artifact, artifactIndex, entries);
         return { ...artifact, provenance: mergeSourcesProvenance(entries) };
     }
     if (!Value.Check(Type.Array(artifactSourceSelectorSchema, { minItems: 1 }), artifact.sources))
         throw new Error("Invalid artifact sources: each entry needs a ref with optional rows and columns arrays");
     const entries = (artifact.sources as ArtifactSourceSelector[]).map(selector => validateArtifactSource(selector, getSource, availableRefs));
+    assertArtifactSemanticEvidence(artifact, artifactIndex, entries);
     return { ...artifact, provenance: mergeSourcesProvenance(entries) };
 }
 
@@ -229,7 +233,7 @@ function validateMemoArtifact(
                 validateAnchor(anchor as AnchorSelector, getSource, availableRefs);
         }
     }
-    return attachArtifactProvenance(validated, getSource, availableRefs, fallbackRefs);
+    return attachArtifactProvenance(validated, getSource, availableRefs, fallbackRefs, index);
 }
 
 const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
@@ -661,7 +665,7 @@ export function validateAnswerSubmission(
         if (kind === "cap_summary") return [resolveCapSummary(artifact, getSource)];
         const validated = validateAnswerArtifact(artifact, index);
         const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
-        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs)];
+        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs, index)];
     }) : undefined;
     if (artifacts && artifacts.length > 0)
         assertArtifactMetricCoherence(artifacts);
@@ -744,7 +748,7 @@ export function validateRewrittenSubmissionArtifacts(
                 const { wire, provenance } = splitHostProvenance(artifact);
                 const validated = kind === "memo"
                     ? validateMemoArtifact(wire, index, getSource, availableRefs)
-                    : attachArtifactProvenance(validateAnswerArtifact(wire, index), getSource, availableRefs);
+                    : attachArtifactProvenance(validateAnswerArtifact(wire, index), getSource, availableRefs, undefined, index);
                 return [restoreHostProvenance(validated, provenance)];
             }
             if (POST_REWRITE_HOST_KINDS.has(kind))
@@ -775,7 +779,7 @@ export function resolveSalvagedArtifacts(
             else if (kind === "trade_verdict") out.push(resolveTradeVerdict(artifact, getSource));
             else if (kind === "cap_summary") out.push(resolveCapSummary(artifact, getSource));
             else if (kind === "memo") out.push(validateMemoArtifact(artifact, out.length, getSource, availableRefs));
-            else out.push(attachArtifactProvenance(validateAnswerArtifact(artifact, out.length), getSource, availableRefs));
+            else out.push(attachArtifactProvenance(validateAnswerArtifact(artifact, out.length), getSource, availableRefs, undefined, out.length));
         } catch {
             dropped++;
         }
