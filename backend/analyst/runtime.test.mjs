@@ -322,7 +322,6 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_matchup_brief",
       "get_watchlist",
       "get_games_on_date",
-      "get_boxscore",
       "get_award_race",
       "get_last_x",
       "get_player_report",
@@ -415,7 +414,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 121);
+    assert.equal(bridge.tools.length, 120);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -1152,15 +1151,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(gamesOnDateRes.structuredContent);
     assert.equal(gamesOnDateRes.structuredContent.tool, "get_games_on_date");
 
-    // 83. get_boxscore
-    const boxscoreTool = toolMap.get("get_boxscore");
-    assert(boxscoreTool);
-    assert.equal(boxscoreTool.name, "get_boxscore");
-    assert.deepEqual(boxscoreTool.parameters.required, ["game_id"]);
-    const boxscoreRes = await boxscoreTool.execute("call-boxscore", { game_id: "0022400001", season: "2024-25" }, undefined);
-    assert(boxscoreRes.structuredContent);
-    assert.equal(boxscoreRes.structuredContent.tool, "get_boxscore");
-
     // 84. get_award_race
     const awardRaceTool = toolMap.get("get_award_race");
     assert(awardRaceTool);
@@ -1242,7 +1232,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
 
     const anchorToolNames = bridge.tools.map(tool => tool.name);
     assert.equal(new Set(anchorToolNames).size, bridge.tools.length);
-    const columnlessTools = new Set(["get_watchlist", "get_games_on_date", "get_boxscore"]);
+    const columnlessTools = new Set(["get_watchlist", "get_games_on_date"]);
     const rowslessTools = new Set(["warehouse_schema"]);
     const observedRowsless = new Set();
     const observedColumnless = new Set();
@@ -1355,7 +1345,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_matchup_brief: { a: "BOS", b: "MIA" },
       get_watchlist: { season: "2025-26" },
       get_games_on_date: { game_date: "01/15/2025", season: "2024-25" },
-      get_boxscore: { game_id: "0022400001", season: "2024-25" },
       get_award_race: { award: "MVP", season: "2024-25" },
       get_last_x: { player_id: 2544, n: 5, season: "2024-25" },
       get_player_report: { player: 2544, season: "2024-25" },

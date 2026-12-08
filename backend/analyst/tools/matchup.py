@@ -114,7 +114,6 @@ def register() -> dict[str, Any]:
         )
     try:
         from shared.tools.team import (
-            get_boxscore,
             get_games_on_date,
             get_injury_impact as _orig_get_injury_impact,
             get_matchup_brief as _orig_get_matchup_brief,
@@ -125,7 +124,6 @@ def register() -> dict[str, Any]:
         )
     except ImportError:
         from backend.shared.tools.team import (
-            get_boxscore,
             get_games_on_date,
             get_injury_impact as _orig_get_injury_impact,
             get_matchup_brief as _orig_get_matchup_brief,
@@ -279,5 +277,4 @@ def register() -> dict[str, Any]:
         "get_regression_check": get_regression_check,
         "get_recap": get_recap,
         "get_games_on_date": get_games_on_date,
-        "get_boxscore": get_boxscore,
     }
