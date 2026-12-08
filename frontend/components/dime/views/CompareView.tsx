@@ -220,6 +220,7 @@ function marginEdges(values: (number | null)[], direction: "higher" | "lower"): 
 
 function PairedMetricBars({
   entries,
+  playerNames,
   direction,
   leaderIndex,
   tied,
@@ -227,6 +228,7 @@ function PairedMetricBars({
   metricKey,
 }: {
   entries: { value: unknown; formatted: string; team?: string | null }[];
+  playerNames: string[];
   direction: "higher" | "lower";
   leaderIndex: number | null;
   tied: boolean;
@@ -236,13 +238,16 @@ function PairedMetricBars({
   const scale = metricMarginScale(metricKey);
   const edges = marginEdges(entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null)), direction);
   return (
-    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_3.5rem] items-center gap-x-2.5 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const edge = edges[index];
         return (
           <Fragment key={index}>
-            <PlayerSlotDot index={index} className="self-center" />
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
+              <PlayerSlotDot index={index} className="self-center" />
+              <span className={`text-meta ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{shortPlayerName(playerNames[index] ?? "")}</span>
+            </span>
             <DataBar
               value={edge != null && edge > 0 ? edge : null}
               domain={[0, scale]}
@@ -301,6 +306,7 @@ function MetricCompareRows({
               </div>
               <PairedMetricBars
                 entries={entriesFor(metric)}
+                playerNames={playerNames}
                 direction={metric.direction ?? "higher"}
                 leaderIndex={comparison?.leaderIndex ?? null}
                 tied={comparison?.tied ?? false}
@@ -649,14 +655,12 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 {featuredExample.players.map(examplePlayer => {
                   const player = previewPlayersById.get(examplePlayer.id);
                   const team = player?.season_line.row?.team ?? examplePlayer.team;
-                  const color = teamColor(team);
                   return (
                     <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
                       <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} className="h-[52px] w-[72px]" />
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink"><PlayerSlotDot index={featuredExample.players.indexOf(examplePlayer)} />{examplePlayer.name}</p>
                         <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
-                          {color && <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
                           {team}{player?.season_line.row ? ` · age ${player.season_line.row.age}` : ""}
                         </p>
                       </div>
