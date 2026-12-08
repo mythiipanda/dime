@@ -212,7 +212,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
         <div className="min-w-0">
           <h2 className="text-body font-medium tracking-tight text-ink">Game-prep dossier</h2>
-          <p className="mt-1 max-w-xl text-meta leading-[1.5] text-ink-3">A durable two-team workspace composed from warehouse scouting, lineup and shot-zone sources. Missing sections stay empty rather than being filled with substitute numbers.</p>
+          <p className="mt-1 max-w-xl text-meta leading-[1.5] text-ink-3">Missing sections stay empty rather than being filled with substitute numbers.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="quiet" onClick={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</Button>
