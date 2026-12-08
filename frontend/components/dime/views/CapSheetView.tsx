@@ -72,7 +72,7 @@ function PlayerHeadshot({
     return (
       <span
         aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-inset text-meta font-bold tracking-wide text-ink-2"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-inset text-meta font-bold tracking-wide text-ink-2"
       >
         {playerInitials(name)}
       </span>
@@ -83,9 +83,9 @@ function PlayerHeadshot({
       src={url}
       alt=""
       loading="lazy"
-      width={32}
-      height={32}
-      className="size-8 shrink-0 rounded-full bg-inset object-cover object-top"
+      width={28}
+      height={28}
+      className="size-7 shrink-0 rounded-full bg-inset object-cover object-top"
       onError={() => setFailed(true)}
     />
   );
@@ -701,7 +701,7 @@ export default function CapSheetView({
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-3 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">
@@ -789,16 +789,19 @@ export default function CapSheetView({
       {sheet && (
         <div
           key={sheet.team ?? team}
-          className="mt-4 flex flex-col gap-8 lg:flex-row"
+          className="mt-2 flex flex-col gap-8 lg:flex-row"
           inert={loading || error ? true : undefined}
           aria-busy={loading}
         >
           <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
-            <div className="border-b border-line-strong pb-3">
+            <div className="border-b border-line-strong pb-2">
               <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
                 <div>
                   <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
                     {sheet.team} payroll estimate by season
+                    <span className="ml-2 text-meta font-normal text-ink-3">
+                      {sheet.players.length} players
+                    </span>
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -842,7 +845,7 @@ export default function CapSheetView({
               {moves.length === 0 && saveState && (
                 <p className="mt-2 text-meta text-ink-2">{saveState}</p>
               )}
-              <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+              <div className="mt-2 flex flex-wrap items-end gap-x-8 gap-y-3">
               {(() => {
                 const cur = sheet.season;
                 const totals = yearTotals(cur);
@@ -914,18 +917,8 @@ export default function CapSheetView({
               <span>Swipe sideways for all seasons</span>
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
-            <div className="mt-2 flex items-center justify-between gap-3 text-meta text-ink-3">
-              <span className="tabular-nums text-ink-2">
-                {sheet.players.length} players
-              </span>
-              {hasOptionMarkers && (
-                <span>
-                  <span className="font-bold uppercase text-ink-2">P</span> player option · <span className="font-bold uppercase text-ink-2">T</span> team option
-                </span>
-              )}
-            </div>
             <div className="relative">
-            <div ref={gridContinuation.ref as (node: HTMLDivElement | null) => void} className="mt-2 max-h-[max(18rem,calc(100dvh-16rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={gridContinuation.ref as (node: HTMLDivElement | null) => void} className="mt-1 max-h-[max(18rem,calc(100dvh-14rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
@@ -937,20 +930,25 @@ export default function CapSheetView({
                   <tr>
                     <th
                       scope="col"
-                      className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-2 pt-3 text-left align-bottom text-meta font-bold text-ink-3"
+                      className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
                     >
-                      Player
+                      <span className="block text-ui font-bold leading-4 text-ink-2">
+                        Player
+                      </span>
+                      <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+                        {hasOptionMarkers ? "P player option · T team option" : ""}
+                      </span>
                     </th>
                     {seasons.map((season) => (
                       <th
                         key={season}
                         scope="col"
-                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page px-2 pb-2 pt-3 text-right align-bottom"
+                        className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page px-2 pb-1.5 pt-2 text-right align-bottom"
                       >
-                        <span className="block text-ui font-bold text-ink-2">
+                        <span className="block text-ui font-bold leading-4 text-ink-2">
                           {season}
                         </span>
-                        <span className="block min-h-4 text-meta font-normal text-ink-3">
+                        <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
                           {sheet.lines[season]?.projected
                             ? "projected"
                             : season === sheet.season
@@ -967,18 +965,18 @@ export default function CapSheetView({
                       key={player.player_id ?? `unsigned-${player.player}`}
                       className="group"
                     >
-                      <td className={`${stickyPlayerCell} border-b border-line-soft py-1 align-middle`}>
+                      <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
                         <span className="flex items-center gap-2.5">
                           <PlayerHeadshot
                             id={player.player_id}
                             name={player.player}
                             team={sheet.team ?? team}
                           />
-                          <span className="min-w-0 min-h-9">
-                            <span className="block whitespace-nowrap text-ui leading-5 text-ink">
+                          <span className="min-w-0">
+                            <span className="block whitespace-nowrap text-ui leading-4 text-ink">
                               {player.player}
                             </span>
-                            <span className="block whitespace-nowrap text-meta leading-4 text-ink-2">
+                            <span className="block whitespace-nowrap text-meta leading-3 text-ink-2">
                               {compactContractType(player.contract_type)}
                             </span>
                           </span>
@@ -992,7 +990,7 @@ export default function CapSheetView({
                           return (
                             <td
                               key={season}
-                              className="border-b border-line-soft px-2 py-2 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
+                              className="border-b border-line-soft px-2 py-1 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
                             >
                               <MoneyWithOption salary={null} />
                             </td>
@@ -1014,7 +1012,7 @@ export default function CapSheetView({
                           <td
                             key={season}
                             className={`border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
-                              clickable ? "p-0" : "px-2 py-2"
+                              clickable ? "p-0" : "px-2 py-1"
                             } ${
                               nonStandard
                                 ? "text-ink-3 opacity-60"
@@ -1033,7 +1031,7 @@ export default function CapSheetView({
                             {clickable ? (
                               <button
                                 type="button"
-                                className="block min-h-11 w-full cursor-pointer touch-manipulation px-2 py-2 text-right tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+                                className="block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
                                 title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
                                 aria-pressed={decided}
@@ -1068,7 +1066,7 @@ export default function CapSheetView({
                   {(["committed", "payroll"] as const).map((row) => (
                     <tr key={row}>
                       <td
-                        className={`sticky left-0 z-10 border-r bg-page px-3 py-2 text-meta ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+                        className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
                       >
                         {row === "payroll"
                           ? "Payroll estimate"
@@ -1091,7 +1089,7 @@ export default function CapSheetView({
                             ? payrollPartial(totals)
                             : committedPartial(totals);
                         const amount = (
-                          <span className="flex flex-col items-end leading-tight">
+                          <span className="flex items-baseline justify-end gap-1 leading-4">
                             <span>{moneyMillions(value)}</span>
                             {partial && (
                               <span className="font-sans text-meta font-normal normal-case text-ink-3">
@@ -1103,7 +1101,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`px-2 py-2 text-right align-middle tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+                            className={`px-2 py-1 text-right align-middle tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
                             title={
                               partial
                                 ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
@@ -1130,7 +1128,7 @@ export default function CapSheetView({
                   ))}
                   {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
                     <tr key={line}>
-                      <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1.5 text-meta text-ink-3">
+                      <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1 text-meta leading-4 text-ink-3">
                         {line === "cap"
                           ? "Salary cap"
                           : line === "tax"
@@ -1150,7 +1148,7 @@ export default function CapSheetView({
                         return (
                           <td
                             key={season}
-                            className={`border-t border-line px-2 py-1.5 text-right align-middle text-meta tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
+                            className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${breached ? "text-red" : "text-ink-3"}`}
                           >
                             {moneyMillions(threshold)}
                           </td>
@@ -1164,10 +1162,10 @@ export default function CapSheetView({
             <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
             <ContinuationFade edge="down" visible={gridContinuation.edges.down} tone="page" />
             </div>
-            <div className="mt-3 max-w-[92ch] text-meta leading-5 text-ink-3">
-              <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-5 text-ink-3" />
+            <div className="mt-1 text-meta leading-4 text-ink-3">
+              <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-4 text-ink-3" />
               {unavailableTypeCount > 0 && (
-                <p className="mt-1">
+                <p className="mt-0.5">
                   Contract type unavailable for {unavailableTypeCount}{" "}
                   {unavailableTypeCount === 1 ? "player" : "players"}.
                 </p>
