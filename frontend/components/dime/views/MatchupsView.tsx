@@ -61,7 +61,6 @@ type StatRow = {
 const f1 = (v: number) => v.toFixed(1);
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
 const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
-const compact1 = (v: number) => v.toFixed(1).replace(/\.0$/, "");
 const stripZero = (s: string) => s.replace(/\.0(?=%|$)/, "");
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
@@ -125,9 +124,6 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
-  const edge = r.lowerBetter ? r.home - r.away : r.away - r.home;
-  const lead = edge > 0.000001 ? "away" : edge < -0.000001 ? "home" : "even";
-  const leaderAbbr = lead === "away" ? aName : bName;
   const awayPos = scalePosition(r.away, r.domain);
   const homePos = scalePosition(r.home, r.domain);
   const zeroPos = scalePosition(0, r.domain);
@@ -160,12 +156,12 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   );
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)_8rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[128px_minmax(0,1fr)]">
       <div className="col-start-1 row-start-1 min-w-0 self-center">
         <div className="whitespace-nowrap text-ui leading-tight text-ink-2">{r.label}</div>
         {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
       </div>
-      <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
           {teamTag(aName, r.fmt(r.away), awayLead, "left")}
           <span aria-hidden className="w-8 shrink-0 text-right text-meta font-medium leading-none tabular-nums text-ink-3">
@@ -196,14 +192,6 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
           {teamTag(bName, r.fmt(r.home), homeLead, "right")}
         </div>
       </div>
-      <div className="col-start-2 row-start-1 min-w-0 self-start text-right sm:col-start-3 sm:self-center">
-        {lead === "even" ? <span className="text-meta text-ink-3">Even</span> : (
-          <span className="inline-flex items-baseline gap-1 px-0.5 py-0.5 text-meta tabular-nums leading-none">
-            <span className="font-bold text-ink">{leaderAbbr}</span>
-            <span className="font-medium text-ink-2">{`+${compact1(Math.abs(edge))}`}</span>
-          </span>
-        )}
-      </div>
     </div>
   );
 }
@@ -213,16 +201,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   const homeColor = surfaceTeamColor(bName);
   return (
     <div>
-      <div className="flex items-center justify-between border-b border-line pb-1.5 text-meta text-ink-3">
-        <span className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={aName} /><span className="font-bold text-ink-2">{aName}</span></span>
-          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={bName} /><span className="font-bold text-ink-2">{bName}</span></span>
-        </span>
-        <span>Edge</span>
-      </div>
-      <div>
-        {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
-      </div>
+      {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
     </div>
   );
 }
