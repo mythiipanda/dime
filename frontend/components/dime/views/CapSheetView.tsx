@@ -220,6 +220,30 @@ export default function CapSheetView({
   const [signingLabel, setSigningLabel] = useState("");
   const [signingOpen, setSigningOpen] = useState(false);
   const gridContinuation = useScrollContinuation();
+  const gridScrollNode = useRef<HTMLDivElement | null>(null);
+  const setGridScrollRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      gridScrollNode.current = node;
+      gridContinuation.ref(node);
+    },
+    [gridContinuation.ref],
+  );
+  useEffect(() => {
+    const fitGridToViewport = () => {
+      const node = gridScrollNode.current;
+      if (!node) return;
+      const available = window.innerHeight - node.getBoundingClientRect().top - 12;
+      const next = `${Math.max(288, Math.floor(available))}px`;
+      if (node.style.maxHeight !== next) node.style.maxHeight = next;
+    };
+    fitGridToViewport();
+    window.addEventListener("resize", fitGridToViewport);
+    window.addEventListener("scroll", fitGridToViewport, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("resize", fitGridToViewport);
+      window.removeEventListener("scroll", fitGridToViewport, { capture: true });
+    };
+  });
   const fixture = useFixture();
   const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
   const scenarioSeason = useMemo(
@@ -930,7 +954,7 @@ export default function CapSheetView({
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
             <div className="relative">
-            <div ref={gridContinuation.ref as (node: HTMLDivElement | null) => void} className="mt-1 max-h-[max(18rem,calc(100dvh-14rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={setGridScrollRef} className="mt-1 max-h-[max(18rem,calc(100dvh-19rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
