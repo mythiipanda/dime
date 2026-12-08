@@ -17,6 +17,14 @@ const testDir = dirname(fileURLToPath(import.meta.url));
 const analystDir = resolve(testDir, "..");
 const catalog = JSON.parse(readFileSync(resolve(analystDir, "routing-catalog.json"), "utf8"));
 
+function routingSliceText(value) {
+    if (typeof value === "string")
+        return value;
+    if (typeof value.text === "string")
+        return value.text;
+    return value.chunks.join("");
+}
+
 function fixtureIndex() {
     return indexFromCatalog({
         skillFamilies: {
@@ -192,12 +200,12 @@ test("shipped catalog skills exist on disk and tools are registered", () => {
 
 test("catalog family mapping stays aligned with catalog routing slices", () => {
     const index = loadSkillFamilyIndex();
-    const lineupSlice = catalog.runtimeSlices.lineupTools.text;
+    const lineupSlice = routingSliceText(catalog.runtimeSlices.lineupTools);
     for (const tool of ["get_lineups", "get_lineup_stats", "get_lineup_leaders"]) {
         assert.ok(lineupSlice.includes(tool), `routing slice must still route ${tool}`);
         assert.equal(index.tools.get(tool), "lineups");
     }
-    const shotSlice = catalog.runtimeSlices.shotZones.text;
+    const shotSlice = routingSliceText(catalog.runtimeSlices.shotZones);
     for (const tool of ["get_shot_zones", "get_zone_deltas", "get_team_shot_zones", "get_shot_zone_leaders"]) {
         assert.ok(shotSlice.includes(tool), `routing slice must still route ${tool}`);
         assert.equal(index.tools.get(tool), "shotZones");
