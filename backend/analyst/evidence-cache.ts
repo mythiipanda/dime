@@ -455,13 +455,7 @@ export function createEvidenceCache(path: string, maxEntries = MAX_ENTRIES): Evi
         store(key: string, revision: string, tool: string, entry: EvidenceCacheEntry) {
             if (!cacheableKey(key))
                 return;
-            let payload: string;
-            try {
-                payload = JSON.stringify(entry);
-            }
-            catch {
-                return;
-            }
+            const payload = JSON.stringify(entry);
             if (payload.length > MAX_ENTRY_BYTES)
                 return;
             const now = Date.now();
