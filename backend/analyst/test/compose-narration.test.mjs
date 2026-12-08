@@ -61,3 +61,16 @@ test("declarative analysis with figures still composes when it dominates the tex
     const out = composeNarrationBlocks([answer]);
     assert.equal(out.length, 1, "declarative answer-shaped narration survives");
 });
+
+test("d345 meta-submission narration never composes even when its recap carries figures", () => {
+    const meta = "The answer was already submitted successfully in the previous turn. The analysis covered: 42 fixture rows, 3 rotation anchors, and 2 coverage counters, with the pick-and-roll breakdown summarized there.";
+    assert.deepEqual(composeNarrationBlocks([meta]), []);
+});
+
+test("composition keeps the substantive evidence after removing retrospective submission framing", () => {
+    const text = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages and rotation anchors. Golden State held opponents to 42 points in the audited fixture window, with 3 rotation anchors preserving that margin across 12 fixture possessions.";
+    const out = composeNarrationBlocks([text]);
+    assert.equal(out.length, 1);
+    assert.match(out[0], /42 points/);
+    assert.doesNotMatch(out[0], /already submitted|analysis covered/i);
+});

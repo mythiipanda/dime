@@ -180,6 +180,40 @@ test("createSubmitAnswerTool executes and calls onAccept", async () => {
   assert.equal(result.details, undefined);
 });
 
+test("a narration-only resubmission never displaces the substantive canonical submission or its artifacts", async () => {
+  const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
+  const accepted = [];
+  const tool = createSubmitAnswerTool(
+    () => [source],
+    sub => { accepted.push(sub); }
+  );
+  const substantive = {
+    blocks: [{ text: "The fixture big recorded 10 rebounds, the decisive figure in this synthetic window.", anchors: [{ ref: "src-1", row: 0, columns: ["stat", "value"] }] }],
+    artifacts: [{ kind: "table", title: "Canonical rebound board", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] }]
+  };
+  await tool.execute("submit-substantive", substantive);
+  const metaResult = await tool.execute("submit-meta", {
+    blocks: [{ text: "The answer was already submitted successfully in the previous turn. The analysis covered: rebounding dominance, rotation context, and the fixture window." }]
+  });
+  assert.equal(accepted.length, 1, "the meta narration is not accepted as a replacement");
+  assert.match(accepted[0].blocks[0].text, /10 rebounds/);
+  assert.equal(accepted[0].artifacts?.[0]?.title, "Canonical rebound board");
+  assert.match(metaResult.content[0].text, /remains canonical/i);
+});
+
+test("a substantive resubmission still replaces the prior answer", async () => {
+  const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
+  const accepted = [];
+  const tool = createSubmitAnswerTool(
+    () => [source],
+    sub => { accepted.push(sub); }
+  );
+  await tool.execute("submit-first", { blocks: [{ text: "The first synthetic answer records 10 rebounds in the audited window." }] });
+  await tool.execute("submit-second", { blocks: [{ text: "The revised synthetic answer still records 10 rebounds and adds the rotation context." }] });
+  assert.equal(accepted.length, 2);
+  assert.match(accepted.at(-1).blocks[0].text, /revised synthetic answer/);
+});
+
 test("ProductStore persists and reads submission in pi-sources artifact", async () => {
   const tempDir = await mkdtemp(join(tmpdir(), "dime-r625-test-"));
   try {
