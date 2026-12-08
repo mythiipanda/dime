@@ -106,9 +106,13 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .sort((a, b) => a.value - b.value);
   return (
     <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="mb-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ui leading-snug md:justify-end">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className="relative mb-1 block h-12 text-ui leading-none">
+        {ticks.map((tick, index) => (
+          <span
+            key={tick.key}
+            className={`absolute flex items-baseline gap-1.5 whitespace-nowrap ${index % 3 === 0 ? "bottom-0" : index % 3 === 1 ? "bottom-4" : "bottom-8"}`}
+            style={{ left: `${pos(tick.value)}%`, transform: `translateX(-${pos(tick.value)}%)` }}
+          >
             <span className="font-semibold text-ink-2">{tick.name}{" "}</span>
             <span className="font-bold tabular-nums text-ink">{formatMoney(tick.value)}</span>
           </span>
