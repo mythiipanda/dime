@@ -246,35 +246,17 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
   const span = max - min;
   if (!Number.isFinite(aNet) || !Number.isFinite(bNet) || !(span > 0)) return null;
   const position = (value: number) => Math.min(100, Math.max(0, ((value - min) / span) * 100));
-  const aPos = position(aNet);
-  const bPos = position(bNet);
-  const lo = Math.min(aPos, bPos);
-  const hi = Math.max(aPos, bPos);
+  const entries = [
+    { side: a, pos: position(aNet) },
+    { side: b, pos: position(bNet) },
+  ];
+  const lo = Math.min(...entries.map((entry) => entry.pos));
+  const hi = Math.max(...entries.map((entry) => entry.pos));
   const leader = aNet >= bNet ? a : b;
   const leaderColor = teamColor(leader.abbrev);
   return (
-    <span className="relative block h-16">
-      {[{ side: a, pos: aPos }, { side: b, pos: bPos }].map(({ side, pos }) => {
-        const align = pos < 12 ? "left" : pos > 88 ? "right" : "center";
-        return (
-          <span
-            key={`${side.abbrev}-label`}
-            className={cn(
-              "absolute whitespace-nowrap text-ui font-bold tabular-nums text-ink",
-              side === leader ? "top-10" : "top-0",
-              align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center",
-            )}
-            style={{
-              left: `${pos}%`,
-              transform: align === "left" ? undefined : align === "right" ? "translateX(-100%)" : "translateX(-50%)",
-            }}
-          >
-            {side.abbrev} {formatSigned(Number(side.net_rating))}
-          </span>
-        );
-      })}
-
-      <span className="absolute inset-x-0 top-7 h-3" aria-hidden="true">
+    <span className="relative block h-14">
+      <span className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2" aria-hidden="true">
         <span className="absolute inset-0 bg-inset" />
         {hi > lo ? (
           <span
@@ -283,18 +265,41 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
             aria-hidden="true"
           />
         ) : null}
-        {[{ side: a, pos: aPos }, { side: b, pos: bPos }].map(({ side, pos }) => {
-          const color = teamColor(side.abbrev);
-          return (
+      </span>
+      {entries.map(({ side, pos }) => {
+        const color = teamColor(side.abbrev);
+        const upper = side !== leader;
+        return (
+          <span key={`${side.abbrev}-marker`} aria-hidden="true">
             <span
-              key={side.abbrev}
+              className={cn("absolute w-0.5 -translate-x-1/2", upper ? "top-5 h-2" : "top-7 h-2", color ? null : "bg-line-strong")}
+              style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
+            />
+            <span
               className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
-              aria-hidden="true"
             />
-          );
-        })}
-      </span>
+          </span>
+        );
+      })}
+      {entries.map(({ side, pos }) => {
+        const upper = side !== leader;
+        return (
+          <span
+            key={`${side.abbrev}-label`}
+            className={cn(
+              "absolute -translate-x-1/2 whitespace-nowrap text-ui font-bold leading-5 tabular-nums text-ink",
+              upper ? "top-0" : "bottom-0",
+            )}
+            style={{ left: `${pos}%` }}
+          >
+            <span className="flex items-center gap-1.5">
+              <TeamColorDot abbrev={side.abbrev} />
+              <span>{side.abbrev} {formatSigned(Number(side.net_rating))}</span>
+            </span>
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -696,7 +701,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                         </span>
                       </div>
                     ) : null}
-                    <div>
+                    <div className="px-8 sm:px-12">
                       <EdgeGapTrack a={edgeTeams.a} b={edgeTeams.b} domain={edgeDomain} />
                       <DataBarScale
                         domain={edgeDomain}
