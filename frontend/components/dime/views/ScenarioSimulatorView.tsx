@@ -194,6 +194,31 @@ function projectionSeasonNotices(season: ProjectionSeason, index: number): Seaso
   return notices;
 }
 
+function consolidateSeasonNotices(notices: SeasonNotice[]): SeasonNotice[] {
+  const groups = new Map<string, SeasonNotice & { labels: string[] }>();
+  const out: SeasonNotice[] = [];
+  notices.forEach(notice => {
+    const sep = notice.text.indexOf(": ");
+    if (sep <= 0) {
+      out.push(notice);
+      return;
+    }
+    const label = notice.text.slice(0, sep);
+    const body = notice.text.slice(sep + 2);
+    const groupKey = `${notice.tone}|${body}`;
+    const existing = groups.get(groupKey);
+    if (existing) {
+      existing.labels.push(label);
+      existing.text = `${existing.labels.join(", ")}: ${body}`;
+      return;
+    }
+    const entry: SeasonNotice & { labels: string[] } = { ...notice, labels: [label] };
+    groups.set(groupKey, entry);
+    out.push(entry);
+  });
+  return out;
+}
+
 function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
   const metrics: ProjectionMetric[] = [
     { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => typeof season.cap_room !== "number" || !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink"},
@@ -320,7 +345,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
   if (tradeError) checks.push({ key: "trade-error", label: "Error", tone: "red", text: tradeError, alert: true });
   issues.forEach((issue, index) => checks.push({ key: `issue-${index}`, label: "Violation", tone: "red", text: issue, alert: true }));
   errors.forEach((error, index) => checks.push({ key: `error-${index}`, label: "Error", tone: "red", text: error, alert: true }));
-  seasons.flatMap((season, index) => projectionSeasonNotices(season, index)).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" && !notice.key.includes("roster") }));
+  consolidateSeasonNotices(seasons.flatMap((season, index) => projectionSeasonNotices(season, index))).forEach(notice => checks.push({ key: notice.key, label: notice.key.includes("roster") ? "Roster" : "Hard cap", tone: notice.tone === "text-red" ? "red" : "orange", text: notice.text, alert: notice.tone === "text-red" && !notice.key.includes("roster") }));
   restrictions.forEach((restriction, index) => checks.push({ key: `restriction-${index}`, label: "Restriction", tone: "orange", text: `${restriction.threshold}: ${restriction.rule}` }));
   stepNotes(step).forEach((note, index) => checks.push({ key: `note-${index}`, label: "Note", tone: "neutral", text: note }));
   const uniqueChecks = checks.filter((check, index) => checks.findIndex(other => other.text === check.text && other.label === check.label) === index);
@@ -358,7 +383,7 @@ function ScenarioEvaluationCard({ step, playerIds }: { step: SimulationStep; pla
     <section aria-label="Validation" className="mt-4 border-y border-line-soft py-3">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
-          <p className={`font-head text-title font-bold leading-tight tracking-tight ${verdictTone}`}>{verdictLabel}</p>
+          <p className={`flex items-center gap-2 text-ui font-semibold leading-tight ${verdictTone}`}><span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-current" />{verdictLabel}</p>
           {(trade || step.kind === "trade") && <p className={`mt-1 text-meta font-semibold ${trade && !tradeClean ? "text-red" : trade ? "text-ink-2" : "text-ink-3"}`}>{baselineOutcome}</p>}
         </div>
         {counts.length ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
