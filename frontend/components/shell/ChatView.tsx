@@ -255,7 +255,6 @@ function RailStrip({ entries, onOpen }: { entries: RailEntry[]; onOpen: () => vo
       <button type="button" className="rail-strip-open" aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
         <PanelRight width={14} height={14} aria-hidden="true" />
         <span className="rail-strip-count tabular-nums">{entries.length}</span>
-        <span className="rail-strip-label">Artifacts</span>
       </button>
     </div>
   );
