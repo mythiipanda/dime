@@ -1,0 +1,72 @@
+{
+  "python": [
+    {
+      "name": "shared imports analyst host",
+      "path": "backend/shared/tools/example.py",
+      "text": "from analyst.host import runtime\n",
+      "violations": 1
+    },
+    {
+      "name": "shared imports backend analyst host",
+      "path": "backend/shared/tools/example.py",
+      "text": "import backend.analyst.host\n",
+      "violations": 1
+    },
+    {
+      "name": "shared relatively imports analyst host",
+      "path": "backend/shared/tools/example.py",
+      "text": "from ...analyst.host import runtime\n",
+      "violations": 1
+    },
+    {
+      "name": "shared dynamically imports analyst host",
+      "path": "backend/shared/tools/example.py",
+      "text": "import importlib\nhost = importlib.import_module('analyst.host')\n",
+      "violations": 1
+    },
+    {
+      "name": "shared canonical dependency",
+      "path": "backend/shared/tools/example.py",
+      "text": "from shared.tools.league import tool\n",
+      "violations": 0
+    },
+    {
+      "name": "analyst may import shared",
+      "path": "backend/analyst/tools/example.py",
+      "text": "from shared.tools.league import tool\n",
+      "violations": 0
+    }
+  ],
+  "typescript": [
+    {
+      "name": "frontend relative backend import",
+      "path": "frontend/components/example.tsx",
+      "text": "import host from '../../backend/analyst/host.js';\n",
+      "violations": 1
+    },
+    {
+      "name": "frontend absolute backend import",
+      "path": "frontend/components/example.tsx",
+      "text": "export { host } from 'backend/analyst/host.js';\n",
+      "violations": 1
+    },
+    {
+      "name": "frontend dynamic backend import",
+      "path": "frontend/components/example.tsx",
+      "text": "const host = await import('backend/analyst/host.js');\n",
+      "violations": 1
+    },
+    {
+      "name": "shared TypeScript imports analyst host",
+      "path": "backend/shared/runtime.ts",
+      "text": "import host from '../analyst/host.js';\n",
+      "violations": 1
+    },
+    {
+      "name": "frontend local import",
+      "path": "frontend/components/example.tsx",
+      "text": "import { Button } from './ui/button';\n",
+      "violations": 0
+    }
+  ]
+}

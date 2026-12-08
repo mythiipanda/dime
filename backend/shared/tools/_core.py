@@ -7,6 +7,11 @@ import polars as pl
 from .. import store
 from ..store.schema import _connection_db_path as _conn_db_path, tables as _cached_tables
 from ..sources.base import FetchResult
+from ..season_grammar import (
+    completed_season_for_date as _grammar_completed_season_for_date,
+    current_calendar_season as _grammar_current_calendar_season,
+    season_end_year as _grammar_season_end_year,
+    season_for_date as _grammar_season_for_date)
 
 HIST_SEASON_START = "2009-10"
 
@@ -67,39 +72,16 @@ def warehouse_max_season() -> str | None:
     return value
 
 def completed_season_for_date(day: object) -> str | None:
-    try:
-        year = int(day.year)
-        month = int(day.month)
-    except Exception:
-        return None
-    if month < 1 or month > 12:
-        return None
-    start = year - 1 if month >= 7 else year - 2
-    return f"{start}-{(start + 1) % 100:02d}"
+    return _grammar_completed_season_for_date(day)
 
 def current_season(today: object = None) -> str | None:
     if today is None:
-        import datetime as _dt
-
-        today = _dt.date.today()
-    try:
-        year = int(today.year)
-        month = int(today.month)
-    except Exception:
-        return None
-    if month < 1 or month > 12:
-        return None
-    start = year if month >= 7 else year - 1
-    return f"{start}-{(start + 1) % 100:02d}"
+        return _grammar_current_calendar_season()
+    return _grammar_season_for_date(today)
 
 def current_class_year(today: object = None) -> str | None:
-    season = current_season(today)
-    if not season:
-        return None
-    try:
-        return str(int(str(season)[:4]) + 1)
-    except (TypeError, ValueError):
-        return None
+    end_year = _grammar_season_end_year(current_season(today))
+    return str(end_year) if end_year is not None else None
 
 def calendar_last_completed_season(today: object = None) -> str | None:
     if today is None:

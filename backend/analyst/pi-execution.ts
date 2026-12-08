@@ -18,6 +18,7 @@ import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgres
 import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, warehouseFingerprint } from "./evidence-cache.js";
 import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
+import { extractSqlSeasonLabels } from "./season-grammar.js";
 export { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 export { analystContextSchema } from "./pi-events.js";
 export type { AnalystContext, AnalystEvent } from "./pi-events.js";
@@ -497,8 +498,6 @@ export function slimRepeatResult(prior: SourceRecord, notice: string) {
 }
 
 const SQL_TABLE_TOKEN_RE = /\b(?:silver|gold|bronze)_[a-z0-9_]+\b/gi;
-const SQL_SEASON_LABEL_RE = /'(\d{4}-\d{2})'/g;
-const SQL_SEASON_INT_RE = /\bseason\s*=\s*(\d{4})\b/gi;
 
 export function seasonCoverageNote(sql: string, inventory: { tables: Record<string, { key_column?: string; seasons: Record<string, number> }> } | null): string | undefined {
     if (!inventory)
@@ -508,13 +507,8 @@ export function seasonCoverageNote(sql: string, inventory: { tables: Record<stri
     if (tables.length === 0)
         return undefined;
     const labels = new Set<string>();
-    for (const match of sql.matchAll(SQL_SEASON_LABEL_RE))
-        labels.add(match[1]);
-    for (const match of sql.matchAll(SQL_SEASON_INT_RE)) {
-        const endYear = Number(match[1]);
-        if (endYear >= 1947 && endYear <= 2100)
-            labels.add(`${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`);
-    }
+    for (const label of extractSqlSeasonLabels(sql))
+        labels.add(label);
     if (labels.size === 0)
         return undefined;
     const parts: string[] = [];
