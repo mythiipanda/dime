@@ -751,35 +751,6 @@ export default function CapSheetView({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 text-ui">
-          <label className="text-meta text-ink-3" htmlFor="cap-team">
-            Team
-          </label>
-          {teamColor(team) ? (
-            <span
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: teamColor(team) ?? undefined }}
-              aria-hidden="true"
-            />
-          ) : null}
-          <select
-            id="cap-team"
-            value={team}
-            onChange={(e) => {
-              seedImportBlocksRestore.current = false;
-              setTeam(e.target.value);
-              setDraftSeason(DEFAULT_SCENARIO_SEASON);
-              setMoves([]);
-            }}
-            className={fieldClass}
-          >
-            {TEAMS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
       </header>
 
       {sheet && (loading || error) && (
@@ -842,28 +813,61 @@ export default function CapSheetView({
                     </span>
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex items-center gap-2 text-ui">
+                  <label className="text-meta text-ink-3" htmlFor="cap-team">
+                    Team
+                  </label>
+                  {teamColor(team) ? (
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: teamColor(team) ?? undefined }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <select
+                    id="cap-team"
+                    value={team}
+                    onChange={(e) => {
+                      seedImportBlocksRestore.current = false;
+                      setTeam(e.target.value);
+                      setDraftSeason(DEFAULT_SCENARIO_SEASON);
+                      setMoves([]);
+                    }}
+                    className={fieldClass}
+                  >
+                    {TEAMS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {moves.length === 0 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      aria-expanded={signingOpen}
-                      onClick={() => setSigningOpen((open) => !open)}
-                    >
-                      <Plus aria-hidden="true" className="size-4" />
-                      Add signing
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={loadFromBoard}
-                    >
-                      Load saved scenario
-                    </Button>
-                  </div>
+                  <>
+                    <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={signingOpen}
+                        onClick={() => setSigningOpen((open) => !open)}
+                      >
+                        <Plus aria-hidden="true" className="size-4" />
+                        Add signing
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={loadFromBoard}
+                      >
+                        Load saved scenario
+                      </Button>
+                    </div>
+                  </>
                 )}
-                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-ui text-ink-2 max-md:min-h-11">
+                <span aria-hidden="true" className="h-5 w-px bg-line-strong" />
+                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
                 <input
                   type="checkbox"
                   checked={includePending}
