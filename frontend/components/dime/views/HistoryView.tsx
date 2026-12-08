@@ -563,6 +563,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 const sharedSeasons = arc.map((s) => s.season);
                 const ptsBySeason = new Map(ptsRows.map((s) => [s.season, s.pts]));
                 const raptorBySeason = new Map(raptorRows.map((s) => [s.season, s.raptor]));
+                const coveredIdx = arc.map((row, i) => (row.raptor != null ? i : -1)).filter((i) => i >= 0);
+                const impactArc = coveredIdx.length > 0 ? arc.slice(coveredIdx[0], coveredIdx[coveredIdx.length - 1] + 1) : [];
+                const impactSeasons = impactArc.map((s) => s.season);
                 return (
                   <>
                     <div className={CHART_LEGIBILITY}>
@@ -577,8 +580,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                     {raptorRows.length > 0 && (
                       <div className={CHART_LEGIBILITY}>
                         <ArtifactChart
-                          series={[{ name: "raptor impact", values: sharedSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
-                          xLabels={sharedSeasons.map(compactSeasonLabel)}
+                          series={[{ name: "raptor impact", values: impactSeasons.map((season) => { const v = raptorBySeason.get(season); return v != null ? Math.round(v * 10) / 10 : null; }) }]}
+                          xLabels={impactSeasons.map(compactSeasonLabel)}
                           title="impact trajectory"
                           height={208}
                           marks={[
