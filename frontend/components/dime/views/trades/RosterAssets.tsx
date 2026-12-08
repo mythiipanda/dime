@@ -150,7 +150,13 @@ export function RosterAssets({
             )}
             <div className="relative">
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-[100px] z-10 w-36">
-                <span className="absolute inset-y-0 left-1/2 w-px bg-line-soft" />
+                {[0, 50, 100].map((position) => (
+                  <span
+                    key={position}
+                    className="absolute inset-y-0 w-px bg-line"
+                    style={{ left: position === 100 ? "auto" : `${position}%`, right: position === 100 ? 0 : "auto" }}
+                  />
+                ))}
               </div>
               {roster.players.map((player) => (
                 <RosterPlayerRow
