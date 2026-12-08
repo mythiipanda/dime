@@ -71,6 +71,9 @@ def test_trade_check_null_roster_salary_is_tri_state_not_exact(monkeypatch):
     assert partial["hard_cap_violations"] is None
     assert partial["hard_cap_violation_state"] == "unknown_partial_payroll"
     assert partial["hard_cap_nonviolation_provable"] is False
+    units = out["declared_column_semantics"]
+    assert units["payroll_after_known"]["unit"] == "usd_dollars"
+    assert units["room_apron1_upper_bound"]["unit"] == "usd_dollars"
     assert exact["payroll"] == 110_000_000
     assert exact["payroll_after"] == 110_000_000
     assert exact["over_tax"] is False
@@ -214,6 +217,10 @@ def test_cap_scenario_null_roster_salary_is_tri_state_not_exact(monkeypatch):
     assert summary["hard_cap_violations"] is None
     assert summary["hard_cap_nonviolation_provable"] is False
     assert summary["payroll_rule_state"] == "unknown_partial_payroll"
+    units = out["declared_column_semantics"]
+    assert units["payroll_after_known"]["unit"] == "usd_dollars"
+    assert units["cap_room_upper_bound"]["unit"] == "usd_dollars"
+    assert units["post_move_apron_room_upper_bound"]["unit"] == "usd_dollars"
     assert out["rows"][0]["payroll"] is None
     assert out["rows"][0]["payroll_known"] == 109_000_000
     validation = out["signing_validations"][0]

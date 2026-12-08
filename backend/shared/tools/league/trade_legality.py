@@ -1846,4 +1846,4 @@ def get_trade_legality(legs: str = "", sign_and_trade: str = "",
             "checks": checks,
             "salary_date": state["salary_date"],
             "meta": meta}
-    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "cap_room", "room_apron2"])
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "payroll_before", "payroll_after", "payroll_before_known", "payroll_before_upper_bound", "payroll_after_known", "payroll_after_upper_bound", "cap_room", "room_apron1", "room_apron2", "room_apron1_upper_bound", "room_apron2_upper_bound", "room_apron1_before_upper_bound", "room_apron2_before_upper_bound"])

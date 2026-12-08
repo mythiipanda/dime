@@ -411,7 +411,7 @@ def get_trade_check(
                      "cap_lines_source": cap_resolution["source"],
                      "cap_lines_projected": cap_resolution["projected"],
                      **_payroll_proxy_meta()}}
-    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "payroll_after", "cap_room", "player_salary", "max_return_salary"])
+    return declare_money(out, ["amount", "salary", "incoming", "outgoing", "allowed_incoming", "capacity", "payroll", "payroll_after", "payroll_known", "payroll_upper_bound", "payroll_after_known", "payroll_after_upper_bound", "room_apron1", "room_apron2", "room_apron1_upper_bound", "room_apron2_upper_bound", "cap_room", "player_salary", "max_return_salary"])
 
 
 _TRADE_PARTNER_PACKAGE_MAX = 3
