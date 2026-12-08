@@ -636,23 +636,21 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {data.edge && (
             <section className="mt-2 border-y border-line py-2">
               {edgeTeams ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
-                    <div className="tabular-nums">
-                      <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
-                      <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
-                        {Number(edgeTeams.a.net_rating) !== Number(edgeTeams.b.net_rating) ? (
-                          <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
-                        ) : null}
-                        {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}
-                      </div>
-                    </div>
-                    <div className="min-w-0 flex-1 basis-80 max-w-xl">
-                      <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+                  <div className="tabular-nums">
+                    <div className="font-head text-title font-bold leading-none tracking-tight text-ink">{formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}</div>
+                    <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
+                      {Number(edgeTeams.a.net_rating) !== Number(edgeTeams.b.net_rating) ? (
+                        <TeamColorDot abbrev={Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} />
+                      ) : null}
+                      {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}
                     </div>
                   </div>
+                  <div className="min-w-0 w-full max-w-xs sm:w-72">
+                    <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
+                  </div>
                   {edgeTeams.thin.length > 0 || data.provenance ? (
-                    <div className="mt-2 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
+                    <div className="ml-auto flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
                       {edgeTeams.thin.length > 0 ? (
                         <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
                       ) : null}
@@ -669,7 +667,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       ) : null}
                     </div>
                   ) : null}
-                </>
+                </div>
               ) : (
                 <div>
                   <h2 className="font-head text-body font-bold text-ink">Edge</h2>
