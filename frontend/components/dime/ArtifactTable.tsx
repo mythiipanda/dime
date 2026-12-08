@@ -66,15 +66,37 @@ export default function ArtifactTable<T extends (string | number | null | number
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
-  const [scroll, setScroll] = useState({ left: false, right: false, x: false, down: false });
+  const [scroll, setScroll] = useState({ left: false, right: false, x: false, down: false, y: false });
+  const [visibleRange, setVisibleRange] = useState<[number, number] | null>(null);
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
-    if (region) setScroll({
+    if (!region) return;
+    setScroll({
       left: region.scrollLeft > 1,
       right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1,
       x: region.scrollWidth > region.clientWidth + 1,
       down: region.scrollHeight > region.clientHeight + 1 && region.scrollTop + region.clientHeight < region.scrollHeight - 1,
+      y: region.scrollHeight > region.clientHeight + 1,
     });
+    if (region.scrollHeight > region.clientHeight + 1) {
+      const regionRect = region.getBoundingClientRect();
+      const headerBottom = (region.querySelector("thead")?.getBoundingClientRect().bottom ?? regionRect.top) + 1;
+      let first = -1;
+      let last = -1;
+      region.querySelectorAll("tbody tr").forEach((tr, index) => {
+        const rect = tr.getBoundingClientRect();
+        if (rect.bottom > headerBottom && rect.top < regionRect.bottom - 1) {
+          if (first < 0) first = index;
+          last = index;
+        }
+      });
+      setVisibleRange(current => {
+        const next: [number, number] | null = first >= 0 ? [first, last] : null;
+        return current && next && current[0] === next[0] && current[1] === next[1] ? current : next;
+      });
+    } else {
+      setVisibleRange(current => current === null ? current : null);
+    }
   }, []);
   useEffect(() => {
     measureScroll();
@@ -324,7 +346,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     </div>
     <div className="flex shrink-0 items-start justify-between gap-2 border-t border-line-soft px-3 py-2 text-meta text-ink-3">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <p className="shrink-0 font-medium text-ink-2">{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+        <p className="shrink-0 font-medium text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {footnote && <EvidenceFootnote text={footnote} className="min-w-0 flex-1 basis-64 break-words text-meta leading-normal text-ink-3" />}
       </div>
       {registerExport ? null : <Button size="icon" variant="quiet" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}><Download size={14} aria-hidden="true" /></Button>}
