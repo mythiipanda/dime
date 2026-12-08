@@ -432,10 +432,16 @@ export function createEvidenceCache(path: string, maxEntries = MAX_ENTRIES): Evi
         lookup(key: string) {
             if (!cacheableKey(key))
                 return undefined;
-            const row = select.get(key) as { payload: string; bytes: number } | undefined;
-            if (!row)
+            let row: { payload: string; bytes: number } | undefined;
+            try {
+                row = select.get(key) as { payload: string; bytes: number } | undefined;
+                if (!row)
+                    return undefined;
+                touch.run(Date.now(), key);
+            }
+            catch {
                 return undefined;
-            touch.run(Date.now(), key);
+            }
             try {
                 const parsed = JSON.parse(row.payload) as EvidenceCacheEntry;
                 if (!parsed || typeof parsed !== "object" || parsed.response === undefined)
@@ -449,14 +455,24 @@ export function createEvidenceCache(path: string, maxEntries = MAX_ENTRIES): Evi
         store(key: string, revision: string, tool: string, entry: EvidenceCacheEntry) {
             if (!cacheableKey(key))
                 return;
-            const payload = JSON.stringify(entry);
+            let payload: string;
+            try {
+                payload = JSON.stringify(entry);
+            }
+            catch {
+                return;
+            }
             if (payload.length > MAX_ENTRY_BYTES)
                 return;
             const now = Date.now();
-            insert.run(key, revision, tool, payload, payload.length, now, now);
-            const rows = (count.get() as { n: number }).n;
-            if (rows > maxEntries)
-                evict.run(rows - maxEntries);
+            try {
+                insert.run(key, revision, tool, payload, payload.length, now, now);
+                const rows = (count.get() as { n: number }).n;
+                if (rows > maxEntries)
+                    evict.run(rows - maxEntries);
+            }
+            catch {
+            }
         }
     };
 }
