@@ -4,9 +4,6 @@ from pathlib import Path
 
 import pytest
 
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.cap_sheet import (
     column_season, horizon_seasons, unroll_player_contract,

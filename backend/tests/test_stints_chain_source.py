@@ -1,9 +1,7 @@
-import sys
 from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import refresh_warehouse as rw
 
@@ -34,7 +32,6 @@ def test_season_plan_handles_missing_file(tmp_path):
 
 
 def test_seeder_source_defaults_to_target(tmp_path):
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import seed_stints
     import types
     wh = tmp_path / "warehouse.duckdb"

@@ -1,9 +1,7 @@
-import sys
 from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import refresh_warehouse as rw
 

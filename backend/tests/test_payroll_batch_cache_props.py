@@ -1,4 +1,3 @@
-import sys
 import tempfile
 from pathlib import Path
 
@@ -6,7 +5,6 @@ import duckdb
 import pytest
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from shared.tools.league import cba_cap
 
 TEAMS = ["ATL", "BOS", "CHI", "DEN"]

@@ -1,9 +1,6 @@
 import re
-import sys
 from datetime import date
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import duckdb
 from hypothesis import given, settings, strategies as st

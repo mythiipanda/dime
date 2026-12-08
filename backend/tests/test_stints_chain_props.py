@@ -1,4 +1,3 @@
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -6,8 +5,6 @@ from unittest.mock import patch
 import duckdb
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import refresh_warehouse as rw
 from shared import store

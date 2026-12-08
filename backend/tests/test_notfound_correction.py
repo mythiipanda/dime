@@ -27,7 +27,6 @@ def test_correction_drops_full_tool_list():
     assert "Available right now:" not in seg, "no full bridge tool enumeration in the correction"
 
 
-
 def test_correction_events_carry_malformed_name():
     assert 'args: { malformed: notFound[1] }' in SRC, "correction tool_call event must carry the malformed name for archive observability"
     assert 'corrected malformed tool name: ${notFound[1]}' in SRC, "correction tool_result must name the malformed tool"

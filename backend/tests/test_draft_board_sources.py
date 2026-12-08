@@ -1,13 +1,10 @@
-import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
 
 import duckdb
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.sources import cbb  # noqa: E402
 from shared.sources.base import FetchResult, FetchMeta  # noqa: E402

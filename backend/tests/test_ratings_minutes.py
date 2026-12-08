@@ -1,5 +1,3 @@
-import sys
-sys.path.insert(0, 'backend')
 from shared.tools.league.ratings import get_player_ratings
 
 

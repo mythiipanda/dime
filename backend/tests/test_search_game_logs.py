@@ -1,9 +1,5 @@
-
 import datetime as _dt
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools import search_game_logs
 from shared.tools.gamelog import (

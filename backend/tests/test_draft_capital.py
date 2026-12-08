@@ -1,8 +1,5 @@
-import sys
 import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.sources.draft_picks import _abbr, _parse, _season_label
 

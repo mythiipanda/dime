@@ -1,8 +1,6 @@
 import asyncio
 import json
-import sys
 
-sys.path.insert(0, "backend")
 import backend.shared.tools.sql_exec  # noqa: F401
 from backend.shared.tools.league.sql_schema import RERUN_RESULT_BYTES, rerun_sql
 

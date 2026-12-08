@@ -1,5 +1,3 @@
-
-
 def _isolated_store(monkeypatch, tmp_path):
     from shared import store
 

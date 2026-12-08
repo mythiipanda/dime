@@ -4,7 +4,6 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts import seed_history as sh
 from shared import store

@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.player_key_joins import (JOIN_COVERAGE_CEILINGS, MAX_NULL_KEY_RATE,
                                      check_join_coverage)

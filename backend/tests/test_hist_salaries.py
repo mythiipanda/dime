@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared.sources.hist_salaries import parse_rows, team_abbr
 
 PLAYERS = "\n".join([

@@ -1,11 +1,7 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analyst.direct_data import _draft_board
 

@@ -1,12 +1,7 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from shared.contracts import normalize_name
 from shared.store.queries import with_player_key

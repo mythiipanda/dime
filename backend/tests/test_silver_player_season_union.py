@@ -1,4 +1,3 @@
-import sys
 from pathlib import Path
 
 import duckdb
@@ -6,8 +5,6 @@ import pandas as pd
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import build_silver_player_season as union
 import seed_bbref_league_pages as bbref

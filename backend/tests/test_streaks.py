@@ -1,9 +1,5 @@
-
 import datetime as _dt
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools import get_streaks
 from shared.tools.streaks import _cond_for, _value_for, compute_streaks

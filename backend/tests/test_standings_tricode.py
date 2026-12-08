@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.seed_current_season import with_team_tricode
 
 

@@ -16,12 +16,10 @@ def test_skill_presubmission_covers_derived_figures():
     assert "recompute it inside sql_exec before submitting" in src
 
 
-
 def test_skill_teaches_artifact_prose_parity():
     src = (ROOT / "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md").read_text()
     assert "Every figure stated in the prose blocks also lives in an artifact row" in src
     assert "missing_in_artifacts" in src
-
 
 
 def test_skill_teaches_verbatim_no_rounding():
@@ -36,13 +34,11 @@ def test_skill_teaches_batch_recheck_before_resubmission():
     assert "not only the figure the last rejection flagged" in src
 
 
-
 def test_skill_teaches_derived_into_artifact_rows():
     src = (ROOT / "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md").read_text()
     assert "computed INTO the artifact rows themselves" in src
     assert "self-backing" in src
     assert "unsupported_claims" in src
-
 
 
 def test_skill_bans_prose_side_arithmetic():
@@ -51,12 +47,10 @@ def test_skill_bans_prose_side_arithmetic():
     assert "prose-typed arithmetic is invisible to the audit" in src
 
 
-
 def test_skill_teaches_deadline_awareness():
     src = (ROOT / "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md").read_text()
     assert "stop verifying and fixing" in src
     assert "partial deliverable inside budget" in src
-
 
 
 def test_skill_teaches_summary_stat_home_and_no_prose_markdown():
@@ -65,12 +59,10 @@ def test_skill_teaches_summary_stat_home_and_no_prose_markdown():
     assert "Never present data as a prose markdown table" in src
 
 
-
 def test_skill_teaches_stipulation_echo():
     src = (ROOT / "backend/analyst/skills/factual-accuracy-and-exactness/SKILL.md").read_text()
     assert "Echo every methodological stipulation" in src
     assert "uncovered ask" in src
-
 
 
 def test_skill_teaches_fix_quality():

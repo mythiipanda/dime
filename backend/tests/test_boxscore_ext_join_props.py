@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.sources.boxscore_ext import dedupe_view_rows, join_views
 

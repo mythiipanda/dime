@@ -11,8 +11,6 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def payload():
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "analyst"))
     from analyst.direct_data import product_matchups
 
     return product_matchups.invoke({"season": ""})
