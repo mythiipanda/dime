@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -88,7 +88,7 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2" },
 ];
 
-function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domain: DataBarDomain }) {
+function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -105,9 +105,18 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value);
   return (
-    <div className="mt-2 flex flex-col">
+    <div className={`flex min-w-0 flex-col ${className}`}>
+      <span className="mb-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta leading-snug md:justify-end">
+        {ticks.map((tick) => (
+          <span key={tick.key} className="flex items-baseline gap-1 whitespace-nowrap">
+            <span className="inline-block h-[9px] w-[2px] self-center bg-ink-2" aria-hidden="true" />
+            <span className="text-ink-2">{tick.name}{" "}</span>
+            <span className="font-semibold tabular-nums text-ink">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
+      </span>
       <span
-        className="relative order-2 block h-2 bg-inset"
+        className="relative block h-2 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
         aria-valuemin={domain[0]}
@@ -140,16 +149,6 @@ function PayrollThresholdBar({ block, domain }: { block: ProjectionSeason; domai
           <span className="absolute -inset-y-[3px] w-[3px] -translate-x-1/2 bg-ink" style={{ left: `${inkWidth}%` }} />
         )}
       </span>
-      <DataBarScale domain={domain} format={formatMoney} className="order-3" />
-      <span className="order-1 mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta leading-none">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="inline-block h-[9px] w-[2px] self-center bg-ink-2/70" aria-hidden="true" />
-            <span className="text-ink-3">{tick.name}{" "}</span>
-            <span className="font-semibold tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
-      </span>
     </div>
   );
 }
@@ -175,42 +174,46 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   );
 }
 
-function SeasonSummary({ block, domain, wide, team }: { block: ProjectionSeason; domain: DataBarDomain; wide?: boolean; team: string }) {
+function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
+  const leftBoundary = separator ? "border-t border-line/70 pt-3" : "";
+  const railBoundary = separator ? "pt-3 md:border-t md:border-line/70" : "";
   return (
-    <div className={`rounded-[10px] bg-surface shadow-hairline ${wide ? "px-4 py-3" : "px-3 py-2.5"}`}>
-      <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-        <h2 className={`font-semibold text-ink-2 ${wide ? "text-ui" : "text-meta"}`}>
-          {block.season}
-          {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
-        </h2>
-      </div>
-      <p className={`mt-0.5 whitespace-nowrap font-semibold tabular-nums ${wide ? "text-ui" : "text-meta"} ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
-        {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
-      </p>
-      <PayrollThresholdBar block={block} domain={domain} />
-      <div className="mt-1 flex flex-wrap gap-1">
-        {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
-        {(block.exception_usage ?? []).map((ex) => (
-          <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
-            {exceptionLabel(ex)}
-          </span>
-        ))}
-        {(block.trade_exceptions ?? []).map((tpe, i) => (
-          <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-            TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
-          </span>
-        ))}
-      </div>
-      {block.hard_cap_violation && <p className="mt-1.5 text-meta leading-[1.5] text-red">{block.hard_cap_violation}</p>}
-      {(block.ordering_notes ?? []).map((note, i) => (
-        <p key={i} className="mt-1.5 text-meta leading-[1.5] text-orange dark:text-orange">
-          {note}
+    <Fragment>
+      <div className={`min-w-0 ${leftBoundary}`}>
+        <div className="flex flex-wrap items-baseline gap-x-2.5">
+          <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+          <h2 className="text-ui font-semibold text-ink-2">
+            {block.season}
+            {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
+          </h2>
+        </div>
+        <p className={`mt-0.5 whitespace-nowrap text-ui font-semibold tabular-nums ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
+          {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
         </p>
-      ))}
-    </div>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+          {(block.exception_usage ?? []).map((ex) => (
+            <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
+              {exceptionLabel(ex)}
+            </span>
+          ))}
+          {(block.trade_exceptions ?? []).map((tpe, i) => (
+            <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
+              TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
+            </span>
+          ))}
+        </div>
+        {block.hard_cap_violation && <p className="mt-1.5 text-meta leading-[1.5] text-red">{block.hard_cap_violation}</p>}
+        {(block.ordering_notes ?? []).map((note, i) => (
+          <p key={i} className="mt-1.5 text-meta leading-[1.5] text-orange dark:text-orange">
+            {note}
+          </p>
+        ))}
+      </div>
+      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} />
+    </Fragment>
   );
 }
 
@@ -384,16 +387,17 @@ export default function PlannerView() {
     return { seasons, rows };
   }, [projection]);
 
-  const payrollScaleMax = projection
+  const payrollScaleRawMax = projection
     ? Math.max(
         1,
         ...projection.seasons.map((season) => season.pay_after),
         ...projection.seasons.flatMap((season) => season.lines ? [season.lines.apron2] : []),
       )
     : 1;
+  const payrollScaleMax = Math.max(25_000_000, Math.ceil(payrollScaleRawMax / 25_000_000) * 25_000_000);
   const payrollScaleDomain = [0, payrollScaleMax] as const;
-  const coveredSeasonCount = projection ? projection.seasons.filter((block) => block.lines != null).length : 0;
-  const seasonGridCols = coveredSeasonCount <= 2 ? "sm:grid-cols-2" : coveredSeasonCount === 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4";
+  const coveredSeasons = projection?.seasons.filter((block) => block.lines != null) ?? [];
+  const beyondCoverageSeasons = projection?.seasons.filter((block) => block.lines == null) ?? [];
   const editing = hydratedTeam === team;
   const signingAmount = Number(signAmount) * 1_000_000;
   const canAddSigning = signName.trim().length > 0 && Number.isFinite(signingAmount) && signingAmount > 0;
@@ -493,13 +497,19 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className={`mt-4 grid gap-3 ${seasonGridCols}`}>
-            {projection.seasons.filter((block) => block.lines != null).map((block) => (
-              <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} wide={coveredSeasonCount <= 2} team={team} />
-            ))}
-            {projection.seasons.some((block) => block.lines == null) && (
-              <BeyondCoverageContinuation blocks={projection.seasons.filter((block) => block.lines == null)} />
-            )}
+          <div className="mt-4 rounded-[10px] bg-surface px-4 py-3 shadow-hairline">
+            <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
+              {coveredSeasons.map((block, index) => (
+                <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
+              ))}
+              {coveredSeasons.length > 0 && (
+                <Fragment>
+                  <div className="hidden md:block" aria-hidden="true" />
+                  <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
+                </Fragment>
+              )}
+              {beyondCoverageSeasons.length > 0 && <BeyondCoverageContinuation blocks={beyondCoverageSeasons} />}
+            </div>
           </div>
 
           {editing && (
