@@ -437,18 +437,18 @@ export default function PlannerView() {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner · {team}</h1>
-        </div>
-        <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="rounded-[8px] border border-line bg-surface px-2.5 py-1.5 text-ui text-ink">
-          {TEAMS.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
+        <span className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface py-1 pl-2.5 pr-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
+          <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="bg-transparent text-ui font-semibold text-ink">
+            {TEAMS.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </span>
       </div>
 
       <div aria-live="polite" className="mt-2 min-h-[18px] text-meta">
