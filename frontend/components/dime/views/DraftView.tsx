@@ -79,6 +79,7 @@ type Draft = {
 const draftWorkspaceCss = `
 .tools-view > .draft-workspace {
   min-height: max-content;
+  position: relative;
 }
 .draft-board-tiers div[aria-label$="prospect board"] {
   max-height: none;
