@@ -294,7 +294,9 @@ export function DraftBoardPanel({
         used += height;
         count += 1;
       }
-      setAlignedHeight(Math.round(headerHeight + used + 2));
+      const nextRowHeight = (bodyRows[count] ?? bodyRows[0]).getBoundingClientRect().height;
+      const peek = count < bodyRows.length ? nextRowHeight * 0.45 : 0;
+      setAlignedHeight(Math.round(headerHeight + used + peek + 2));
     };
     compute();
     window.addEventListener("resize", compute);
