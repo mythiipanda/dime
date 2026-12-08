@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -120,6 +120,22 @@ function scalePosition(value: number, domain: readonly [number, number]): number
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
 }
 
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setWidth(element.getBoundingClientRect().width);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aName: string; bName: string; awayColor: string | null; homeColor: string | null }) {
   const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
   const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
@@ -128,8 +144,9 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
   const zeroPos = scalePosition(0, r.domain);
   const spanLeft = Math.min(awayPos, homePos);
   const spanWidth = Math.abs(awayPos - homePos);
-  const nearCoincident = spanWidth < 4;
-  const leadColor = awayLead ? awayColor : homeLead ? homeColor : null;
+  const [trackRef, trackWidth] = useElementWidth<HTMLDivElement>();
+  const markerShare = trackWidth > 0 ? (20 / trackWidth) * 100 : 5;
+  const nearCoincident = spanWidth < markerShare + 0.2;
 
   const marker = (pos: number, color: string | null, label: string, value: number, lane: "above" | "below") => (
     <span
@@ -139,18 +156,20 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       aria-valuemin={r.domain[0]}
       aria-valuemax={r.domain[1]}
       aria-valuenow={value}
-      className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 border-surface ${nearCoincident ? (lane === "above" ? "bottom-1/2 mb-px" : "top-1/2 mt-px") : "top-1/2 -translate-y-1/2"}`}
-      style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
-    />
+      className={`absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border-2 bg-surface ${nearCoincident ? (lane === "above" ? "top-0" : "bottom-0") : "top-1/2 -translate-y-1/2"}`}
+      style={{ left: `${pos}%`, borderColor: color ?? "var(--ink-2)" }}
+    >
+      <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: color ?? "var(--ink-2)" }} />
+    </span>
   );
   const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => (
     <span
-      className={`flex h-4 w-12 shrink-0 items-center whitespace-nowrap text-ui leading-none tabular-nums ${
-        side === "left" ? "justify-end" : "justify-start"
+      className={`flex w-12 shrink-0 flex-col justify-center whitespace-nowrap leading-none tabular-nums ${
+        side === "left" ? "items-end text-right" : "items-start text-left"
       }`}
     >
-      <span className="sr-only">{abbr}</span>
-      <span className={leader ? "font-bold text-ink" : "font-medium text-ink-2"}>{value}</span>
+      <span className="text-meta font-bold leading-none text-ink-3">{abbr}</span>
+      <span className={`mt-1 text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
     </span>
   );
 
@@ -164,7 +183,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         <div className="flex items-center gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
-            <div className="relative h-5">
+            <div ref={trackRef} className="relative h-10">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
               {r.signed && (
                 <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
@@ -174,8 +193,8 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className={`absolute top-1/2 h-1.5 -translate-y-1/2 ${leadColor ? "" : "bg-ink-2"}`}
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leadColor ?? undefined }}
+                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-2"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                 />
               )}
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
@@ -192,38 +211,8 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const awayColor = surfaceTeamColor(aName);
   const homeColor = surfaceTeamColor(bName);
-  const sideTag = (abbr: string, color: string | null, side: "left" | "right") => (
-    <span className={`flex w-12 shrink-0 items-center gap-1 whitespace-nowrap text-meta font-bold leading-none text-ink ${side === "left" ? "justify-end" : "justify-start"}`}>
-      {side === "right" && <span aria-hidden className="inline-block size-[7px] rounded-full" style={{ backgroundColor: color ?? undefined }} />}
-      {abbr}
-      {side === "left" && <span aria-hidden className="inline-block size-[7px] rounded-full" style={{ backgroundColor: color ?? undefined }} />}
-    </span>
-  );
   return (
     <div>
-      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 pb-1 sm:grid-cols-[128px_minmax(0,1fr)]">
-        <span className="hidden sm:block" />
-        <div className="flex items-center gap-2 pl-0">
-          {sideTag(aName, awayColor, "left")}
-          <span className="min-w-0 flex-1" />
-          {sideTag(bName, homeColor, "right")}
-        </div>
-      </div>
-      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 pb-1.5 sm:grid-cols-[128px_minmax(0,1fr)]">
-        <span className="hidden self-center text-meta leading-none text-ink-3 sm:block">typical league spread</span>
-        <div className="flex items-center gap-2">
-          <span className="w-12 shrink-0" />
-          <span className="flex min-w-0 flex-1 items-center gap-2 text-meta leading-none text-ink-3">
-            <span className="shrink-0">low</span>
-            <span className="relative h-px min-w-0 flex-1 bg-line-strong">
-              <span className="absolute -top-0.5 left-0 h-2 w-px bg-line-strong" />
-              <span className="absolute -top-0.5 right-0 h-2 w-px bg-line-strong" />
-            </span>
-            <span className="shrink-0">high</span>
-          </span>
-          <span className="w-12 shrink-0" />
-        </div>
-      </div>
       {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
     </div>
   );
