@@ -4818,6 +4818,529 @@
         },
         "description": "Composes the existing cap-scenario evaluator, multi-year cap projection, and multi-team trade-legality tools. Grouped contiguous trade legs are one transaction; extension moves are excluded only from current-season signing validation because their new years begin after the existing contract."
       }
+    },
+    "/api/warehouse/basis": {
+      "get": {
+        "summary": "Warehouse basis revision",
+        "operationId": "warehouse_basis",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Warehouse file revision used by client draft freshness checks",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Warehouse file missing or unreadable"
+          }
+        }
+      }
+    },
+    "/api/trade/assets": {
+      "get": {
+        "summary": "Trade asset inventory",
+        "operationId": "trade_assets",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 12
+            },
+            "description": "NBA team abbreviation"
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2026-27"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tradable contracts, picks, exceptions and constraints for one team",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/career": {
+      "get": {
+        "summary": "Career history",
+        "operationId": "history_career",
+        "parameters": [
+          {
+            "name": "player",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "Player name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Career season history and provenance for one player",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/era-comps": {
+      "get": {
+        "summary": "Era-adjusted player comparisons",
+        "operationId": "history_era_comps",
+        "parameters": [
+          {
+            "name": "player_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Canonical player identifier"
+          },
+          {
+            "name": "player",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Player name when player_id is not supplied"
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          },
+          {
+            "name": "k",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 25,
+              "default": 8
+            },
+            "description": "Number of comparisons"
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional starting season filter"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional ending season filter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Era-adjusted comparable players with explicit coverage",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history/leaders": {
+      "get": {
+        "summary": "Historical statistical leaders",
+        "operationId": "history_leaders",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "pts"
+            },
+            "description": "Leaderboard statistical category"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical leaderboard rows and provenance",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/morning": {
+      "get": {
+        "summary": "Morning team briefing",
+        "operationId": "morning",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 12
+            },
+            "description": "NBA team abbreviation"
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Team morning briefing payload",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/matchups": {
+      "get": {
+        "summary": "Matchup directory",
+        "operationId": "matchups",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current matchup directory payload",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/awards": {
+      "get": {
+        "summary": "Awards directory",
+        "operationId": "awards",
+        "parameters": [
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Award races, winners and ballot history payload",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scout-dossier": {
+      "get": {
+        "summary": "Opponent scouting dossier",
+        "operationId": "scout_dossier",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "description": "Opponent team abbreviation"
+          },
+          {
+            "name": "opponent",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "description": "Reference team abbreviation"
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opponent scouting dossier with lineup, trend and provenance sections",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/compare": {
+      "get": {
+        "summary": "Player comparison",
+        "operationId": "compare_players",
+        "parameters": [
+          {
+            "name": "players",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated player names"
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "2025-26"
+            },
+            "description": "NBA season in YYYY-YY form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Head-to-head player comparison payload",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/objects/{object_id}/regrant": {
+      "post": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_regrant",
+        "summary": "Rotate and return the owner token for an object owned by the caller identity",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^obj-[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement owner token"
+          },
+          "401": {
+            "description": "Owner identity missing"
+          },
+          "403": {
+            "description": "Object owner mismatch"
+          },
+          "404": {
+            "description": "Object not found"
+          },
+          "422": {
+            "description": "Malformed object id"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
     }
   },
   "components": {

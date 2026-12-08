@@ -40,3 +40,7 @@ jobs:
         run: python scripts/gate.py
       - name: Reject provably dead shared functions
         run: python backend/scripts/deadcode_scan.py
+      - name: Enforce API contract parity
+        run: python backend/scripts/api_contract_parity.py
+      - name: Prove the API parity scanner still parses routes
+        run: python backend/scripts/api_contract_parity.py --self-test
