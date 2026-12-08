@@ -114,6 +114,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
     size: widths.get(column.name) ?? 120,
   }))), [columns, widths]);
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: rows, getRowId });
+  const anyUnits = columns.some(column => Boolean(column.unit));
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} clampY={false}>
     <table className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "w-full table-fixed" : "w-max min-w-full"}`}>
@@ -123,10 +124,10 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const numeric = meta?.numeric ?? false;
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
-        return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-top font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           <span className={`flex min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
             <span className={`${useFitted ? "break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            {columnMetaText(column) ? <span className="max-w-full truncate font-ui font-normal normal-case tracking-normal text-ink-3" title={`${column.type} · ${column.unit}`}>{columnMetaText(column)}</span> : null}
+            {anyUnits ? <span className="max-w-full truncate font-ui font-normal normal-case tracking-normal text-ink-3" title={column.unit ? `${column.type} · ${column.unit}` : column.type}>{columnMetaText(column) || " "}</span> : null}
           </span>
         </th>;
       })}</tr>)}</thead>
