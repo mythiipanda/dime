@@ -218,13 +218,13 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
 }
 
 function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
-  const headCell = "pb-1.5 pr-5 text-right text-meta font-bold text-ink-3 last:pr-0";
-  const numCell = "py-0.5 pr-5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
+  const headCell = "pb-1 text-right text-meta font-bold text-ink-3";
+  const numCell = "py-0.5 text-right align-baseline tabular-nums text-ui text-ink-2";
   return (
-    <table className="w-full border-collapse tabular-nums">
+    <table className="w-full table-fixed border-collapse tabular-nums">
       <thead>
         <tr>
-          <th scope="col" className="pb-1.5 pr-5 text-left"><span className="sr-only">Team</span></th>
+          <th scope="col" className="w-14 pb-1 text-left"><span className="sr-only">Team</span></th>
           <th scope="col" className={headCell}>Net</th>
           <th scope="col" className={headCell}>Record</th>
           <th scope="col" className={headCell}>Off</th>
@@ -233,22 +233,22 @@ function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
       </thead>
       <tbody>
         {[a, b].map((side) => (
-          <tr key={side.abbrev}>
-            <th scope="row" className="py-0.5 pr-5 text-left">
+          <tr key={side.abbrev} className="border-t border-line">
+            <th scope="row" className="py-1.5 text-left">
               <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
                 <TeamColorDot abbrev={side.abbrev} />
                 {side.abbrev}
               </span>
             </th>
-            <td className="py-0.5 pr-5 text-right align-baseline tabular-nums text-ui font-bold text-ink last:pr-0">
+            <td className="py-1.5 text-right align-baseline tabular-nums text-ui font-bold text-ink">
               <span className="inline-flex items-baseline justify-end">
                 <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
                 <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
               </span>
             </td>
-            <td className={numCell}>{side.record ?? "-"}</td>
-            <td className={numCell}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
-            <td className={numCell}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
+            <td className={cn(numCell, "py-1.5")}>{side.record ?? "-"}</td>
+            <td className={cn(numCell, "py-1.5")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
+            <td className={cn(numCell, "py-1.5")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
           </tr>
         ))}
       </tbody>
@@ -646,7 +646,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                       {Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating) ? "Net-rating edge" : `${Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a.abbrev : edgeTeams.b.abbrev} net-rating edge`}
                     </div>
                   </div>
-                  <div className="min-w-0 w-full max-w-xs sm:w-72">
+                  <div className="min-w-0 w-full max-w-md flex-1 sm:min-w-80">
                     <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
                   </div>
                   {edgeTeams.thin.length > 0 || data.provenance ? (
