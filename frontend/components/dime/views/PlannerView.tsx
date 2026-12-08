@@ -97,15 +97,16 @@ const LABEL_CONNECTOR_HEIGHT = 5;
 const LABEL_EDGE_PX = 2;
 const LABEL_MIN_GAP_PX = 8;
 
-function estimatedTickWidth(tick: TickInput): number {
-  return `${tick.name} ${formatMoney(tick.value)}`.length * 5.9 + 6;
+function estimatedTickWidth(tick: TickInput, includeName: boolean): number {
+  const text = includeName ? `${tick.name} ${formatMoney(tick.value)}` : formatMoney(tick.value);
+  return text.length * 5.9 + 6;
 }
 
-function layoutTickLabels(ticks: TickInput[], widthPx: number): TickLabel[] {
+function layoutTickLabels(ticks: TickInput[], widthPx: number, includeName: boolean): TickLabel[] {
   const px = widthPx > 0 ? widthPx : 800;
   const rowIntervals: { left: number; right: number }[][] = [];
   return ticks.map((tick) => {
-    const width = estimatedTickWidth(tick);
+    const width = estimatedTickWidth(tick, includeName);
     const ideal = (tick.pct / 100) * px;
     const center = Math.min(px - LABEL_EDGE_PX - width / 2, Math.max(LABEL_EDGE_PX + width / 2, ideal));
     const left = center - width / 2;
@@ -122,7 +123,7 @@ function layoutTickLabels(ticks: TickInput[], widthPx: number): TickLabel[] {
   });
 }
 
-function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
+function PayrollThresholdBar({ block, domain, className = "", namesInLabels = true }: { block: ProjectionSeason; domain: DataBarDomain; className?: string; namesInLabels?: boolean }) {
   const railRef = useRef<HTMLSpanElement>(null);
   const [railWidth, setRailWidth] = useState(0);
   useEffect(() => {
@@ -150,7 +151,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
     .filter((tick) => Number.isFinite(tick.value))
     .sort((a, b) => a.value - b.value)
     .map((tick) => ({ ...tick, pct: pos(tick.value) }));
-  const labels = layoutTickLabels(ticks, railWidth);
+  const labels = layoutTickLabels(ticks, railWidth, namesInLabels);
   const labelRows = labels.length > 0 ? Math.max(...labels.map((label) => label.row)) + 1 : 0;
   const labelAreaHeight = labelRows * LABEL_ROW_HEIGHT;
   const annotationHeight = labelAreaHeight + LABEL_CONNECTOR_HEIGHT;
@@ -164,7 +165,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
         transform: "translateX(-50%)",
       }}
     >
-      <span className="text-ink-3">{label.name}{" "}</span>
+      {namesInLabels && <span className="text-ink-3">{label.name}{" "}</span>}
       <span className="font-semibold tabular-nums text-ink-2">{formatMoney(label.value)}</span>
     </span>
   );
@@ -244,7 +245,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   );
 }
 
-function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
+function SeasonSummary({ block, domain, separator, namesInLabels = true }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; namesInLabels?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   const leftBoundary = separator ? "border-t border-line/70 pt-3" : "";
@@ -282,7 +283,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
           </p>
         ))}
       </div>
-      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} />
+      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} namesInLabels={namesInLabels} />
     </Fragment>
   );
 }
@@ -570,7 +571,7 @@ export default function PlannerView() {
           <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
             <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(180px,260px)_minmax(0,1fr)]">
               {coveredSeasons.map((block, index) => (
-                <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
+                <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} namesInLabels={index === 0} />
               ))}
               {coveredSeasons.length > 0 && (
                 <Fragment>
