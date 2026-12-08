@@ -367,7 +367,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       {columnWidthByIndex ? <colgroup>
         {showRank ? <col style={{ width: "2.5rem" }} /> : null}
         {visibleColIdx.map(i => (
-          <col key={columns[i].key} style={columnWidthByIndex[i] ? { width: columnWidthByIndex[i] as string } : undefined} />
+          <col key={columns[i].key} style={columnWidthByIndex[i] && i !== flexCol ? { width: columnWidthByIndex[i] as string } : undefined} />
         ))}
       </colgroup> : null}
       <caption className="sr-only">{title}</caption>
