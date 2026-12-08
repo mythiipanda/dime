@@ -15,12 +15,20 @@ export type DetailState =
   | { status: "error"; message: string }
   | { status: "ready"; detail: TableDetail };
 
+function ProvenanceItem({ label, value }: { label: string; value: string }) {
+  return <div className="flex min-w-0 flex-col gap-0.5">
+    <dt className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</dt>
+    <dd className="text-ui font-medium leading-snug text-ink">{value}</dd>
+  </div>;
+}
+
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
-  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta">
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="whitespace-nowrap font-medium text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="whitespace-nowrap font-medium text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="whitespace-nowrap font-medium text-ink">{coverageText(detail)}</dd></div>
-    <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source</dt><dd className="break-words font-medium text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
+  const source = detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
+  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2">
+    <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} />
+    <ProvenanceItem label="Data through" value={detail.freshness.data_through || "Not recorded"} />
+    <ProvenanceItem label="Coverage" value={coverageText(detail)} />
+    <ProvenanceItem label="Source" value={source} />
   </dl>;
 }
 
