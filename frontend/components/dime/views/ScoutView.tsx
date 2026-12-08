@@ -307,7 +307,7 @@ function EdgeGapTrack({ a, b, domain }: { a: EdgeSide; b: EdgeSide; domain: Data
               aria-hidden="true"
             />
             <span
-              className="absolute top-12 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+              className="absolute top-12 h-7 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{ left: `${pos}%`, backgroundColor: color ?? undefined }}
               aria-hidden="true"
             />
