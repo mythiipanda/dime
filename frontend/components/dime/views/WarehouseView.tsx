@@ -92,9 +92,9 @@ export default function WarehouseView() {
   };
 
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
-    <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
-      <h2 className="font-head text-body font-bold text-ink">Warehouse explorer</h2>
-      {catalog ? <div className="w-full sm:mr-auto sm:w-64"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
+    <div className="flex flex-wrap items-center gap-3 border-b border-line pb-2">
+      <h2 className="sr-only">Warehouse explorer</h2>
+      {catalog ? <div className="w-full sm:mr-auto sm:w-72"><WarehouseTableStrip tables={visibleTables} selected={selected} onSelect={selectTable} /></div> : null}
       <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} />
       <div className="relative w-full sm:w-72">
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />

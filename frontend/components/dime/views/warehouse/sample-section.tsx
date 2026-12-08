@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
@@ -8,8 +8,9 @@ import { DataState } from "@/components/ds/DataState";
 import { fmtRows, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
 import { WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 
-export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext }: {
+export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
   detail: TableDetail;
+  schemaDisclosure: ReactNode;
   sampleColumns: WarehouseColumn[];
   gridColumns: WarehouseColumn[];
   sampleNoise: Set<string>;
@@ -39,7 +40,7 @@ export function SampleSection({ detail, sampleColumns, gridColumns, sampleNoise,
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-baseline gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns</span></div>
+      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-ui font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} columns shown</span>{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <Button variant="quiet" size="sm" aria-pressed={showAllColumns} onClick={onToggleAllColumns}>{showAllColumns ? `Show ${PRIORITY_COLUMN_COUNT} priority columns` : `Show all ${sampleColumns.length} columns`}</Button> : null}

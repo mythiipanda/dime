@@ -5,7 +5,7 @@ import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, unitCount, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
+import { coverageText, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
 
@@ -16,11 +16,11 @@ export type DetailState =
   | { status: "ready"; detail: TableDetail };
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
-  return <dl aria-label="Freshness and provenance" className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-line py-1.5 text-meta">
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="text-ink">{fmtTime(detail.freshness.last_fetch)}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="text-ink">{detail.freshness.data_through || "Not recorded"}</dd></div>
-    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="text-ink">{coverageText(detail)}</dd></div>
-    <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source attribution</dt><dd className="break-words text-ink">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
+  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta">
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Latest fetch</dt><dd className="whitespace-nowrap text-ink-2">{fmtTime(detail.freshness.last_fetch)}</dd></div>
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Data through</dt><dd className="whitespace-nowrap text-ink-2">{detail.freshness.data_through || "Not recorded"}</dd></div>
+    <div className="flex items-baseline gap-1.5"><dt className="font-semibold uppercase tracking-[0.07em] text-ink-3">Coverage</dt><dd className="whitespace-nowrap text-ink-2">{coverageText(detail)}</dd></div>
+    <div className="flex min-w-0 items-baseline gap-1.5"><dt className="shrink-0 font-semibold uppercase tracking-[0.07em] text-ink-3">Source</dt><dd className="break-words text-ink-2">{detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded"}</dd></div>
   </dl>;
 }
 
@@ -77,22 +77,17 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="px-4 pb-3 pt-3 lg:px-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h3 className="break-all font-mono text-title font-bold leading-tight tracking-tight text-ink">{selectedSummary.name}</h3>
-          <p className="text-meta text-ink-2">{selectedSummary.layer} layer · {fmtRows(selectedSummary.row_count)} rows · {selectedSummary.column_count} columns · {unitCount(selectedSummary.columns)} units</p>
-        </div>
-        {detail?.seasons.length ? <label className="flex items-center gap-2 text-ui text-ink-2">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui text-ink shadow-hairline" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
-      </div>
-      {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-5"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
-      {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : detail ? <>
+    <div className="border-b border-line px-4 py-2 lg:px-5">
+      <h3 className="sr-only">{selectedSummary.name}</h3>
+      {detail ? <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1.5">
         <ProvenanceStrip detail={detail} />
-        <SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />
-      </> : null}
+        {detail.seasons.length ? <label className="ml-auto flex h-8 items-center gap-2 whitespace-nowrap text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Season <select aria-label="Filter sample rows by season" className="h-8 rounded-full bg-field px-3 text-ui font-normal normal-case tracking-normal text-ink shadow-hairline" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select></label> : null}
+      </div> : null}
+      {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
+      {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
-    {detail ? <div className="border-t border-line px-4 py-3 lg:px-5">
-      <SampleSection detail={detail} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+    {detail ? <div className="px-4 py-3 lg:px-5">
+      <SampleSection detail={detail} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
 }
