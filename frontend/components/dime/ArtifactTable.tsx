@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 
@@ -407,6 +407,18 @@ export default function ArtifactTable<T extends (string | number | null | number
                 <span className="min-w-0 break-words">{c.label}</span>
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
+              {i === emphasisCol && emphasisBarScale ? (() => {
+                const precision = precisionByColumn[i] ?? 0;
+                const format = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
+                return (
+                  <div className="flex items-end justify-end gap-2 pb-1.5">
+                    <span className="min-w-0 flex-1">
+                      <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} />
+                    </span>
+                    <span aria-hidden="true" className="shrink-0" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined} />
+                  </div>
+                );
+              })() : null}
             </EvidenceTh>
           );})}
         </tr>
