@@ -486,8 +486,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               ];
               if (peakPts?.pts != null) headerSegments.push({ label: "peak pts", value: fmt(peakPts.pts), note: peakPts.season });
               if (peakRaptor?.raptor != null) headerSegments.push({ label: "peak raptor", value: fmt(peakRaptor.raptor), note: peakRaptor.season });
-              if (avgPts != null) headerSegments.push({ label: "career pts", value: fmt(avgPts) });
-              if (avgRaptor != null) headerSegments.push({ label: "career raptor", value: fmt(avgRaptor) });
               return (
                 <div>
                 <div className="flex flex-wrap items-start gap-3">
@@ -793,7 +791,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 {comps.rows.map((comp, i) => (
                   <div
                     key={`${comp.PLAYER_ID}-${comp.season}-${i}`}
-                    className={`py-2.5 ${i === selectedComp ? "bg-field" : ""} rounded-[6px] px-2 -mx-2`}
+                    className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-[6px] px-2 -mx-2`}
                   >
                     <div className="flex items-center justify-between gap-2 text-ui">
                       <button
@@ -826,8 +824,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         open
                       </button>
                     </div>
-                    {comp.drivers && comp.drivers.length > 0 && (
-                      <div className="mt-1 space-y-0.5">
+                    {i === selectedComp && comp.drivers && comp.drivers.length > 0 && (
+                      <div className="mt-1 space-y-0.5 pl-8">
                         {comp.drivers.map((driver) => (
                           <div key={driver.stat} className="flex items-baseline justify-between gap-2 text-meta">
                             <span className="text-ink-3">{driver.stat}</span>
