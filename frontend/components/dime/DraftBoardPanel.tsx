@@ -8,7 +8,6 @@ import { mintRankedBoard } from "@/lib/ranked-board-client";
 import { draftSortColumns, formatDraftValue, formatHeightInches, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { SourceLine } from "@/components/ds/SourceLine";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -256,7 +255,6 @@ export function DraftBoardPanel({
   const statsMatched = coverage?.stats_matched ?? rows.filter(row => row.stats_available).length;
   const statsMissing = coverage?.stats_missing ?? rows.filter(row => row.stats_available !== true).length;
   const compareProspects = compare?.prospects ?? [];
-  const maxPts = Math.max(0, ...rows.map(row => row.pts ?? 0));
   const selectionActive = selected.length > 0;
 
   useEffect(() => {
@@ -344,24 +342,13 @@ export function DraftBoardPanel({
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
-                const ptsWithScale = column.key === "pts" && maxPts > 0;
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset px-3 py-1 font-normal ${hidden}`}>
-                    {ptsWithScale ? (
-                      <span className="flex min-h-11 items-end justify-end gap-2 md:min-h-6">
-                        <DataBarScale domain={[0, maxPts]} format={value => String(Math.round(value))} className="w-16 shrink-0" />
-                        <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className="inline-flex min-w-8 items-center justify-end gap-1 rounded-sm pb-px pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
-                          {active ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                          {label}
-                        </button>
-                      </span>
-                    ) : (
-                      <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
-                        {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                        {label}
-                        {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                      </button>
-                    )}
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 text-ink-2 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${column.numeric ? "justify-end" : "justify-start"}`}>
+                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                      {label}
+                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                    </button>
                   </EvidenceTh>
                 );
               })}
@@ -384,19 +371,13 @@ export function DraftBoardPanel({
                   {draftSortColumns.map(column => {
                     const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                     const value = formatDraftValue(row, column.key);
-                    const showPtsBar = column.key === "pts" && typeof row.pts === "number" && maxPts > 0;
                     const showMissingStats = column.key === "pts" && row.stats_available === false;
                     return (
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
-                        {showPtsBar ? (
-                          <span className="flex items-center justify-end gap-2">
-                            <DataBar value={row.pts} domain={[0, maxPts]} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
-                            <span className="w-8 text-right tabular-nums font-semibold text-ink">{value}</span>
-                          </span>
-                        ) : showMissingStats ? (
+                        {showMissingStats ? (
                           <span className="whitespace-nowrap text-ink-3">Stats missing</span>
                         ) : column.numeric ? (
-                          <span className="tabular-nums text-ink">{value}</span>
+                          <span className={`tabular-nums text-ink${column.key === "pts" ? " font-semibold" : ""}`}>{value}</span>
                         ) : value}
                       </EvidenceTd>
                     );
