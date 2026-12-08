@@ -347,6 +347,24 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
   );
 }
 
+function LineupGroup({ group }: { group: string }) {
+  const names = group.split(/\s+-\s+/).filter(Boolean);
+  if (names.length <= 1) return <>{group}</>;
+  return (
+    <>
+      {names.map((name, index) => (
+        <span key={`${name}-${index}`}>
+          {index > 0 ? " " : null}
+          <span className="whitespace-nowrap">
+            {name}
+            {index < names.length - 1 ? " –" : ""}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function lineupTable(lineups: LineupRow[]) {
   const showSample = lineups.some((lineup) => lineup.sample != null);
   return (
@@ -364,7 +382,7 @@ function lineupTable(lineups: LineupRow[]) {
         <tbody>
           {lineups.slice(0, 5).map((lineup, index) => (
             <tr key={`${lineup.group}-${index}`}>
-              <th scope="row" className={cn(tableCell, "max-w-0 font-normal leading-5 text-ink")}>{lineup.group}</th>
+              <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")}><LineupGroup group={lineup.group} /></th>
               <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
               <td className={cn(tableCell, "whitespace-nowrap text-right tabular-nums", lineup.plus_minus > 0 ? "text-green" : lineup.plus_minus < 0 ? "text-red" : "text-ink")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
               <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
