@@ -86,13 +86,13 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="border-b border-line px-4 py-2 lg:px-5">
+    <div className="border-b border-line px-4 py-1.5 lg:px-5">
       <h3 className="sr-only">{selectedSummary.name}</h3>
       {detail ? <ProvenanceStrip detail={detail} /> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
-    {detail ? <div className="px-4 py-3 lg:px-5">
+    {detail ? <div className="px-4 py-2 lg:px-5">
       <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} gridColumns={gridColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
