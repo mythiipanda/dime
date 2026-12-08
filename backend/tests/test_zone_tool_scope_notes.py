@@ -1,9 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-
 def test_zone_tools_point_distance_bucket_asks_at_silver_zone_splits():
     import backend.shared.tools.zonedelta as zd
     import backend.shared.tools.phases as ph

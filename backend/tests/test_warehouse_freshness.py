@@ -1,9 +1,5 @@
-
-import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools import get_warehouse_freshness
 from shared.tools.league import FRESHNESS_RULES, _freshness_row

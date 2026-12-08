@@ -2,12 +2,9 @@ import asyncio
 import json
 import importlib
 import re
-import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 from analyst import python_tools  # noqa: E402
 

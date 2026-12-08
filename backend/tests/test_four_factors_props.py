@@ -1,12 +1,8 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import polars as pl
 import hypothesis.strategies as st
 from hypothesis import given, settings
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import build_team_four_factors as bf
 

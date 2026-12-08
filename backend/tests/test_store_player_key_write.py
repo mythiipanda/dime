@@ -1,12 +1,8 @@
-import sys
 import tempfile
-from pathlib import Path
 
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from shared import store
 from shared.sources.base import FetchMeta, FetchResult

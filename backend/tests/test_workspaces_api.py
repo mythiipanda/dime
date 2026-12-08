@@ -1,10 +1,7 @@
 import os
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 from workspaces.service import WorkspaceStore
@@ -16,18 +13,6 @@ requires_fd_enumeration = pytest.mark.skipif(
     reason=("open-handle enumeration has no stdlib equivalent off POSIX; "
             "the leak check is only provable where /proc/self/fd exists"),
 )
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 @requires_fd_enumeration
@@ -54,10 +39,6 @@ def test_no_connection_growth_across_crud_sequence(tmp_path):
         store.get(workspace.id)
         store.delete(workspace.id)
     assert open_handles() == baseline
-
-
-
-
 
 
 def test_fd_enumeration_assumption_is_single_sourced_across_backend():

@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.seed_draft_capital import _value_curve
 from shared.sources.draft_picks import _abbr, _parse, _season_label

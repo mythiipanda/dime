@@ -1,8 +1,5 @@
-import sys
 import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.lineup import get_lineup_stats
 from shared.tools.player import get_on_off, get_wowy

@@ -1,9 +1,3 @@
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import shared.tools.headtohead as h2h
 from shared.tools import get_head_to_head
 from shared.tools.headtohead import deltas, summarize, vs_opponent

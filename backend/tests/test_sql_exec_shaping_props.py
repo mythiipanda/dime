@@ -5,7 +5,6 @@ import sys
 
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, "backend")
 import backend.shared.tools.sql_exec  # noqa: F401
 sql_exec_mod = sys.modules["backend.shared.tools.sql_exec"]
 sql_exec = sql_exec_mod.sql_exec

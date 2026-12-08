@@ -1,10 +1,8 @@
-import sys
 from pathlib import Path
 
 import pytest
 
 BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
 
 RUNTIME_WAREHOUSE = BACKEND / "data" / "warehouse-runtime.duckdb"
 

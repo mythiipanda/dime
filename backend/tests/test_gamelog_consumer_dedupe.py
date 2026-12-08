@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 COLS = ("Player_ID, _season, _entity, Game_ID, GAME_DATE, MATCHUP, WL, MIN, FGM,"
         " FGA, FG3M, FG3A, FTM, FTA, OREB, DREB, REB, AST, STL, BLK, TOV, PF,"

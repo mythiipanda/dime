@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import shared.tools.player as player_pkg
 from shared.tools.player.on_off_wowy import get_on_off
 

@@ -1,11 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
 
 from shared.tools.player.on_off_leaders import _board  # noqa: E402
 

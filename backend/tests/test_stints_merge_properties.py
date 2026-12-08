@@ -1,11 +1,9 @@
-import sys
 import tempfile
 from pathlib import Path
 
 import duckdb
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import refresh_warehouse as rw
 

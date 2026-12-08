@@ -1,12 +1,10 @@
 import random
-import sys
 import tempfile
 from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 LU_COLS = ('GROUP_SET VARCHAR, GROUP_ID VARCHAR, GROUP_NAME VARCHAR, TEAM_ID BIGINT, '
            'TEAM_ABBREVIATION VARCHAR, GP BIGINT, W BIGINT, L BIGINT, W_PCT DOUBLE, '

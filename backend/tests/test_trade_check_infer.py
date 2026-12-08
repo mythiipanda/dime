@@ -1,4 +1,3 @@
-
 from shared.tools import get_trade_check
 
 def test_teams_inferred_from_player_names():

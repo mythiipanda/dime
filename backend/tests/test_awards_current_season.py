@@ -1,12 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-BACKEND = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 BOTH_SEASONS = ("2025-26", "2026-27")
 PRIOR_ONLY = ("2025-26",)

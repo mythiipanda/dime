@@ -1,10 +1,8 @@
-import sys
 from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import shared.store as _store
 from shared.tools import team as _team

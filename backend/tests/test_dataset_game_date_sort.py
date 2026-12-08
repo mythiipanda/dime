@@ -1,10 +1,7 @@
 import datetime as _dt
-import sys
-from pathlib import Path
 
 import polars as pl
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analyst.dataset_engine import _sort_frame_by_game_date
 

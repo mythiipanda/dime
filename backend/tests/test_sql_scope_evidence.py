@@ -1,9 +1,6 @@
 import asyncio
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.scope_evidence import scope_evidence_meta
 

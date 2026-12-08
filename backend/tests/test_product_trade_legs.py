@@ -1,10 +1,8 @@
 import json
 import os
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "analyst"))
 
 WAREHOUSE = os.path.join(os.path.dirname(__file__), "..", "data", "warehouse.duckdb")
 pytestmark = pytest.mark.skipif(

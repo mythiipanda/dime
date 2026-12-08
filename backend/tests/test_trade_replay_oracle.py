@@ -1,9 +1,6 @@
 import contextlib
 import io
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.replay_trade_oracle import player_season_salary, replay
 

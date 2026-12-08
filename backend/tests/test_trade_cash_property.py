@@ -1,10 +1,7 @@
 import random
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.cap_rules import hard_cap_consequences
 from shared.tools.league.trade_legality import (

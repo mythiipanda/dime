@@ -1,11 +1,8 @@
-import sys
 import threading
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
 

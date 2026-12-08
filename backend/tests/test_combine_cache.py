@@ -1,11 +1,8 @@
-import sys
 import time
-from pathlib import Path
 
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.sources import nba_stats  # noqa: E402
 from shared.sources.base import FetchResult, FetchMeta  # noqa: E402

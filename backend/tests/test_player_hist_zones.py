@@ -1,10 +1,6 @@
-
 import math
-import sys
 import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
 from shared.tools.player import get_shot_compare, get_shot_zones

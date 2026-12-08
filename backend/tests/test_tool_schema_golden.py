@@ -1,14 +1,11 @@
 import json
 import re
-import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
 GOLDEN = Path(__file__).resolve().parent / "tool_schema_golden.json"
 TS_SOURCE = BACKEND / "analyst" / "python-tools.ts"
 SHARED_TOOL_NAMES = ("get_tracking_profile", "get_defensive_matchups", "get_transactions")
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 
 def _capture(tools):

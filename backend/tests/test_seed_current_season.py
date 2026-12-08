@@ -6,7 +6,6 @@ import duckdb
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts import seed_current_season as seed
 from shared import store
 
@@ -348,7 +347,6 @@ def test_main_dry_run(scratch, monkeypatch, capsys):
 def test_load_on_off_parallel_writes_each_player_once(monkeypatch, scratch):
     import sys
     from pathlib import Path as _P
-    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
     import seed_current_season as scs
     import polars as pl
     from shared.sources.base import FetchMeta, FetchResult
@@ -394,7 +392,6 @@ def test_load_on_off_parallel_writes_each_player_once(monkeypatch, scratch):
 def test_load_on_off_parallel_skips_failures(monkeypatch, scratch):
     import sys
     from pathlib import Path as _P
-    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "scripts"))
     import seed_current_season as scs
     import polars as pl
     from shared.sources.base import FetchMeta, FetchResult

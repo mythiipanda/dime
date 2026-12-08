@@ -1,11 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dedupe_gamelogs_sources import dedupe
 from refresh_warehouse import check_grain_rollover_invariants

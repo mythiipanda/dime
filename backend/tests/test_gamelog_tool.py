@@ -1,5 +1,3 @@
-
-
 def test_missing_player_playoff_rows_name_player_gap_and_team_slice(monkeypatch):
     from shared.tools import gamelog, _core
     monkeypatch.setattr(_core, "last_completed_season", lambda: "2025-26")

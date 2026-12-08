@@ -1,9 +1,3 @@
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared.tools import get_game_prediction
 from shared.tools.prediction import (
     STATUS_PENALTY,

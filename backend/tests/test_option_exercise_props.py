@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import hypothesis.strategies as st
 from hypothesis import given, settings
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_cap_projection import memory_con, project, block
 

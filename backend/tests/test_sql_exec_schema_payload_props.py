@@ -1,11 +1,9 @@
 import re
-import sys
 from pathlib import Path
 
 import pytest
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.sql_exec import TABLES, _mentioned_table_schema
 

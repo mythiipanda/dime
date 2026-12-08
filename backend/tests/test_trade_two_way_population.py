@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analyst"))
-
 from shared.tools import get_trade_check
 from shared.tools.league.cba_cap import _match_trade_player_rows
 
@@ -45,7 +40,7 @@ def test_two_way_team_inference():
 
 
 def test_dead_money_only_player_not_offered_in_assets():
-    import direct_data
+    from analyst import direct_data
     res = direct_data.product_trade_assets.invoke({"team": "LAL", "season": "2026-27"})
     names = [p["name"] for p in res["players"]]
     assert "Chris Manon" in names

@@ -1,12 +1,9 @@
-import sys
 import tempfile
 from pathlib import Path
 
 import duckdb
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import contract_overrides as contract_mod
 from seed_rookie_extensions import seed as seed_rookie_extensions

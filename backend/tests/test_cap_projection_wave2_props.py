@@ -1,12 +1,9 @@
-import sys
 from collections import Counter
 from datetime import date
-from pathlib import Path
 
 import duckdb
 from hypothesis import assume, given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.league.cap_projection import project_cap_scenario
 from shared.tools.league.cap_projection_output import _ordering_notes, _tpe_disclosures

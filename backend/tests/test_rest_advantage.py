@@ -1,14 +1,10 @@
-
 import datetime as _dt
-import sys
 
 import pytest
 import time
-from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import shared.tools.rest as rest_mod
 from shared.tools import get_rest_advantage

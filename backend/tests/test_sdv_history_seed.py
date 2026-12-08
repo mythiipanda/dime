@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import scripts.seed_sdv_history as seed
 
 TABLES = {s["table"] for s in seed.SOURCES}

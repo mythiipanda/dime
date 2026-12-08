@@ -1,8 +1,5 @@
 import random
-import sys
-import os
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from shared.contracts import RecordMatcher, match_record
 

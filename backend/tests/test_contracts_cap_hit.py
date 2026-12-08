@@ -1,9 +1,6 @@
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def _con():
@@ -13,8 +10,6 @@ def _con():
     import duckdb
 
     return duckdb.connect(str(warehouse), read_only=True)
-
-
 
 
 def _has_cap_hit(con):

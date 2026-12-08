@@ -1,10 +1,5 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import seed_bulk_history as sbh
 

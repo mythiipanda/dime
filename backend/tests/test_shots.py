@@ -1,11 +1,7 @@
-
-import sys
 import time
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.shots import (ZONE_KEYS, ZONE_LABEL_MAP, disambiguate_last_name,
                              efficiency, fold_ot, format_clock, group_row,

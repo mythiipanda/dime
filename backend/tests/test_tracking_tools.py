@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store as _store
 from shared.tools import tracking as _tracking

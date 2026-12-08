@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared.tools.phases import FAMILY_SQL, get_phase_shot_splits
 
 

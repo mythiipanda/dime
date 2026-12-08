@@ -81,7 +81,6 @@ def test_string_literals_carrying_write_keywords_never_rejected():
         assert set(used) <= PRESENT
 
 
-
 def test_semicolons_anywhere_including_literals_are_rejected_as_policy():
     rng = random.Random(20261135)
     for _ in range(50):

@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import derived_stat_invariants as dsi
 
@@ -17,7 +13,6 @@ def con():
     c.execute("create table silver_player_season (PLAYER_ID int, _season varchar, PPG double, MPG double)")
     yield c
     c.close()
-
 
 
 def test_clean_data_produces_zero_violations(con):
@@ -106,7 +101,6 @@ def test_determinism(con):
 
 
 def test_parse_minutes_keeps_seconds():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import seed_bbref_gamelogs as seed
     assert abs(seed.parse_minutes("31:24") - 31.4) < 0.001
     assert abs(seed.parse_minutes("5:00") - 5.0) < 0.001

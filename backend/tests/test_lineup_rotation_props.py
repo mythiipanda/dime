@@ -1,11 +1,8 @@
 import math
 import random
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.team.lineups_rotations import (
     _poss_unit, _lineup_key, _tier_players, _closing_candidates,

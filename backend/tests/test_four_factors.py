@@ -1,10 +1,5 @@
-
-import sys
-
 import pytest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools import get_team_four_factors, WAREHOUSE_TOOLS
 

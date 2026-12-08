@@ -11,8 +11,6 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def payload():
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "analyst"))
     os.environ.setdefault("DIME_WAREHOUSE", os.path.abspath(WAREHOUSE))
     from analyst.direct_data import product_awards
 

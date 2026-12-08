@@ -1,11 +1,9 @@
-import sys
 import tempfile
 from pathlib import Path
 
 import duckdb
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import hist_shot_geometry as geo
 from seed_sportsdataverse import shot_zone_basic
