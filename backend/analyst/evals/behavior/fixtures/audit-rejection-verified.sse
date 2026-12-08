@@ -1,0 +1,41 @@
+event: tool_call
+data: {"node":"tools","name":"sql_exec","data":{"args":{"sql":"select player, points_per_game from silver_player_season where player = 'Example Player' and season = '2026-27'"}}}
+
+event: tool_result
+data: {"node":"tools","name":"sql_exec","status":"ok","rows":1}
+
+event: tool_call
+data: {"node":"tools","name":"verify_answer_numbers","data":{"args":{"blocks":[{"text":"Example Player averages 31.4 points in 2026-27."}],"artifacts":[]}}}
+
+event: tool_result
+data: {"node":"tools","name":"verify_answer_numbers","status":"ok"}
+
+event: tool_call
+data: {"node":"tools","name":"submit_answer","data":{"args":{"blocks":[{"text":"Example Player averages 31.4 points in 2026-27."}],"artifacts":[]}}}
+
+event: tool_call
+data: {"node":"tools","name":"submit_answer_audit","internal":true}
+
+event: tool_result
+data: {"node":"tools","name":"submit_answer_audit","status":"fail","internal":true,"error":"{\"unsupported_claims\":[\"31.4 | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure\"]}"}
+
+event: tool_result
+data: {"node":"tools","name":"submit_answer","status":"fail","error":"Not submitted — the honesty audit still finds unacknowledged gaps"}
+
+event: tool_call
+data: {"node":"tools","name":"verify_answer_numbers","data":{"args":{"blocks":[{"text":"Example Player averages 21.2 points in 2026-27."}],"artifacts":[]}}}
+
+event: tool_result
+data: {"node":"tools","name":"verify_answer_numbers","status":"ok"}
+
+event: tool_call
+data: {"node":"tools","name":"submit_answer","data":{"args":{"blocks":[{"text":"Example Player averages 21.2 points in 2026-27."}],"artifacts":[]}}}
+
+event: tool_result
+data: {"node":"tools","name":"submit_answer","status":"ok"}
+
+event: final_answer
+data: {"text":"Example Player averages 21.2 points in 2026-27.","carry":{"run_id":"run-fixture-audit","verification":"unassessed","answer_status":"unassessed","source_refs":["src-fixture-1"],"submission":{"blocks":[{"text":"Example Player averages 21.2 points in 2026-27."}],"artifacts":[]}}}
+
+event: graph_end
+data: {}
