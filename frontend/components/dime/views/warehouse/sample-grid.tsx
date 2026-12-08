@@ -43,14 +43,35 @@ function TeamCell({ value }: { value: string }) {
   </span>;
 }
 
+const COMPACT_UNITS: Record<string, string> = {
+  fraction_0_1: "0–1",
+  games_played: "games",
+  minutes_per_game: "min/game",
+  pct: "%",
+  percent: "%",
+  years: "yrs",
+};
+
+function compactUnit(unit: string | null | undefined): string {
+  if (!unit) return "";
+  const normalized = unit.trim().toLowerCase();
+  return COMPACT_UNITS[normalized] ?? normalized.replace(/_per_/g, "/").replace(/_/g, " ");
+}
+
+function unitText(column: WarehouseColumn): string {
+  const unit = compactUnit(column.unit);
+  return unit ? `(${unit})` : "";
+}
+
 function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: SampleShape, precision: number | null): number {
   let cellLength = 0;
   rows.forEach(row => {
     const value = row[column.name];
     if (value != null) cellLength = Math.max(cellLength, fmtCell(value, precision).length);
   });
-  const metaLength = (column.unit ?? "").length;
-  const contentLength = Math.max(columnLabel(column).length * 7.4, Math.min(cellLength, 24) * 7.1, metaLength * 6.4);
+  const unit = unitText(column);
+  const headerLength = columnLabel(column).length * 7.4 + (unit ? unit.length * 6.4 + 4 : 0);
+  const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.1);
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
   if (shape.teamCols.has(column.name)) width += 18;
@@ -68,13 +89,7 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: S
     return new Map(columns.map((column, index) => [column.name, Math.max(58, needs[index] * scale)]));
   }
   const extra = available - totalNeed;
-  const numericIndexes = columns.map((column, index) => isNumericType(column.type) ? index : -1).filter(index => index >= 0);
-  const growth = numericIndexes.length ? numericIndexes : columns.map((_, index) => index);
-  const growthNeed = growth.reduce((sum, index) => sum + needs[index], 0);
-  return new Map(columns.map((column, index) => {
-    const share = growth.includes(index) && growthNeed > 0 ? extra * (needs[index] / growthNeed) : 0;
-    return [column.name, needs[index] + share];
-  }));
+  return new Map(columns.map((column, index) => [column.name, needs[index] + extra * (needs[index] / totalNeed)]));
 }
 
 function widthStyle(width: number | undefined): React.CSSProperties | undefined {
@@ -98,10 +113,6 @@ function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, s
   return fmtCell(raw);
 }
 
-function columnMetaText(column: WarehouseColumn): string {
-  return column.unit ?? "";
-}
-
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown }) {
   const forcedOverflow = fitted && width > 0 && width < columns.length * 72;
   const useFitted = fitted && !forcedOverflow;
@@ -114,7 +125,6 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
     size: widths.get(column.name) ?? 120,
   }))), [columns, widths]);
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: rows, getRowId });
-  const anyUnits = columns.some(column => Boolean(column.unit));
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} clampY={false}>
     <table className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "w-full table-fixed" : "w-max min-w-full"}`}>
@@ -124,10 +134,11 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const numeric = meta?.numeric ?? false;
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
+        const unit = unitText(column);
         return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-top font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
-          <span className={`flex min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
-            <span className={`${useFitted ? "break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            {anyUnits ? <span className="max-w-full truncate font-ui font-normal normal-case tracking-normal text-ink-3" title={column.unit ? `${column.type} · ${column.unit}` : column.type}>{columnMetaText(column) || " "}</span> : null}
+          <span className={`flex min-w-0 items-baseline gap-1 ${numeric ? "justify-end" : "justify-start"}`}>
+            <span className={`${useFitted ? "min-w-0 break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
+            {unit ? <span className="shrink-0 font-ui font-normal normal-case tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
       })}</tr>)}</thead>
