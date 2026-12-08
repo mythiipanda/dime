@@ -946,10 +946,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           <DataState tone="error" label={leadersError} detail="No substitute data is shown." className="mt-2" />
         )}
         {!leadersLoading && !leadersError && leaders?.rows && (
-          <div className="mt-2 columns-1 gap-x-6 border-t border-line/60 pt-1 sm:columns-2 xl:columns-3">
+          <div className="mt-2 grid grid-cols-1 gap-x-6 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3">
             {leaders.rows.map((row) => (
-              <div key={row.rank} className="flex break-inside-avoid items-center gap-2 border-b border-line/40 py-1.5 text-ui">
-                <span className="w-5 shrink-0 text-meta tabular-nums text-ink-3">{row.rank}</span>
+              <div key={row.rank} className="flex items-center gap-2 border-b border-line/40 py-1.5 text-ui">
+                <span className="w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
                 <Headshot id={row.player_id} size={22} />
                 <span className="min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
                 <span className="shrink-0 tabular-nums font-medium text-ink">{row.value}</span>
