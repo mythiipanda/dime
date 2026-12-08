@@ -267,11 +267,11 @@ function capFrameSeason(record: Record<string, unknown>): string | undefined {
     const labelSeason = canonicalSeason(firstRecordValue(record, ["season_label", "seasonlabel"]));
     if (labelSeason)
         return labelSeason;
-    const warehouseSeason = canonicalSeason(firstRecordValue(record, ["_season"]));
-    if (warehouseSeason)
-        return warehouseSeason;
     const endYear = firstRecordValue(record, ["season"]);
-    return canonicalSeason(endYear) ?? endYearSeason(endYear);
+    const semanticEndYear = canonicalSeason(endYear) ?? endYearSeason(endYear);
+    if (semanticEndYear)
+        return semanticEndYear;
+    return canonicalSeason(firstRecordValue(record, ["_season"]));
 }
 
 function canonicalCapLineKey(key: string, path: string): boolean {

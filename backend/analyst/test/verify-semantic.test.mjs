@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { auditAnswerNumbers } from "../dist/verify-answer.js";
 import { validateAnswerSubmission } from "../dist/submit-tool.js";
+import { buildSemanticEvidenceIndex } from "../dist/semantic-evidence.js";
 
 function makeSourceRecord(ref, result, tool = "sql_exec") {
     return {
@@ -363,6 +364,29 @@ test("wrong-season cap literal rejects even when the artifact season is explicit
         () => validateAnswerSubmission({ blocks: [{ text: "Cap table." }], artifacts: [artifact] }, sourceLookup(oldCap)),
         /different season/
     );
+});
+
+test("cap-frame evidence indexes semantic season fields ahead of provenance season", () => {
+    const endYearSource = makeSourceRecord("cap-history-endyear", {
+        rows: [{
+            season: 2027,
+            salary_cap: 164961000,
+            luxury_tax: 200428000,
+            apron_1: 209015000,
+            apron_2: 221686000,
+            _season: "2025-26"
+        }]
+    });
+    const endYearFigures = buildSemanticEvidenceIndex([endYearSource]).capFigures.filter(figure => figure.canonicalLine === true);
+    assert.deepEqual(Object.fromEntries(endYearFigures.map(figure => [figure.kind, [figure.season, figure.value]])), {
+        cap: ["2026-27", 164961000],
+        tax: ["2026-27", 200428000],
+        apron1: ["2026-27", 209015000],
+        apron2: ["2026-27", 221686000]
+    });
+    const forwardFigure = buildSemanticEvidenceIndex(capFrameSources).capFigures.find(figure => figure.ref === "cap-forward" && figure.kind === "apron1" && figure.canonicalLine === true);
+    assert.equal(forwardFigure?.season, "2027-28");
+    assert.equal(forwardFigure?.value, 229916500);
 });
 
 test("d332-shaped prose wrong-season first-apron frame rejects against the season-keyed warehouse line", () => {
