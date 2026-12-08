@@ -61,7 +61,6 @@ type StatRow = {
 const f1 = (v: number) => v.toFixed(1);
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
 const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
-const stripZero = (s: string) => s.replace(/\.0(?=%|$)/, "");
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
@@ -162,7 +161,7 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
         {r.scaleUnit !== "%" && <div className="text-meta leading-tight text-ink-3">{r.scaleUnit}</div>}
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
-        <div className="flex items-start gap-2">
+        <div className="flex items-center gap-2">
           {valueTag(aName, r.fmt(r.away), awayLead, "left")}
           <div className="min-w-0 flex-1">
             <div className="relative h-5">
@@ -181,10 +180,6 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               )}
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
-            </div>
-            <div aria-hidden className="mt-0.5 flex justify-between text-meta font-medium leading-none tabular-nums text-ink-2">
-              <span>{stripZero(r.fmt(r.domain[0]))}</span>
-              <span>{stripZero(r.fmt(r.domain[1]))}</span>
             </div>
           </div>
           {valueTag(bName, r.fmt(r.home), homeLead, "right")}
@@ -212,6 +207,21 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           {sideTag(aName, awayColor, "left")}
           <span className="min-w-0 flex-1" />
           {sideTag(bName, homeColor, "right")}
+        </div>
+      </div>
+      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 pb-1.5 sm:grid-cols-[128px_minmax(0,1fr)]">
+        <span className="hidden self-center text-meta leading-none text-ink-3 sm:block">typical league spread</span>
+        <div className="flex items-center gap-2">
+          <span className="w-12 shrink-0" />
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-meta leading-none text-ink-3">
+            <span className="shrink-0">low</span>
+            <span className="relative h-px min-w-0 flex-1 bg-line-strong">
+              <span className="absolute -top-0.5 left-0 h-2 w-px bg-line-strong" />
+              <span className="absolute -top-0.5 right-0 h-2 w-px bg-line-strong" />
+            </span>
+            <span className="shrink-0">high</span>
+          </span>
+          <span className="w-12 shrink-0" />
         </div>
       </div>
       {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} awayColor={awayColor} homeColor={homeColor} />)}
