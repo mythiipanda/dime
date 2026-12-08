@@ -603,7 +603,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 <thead>
                   <tr>
                     {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className="sticky top-0 z-[5] bg-surface px-2 py-1 text-meta font-normal tracking-wide text-ink-3 shadow-[inset_0_-1px_0_0_var(--line)]">{h}</EvidenceTh>
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${h === "pts" || h === "raptor" || h === "season" ? "font-medium text-ink-2" : "font-normal text-ink-3"}`}>{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -617,7 +617,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                       <EvidenceTd className=" px-2 py-1 text-ink">
                         <button
                           type="button"
-                          className=" text-ink underline-offset-2 hover:underline"
+                          className="font-medium text-ink underline-offset-2 hover:underline"
                           aria-pressed={selectedSeason === row.season}
                           onClick={() => setSelectedSeason(row.season)}
                         >
@@ -628,18 +628,18 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                         {row.team_abbreviation ? (
                           <span className="inline-flex items-center gap-1.5">
                             <TeamDot team={row.team_abbreviation} />
-                            <span className="tabular-nums">{row.team_abbreviation}</span>
+                            <span className="tabular-nums text-ink-3">{row.team_abbreviation}</span>
                           </span>
                         ) : "-"}
                       </EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink">{fmt(row.pts)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                      <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.raptor)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.gp ?? "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.min)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.reb)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{fmt(row.ast)}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 text-ink-3">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                      <EvidenceTd numeric className=" px-2 py-1 font-medium text-ink">{fmt(row.raptor)}</EvidenceTd>
                     </tr>
                   ))}
                 </tbody>
