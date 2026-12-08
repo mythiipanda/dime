@@ -10,7 +10,8 @@ import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmiss
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
-import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, auditSurrenderClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, unauditedGapDisclosures, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { auditSalvageSubmission } from "./pi-salvage-gate.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
@@ -31,7 +32,6 @@ import {
     retryHardCeilingMs,
     silenceWatchdogMs,
     userGuardError,
-    flagAcknowledgedByOmissions,
     buildCompositionGateRecord,
     LOOP_STOP_AFTER_INJECTIONS,
     SUBMIT_AUDIT_MAX_REJECTIONS,
@@ -1357,30 +1357,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
             async function run() {
                 let session: Awaited<ReturnType<typeof createAnalystSession>> | undefined;
-                const withSalvageAudit = <S extends AnswerSubmission>(submission: S): S => {
-                    try {
-                        const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
-                        const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
-                        const audit = auditAnswerNumbers(
-                            submission,
-                            salvageSources,
-                            runInput.q
-                        );
-                        const omitted = [...(submission.omitted ?? [])];
-                        const disclosures = unauditedGapDisclosures(audit, flag => flagAcknowledgedByOmissions(flag, omitted));
-                        const surrenderFlags = auditSurrenderClaims(submission, salvageSources);
-                        if (surrenderFlags.length > 0)
-                            disclosures.push(`the composed submission carries data-access surrender language although this run holds non-empty tool results — those claims are unverified salvage narration, not an established limitation (${surrenderFlags.length} instance(s))`);
-                        if (disclosures.length === 0)
-                            return submission;
-                        emit({ type: "tool_call", name: "submit_answer_audit" });
-                        emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ salvaged_submission_unverified: disclosures }) });
-                        return { ...submission, omitted: [...omitted, ...disclosures] };
-                    }
-                    catch {
-                        return submission;
-                    }
-                };
                 const validateSalvagedSubmission = (candidate: unknown): AnswerSubmission | undefined => {
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[] };
@@ -1411,7 +1387,27 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         emit({ type: "trace", trace: "rejected_salvage_blocked", input: { path } });
                         return false;
                     }
-                    acceptedSubmission = withSalvageAudit(submission);
+                    let audited = submission;
+                    try {
+                        const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                        const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
+                        const verdict = auditSalvageSubmission(submission, salvageSources, runInput.q);
+                        if (verdict.fatalReasons.length > 0) {
+                            markRejectedAuditContent(submission, true);
+                            hostLog("fatal_salvage_blocked", { path, gaps: verdict.fatalReasons.length });
+                            emit({ type: "tool_call", name: "submit_answer_audit" });
+                            emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ fatal_salvage_gaps: verdict.fatalReasons }) });
+                            return false;
+                        }
+                        if (verdict.disclosures.length > 0) {
+                            emit({ type: "tool_call", name: "submit_answer_audit" });
+                            emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ salvaged_submission_unverified: verdict.disclosures }) });
+                            audited = { ...submission, omitted: [...(submission.omitted ?? []), ...verdict.disclosures] };
+                        }
+                    }
+                    catch {
+                    }
+                    acceptedSubmission = audited;
                     acceptedAnswerPath = path;
                     return true;
                 };
