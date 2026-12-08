@@ -141,13 +141,6 @@ function metricMarginLabel(key: keyof SeasonLine, margin: number) {
   return margin.toFixed(1);
 }
 
-function metricEdgeLabel(key: keyof SeasonLine, values: unknown[], names: string[], direction: "higher" | "lower" = "higher") {
-  const comparison = metricComparison(values, direction);
-  if (!comparison) return "-";
-  if (comparison.tied) return "Even";
-  return `${shortPlayerName(names[comparison.leaderIndex] ?? "")} by ${metricMarginLabel(key, comparison.margin)}`;
-}
-
 function metricCountNoun(count: number) {
   return count === 1 ? "metric" : "metrics";
 }
@@ -263,7 +256,7 @@ function PairedMetricBars({
               tone={playerBarTone(index)}
               team={entry.team}
               barClassName={playerBarClassName(index)}
-              trackClassName="h-1.5"
+              trackClassName="h-2"
               className="w-full min-w-0"
               labelPosition="hidden"
             />
@@ -320,7 +313,15 @@ function MetricCompareRows({
             <div className="min-w-0 border-b border-line/70 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
-                <span className="whitespace-nowrap leading-tight text-ink-3">{metricEdgeLabel(metric.key, values, playerNames, metric.direction)}</span>
+                {comparison != null && !comparison.tied ? (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap leading-tight">
+                    <PlayerSlotDot index={comparison.leaderIndex} />
+                    <span className="font-bold text-ink">{shortPlayerName(playerNames[comparison.leaderIndex] ?? "")}</span>
+                    <span className="tabular-nums text-ink-2">by {metricMarginLabel(metric.key, comparison.margin)}</span>
+                  </span>
+                ) : (
+                  <span className="whitespace-nowrap leading-tight text-ink-3">{comparison?.tied ? "Even" : "-"}</span>
+                )}
               </div>
               <PairedMetricBars
                 entries={entriesFor(metric)}
