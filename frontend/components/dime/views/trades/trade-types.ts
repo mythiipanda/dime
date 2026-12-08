@@ -24,12 +24,16 @@ export type TradeSideRows = {
   team: string;
   out: number;
   players: string[];
-  payroll: number;
+  payroll: number | null;
+  payroll_after?: number | null;
+  payroll_known?: number | null;
+  payroll_after_known?: number | null;
+  amount_unknown?: boolean;
   allowed_in: number;
   match_rule: string;
   outgoing_needed: number;
   over_apron1: boolean;
-  over_apron2: boolean;
+  over_apron2: boolean | null;
   tpe_creation?: {
     amount: number;
     expiry: string;
@@ -39,8 +43,9 @@ export type TradeSideRows = {
 };
 
 export type TradeCheckRows = {
-  legal: boolean;
+  legal: boolean | null;
   issues: string[];
+  possible_issues?: string[];
   team_a: TradeSideRows;
   team_b: TradeSideRows;
   disclaimer: string;
@@ -127,6 +132,8 @@ export type ManualEntry = {
 export type PayrollReadout = {
   before: number;
   after: number;
+  beforeFloor: boolean;
+  afterFloor: boolean;
   out: number;
   allowed: number;
   rule: string;

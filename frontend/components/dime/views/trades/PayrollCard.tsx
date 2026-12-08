@@ -13,14 +13,20 @@ export function PayrollCard({
   payroll,
   setInventory,
 }: PayrollCardProps) {
+  const floor = payroll.beforeFloor || payroll.afterFloor;
+  const amount = (value: number, isFloor: boolean) =>
+    `${money(value)}${isFloor ? "+" : ""}`;
   return (
     <div className="border-t border-line-soft px-1 pt-3 pb-2 text-meta">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-title font-bold tabular-nums text-ink">
-            {money(payroll.before)} → {money(payroll.after)}
+            {amount(payroll.before, payroll.beforeFloor)} →{" "}
+            {amount(payroll.after, payroll.afterFloor)}
           </span>
-          <span className="text-meta tracking-wider text-ink-3">payroll</span>
+          <span className="text-meta tracking-wider text-ink-3">
+            {floor ? "payroll floor" : "payroll"}
+          </span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-body">
           <span className="tabular-nums text-ink-2">

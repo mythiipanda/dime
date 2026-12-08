@@ -43,3 +43,40 @@ test("verdict leads, constraints inline, disclaimer quiet and last", async () =>
   await act(async () => root.unmount());
   dom.window.close();
 });
+
+test("unknown legality never renders as a failed trade", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  const side = {
+    out: 2,
+    players: ["Player A"],
+    payroll: null,
+    allowed_in: 60000000,
+    match_rule: "100% matching",
+    outgoing_needed: 40000000,
+    over_apron1: true,
+    over_apron2: null,
+  };
+  const check = {
+    state: "ok" as const,
+    rows: {
+      legal: null,
+      issues: [],
+      possible_issues: ["hard-cap consequences depend on unknown salary amounts"],
+      disclaimer: "Estimate only.",
+      team_a: { ...side, team: "DAL", players: ["Player A"] },
+      team_b: { ...side, team: "NYK", players: ["Player B"] },
+    },
+  };
+  await act(async () => root.render(React.createElement(VerdictBanner, { check, verdictDrift: null, snapshot: null, currentVerdict: null })));
+  const region = host.querySelector("[role='region']")!;
+  const verdictEl = [...region.querySelectorAll("div")].find((d) => d.textContent === "Legality cannot be fully determined")!;
+  assert.ok(verdictEl, "unknown verdict is explicit");
+  assert.doesNotMatch(verdictEl.className, /text-red/, "unknown verdict is not failure red");
+  assert.equal(region.textContent?.includes("Not legal"), false, "null legality is never coerced to illegal");
+  assert.ok(region.textContent?.includes("unknown salary amounts"), "the exactness caveat explains the unknown verdict");
+  await act(async () => root.unmount());
+  dom.window.close();
+});
