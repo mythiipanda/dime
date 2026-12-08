@@ -168,6 +168,9 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
       <div className="col-span-2 col-start-1 row-start-2 min-w-0 self-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
           {teamTag(aName, r.fmt(r.away), awayLead, "left")}
+          <span aria-hidden className="w-8 shrink-0 text-right text-meta font-medium leading-none tabular-nums text-ink-3">
+            {stripZero(r.fmt(r.domain[0]))}
+          </span>
           <div className="min-w-0 flex-1">
             <div className="relative h-4">
               <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-line-strong" />
@@ -186,11 +189,10 @@ function DumbbellRow({ r, aName, bName, awayColor, homeColor }: { r: StatRow; aN
               {marker(awayPos, awayColor, `${aName} ${r.label}`, r.away, "above")}
               {marker(homePos, homeColor, `${bName} ${r.label}`, r.home, "below")}
             </div>
-            <div className="flex justify-between text-meta font-medium leading-none tabular-nums text-ink-3">
-              <span aria-hidden>{stripZero(r.fmt(r.domain[0]))}</span>
-              <span aria-hidden>{stripZero(r.fmt(r.domain[1]))}</span>
-            </div>
           </div>
+          <span aria-hidden className="w-8 shrink-0 text-meta font-medium leading-none tabular-nums text-ink-3">
+            {stripZero(r.fmt(r.domain[1]))}
+          </span>
           {teamTag(bName, r.fmt(r.home), homeLead, "right")}
         </div>
       </div>
