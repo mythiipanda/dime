@@ -110,9 +110,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /2026-27/);
     assert.match(text, /team win%[\s\S]{0,16}78\.0/);
     assert.match(text, /ts%[\s\S]{0,24}62\.0/);
-    assert.match(text, /78\.0[\s\S]{0,16}best in pool/, "the pool-best claim couples to its evidence value instead of repeating the stat token");
-    assert.doesNotMatch(text, /team win%\s+best in pool/, "the case line never repeats a stat token already heading an evidence column");
+    assert.match(text, /team win%\s*best in pool/, "the case line names which evidence column is pool-best");
     assert.doesNotMatch(text, /team win% 78\.0 best in pool/, "the case line never repeats a value already shown in the evidence columns");
+    assert.doesNotMatch(text, /78\.0[\s\S]{0,16}best in pool/, "the evidence cell stays one line instead of carrying a qualifier second line");
     assert.match(text, /RPG 10\.0\s*weakest edge · pool avg 8\.0/);
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
