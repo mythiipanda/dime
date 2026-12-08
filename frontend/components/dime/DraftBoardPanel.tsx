@@ -10,6 +10,7 @@ import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
 import PinButton from "./PinButton";
+import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
 type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
@@ -250,6 +251,8 @@ export function DraftBoardPanel({
   const [compareError, setCompareError] = useState<string | null>(null);
   const [creatingBoard, setCreatingBoard] = useState(false);
   const tableScrollRef = useRef<HTMLDivElement>(null);
+  const continuation = useScrollContinuation();
+  const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
@@ -268,6 +271,35 @@ export function DraftBoardPanel({
   }, [season]);
 
   useCompareFetch(season, selected, setCompare, setCompareError, setCompareLoading);
+
+  function assignScroller(node: HTMLDivElement | null) {
+    tableScrollRef.current = node;
+    continuation.ref(node);
+  }
+
+  useEffect(() => {
+    const node = tableScrollRef.current;
+    if (!node) return;
+    const compute = () => {
+      const headRow = node.querySelector("thead tr");
+      const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
+      if (!bodyRows.length) return;
+      const headerHeight = headRow?.getBoundingClientRect().height ?? 0;
+      const budget = Math.min(480, window.innerHeight - 256) - headerHeight - 2;
+      let used = 0;
+      let count = 0;
+      for (const row of bodyRows) {
+        const height = row.getBoundingClientRect().height;
+        if (count > 0 && used + height > budget) break;
+        used += height;
+        count += 1;
+      }
+      setAlignedHeight(Math.round(headerHeight + used + 2));
+    };
+    compute();
+    window.addEventListener("resize", compute);
+    return () => window.removeEventListener("resize", compute);
+  }, [sortedRows, season]);
 
   function chooseSort(key: DraftSortKey) {
     setSort(current => current.key === key
@@ -333,7 +365,8 @@ export function DraftBoardPanel({
       </div>
       {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
 
-      <div ref={tableScrollRef} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <div className="relative">
+      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: alignedHeight ? `${alignedHeight}px` : "min(30rem, calc(100dvh - 16rem))", overflowY: "auto" }} className="overflow-auto overscroll-y-contain rounded-lg border border-line [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-meta md:min-w-[900px]">
           <thead className="bg-inset text-meta text-ink-3">
             <tr>
@@ -392,6 +425,8 @@ export function DraftBoardPanel({
             })}
           </tbody>
         </table>
+      </div>
+      <ContinuationFade edge="down" visible={continuation.edges.down} tone="surface" />
       </div>
 
       {selectedRows.length > 0 && (
