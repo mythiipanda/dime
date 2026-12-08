@@ -148,6 +148,10 @@ function metricEdgeLabel(key: keyof SeasonLine, values: unknown[], names: string
   return `${shortPlayerName(names[comparison.leaderIndex] ?? "")} by ${metricMarginLabel(key, comparison.margin)}`;
 }
 
+function metricCountNoun(count: number) {
+  return count === 1 ? "metric" : "metrics";
+}
+
 function impactErrorCopy(error: string) {
   const missing = /^no impact row for (.+)$/.exec(error);
   return missing ? `Impact ratings are not available for the ${missing[1]} season` : error;
@@ -547,6 +551,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const leadWinners = metricLeadCounts.map((count, index) => ({ count, index })).filter(entry => entry.count === highestLeadCount);
   const verdictLeaderIndex = players.length > 1 && highestLeadCount > 0 && leadWinners.length === 1 ? leadWinners[0].index : null;
   const verdictLeader = verdictLeaderIndex != null ? players[verdictLeaderIndex] : null;
+  const tiedMetricCount = metricOutcomes.filter(comparison => comparison?.tied).length;
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
 
   return (
@@ -770,18 +775,21 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           </div>
 
           {showVerdict && (
-            <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4">
+            <div className="mb-5 border-b border-line pb-4">
               <h2 className="font-head text-body font-bold leading-tight tracking-[-0.015em] text-ink">
-                {verdictLeader ? `${shortPlayerName(verdictLeader.name)} leads the season line` : "Season line split"}
+                {verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}
               </h2>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-meta text-ink-2">
                 {players.map((player, index) => (
                   <span key={player.player_id} className="flex min-w-0 items-baseline gap-1.5">
                     <PlayerSlotDot index={index} className="self-center" />
-                    <span className={`font-head text-body font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]}</span>
-                    <span className="truncate text-meta text-ink-3">of {comparableMetricCount} · {shortPlayerName(player.name)}</span>
+                    <span className={`font-bold ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{shortPlayerName(player.name)}</span>
+                    <span className="whitespace-nowrap text-ink-3">
+                      leads <span className={`font-bold tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{metricLeadCounts[index]} of {comparableMetricCount}</span> {metricCountNoun(comparableMetricCount)}
+                    </span>
                   </span>
                 ))}
+                {tiedMetricCount > 0 && <span className="text-ink-3">{tiedMetricCount} {metricCountNoun(tiedMetricCount)} even</span>}
               </div>
             </div>
           )}
