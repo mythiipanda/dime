@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath, resolvePlayers } from "@/lib/api";
@@ -14,7 +14,7 @@ import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl } from "@/lib/team-colors";
 import { TeamDot } from "../TeamDot";
-import { ScrollContinuation } from "../scroll-continuation";
+import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 
 type ArcSeason = {
   season: string;
@@ -426,6 +426,35 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   }, [pin, pinDiffers]);
 
   const arc = career?.rows ?? [];
+  const { ref: seasonLogContinuationRef, edges: seasonLogEdges } = useScrollContinuation();
+  const seasonLogNode = useRef<HTMLDivElement | null>(null);
+  const [seasonLogMaxH, setSeasonLogMaxH] = useState<number | null>(null);
+  const setSeasonLogEl = useCallback((node: HTMLDivElement | null) => {
+    seasonLogNode.current = node;
+    seasonLogContinuationRef(node);
+  }, [seasonLogContinuationRef]);
+  useEffect(() => {
+    if (arc.length === 0) {
+      setSeasonLogMaxH(null);
+      return;
+    }
+    const measure = () => {
+      const node = seasonLogNode.current;
+      if (!node) return;
+      const head = node.querySelector("thead tr");
+      const row = node.querySelector("tbody tr");
+      if (!head || !row) return;
+      const headH = head.getBoundingClientRect().height;
+      const rowH = row.getBoundingClientRect().height;
+      if (headH <= 0 || rowH <= 0) return;
+      const budget = 288;
+      const visibleRows = Math.max(4, Math.floor((budget - headH) / rowH));
+      setSeasonLogMaxH(Math.ceil(headH + visibleRows * rowH) + 4);
+    };
+    measure();
+    const timer = window.setTimeout(measure, 350);
+    return () => window.clearTimeout(timer);
+  }, [arc]);
   const ptsRows = arc.filter((row) => row.pts != null);
   const raptorRows = arc.filter((row) => row.raptor != null);
   const careerAvg = (rows: ArcSeason[], key: "pts" | "raptor"): number | null => {
@@ -609,7 +638,15 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <span className="text-meta font-medium text-ink-2">Season log</span>
               <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
             </div>
-            <ScrollContinuation label={`${player} career season table`} className="mt-1.5 max-h-72 overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+            <div className="relative mt-1.5">
+              <div
+                ref={setSeasonLogEl}
+                role="region"
+                aria-label={`${player} career season table`}
+                tabIndex={0}
+                className="overflow-auto overscroll-y-contain [scrollbar-width:thin] [scrollbar-color:var(--ink-3)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                style={{ maxHeight: seasonLogMaxH ?? 288 }}
+              >
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
@@ -655,7 +692,10 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   ))}
                 </tbody>
               </table>
-            </ScrollContinuation>
+              </div>
+              <ContinuationFade edge="up" visible={seasonLogEdges.up} />
+              <ContinuationFade edge="down" visible={seasonLogEdges.down} />
+            </div>
           </div>
         )}
       </section>
