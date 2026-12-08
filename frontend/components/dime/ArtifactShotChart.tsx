@@ -151,7 +151,7 @@ function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, Zone
   const placed: LabelBox[] = [];
   const fontSize = 12;
   const claim = (box: LabelBox) => {
-    if (placed.some(other => boxesOverlap(box, other, 4))) return false;
+    if (placed.some(other => boxesOverlap(box, other, 7))) return false;
     placed.push(box);
     return true;
   };
