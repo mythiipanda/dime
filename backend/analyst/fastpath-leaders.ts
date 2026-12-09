@@ -14,7 +14,7 @@ import {
 } from "./fastpath-shared.js";
 import type { StatMetricKey, StatMetricSpec } from "./fastpath-shared.js";
 
-export type LeaderScope = { kind: "team"; team: string } | { kind: "league" };
+type LeaderScope = { kind: "team"; team: string } | { kind: "league" };
 
 export type LeaderRequest = {
     metric: StatMetricSpec;

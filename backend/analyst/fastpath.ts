@@ -17,7 +17,6 @@ import type { StatMetricKey, StatMetricSpec } from "./fastpath-shared.js";
 import { composeLeaderSubmission, leaderFastPathRequest, readLeaderFacts } from "./fastpath-leaders.js";
 import type { LeaderFacts, LeaderRequest } from "./fastpath-leaders.js";
 export { leaderFastPathRequest, leaderFastPathSql } from "./fastpath-leaders.js";
-export type { LeaderRequest } from "./fastpath-leaders.js";
 
 export type CapSheetFacts = {
     team: string;
