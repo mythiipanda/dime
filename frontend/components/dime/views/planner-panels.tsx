@@ -38,19 +38,19 @@ export function PlayerIdentity({ name, team, playerIds }: { name: string; team: 
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span
-        className="relative flex h-[20px] w-[27px] shrink-0 items-center justify-center overflow-hidden rounded bg-surface-2"
+        className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-2 shadow-hairline"
         style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
         aria-hidden="true"
       >
-        <span className="font-bold tracking-[0.02em] text-ink-2" style={{ fontSize: "9px" }}>{playerInitials(name)}</span>
+        <span className="font-bold tracking-[0.02em] text-ink-2" style={{ fontSize: "10px" }}>{playerInitials(name)}</span>
         {headshot ? (
           <img
             src={headshot}
             alt=""
             loading="lazy"
-            width={27}
-            height={20}
-            className="absolute inset-0 h-full w-full object-cover object-top"
+            width={28}
+            height={28}
+            className="absolute inset-0 h-full w-full rounded-full object-cover object-top"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = "none";
             }}
@@ -124,45 +124,15 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
-    </div>
-  );
-}
-
-function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
-  const linedBlocks = blocks.filter((block): block is ProjectionSeason & { lines: NonNullable<ProjectionSeason["lines"]> } => block.lines != null);
-  return (
-    <div className="min-w-0 text-meta leading-tight">
-      <table className="w-fit border-collapse">
-        <thead>
-          <tr>
-            <th scope="col" className="pr-4 text-left font-semibold text-ink-3">
-              cap lines
-            </th>
-            {linedBlocks.map((block) => (
-              <th key={block.season} scope="col" className="px-3 pb-1 text-right font-semibold text-ink-3">
-                {block.season}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {LINE_TICKS.map((tick) => (
-            <tr key={tick.key}>
-              <th scope="row" className="pr-4 pt-1.5 text-left font-semibold text-ink-2">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-3 w-[2px] shrink-0" style={{ backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
-                  {tick.name}
-                </span>
-              </th>
-              {linedBlocks.map((block) => (
-                <td key={block.season} className="px-3 pt-1.5 text-right font-semibold tabular-nums text-ink">
-                  {formatMoney(block.lines[tick.key])}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        {ticks.map((tick) => (
+          <span key={tick.key} className="flex items-center gap-1 text-meta leading-none">
+            <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
+            <span className="font-semibold text-ink-3">{tick.name}</span>
+            <span className="font-semibold tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
+          </span>
+        ))}
+      </span>
     </div>
   );
 }
@@ -198,8 +168,11 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
           {block.season}
           {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
         </h2>
-        <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
-        <span className={`whitespace-nowrap text-ui font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
+        <p className="flex items-baseline gap-1.5">
+          <span className="text-meta font-semibold text-ink-3">payroll</span>
+          <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</span>
+        </p>
+        <span className={`whitespace-nowrap text-meta font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-3"}`}>
           {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
         </span>
       </div>
@@ -239,22 +212,15 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         {covered.length > 0 && (
           <div className="min-w-0">
             <DataBarScale domain={domain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
-          </div>
-        )}
-        {covered.length > 0 && (
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-              <PayrollThresholdLegend blocks={covered} />
-              <div className="flex items-center gap-x-4 pb-0.5 text-meta text-ink-2">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
-                  payroll
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
-                  over the cap
-                </span>
-              </div>
+            <div className="mt-1.5 flex items-center gap-x-4 text-meta text-ink-2">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
+                payroll
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
+                over the cap
+              </span>
             </div>
           </div>
         )}
