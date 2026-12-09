@@ -28,13 +28,15 @@ type ScopedEvidenceRow = {
 
 const PLAYER_NAME = "([A-Z][\\p{L}'’._-]*(?:\\s+[A-Z][\\p{L}'’._-]*){1,3})";
 const LEADER_PATTERNS = [
-    new RegExp(`${PLAYER_NAME}\\s+(?:currently\\s+)?leads?\\s+the\\s+[\\p{L}\\s]+?\\s+in\\s+[\\p{L}\\s-]{2,50}`, "gu"),
-    new RegExp(`${PLAYER_NAME}\\s+is\\s+the\\s+(?:[\\p{L}\\s'’-]{0,40}\\s)?(?:scoring\\s+leader|league\\s+leader|team\\s+leader|top\\s+scorer|highest\\s+scorer|best\\s+scorer|leading\\s+scorer|leader)\\b`, "gu"),
-    new RegExp(`(?:scoring\\s+leader|league\\s+leader|team\\s+leader|top\\s+scorer|highest\\s+scorer|best\\s+scorer|leading\\s+scorer|leader)\\s+is\\s+${PLAYER_NAME}\\b`, "gu"),
+    new RegExp(`${PLAYER_NAME}\\s+(?:currently\\s+)?leads?\\s+the\\s+[\\p{L}\\s]+?\\s+in\\s+[\\p{L}\\s-]{2,50}`, "giu"),
+    new RegExp(`${PLAYER_NAME}\\s+is\\s+the\\s+(?:[\\p{L}\\s'’-]{0,40}\\s)?(?:scoring\\s+leader|league\\s+leader|team\\s+leader|top\\s+scorer|highest\\s+scorer|best\\s+scorer|leading\\s+scorer|leader)\\b`, "giu"),
+    new RegExp(`(?:scoring\\s+leader|league\\s+leader|team\\s+leader|top\\s+scorer|highest\\s+scorer|best\\s+scorer|leading\\s+scorer|leader)\\s+is\\s+${PLAYER_NAME}\\b`, "giu"),
+    new RegExp(`(?:top|highest|best)\\s+(?:scorer|scoring\\s+leader|player)\\s*(?:is\\s+|[:–—-]\\s*)?${PLAYER_NAME}\\b`, "giu"),
+    new RegExp(`${PLAYER_NAME}\\s+(?:is\\s+)?(?:averaging|averages|has|owns|holds|posts?|recording|records)\\s+the\\s+(?:[\\p{L}'’-]+\\s+){0,3}(?:most|highest|best|top)\\s+(?:points\\s+per\\s+game|ppg|scoring(?:\\s+average)?)\\b`, "giu"),
 ];
 const EXTREMUM_ASK_RE = /\b(?:leads?|leading|leader|highest|top|best|most)\b/i;
 const SCORING_PER_GAME_RE = /\b(?:scoring|scorers?|points\s+per\s+game|ppg)\b/i;
-const POSITION_OR_COHORT_SCOPE_RE = /\b(?:guards?|forwards?|centers?|backcourt|frontcourt|wings?|bigs?|rookies?|sophomores?|veterans?|starters?|bench|reserves?|under\s+\d+\s+years?|over\s+\d+\s+years?|aged\s+\d+|total\s+(?:points|scoring)|points?\s+total)\b/i;
+const POSITION_OR_COHORT_SCOPE_RE = /\b(?:guards?|forwards?|centers?|backcourt|frontcourt|wings?|bigs?|rookies?|sophomores?|veterans?|starters?|bench|reserves?|under\s+\d+\s+years?|over\s+\d+\s+years?|aged\s+\d+|total\s+(?:points|scoring)|points?\s+total|modern\s+era|post[-\s]?(?:19|20)\d\d|since\s+(?:19|20)\d\d|in\s+the\s+(?:19|20)\d\ds|(?:19|20)\d\ds\s+era|all[-\s]time|career|era|playoffs?|postseason)\b/i;
 const PLAYER_SEASON_TABLE_RE = /\bsilver_player_season\b/i;
 const SEASON_LABEL_RE = /\b(19\d\d|20\d\d)\s*-\s*(\d{2})\b/;
 const QUALIFIER_UNIT = "games?(?:\\s+played)?|gp|minutes?(?:\\s+played)?|mins?";
@@ -52,6 +54,17 @@ function escapeRegExp(text: string): string {
 
 function normalizePlayerName(value: string): string {
     return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function canonicalCapturedPlayer(player: string): string {
+    const parts = player.trim().split(/\s+/).filter(part => part.length > 0);
+    while (parts.length > 2 && !/^\p{Lu}/u.test(parts[parts.length - 1] ?? ""))
+        parts.pop();
+    return parts.join(" ");
+}
+
+function validLeaderPlayerName(player: string): boolean {
+    return player.split(/\s+/).every(part => /^\p{Lu}/u.test(part));
 }
 
 function compactAnswerText(text: string): string {
@@ -100,8 +113,8 @@ function extractLeaderClaims(text: string): Omit<LeaderClaim, "qualifier">[] {
         for (const pattern of LEADER_PATTERNS) {
             pattern.lastIndex = 0;
             for (const match of sentence.matchAll(pattern)) {
-                const player = (match[1] ?? "").trim();
-                if (!player || !/\s/.test(player))
+                const player = canonicalCapturedPlayer(match[1] ?? "");
+                if (!player || !/\s/.test(player) || !validLeaderPlayerName(player))
                     continue;
                 const key = normalizePlayerName(player);
                 if (!key || seen.has(key))

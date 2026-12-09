@@ -1154,3 +1154,25 @@ test("leaderframe audit stays silent when rows lack silver_player_season provena
   );
   assert.deepEqual(flags, []);
 });
+
+test("leaderframe audit recognizes top-scorer and scoring-average superlative shapes", () => {
+  const texts = [
+    "Top scorer: Walker Kessler at 13.8 points per game, qualified on at least 20 games played.",
+    "Walker Kessler has the highest scoring average on the Lakers at 13.8 points per game, qualified on at least 20 games played.",
+  ];
+  for (const text of texts) {
+    const flags = leaderframeAudit("Who leads the Lakers in scoring this season?", text);
+    assert.equal(flags.length, 1);
+    assert.match(flags[0], /Luka Doncic/);
+  }
+});
+
+test("leaderframe audit does not recompute across an era-scoped ask", () => {
+  const rows = D385_ROWS.map(row => row.PLAYER === "Walker Kessler" ? { ...row, GP: 22 } : row);
+  const flags = leaderframeAudit(
+    "Which Lakers player has the highest scoring average in the modern era?",
+    "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played.",
+    rows
+  );
+  assert.deepEqual(flags, []);
+});
