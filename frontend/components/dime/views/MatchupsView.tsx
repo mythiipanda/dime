@@ -405,11 +405,15 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8">
           <div className="min-w-0">
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+          </div>
+          <div className="mt-3 flex min-w-0 flex-col lg:mt-0 lg:border-l lg:border-line lg:pl-8">
+            <InjuryNotes game={game} flush />
             {onAsk && (
-              <div className="mt-3 border-t border-line pt-3">
+              <div className="mt-auto pt-3">
                 <Button
                   size="sm"
-                  variant="quiet"
+                  variant="secondary"
+                  className="w-full justify-center"
                   onClick={() => onAsk(
                     `Who has the edge in ${game.away.abbr} @ ${game.home.abbr}? Break down the matchup: ratings, form, pace and the injury picture.`,
                     {
@@ -430,9 +434,6 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
                 </Button>
               </div>
             )}
-          </div>
-          <div className="mt-3 min-w-0 lg:mt-0 lg:border-l lg:border-line lg:pl-8">
-            <InjuryNotes game={game} flush />
           </div>
         </div>
       ) : (
