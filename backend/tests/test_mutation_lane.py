@@ -46,10 +46,16 @@ EXPECTED_MUTANT_IDS = [
     "tl-comp-bird-raise",
     "tl-const-weekday-cutoff",
     "tl-cond-tpe-cushion-active",
+    "vc-cond-empty-rows-not-success",
+    "vc-cond-team-bearing-scope",
+    "vc-cond-partial-claim-facets",
+    "vc-cond-season-bearing-scope",
+    "vc-cond-entity-bearing-scope",
 ]
 
 LANE_ID_PREFIXES = {
     "verify-answer": "va-",
+    "verify-capitulation": "vc-",
     "fastpath": "fp-",
     "pi-submit-audit": "psa-",
     "cap-rules": "cr-",
@@ -60,7 +66,7 @@ LANE_ID_PREFIXES = {
 def test_catalog_loads_exact_expected_mutants_in_order():
     mutants = load_catalog()
     assert [m["id"] for m in mutants] == EXPECTED_MUTANT_IDS
-    assert len(mutants) == 26
+    assert len(mutants) == 31
 
 
 def test_catalog_has_no_validation_problems_against_real_sources():
@@ -83,6 +89,7 @@ def test_catalog_lane_coverage_and_kinds():
         "pi-submit-audit": 5,
         "trade-legality": 5,
         "verify-answer": 5,
+        "verify-capitulation": 5,
     }
 
 
@@ -113,7 +120,7 @@ def test_lane_specs_cover_every_lane_and_reference_real_tests():
         assert referenced, f"{lane} lane runs no test files"
         for rel in referenced:
             assert (spec["cwd"] / rel).is_file(), f"{lane} references missing test {rel}"
-    ts_lanes = ["verify-answer", "fastpath", "pi-submit-audit"]
+    ts_lanes = ["verify-answer", "verify-capitulation", "fastpath", "pi-submit-audit"]
     for lane in ts_lanes:
         assert specs[lane]["build"] is not None, f"{lane} mutates TypeScript and must rebuild dist"
     assert specs["cap-rules"]["build"] is None
@@ -214,7 +221,7 @@ def test_cli_validate_only_and_self_test_exit_zero():
         [sys.executable, str(script), "--validate-only"],
         capture_output=True, text=True, timeout=60)
     assert validate.returncode == 0
-    assert "26 mutants across 5 lanes" in validate.stdout
+    assert "31 mutants across 6 lanes" in validate.stdout
     self_test = subprocess.run(
         [sys.executable, str(script), "--self-test"],
         capture_output=True, text=True, timeout=180)
