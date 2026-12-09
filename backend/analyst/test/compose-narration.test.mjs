@@ -75,6 +75,11 @@ test("composition keeps the substantive evidence after removing retrospective su
     assert.doesNotMatch(out[0], /already submitted|analysis covered/i);
 });
 
+test("d355-shaped omitted-count fragment and coverage recap composes no shippable answer", () => {
+    const text = "1 omitted part(s) recorded.\"). The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    assert.deepEqual(composeNarrationBlocks([text]), []);
+});
+
 test("d347-shaped intent-only narration composes no shippable answer", () => {
     const newestFirst = [
         "I'll walk through the Warriors' exact apron situation and trade constraints for 2026-27. Let me load the relevant cap and trade skills, then pull their current ledger.",

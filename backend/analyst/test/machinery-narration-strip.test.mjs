@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stripMachineryNarration, stripMachineryNarrationText, substantiveSubmissionBlocks } from "../dist/submit-tool.js";
+import { createSubmitAnswerTool, stripMachineryNarration, stripMachineryNarrationText, substantiveSubmissionBlocks } from "../dist/submit-tool.js";
 
 const SCAFFOLD_SIGNATURES = [
     /uncovered[ \t]+sub-?questions?/i,
@@ -225,4 +225,128 @@ test("mixed submission blocks keep the evidence block and drop the intent block"
     const out = substantiveSubmissionBlocks(submission);
     assert.equal(out.length, 1);
     assert.match(out[0].text, /\$178\.5M/);
+});
+
+test("d355 omitted-count feedback plus coverage-delivery recap yields no shippable answer", () => {
+    const input = "1 omitted part(s) recorded. The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    assert.equal(stripMachineryNarrationText(input), "");
+    const submission = { blocks: [{ text: input, anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("d355 narration-only submit_answer rejects honestly instead of accepting", async () => {
+    const input = "1 omitted part(s) recorded. The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    const accepted = [];
+    const tool = createSubmitAnswerTool(() => [], submission => accepted.push(submission));
+    const result = await tool.execute("call-d355", { blocks: [{ text: input }] });
+    assert.equal(accepted.length, 0);
+    assert.match(result.content[0].text, /Not submitted/);
+});
+
+test("copied submit-tool feedback strips with the omission and coverage recap", () => {
+    const input = "Answer submitted with 6 block(s). 1 omitted part(s) recorded. The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    assert.equal(stripMachineryNarrationText(input), "");
+    const submission = { blocks: [{ text: input, anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("an omitted-count parenthetical after submission framing cannot survive as pseudo-evidence", () => {
+    const input = "The answer was submitted (1 omitted part(s) recorded). The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    assert.equal(stripMachineryNarrationText(input), "");
+    const submission = { blocks: [{ text: input, anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("omission feedback and retrospective delivery mutations strip the whole sentence unit", () => {
+    for (const input of [
+        "2 omitted parts recorded. The full breakdown with all source rows was completed.",
+        "12 omitted part(s) recorded. The final evaluation is now complete.",
+        "1 omitted part recorded. The entire workup had been finished.",
+        "3 omitted parts recorded. Analysis has been delivered.",
+        "One omitted part recorded. The complete analysis, including all SQL-verified figures and six structured table artifacts, has been delivered.",
+    ])
+        assert.equal(stripMachineryNarrationText(input), "", `survives: ${input}`);
+});
+
+test("a leading punctuation tail after stripping drops the block", () => {
+    const input = "). Golden State held opponents to 42 points. The answer was submitted.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("a lowercase mid-sentence start after stripping drops the block", () => {
+    const input = "and Golden State held opponents to 42 points. The answer was submitted.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("an unbalanced parenthesis tail left inside an extracted clause drops the block", () => {
+    const input = "The answer was already submitted successfully, showing Golden State held opponents to 42 points in the audited fixture window).";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("an unbalanced quote inside an extracted clause drops the block", () => {
+    const input = "The answer was already submitted successfully, showing \"Golden State held opponents to 42 points in the audited fixture window.";
+    assert.equal(stripMachineryNarrationText(input), "");
+});
+
+test("sentence-boundary stripping preserves substantive prose with complex punctuation intact", () => {
+    const evidence = "Stephen Curry (6'2\") finished with 42 points — \"a ridiculous outlier,\" per the report — on 61.2% true shooting (e.g., transition and relocation).";
+    const input = `The answer was already submitted successfully, showing ${evidence}`;
+    assert.equal(stripMachineryNarrationText(input), evidence);
+});
+
+test("closing quotes and parentheses are consumed with the stripped sentence rather than left as tails", () => {
+    const input = "(The answer was submitted with 1 omitted part(s) recorded.) Golden State held opponents to 42 points.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points.");
+});
+
+test("the malformed d355 punctuation-tail shape still yields no shippable answer", () => {
+    const input = "1 omitted part(s) recorded.\"). The complete analysis with all SQL-verified figures and six structured table artifacts has been delivered.";
+    assert.equal(stripMachineryNarrationText(input), "");
+    const submission = { blocks: [{ text: input, anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("sentence stripping treats soft-wrapped prose as one sentence", () => {
+    const input = "The answer was submitted with 1 omitted\npart(s) recorded. Golden State held opponents to 42 points.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points.");
+});
+
+test("an evidence-bearing clause after delivery coverage framing survives the frame removal", () => {
+    const input = "The complete analysis has been delivered: Golden State held opponents to 42 points in the audited fixture window.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points in the audited fixture window.");
+});
+
+test("parenthetical submission narration strips as a clause while surrounding evidence survives", () => {
+    for (const input of [
+        "Golden State held opponents to 42 points (the answer was submitted).",
+        "(The answer was submitted) Golden State held opponents to 42 points.",
+        "(The answer was submitted). Golden State held opponents to 42 points.",
+        "Golden State (the answer was submitted) held opponents to 42 points.",
+    ])
+        assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points.", `wrong strip: ${input}`);
+});
+
+test("semicolon-separated submission narration strips as a clause while evidence survives", () => {
+    const input = "Golden State held opponents to 42 points; the answer was submitted.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points");
+});
+
+test("lowercase statistical bullet labels survive stripping adjacent narration", () => {
+    const input = "The answer was submitted. Golden State held opponents to 42 points.\n- transition scoring: 18 points\n- Curry creation: 12 points";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to 42 points.\n- transition scoring: 18 points\n- Curry creation: 12 points");
+});
+
+test("basketball evaluative prose using complete as a predicate survives untouched", () => {
+    const input = "The review of Golden State's season shows Curry was complete as a scorer, with 42 points across every scoring level.";
+    assert.equal(stripMachineryNarrationText(input), input);
+});
+
+test("statistical artifacts as basketball evidence are not confused with structured answer artifacts", () => {
+    const input = "The analysis covered: Small-sample artifacts were evident in Curry's 42-point lineup sample.";
+    assert.equal(stripMachineryNarrationText(input), "Small-sample artifacts were evident in Curry's 42-point lineup sample.");
+});
+
+test("soft-wrapped lowercase continuations survive stripping adjacent narration", () => {
+    const input = "The answer was submitted. Golden State held opponents to\ntheir lowest total of the season at 42 points.";
+    assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to\ntheir lowest total of the season at 42 points.");
 });
