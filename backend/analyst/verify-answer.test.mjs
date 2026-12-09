@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditAnswerNumbers, createVerifyAnswerNumbersTool } from "./dist/verify-answer.js";
+import fc from "fast-check";
+import { auditAnswerNumbers, auditAskCoverage, createVerifyAnswerNumbersTool } from "./dist/verify-answer.js";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, ...rest } = {}) {
   const result = error !== undefined ? { rows, error, ...rest } : { rows, ...rest };
@@ -343,6 +344,102 @@ test("standalone formatting directives are not uncovered asks, embedded ones kee
     );
     assert.equal(embedded.uncovered_asks.length, 1, JSON.stringify(embedded.uncovered_asks));
 });
+test("apron walkthrough coverage passes without the procedural verb echo", () => {
+  const question = "Can the Warriors afford to trade for a max-salary player this season? Walk me through their exact apron situation.";
+  const input = {
+    blocks: [{
+      text: "The Warriors can trade for a max-salary player this season only by matching salary. Step one: payroll is $219,763,627, above the first apron. Step two: the second apron leaves only $1,922,373 of room. Step three: the incoming max salary must fit those constraints.",
+    }],
+    artifacts: [],
+  };
+  assert.equal(input.blocks[0].text.toLowerCase().includes("walk"), false);
+  assert.deepEqual(auditAskCoverage(question, input), []);
+});
+
+test("figure lists and incidental procedural echoes do not cover the apron walkthrough", () => {
+  const question = "Can the Warriors afford to trade for a max-salary player this season? Walk me through their exact apron situation.";
+  const clause = "Walk me through their exact apron situation.";
+  const figuresOnly = {
+    blocks: [{ text: "Figures only: $219,763,627 payroll; $209,015,000 as the first line; $1,922,373 of room. Salary math for a player this season means trade filler is required." }],
+    artifacts: [],
+  };
+  assert.deepEqual(auditAskCoverage(question, figuresOnly), [clause]);
+  const incidental = {
+    blocks: [{ text: "A walk in the park is not the issue: salary, trade, player, and season figures are $219,763,627 and $1,922,373." }],
+    artifacts: [],
+  };
+  assert.deepEqual(auditAskCoverage(question, incidental), [clause]);
+});
+
+test("caps digit and proper noun fallback coverage remains intact", () => {
+  const gswQuestion = "Did GSW win in 2024-25?";
+  assert.deepEqual(auditAskCoverage(gswQuestion, { blocks: [{ text: "GSW won 48 games in 2024-25." }], artifacts: [] }), []);
+  assert.equal(auditAskCoverage(gswQuestion, { blocks: [{ text: "The team won 48 games." }], artifacts: [] }).length, 1);
+  const properQuestion = "Did Luka Doncic win MVP?";
+  assert.deepEqual(auditAskCoverage(properQuestion, { blocks: [{ text: "Luka Doncic finished behind the MVP winner." }], artifacts: [] }), []);
+  assert.equal(auditAskCoverage(properQuestion, { blocks: [{ text: "He finished second in voting." }], artifacts: [] }).length, 1);
+});
+
+test("substance coverage accepts direct inflectional variants", () => {
+  assert.deepEqual(auditAskCoverage("Who led scoring?", { blocks: [{ text: "Luka Doncic led all scorers with 33.9 points per game." }], artifacts: [] }), []);
+  assert.deepEqual(auditAskCoverage("Explain the salary matching constraints.", { blocks: [{ text: "The matched amount must fit within the applicable margin." }], artifacts: [] }), []);
+});
+
+test("numeric constraints remain binding alongside lowercase substance anchors", () => {
+  const question = "Who were the 5 leading scorers?";
+  assert.equal(auditAskCoverage(question, { blocks: [{ text: "Luka Doncic and Shai Gilgeous-Alexander were the leading scorers." }], artifacts: [] }).length, 1);
+  assert.deepEqual(auditAskCoverage(question, { blocks: [{ text: "The 5 leading scorers were Luka Doncic and Shai Gilgeous-Alexander." }], artifacts: [] }), []);
+});
+
+test("d369 fragment shape passes substance coverage while fragment coherence remains separate", () => {
+  const question = "Can the Warriors afford to trade for a max-salary player this season? Walk me through their exact apron situation.";
+  const fragment = "The run_status confirms:\n- submitted: true\n- 29 tool calls made\n- 14 sources referenced\n- 96 seconds remaining on budget\n\n- Current cap position ($219.7M payroll, $10.7M over First Apron, $1.92M cushion)\n- Max contract tiers ($41.2M, $49.5M, $57.7M)\n- Trade matching options (Butler, Curry, or blocked aggregation)\n- Second Apron consequences and final verdict";
+  assert.deepEqual(auditAskCoverage(question, { blocks: [{ text: fragment }], artifacts: [] }), []);
+});
+
+test("anchor-driven ask coverage is deterministic", () => {
+  fc.assert(fc.property(fc.string({ maxLength: 300 }), text => {
+    const question = `Explain the apron. ${text}`;
+    const input = { blocks: [{ text }], artifacts: [] };
+    assert.deepEqual(auditAskCoverage(question, input), auditAskCoverage(question, input));
+  }));
+});
+
+test("lowercase cap substance nouns become anchors", () => {
+  const walkthrough = "Walk me through their exact apron situation.";
+  const empty = { blocks: [], artifacts: [] };
+  assert.deepEqual(auditAskCoverage(walkthrough, empty), [walkthrough]);
+  assert.deepEqual(auditAskCoverage(walkthrough, { blocks: [{ text: "apron" }], artifacts: [] }), []);
+  assert.deepEqual(auditAskCoverage(walkthrough, { blocks: [{ text: "walk" }], artifacts: [] }), [walkthrough]);
+  for (const token of ["apron", "payroll", "cushion", "matching", "salary", "tier", "contract"]) {
+    const clause = `Explain the ${token}.`;
+    assert.deepEqual(auditAskCoverage(clause, empty), [clause], `${token} did not become an anchor`);
+    assert.deepEqual(auditAskCoverage(clause, { blocks: [{ text: `The ${token} is covered.` }], artifacts: [] }), [], `${token} did not cover its clause`);
+  }
+});
+
+test("procedural and framing stopwords never become anchors", () => {
+  const word = fc.constantFrom("walk", "walkthrough", "tell", "explain", "describe", "break", "down", "step", "exact", "exactly", "situation", "me", "us", "their", "its", "this", "that", "these", "those", "through", "just", "simply", "delve");
+  fc.assert(fc.property(word, fc.boolean(), (token, uppercase) => {
+    const surface = uppercase ? token[0].toUpperCase() + token.slice(1) : token;
+    const question = `Please ${surface} me through this exact situation.`;
+    assert.deepEqual(auditAskCoverage(question, { blocks: [], artifacts: [] }), [], `${token} became enforceable`);
+  }));
+});
+
+test("procedural-only clauses are never enforced", () => {
+  fc.assert(fc.property(
+    fc.constantFrom("walk", "tell", "explain", "describe"),
+    fc.constantFrom("exact", "exactly"),
+    fc.constantFrom("situation", "situations"),
+    fc.string({ maxLength: 300 }),
+    (verb, adverb, noun, answer) => {
+      const question = `Please ${verb} me ${adverb} through this ${noun}.`;
+      assert.deepEqual(auditAskCoverage(question, { blocks: [{ text: answer }], artifacts: [] }), []);
+    }
+  ));
+});
+
 test("missing_in_artifacts does not flag rank ordinals derivable from artifact row positions", () => {
   const src = makeSourceRecord("s1", { rows: [{ player: "A", pts: 30 }, { player: "B", pts: 25 }, { player: "C", pts: 20 }, { player: "D", pts: 18 }, { player: "E", pts: 15 }] });
   const artifact = { kind: "table", title: "T", columns: [{ key: "player", label: "Player" }, { key: "pts", label: "Pts" }], rows: [["A", 30], ["B", 25], ["C", 20], ["D", 18], ["E", 15]] };
