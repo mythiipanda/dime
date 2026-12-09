@@ -71,7 +71,7 @@ function coverageText(prospect: CompareProspect) {
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   board_order: "w-16",
   name: "w-48",
-  position: "w-44",
+  position: "w-36",
   school: "w-32",
   age: "w-14",
   gp: "w-12",
@@ -79,7 +79,7 @@ const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   reb: "w-14",
   ast: "w-14",
   ts_pct: "w-16",
-  usg: "w-16",
+  usg: "w-16 pr-4",
 };
 
 const leaderMetrics = new Set(["PTS", "REB", "AST", "TS_PCT"]);
