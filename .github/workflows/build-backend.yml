@@ -372,6 +372,15 @@ jobs:
             git diff -- ../../frontend/lib/stream/artifact-types.generated.ts
             exit 1
           fi
+      - name: Reject drift in the generated routing catalog
+        working-directory: backend/analyst
+        run: |
+          node gen-routing-catalog.mjs
+          if ! git diff --quiet -- routing-prompt.generated.ts skills/tool-routing-detail/SKILL.md skills/warehouse-guide/SKILL.md; then
+            echo "::error::routing catalog output is stale. Run 'node gen-routing-catalog.mjs' in backend/analyst and commit the result."
+            git diff -- routing-prompt.generated.ts skills/tool-routing-detail/SKILL.md skills/warehouse-guide/SKILL.md
+            exit 1
+          fi
   container-smoke:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.container == 'true') || (github.event_name == 'push' && needs.changes.outputs.container == 'true')
     needs: [changes]

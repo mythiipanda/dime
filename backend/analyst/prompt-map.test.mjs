@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
+import { renderSystemPrompt } from "./dist/routing-prompt.generated.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const runtimeSource = readFileSync(join(__dirname, "runtime.ts"), "utf8");
+const runtimeSource = renderSystemPrompt("2026-27");
 const warehouseGuide = readFileSync(join(__dirname, "skills", "warehouse-guide", "SKILL.md"), "utf8");
 const routingDetail = readFileSync(join(__dirname, "skills", "tool-routing-detail", "SKILL.md"), "utf8");
 

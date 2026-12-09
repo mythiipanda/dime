@@ -8,7 +8,7 @@ ROOT = SCRIPT.parents[2]
 ANALYST = ROOT / "backend" / "analyst"
 CATALOG = ANALYST / "artifact-catalog.json"
 SUBMIT_TOOL = ANALYST / "submit-tool.ts"
-RUNTIME = ANALYST / "runtime.ts"
+ROUTING_CATALOG = ANALYST / "routing-catalog.json"
 SCHEMAS = ANALYST / "artifact-schemas.ts"
 PI_EXECUTION = ANALYST / "pi-execution.ts"
 SKILL = ANALYST / "skills" / "visual-artifacts" / "SKILL.md"
@@ -19,11 +19,60 @@ FRONTEND_TYPES = ROOT / "frontend" / "lib" / "stream" / "artifact-types.generate
 FRONTEND_ARTIFACTS = ROOT / "frontend" / "lib" / "stream" / "artifacts.ts"
 DESIGN = ROOT / "DESIGN.md"
 GLOSSARY = ROOT / "GLOSSARY.md"
-SCALE_SCAN_FILES = [SUBMIT_TOOL, RUNTIME]
+SCALE_SCAN_FILES = [SUBMIT_TOOL]
 
 
 def read(path):
     return path.read_text(encoding="utf-8")
+
+
+def routing_text_content(value, label):
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a routing text entry")
+    if isinstance(value.get("text"), str):
+        return value["text"]
+    chunks = value.get("chunks")
+    if isinstance(chunks, list) and all(isinstance(chunk, str) for chunk in chunks):
+        return "".join(chunks)
+    raise ValueError(f"{label} must carry text or string chunks")
+
+
+def routing_part_text(part, catalog, slice_set, label):
+    if isinstance(part, dict) and isinstance(part.get("slice"), str):
+        slice_name = part["slice"]
+        slices = catalog.get(slice_set, {})
+        if slice_name not in slices:
+            raise ValueError(f"{label} references missing {slice_set} slice {slice_name}")
+        return routing_text_content(slices[slice_name], f"{label}.{slice_name}")
+    if isinstance(part, dict) and isinstance(part.get("row"), str):
+        row_name = part["row"]
+        rows = catalog.get("warehouseRows", {}).get("rows", {})
+        if row_name not in rows:
+            raise ValueError(f"{label} references missing warehouse row {row_name}")
+        return routing_text_content(rows[row_name], f"{label}.{row_name}")
+    return routing_text_content(part, label)
+
+
+def routing_entry_text(entry, catalog, slice_set, label):
+    if isinstance(entry, dict) and isinstance(entry.get("segments"), list):
+        return "".join(
+            routing_part_text(part, catalog, slice_set, f"{label}.segments[{index}]")
+            for index, part in enumerate(entry["segments"])
+        )
+    return routing_part_text(entry, catalog, slice_set, label)
+
+
+def system_prompt_from_catalog(catalog):
+    return "\n".join(
+        routing_entry_text(entry, catalog, "runtimeSlices", f"systemPrompt[{index}]")
+        for index, entry in enumerate(catalog["systemPrompt"])
+    )
+
+
+def generated_system_prompt_text():
+    return system_prompt_from_catalog(json.loads(read(ROUTING_CATALOG)))
 
 
 def load_catalog():
@@ -350,13 +399,17 @@ def compare_kinds(label, actual, expected, failures):
         failures.append(f"{label}: '{kind}' is not in the canonical artifact catalog")
 
 
-def scan_scale_file(path, canonical, failures):
-    declarations = scale_declarations(read(path))
-    label = path.relative_to(ROOT).as_posix()
+def scan_scale_text(label, text, canonical, failures):
+    declarations = scale_declarations(text)
     for scale in declarations:
         if scale != canonical:
             failures.append(f"{label}: shot_chart pct declared on a {scale} scale; canonical scale is {canonical}")
     return len(declarations)
+
+
+def scan_scale_file(path, canonical, failures):
+    label = path.relative_to(ROOT).as_posix()
+    return scan_scale_text(label, read(path), canonical, failures)
 
 
 def scan():
@@ -372,7 +425,13 @@ def scan():
     submit_text = read(SUBMIT_TOOL)
     compare_kinds("submit-tool.ts KNOWN_ARTIFACT_KINDS", extract_known_kinds(submit_text), model, failures)
     compare_kinds("submit-tool.ts description Kinds list", extract_description_kinds(submit_text), model, failures)
-    compare_kinds("runtime.ts structured visuals list", extract_runtime_visuals(read(RUNTIME)), model, failures)
+    try:
+        prompt_text = generated_system_prompt_text()
+    except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as error:
+        failures.append(f"routing-catalog.json systemPrompt could not resolve: {error}")
+        prompt_text = None
+    if prompt_text is not None:
+        compare_kinds("routing-prompt.generated.ts structured visuals list", extract_runtime_visuals(prompt_text), model, failures)
     schema_text = read(SCHEMAS)
     compare_kinds("artifact-schemas.ts TypeBox schemas", extract_typebox_kinds(schema_text), typebox, failures)
     compare_typebox_fields(catalog, schema_text, failures)
@@ -387,7 +446,8 @@ def scan():
     compare_kinds("artifact-kind-contract.test.mjs DOCUMENTED_KINDS", extract_contract_test_kinds(read(CONTRACT_TEST)), model, failures)
     compare_kinds("generative-props.test.mjs knownKinds", extract_js_const_kinds(read(GENERATIVE_TEST), "knownKinds"), model, failures)
     payload = {kind for kind, entry in catalog["modelKinds"].items() if entry.get("emission") == "payload"}
-    compare_kinds("runtime.ts artifact shapes bullet", extract_shape_kinds(read(RUNTIME)), payload, failures)
+    if prompt_text is not None:
+        compare_kinds("routing-prompt.generated.ts artifact shapes bullet", extract_shape_kinds(prompt_text), payload, failures)
     scale = catalog.get("fieldScales", {}).get("shot_chart.pct", {}).get("scale")
     if not scale:
         failures.append("artifact-catalog.json: fieldScales missing shot_chart.pct scale")
@@ -395,6 +455,8 @@ def scan():
         scan_files = list(SCALE_SCAN_FILES)
         scan_files.extend(sorted(SKILLS_DIR.glob("*/SKILL.md")))
         declared_in_submit = 0
+        if prompt_text is not None:
+            scan_scale_text("routing-prompt.generated.ts", prompt_text, scale, failures)
         for path in scan_files:
             count = scan_scale_file(path, scale, failures)
             if path == SUBMIT_TOOL:

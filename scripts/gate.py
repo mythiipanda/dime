@@ -11,6 +11,14 @@ SOURCE_SUFFIXES = {".py", ".ts", ".tsx"}
 EXCLUDED_PARTS = {"node_modules", "dist", ".next", "__pycache__", "test", "tests", "e2e"}
 MAX_FILE_LOC = 1000
 MAX_FUNCTION_LINES = 150
+MAX_LINE_LENGTH = 1400
+LINE_LENGTH_SURFACES = (
+    "backend/analyst/runtime.ts",
+    "backend/analyst/routing-prompt.generated.ts",
+    "backend/analyst/routing-catalog.json",
+    "backend/analyst/skills/tool-routing-detail/SKILL.md",
+    "backend/analyst/skills/warehouse-guide/SKILL.md",
+)
 
 
 def tracked_files():
@@ -151,16 +159,22 @@ def warehouse_guide_violations():
     return failures
 
 
-def markdown_line_violations(baseline_data):
+def long_line_failure(name, text, allowed):
+    lines = text.splitlines()
+    longest = max((len(line) for line in lines), default=0)
+    if longest <= allowed:
+        return None
+    return f"{name}: longest line is {longest} chars, above the line-length ratchet allowance {allowed}; split generated source or lower the baseline only by shrinking the content"
+
+
+def line_length_violations(baseline_data):
     failures = []
-    limit = 1400
-    baseline = baseline_data["markdown_long_lines"]
-    for name in ["backend/analyst/runtime.ts", "backend/analyst/skills/tool-routing-detail/SKILL.md", "backend/analyst/skills/warehouse-guide/SKILL.md"]:
+    baseline = baseline_data["max_line_lengths"]
+    for name in LINE_LENGTH_SURFACES:
         path = ROOT / name
-        for lineno, line in enumerate(path.read_text().splitlines(), 1):
-            key = f"{name}:{lineno}"
-            if len(line) > limit and len(line) > baseline.get(key, 0):
-                failures.append(f"{key}: long generated/prose line grew to {len(line)} chars; move detail into the owning registry or split the line")
+        failure = long_line_failure(name, path.read_text(errors="ignore"), baseline.get(name, MAX_LINE_LENGTH))
+        if failure:
+            failures.append(failure)
     return failures
 
 
@@ -171,13 +185,13 @@ def main():
     failures.extend(team_array_violations())
     failures.extend(databar_violations())
     failures.extend(warehouse_guide_violations())
-    failures.extend(markdown_line_violations(baseline_data))
+    failures.extend(line_length_violations(baseline_data))
     if failures:
         print("repo gate failed:")
         for failure in failures:
             print(" -", failure)
         return 1
-    print("repo gate passed: size ratchets, canonical UI primitives, and warehouse-guide contracts are clean")
+    print("repo gate passed: size and line-length ratchets, canonical UI primitives, and warehouse-guide contracts are clean")
     return 0
 
 
