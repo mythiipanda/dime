@@ -110,7 +110,7 @@ function topicLabelBulletLine(line: string): boolean {
     const match = /^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/.exec(line);
     if (!match)
         return false;
-    const body = match[1].replace(/^\[[ xX]\]\s+/, "").replace(/[*_`]/g, "").trim();
+    const body = (match[1] ?? "").replace(/^\[[ xX]\]\s+/, "").replace(/[*_`]/g, "").trim();
     if (!body || /[.!?]["'”’\)\]\}]*$/.test(body))
         return false;
     if (SUBSTANTIVE_CLAUSE_VERB_RE.test(body))
