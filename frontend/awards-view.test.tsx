@@ -110,10 +110,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /2026-27/);
     assert.match(text, /team win%[\s\S]{0,16}78\.0/);
     assert.match(text, /ts%[\s\S]{0,24}62\.0/);
-    assert.match(text, /team win%\s*best in pool/, "the case line names which evidence column is pool-best");
-    assert.doesNotMatch(text, /team win% 78\.0 best in pool/, "the case line never repeats a value already shown in the evidence columns");
-    assert.doesNotMatch(text, /78\.0[\s\S]{0,16}best in pool/, "the evidence cell stays one line instead of carrying a qualifier second line");
-    assert.match(text, /RPG 10\.0\s*weakest edge · pool avg 8\.0/);
+    assert.doesNotMatch(text, /best in pool/, "the case column states the pool comparison class once in its header, not per row");
+    assert.doesNotMatch(text, /nearest pool average/, "a non-weakness renders no case-against fragment at all");
+    assert.doesNotMatch(text, /weakest edge/, "the case column drops repeated qualifier phrasing");
+    assert.match(text, /Case vs pool/, "the column header carries the comparison class once");
+    assert.match(text, /RPG 10\.0 · pool avg 8\.0/);
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
     assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
