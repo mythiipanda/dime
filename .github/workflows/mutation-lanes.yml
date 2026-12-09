@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'backend/analyst/verify-answer.ts'
+      - 'backend/analyst/verify-capitulation.ts'
       - 'backend/analyst/fastpath.ts'
       - 'backend/analyst/pi-submit-audit.ts'
       - 'backend/shared/tools/cap_rules.py'

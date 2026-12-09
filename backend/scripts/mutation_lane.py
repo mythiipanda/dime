@@ -19,6 +19,7 @@ KINDS = (
 )
 LANE_FILES = {
     "verify-answer": "backend/analyst/verify-answer.ts",
+    "verify-capitulation": "backend/analyst/verify-capitulation.ts",
     "fastpath": "backend/analyst/fastpath.ts",
     "pi-submit-audit": "backend/analyst/pi-submit-audit.ts",
     "cap-rules": "backend/shared/tools/cap_rules.py",
@@ -38,6 +39,12 @@ def lane_specs():
                      "test/verify-semantic.test.mjs",
                      "test/verify-numeric-matrix.test.mjs",
                      "test/verify-answer-property.test.mjs"],
+            "cwd": ANALYST,
+        },
+        "verify-capitulation": {
+            "build": ts_build,
+            "build_cwd": ANALYST,
+            "test": [node, "--test", "test/capitulation-audit.test.mjs"],
             "cwd": ANALYST,
         },
         "fastpath": {
