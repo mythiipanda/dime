@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X 
 import { Button } from "./ds/Button";
 import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
-import { DataBar, DataBarScale } from "./ds/DataBar";
+import { DataBar } from "./ds/DataBar";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
 import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
 
@@ -37,15 +37,6 @@ export function boardColumnScale(board: Board, metricId: string): readonly [numb
   const values = board.rows.map(row => board.cells[row.player_id]?.[metricId]?.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   const min = Math.min(...values), max = Math.max(...values);
   return values.length > 1 && max > min ? [min, max] as const : null;
-}
-
-function formatBoardScaleValue(value: number, presentation?: BoardPresentation): string {
-  if (!presentation) return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  return formatBoardValue(value, presentation);
-}
-
-function formatBoardScaleTick(value: number, domain: readonly [number, number], presentation?: BoardPresentation): string {
-  return value === domain[0] || value === domain[1] || (value === 0 && domain[0] < 0 && domain[1] > 0) ? formatBoardScaleValue(value, presentation) : "";
 }
 
 export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
@@ -118,7 +109,6 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
           const unitLabel = unit !== "pct" ? unit === "usd" ? "USD" : unit === "per_game" ? "Per game" : unit || "Unit not declared" : "";
-          const scale = scales[metric_id];
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-baseline justify-end gap-1.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
@@ -128,7 +118,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
               {unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
-            </div>{scale ? <DataBarScale domain={scale} signed={scale[0] < 0 && scale[1] > 0} format={value => formatBoardScaleTick(value, scale, metric ? metricPresentation(metric) : presentation)} className="mt-1.5 w-full text-ui text-ink-2" /> : null}
+            </div>
           </EvidenceTh>;
         })}
       </tr></thead>
