@@ -319,8 +319,8 @@ test("second submission replaces the first and exactly one answer event carries 
     const events = await runScenario({
         async prompt({ options, session }) {
             const submit = options.tools.find(tool => tool.name === "submit_answer");
-            await submit.execute("submit-first", { blocks: [{ text: "FIRST synthetic verified answer with no warehouse figures at all." }] });
-            await submit.execute("submit-second", { blocks: [{ text: "SECOND synthetic verified answer with no warehouse figures at all." }] });
+            await submit.execute("submit-first", { blocks: [{ text: "FIRST synthetic verified answer ranks the pool leader with no warehouse figures at all." }] });
+            await submit.execute("submit-second", { blocks: [{ text: "SECOND synthetic verified answer ranks the pool leader with no warehouse figures at all." }] });
             session.messages.push(assistantMessage());
         }
     });

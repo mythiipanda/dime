@@ -7,7 +7,7 @@ import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
@@ -1225,6 +1225,38 @@ export function submissionCitedRefs(submission: AnswerSubmission | undefined): S
     return refs;
 }
 
+function emitFatalTerminalAuditBlock(emit: (event: AnalystEvent) => void, hostLog: (event: string, fields?: Record<string, unknown>) => void, path: string, fatalReasons: string[]): void {
+    hostLog("fatal_terminal_blocked", { path, gaps: fatalReasons.length });
+    emit({ type: "tool_call", name: "submit_answer_audit" });
+    emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ fatal_terminal_gaps: fatalReasons }) });
+    emit({ type: "failure", kind: "audit_fatal", message: `The answer audit found fatal gaps, so no unverified answer was shipped: ${fatalReasons.join("; ")}` });
+}
+
+type FallbackTerminalOutcomeParams = {
+    emit: (event: AnalystEvent) => void;
+    hostLog: (event: string, fields?: Record<string, unknown>) => void;
+    text: string;
+    zeroEvidence: boolean;
+    uncoveredTerminalReasons: string[];
+    replayReasoning: Record<string, unknown>;
+    withCompiledLink: (submission: AnswerSubmission) => AnswerSubmission;
+};
+
+function emitFallbackTerminalOutcome(params: FallbackTerminalOutcomeParams): boolean {
+    if (params.uncoveredTerminalReasons.length > 0) {
+        emitFatalTerminalAuditBlock(params.emit, params.hostLog, "fallback_text", params.uncoveredTerminalReasons);
+        return false;
+    }
+    if (params.zeroEvidence) {
+        params.emit({ type: "tool_call", name: "submit_answer_audit" });
+        params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
+        params.emit({ type: "answer", text: params.text, submission: params.withCompiledLink({ blocks: [{ text: params.text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), path: "zero_evidence_fallback", ...params.replayReasoning });
+        return true;
+    }
+    params.emit({ type: "answer", text: params.text, path: "fallback_text", ...params.replayReasoning });
+    return true;
+}
+
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? acquirePythonTools;
@@ -1291,6 +1323,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let compiledNotebookDelivered = false;
             let compiledNotebookLink: { object_id: string; title: string; owner_token: string } | undefined;
             let autoCompileHook: ((submission: AnswerSubmission) => void) | undefined;
+            let auditTerminalSubmission: ((submission: AnswerSubmission) => string[]) | undefined;
             const deliverableCoveredByCompile = (clause: string): boolean => {
                 if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
                     return true;
@@ -1317,14 +1350,21 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     return out;
                 return { ...out, artifacts, omitted };
             };
-            const emitAcceptedAnswer = () => {
+            const emitAcceptedAnswer = (replayReasoning: Record<string, unknown> = {}) => {
                 if (answerEmitted || !acceptedSubmission)
                     return;
-                answerEmitted = true;
                 acceptedSubmission = withCompiledLink(acceptedSubmission);
+                const fatalReasons = auditTerminalSubmission?.(acceptedSubmission) ?? [];
+                if (fatalReasons.length > 0) {
+                    markRejectedAuditContent(acceptedSubmission, true);
+                    acceptedSubmission = undefined;
+                    emitFatalTerminalAuditBlock(emit, hostLog, acceptedAnswerPath, fatalReasons);
+                    return;
+                }
+                answerEmitted = true;
                 const canonicalText = acceptedSubmission.blocks.map(block => block.text).join("\n\n");
                 hostLog("answer", { path: acceptedAnswerPath, chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
-                emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, path: acceptedAnswerPath });
+                emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, path: acceptedAnswerPath, ...replayReasoning });
             };
             let pendingAbortFailureKind = "host_abort";
             let pendingAbortFailureMessage = "The host stopped this run before it finished.";
@@ -1371,6 +1411,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                 };
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
+                auditTerminalSubmission = submission => {
+                    const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
+                    const sources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
+                    return auditSalvageSubmission(submission, sources, runInput.q).fatalReasons.filter(reason => reason.startsWith("uncovered_asks"));
+                };
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
                     if (!bridgeClosePromise && bridge) {
@@ -1383,12 +1428,16 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                     return bridgeClosePromise;
                 };
-                const adoptSalvageSubmission = (submission: AnswerSubmission, path: string): boolean => {
+                const adoptSalvageSubmission = (submission: AnswerSubmission, path: string, terminalAuthority = false): boolean => {
                     if (isRejectedAuditContent(submission)) {
                         hostLog("rejected_salvage_blocked", { path });
                         emit({ type: "trace", trace: "rejected_salvage_blocked", input: { path } });
                         return false;
                     }
+                    const substantiveBlocks = substantiveSubmissionBlocks(submission);
+                    if (substantiveBlocks.length === 0)
+                        return false;
+                    submission = { ...submission, blocks: substantiveBlocks };
                     let audited = submission;
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
@@ -1399,6 +1448,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             hostLog("fatal_salvage_blocked", { path, gaps: verdict.fatalReasons.length });
                             emit({ type: "tool_call", name: "submit_answer_audit" });
                             emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ fatal_salvage_gaps: verdict.fatalReasons }) });
+                            if (terminalAuthority)
+                                emit({ type: "failure", kind: "audit_fatal", message: `The answer audit found fatal gaps, so no unverified answer was shipped: ${verdict.fatalReasons.join("; ")}` });
                             return false;
                         }
                         if (verdict.disclosures.length > 0) {
@@ -1418,14 +1469,14 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         return false;
                     const successful = validateSuccessfulTranscriptSubmission(session.messages, validateSalvagedSubmission);
                     if (successful)
-                        return adoptSalvageSubmission(successful, "narration_salvage");
+                        return adoptSalvageSubmission(successful, "narration_salvage", true);
                     const drafted = salvageDraftSubmission(snapshot);
-                    if (drafted && adoptSalvageSubmission(drafted, "draft_salvage"))
+                    if (drafted && adoptSalvageSubmission(drafted, "draft_salvage", true))
                         return true;
                     if (!session.messages.some(message => message.role === "toolResult"))
                         return false;
                     const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
-                    return narrated !== undefined && adoptSalvageSubmission(narrated, "narration_salvage");
+                    return narrated !== undefined && adoptSalvageSubmission(narrated, "narration_salvage", true);
                 };
                 const adoptNonfatalRejectedSubmission = (fallbackText: string): boolean => {
                     if (acceptedSubmission || !lastRejectedSubmission || isRejectedAuditContent(lastRejectedSubmission))
@@ -1433,7 +1484,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const rejectedText = lastRejectedSubmission.blocks.map(b => b.text).join("\n\n");
                     if (rejectedText.length < Math.max(40, fallbackText.length * 1.5))
                         return false;
-                    return adoptSalvageSubmission(withCompiledLink(lastRejectedSubmission), "rejected_deterministic_composition");
+                    return adoptSalvageSubmission(withCompiledLink(lastRejectedSubmission), "rejected_deterministic_composition", true);
                 };
                 let kind = "configuration";
                 const capSheetFastPath = createCapSheetFastPath();
@@ -1444,7 +1495,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     if (!composition)
                         return false;
                     const submission = composition.class === "cap_sheet" ? composeCapSheetSubmission(composition.capSheet) : composeDeterministicSubmission(composition);
-                    return adoptSalvageSubmission(submission, "deterministic_composition");
+                    return adoptSalvageSubmission(submission, "deterministic_composition", true);
                 };
                 let providerErrorEvidence = "";
                 let bridgeCwd: string | undefined;
@@ -2134,15 +2185,9 @@ createSubmissionPreAudit({
                         adoptNonfatalRejectedSubmission(text);
                     if (!acceptedSubmission && session)
                         adoptPrioritizedSalvage(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
-                    if (acceptedSubmission) {
-                        if (!answerEmitted) {
-                            acceptedSubmission = withCompiledLink(acceptedSubmission);
-                            const canonicalText = acceptedSubmission.blocks.map(b => b.text).join("\n\n");
-                            hostLog("answer", { path: acceptedAnswerPath, chars: canonicalText.length, artifacts: acceptedSubmission.artifacts?.length ?? 0, ms: Date.now() - runStartedAt });
-                            answerEmitted = true;
-                            emit({ type: "answer", text: canonicalText, submission: acceptedSubmission, path: acceptedAnswerPath, ...replayReasoning });
-                        }
-                    } else {
+                    if (acceptedSubmission)
+                        emitAcceptedAnswer(replayReasoning);
+                    if (!acceptedSubmission) {
                         const strippedFallback = stripMachineryNarrationText(text);
                         if (!strippedFallback.trim())
                             throw new Error("Model returned no answer");
@@ -2151,18 +2196,19 @@ createSubmissionPreAudit({
                         text = strippedFallback;
                         if (isRejectedAuditText(text))
                             throw new Error("Audit-rejected content cannot be emitted");
-                        const zeroEvidence = dataToolCalls === 0
-                            && (start.sources?.length ?? 0) === 0
-                            && connected.results.size === 0
-                            && isDataAsk(start.q);
-                        answerEmitted = true;
-                        if (zeroEvidence) {
-                            emit({ type: "tool_call", name: "submit_answer_audit" });
-                            emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
-                            emit({ type: "answer", text, submission: withCompiledLink({ blocks: [{ text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), path: "zero_evidence_fallback", ...replayReasoning });
-                        } else {
-                            emit({ type: "answer", text, path: "fallback_text", ...replayReasoning });
-                        }
+                        const uncoveredFlags = auditState.lastAuditGaps?.uncovered_asks;
+                        const uncoveredTerminalReasons = Array.isArray(uncoveredFlags) && uncoveredFlags.length > 0
+                            ? [`uncovered_asks: ${uncoveredFlags.length} asked sub-question(s) are not covered: ${uncoveredFlags.slice(0, 2).join("; ")}`]
+                            : [];
+                        answerEmitted = emitFallbackTerminalOutcome({
+                            emit,
+                            hostLog,
+                            text,
+                            zeroEvidence: dataToolCalls === 0 && (start.sources?.length ?? 0) === 0 && connected.results.size === 0 && isDataAsk(start.q),
+                            uncoveredTerminalReasons,
+                            replayReasoning,
+                            withCompiledLink: submission => withCompiledLink(submission)
+                        });
                     }
                 }
                 catch (error) {
