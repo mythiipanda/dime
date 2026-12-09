@@ -117,6 +117,139 @@ function scenarioContext(
   };
 }
 
+function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
+  const { moves, scenario } = vm;
+  return (
+    <div className="mt-2 space-y-1.5">
+      <ScenarioMoveList
+        moves={moves}
+        groups={vm.groups}
+        labels={{
+          describe: describeScenarioMove,
+          waiverBasis: (move) =>
+            move.kind === "waive"
+              ? scenario?.steps.find(
+                  (step) =>
+                    step.kind === "waive" &&
+                    step.player === move.player,
+                )?.estimate_basis
+              : undefined,
+        }}
+        onChange={vm.setMoves}
+      />
+      {vm.evaluating && (
+        <p className="text-meta text-ink-3">Evaluating…</p>
+      )}
+      {vm.handoffNote && (
+        <p className="text-meta leading-5 text-ink-3">
+          {vm.handoffNote}
+        </p>
+      )}
+      {vm.basisNote && (
+        <p className="text-meta leading-5 text-ink-3">
+          {vm.basisNote}
+        </p>
+      )}
+      {vm.scenarioError && (
+        <p className="text-meta text-red">{vm.scenarioError}</p>
+      )}
+      {scenario && (
+        <p className="pt-1.5 text-meta tabular-nums text-ink">
+          <span className="text-ink-2">Payroll after:</span>{" "}
+          <span className="font-bold">{moneyMillions(scenario.pay_after)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ScenarioActions({
+  vm,
+  sheet,
+  team,
+  onAsk,
+}: {
+  vm: CapScenarioView;
+  sheet: CapSheetResponse;
+  team: string;
+  onAsk?: (text: string, context?: ViewContext) => void;
+}) {
+  const { moves, share } = vm;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2">
+      {onAsk && (
+        <Button
+          size="sm"
+          variant="quiet"
+          className="rounded-full"
+          onClick={() =>
+            onAsk(serializeScenario(vm, sheet, team), scenarioContext(vm, sheet, team))
+          }
+        >
+          Ask about this scenario
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="quiet"
+        className="rounded-full"
+        onClick={vm.saveToBoard}
+      >
+        Save to board
+      </Button>
+      {(share.phase !== "minted" ||
+        JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
+        <Button
+          size="sm"
+          variant="quiet"
+          className="rounded-full"
+          onClick={vm.mintShare}
+          disabled={share.phase === "minting"}
+        >
+          {share.phase === "minting"
+            ? "Sharing…"
+            : share.phase === "minted"
+              ? "Update shared link"
+              : "Share scenario"}
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="quiet"
+        className="rounded-full"
+        onClick={vm.loadFromBoard}
+      >
+        Load saved scenario
+      </Button>
+      {vm.saveState && (
+        <span className="w-full text-meta text-ink-2">
+          {vm.saveState}
+        </span>
+      )}
+      {share.phase === "minted" && (
+        <MintedLink
+          link={share.link}
+          copied={share.copied}
+          onCopy={vm.copyShareLink}
+          note={
+            <>
+              Recipients see the capture you last shared.
+              {JSON.stringify(moves) !== JSON.stringify(share.moves)
+                ? " You have edits since the last share. Update the shared link to show the current moves."
+                : " Editing here does not change what recipients see until you update the shared link."}
+            </>
+          }
+        />
+      )}
+      {share.phase === "error" && (
+        <p className="w-full text-meta leading-5 text-red">
+          Could not share the scenario. Your moves are unchanged. Try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ScenarioAside({
   vm,
   sheet,
@@ -132,7 +265,7 @@ export function ScenarioAside({
   yearTotals: (season: string) => YearTotals | null;
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
-  const { moves, scenario, share } = vm;
+  const { moves, scenario } = vm;
   return (
     <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start lg:w-[300px]`}>
       <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
@@ -154,120 +287,9 @@ export function ScenarioAside({
             Evaluation season {vm.scenarioSeason ?? "mixed"}
           </p>
         )}
+        {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
         {moves.length > 0 && (
-          <div className="mt-2 space-y-1.5">
-            <ScenarioMoveList
-              moves={moves}
-              groups={vm.groups}
-              labels={{
-                describe: describeScenarioMove,
-                waiverBasis: (move) =>
-                  move.kind === "waive"
-                    ? scenario?.steps.find(
-                        (step) =>
-                          step.kind === "waive" &&
-                          step.player === move.player,
-                      )?.estimate_basis
-                  : undefined,
-              }}
-              onChange={vm.setMoves}
-            />
-            {vm.evaluating && (
-              <p className="text-meta text-ink-3">Evaluating…</p>
-            )}
-            {vm.handoffNote && (
-              <p className="text-meta leading-5 text-ink-3">
-                {vm.handoffNote}
-              </p>
-            )}
-            {vm.basisNote && (
-              <p className="text-meta leading-5 text-ink-3">
-                {vm.basisNote}
-              </p>
-            )}
-            {vm.scenarioError && (
-              <p className="text-meta text-red">{vm.scenarioError}</p>
-            )}
-            {scenario && (
-              <p className="pt-1.5 text-meta tabular-nums text-ink">
-                <span className="text-ink-2">Payroll after:</span>{" "}
-                <span className="font-bold">{moneyMillions(scenario.pay_after)}</span>
-              </p>
-            )}
-          </div>
-        )}
-        {moves.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2">
-            {onAsk && (
-              <Button
-                size="sm"
-                variant="quiet"
-                className="rounded-full"
-                onClick={() =>
-                  onAsk(serializeScenario(vm, sheet, team), scenarioContext(vm, sheet, team))
-                }
-              >
-                Ask about this scenario
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="quiet"
-              className="rounded-full"
-              onClick={vm.saveToBoard}
-            >
-              Save to board
-            </Button>
-            {(share.phase !== "minted" ||
-              JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
-              <Button
-                size="sm"
-                variant="quiet"
-                className="rounded-full"
-                onClick={vm.mintShare}
-                disabled={share.phase === "minting"}
-              >
-                {share.phase === "minting"
-                  ? "Sharing…"
-                  : share.phase === "minted"
-                    ? "Update shared link"
-                    : "Share scenario"}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="quiet"
-              className="rounded-full"
-              onClick={vm.loadFromBoard}
-            >
-              Load saved scenario
-            </Button>
-            {vm.saveState && (
-              <span className="w-full text-meta text-ink-2">
-                {vm.saveState}
-              </span>
-            )}
-            {share.phase === "minted" && (
-              <MintedLink
-                link={share.link}
-                copied={share.copied}
-                onCopy={vm.copyShareLink}
-                note={
-                  <>
-                    Recipients see the capture you last shared.
-                    {JSON.stringify(moves) !== JSON.stringify(share.moves)
-                      ? " You have edits since the last share. Update the shared link to show the current moves."
-                      : " Editing here does not change what recipients see until you update the shared link."}
-                  </>
-                }
-              />
-            )}
-            {share.phase === "error" && (
-              <p className="w-full text-meta leading-5 text-red">
-                Could not share the scenario. Your moves are unchanged. Try again.
-              </p>
-            )}
-          </div>
+          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
         )}
         <SigningForm vm={vm} bordered={moves.length > 0} />
       </section>

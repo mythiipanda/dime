@@ -123,6 +123,381 @@ function ColumnGroup({
   );
 }
 
+function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: string[] }) {
+  return (
+    <thead>
+      <tr>
+        <th
+          scope="col"
+          className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
+        >
+          <span className="block text-ui font-bold leading-4 text-ink-2">
+            Player
+          </span>
+          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+        </th>
+        {seasons.map((season) => (
+          <th
+            key={season}
+            scope="col"
+            className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom"
+          >
+            <span className="block text-ui font-bold leading-4 text-ink-2">
+              {season}
+            </span>
+            {sheet.lines[season]?.projected ? (
+              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+                projected
+              </span>
+            ) : season === sheet.season ? (
+              <span className="mt-0.5 block min-h-3 text-meta font-semibold leading-3 text-accent-ink">
+                current
+              </span>
+            ) : (
+              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+            )}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+function PlayerSeasonCell({
+  player,
+  season,
+  optionDecision,
+  optionToggled,
+  removedFromSeason,
+}: {
+  player: CapPlayer;
+  season: string;
+  optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
+  optionToggled: (player: CapPlayer, season: string) => void;
+  removedFromSeason: (player: CapPlayer) => string | null;
+}) {
+  const year = player.years.find((y) => y.season === season);
+  if (!year)
+    return (
+      <td className="border-b border-line-soft px-2 py-1 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset">
+        <MoneyWithOption salary={null} />
+      </td>
+    );
+  const decision = optionDecision(player, year.season);
+  const decided = decision != null;
+  const declined = decided && decision.exercise !== true;
+  const actionCopy = !decision
+    ? "mark declined in the scenario"
+    : decision.exercise === true
+      ? "clear the exercise from the scenario"
+      : "clear the decline from the scenario";
+  const removal = removedFromSeason(player);
+  const removed = removal != null && year.season >= removal;
+  const nonStandard = year.counts_as_standard === false;
+  const clickable =
+    !!year.option && year.salary != null && !removed && !nonStandard;
+  return (
+    <td
+      className={`border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+        clickable ? "p-0" : "px-2 py-1"
+      } ${
+        nonStandard
+          ? "text-ink-3 opacity-60"
+          : !year.guaranteed
+            ? "text-ink-3"
+            : "text-ink"
+      } ${declined || removed ? "line-through opacity-40" : ""}`}
+      title={
+        removed
+          ? `${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`
+          : nonStandard
+            ? `${player.player} does not count as a standard roster contract in ${year.season}; this amount is excluded from roster payroll`
+            : undefined
+      }
+    >
+      {clickable ? (
+        <button
+          type="button"
+          className="block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+          title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+          aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+          aria-pressed={decided}
+          onClick={() => optionToggled(player, year.season)}
+        >
+          <MoneyWithOption salary={year.salary} option={year.option} />
+        </button>
+      ) : (
+        <MoneyWithOption
+          salary={year.salary}
+          option={year.option && year.salary != null ? year.option : null}
+        />
+      )}
+    </td>
+  );
+}
+
+function PlayerRow({
+  player,
+  seasons,
+  optionDecision,
+  optionToggled,
+  removedFromSeason,
+}: {
+  player: CapPlayer;
+  seasons: string[];
+  optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
+  optionToggled: (player: CapPlayer, season: string) => void;
+  removedFromSeason: (player: CapPlayer) => string | null;
+}) {
+  return (
+    <tr className="group">
+      <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
+        <span className="flex items-center gap-2.5">
+          <PlayerHeadshot id={player.player_id} name={player.player} />
+          <span className="min-w-0">
+            <span className="block whitespace-nowrap text-ui leading-4 text-ink">
+              {player.player}
+            </span>
+            <span className="block whitespace-nowrap text-meta leading-3 text-ink-2">
+              {compactContractType(player.contract_type)}
+            </span>
+          </span>
+        </span>
+      </td>
+      {seasons.map((season) => (
+        <PlayerSeasonCell
+          key={season}
+          player={player}
+          season={season}
+          optionDecision={optionDecision}
+          optionToggled={optionToggled}
+          removedFromSeason={removedFromSeason}
+        />
+      ))}
+    </tr>
+  );
+}
+
+function PayrollTotalCell({
+  row,
+  season,
+  sheet,
+  yearTotals,
+  includePending,
+}: {
+  row: "committed" | "payroll";
+  season: string;
+  sheet: CapSheetResponse;
+  yearTotals: (season: string) => YearTotals | null;
+  includePending: boolean;
+}) {
+  const totals = yearTotals(season);
+  const value = row === "payroll" ? totals?.payroll : totals?.committed;
+  const lines = sheet.lines[season];
+  const over =
+    row === "payroll" && value != null && lines && value > lines.apron2;
+  const partial =
+    row === "payroll" ? payrollPartial(totals) : committedPartial(totals);
+  const amount = (
+    <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
+      <span>{moneyMillions(value)}</span>
+      <span
+        aria-hidden={partial ? undefined : true}
+        className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold text-ink-3"
+      >
+        {partial ? "∗" : ""}
+      </span>
+    </span>
+  );
+  return (
+    <td
+      className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+      title={
+        partial
+          ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
+          : undefined
+      }
+    >
+      {row === "payroll" && totals ? (
+        <PayrollMathPopover
+          team={sheet.team}
+          season={season}
+          totals={totals}
+          lines={lines}
+          includePending={includePending}
+        >
+          {amount}
+        </PayrollMathPopover>
+      ) : (
+        amount
+      )}
+    </td>
+  );
+}
+
+function PayrollTotalsRows({
+  sheet,
+  seasons,
+  yearTotals,
+  includePending,
+}: {
+  sheet: CapSheetResponse;
+  seasons: string[];
+  yearTotals: (season: string) => YearTotals | null;
+  includePending: boolean;
+}) {
+  return (
+    <>
+      {(["committed", "payroll"] as const).map((row) => (
+        <tr key={row}>
+          <td
+            className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+          >
+            {row === "payroll" ? "Payroll estimate" : "Committed salary"}
+          </td>
+          {seasons.map((season) => (
+            <PayrollTotalCell
+              key={season}
+              row={row}
+              season={season}
+              sheet={sheet}
+              yearTotals={yearTotals}
+              includePending={includePending}
+            />
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function ThresholdRows({
+  sheet,
+  seasons,
+  yearTotals,
+}: {
+  sheet: CapSheetResponse;
+  seasons: string[];
+  yearTotals: (season: string) => YearTotals | null;
+}) {
+  return (
+    <>
+      {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
+        <tr key={line}>
+          <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1 text-meta leading-4 text-ink-3">
+            {line === "cap"
+              ? "Salary cap"
+              : line === "tax"
+                ? "Luxury tax"
+                : line === "apron1"
+                  ? "First apron"
+                  : "Second apron"}
+          </td>
+          {seasons.map((season) => {
+            const lines = sheet.lines[season];
+            const totals = yearTotals(season);
+            const threshold = lines?.[line];
+            const breached =
+              line !== "cap" &&
+              threshold != null &&
+              totals != null &&
+              totals.payroll > threshold;
+            return (
+              <td
+                key={season}
+                className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
+              >
+                <span className="flex items-baseline justify-end whitespace-nowrap">
+                  <span>{moneyMillions(threshold)}</span>
+                  <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
+                </span>
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function TotalsFooter({
+  sheet,
+  seasons,
+  movesEmpty,
+  yearTotals,
+  includePending,
+}: {
+  sheet: CapSheetResponse;
+  seasons: string[];
+  movesEmpty: boolean;
+  yearTotals: (season: string) => YearTotals | null;
+  includePending: boolean;
+}) {
+  return (
+    <div className="sticky bottom-0 z-20 border-t border-line-strong bg-page"><div aria-hidden="true" className="pointer-events-none absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-page/75 via-page/35 to-transparent" />
+    <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
+      <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
+      <tbody>
+        <PayrollTotalsRows
+          sheet={sheet}
+          seasons={seasons}
+          yearTotals={yearTotals}
+          includePending={includePending}
+        />
+        <ThresholdRows sheet={sheet} seasons={seasons} yearTotals={yearTotals} />
+      </tbody>
+    </table>
+    </div>
+  );
+}
+
+function GridLegend({
+  sheet,
+  seasons,
+  hasOptionYears,
+  yearTotals,
+  unavailableTypeCount,
+}: {
+  sheet: CapSheetResponse;
+  seasons: string[];
+  hasOptionYears: boolean;
+  yearTotals: (season: string) => YearTotals | null;
+  unavailableTypeCount: number;
+}) {
+  return (
+    <>
+      {hasOptionYears && (
+        <p className="mb-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="inline-flex items-baseline gap-1">
+            <span className={optionMarkerClass}>P</span>
+            <span>player option</span>
+          </span>
+          <span className="inline-flex items-baseline gap-1">
+            <span className={optionMarkerClass}>T</span>
+            <span>team option</span>
+          </span>
+        </p>
+      )}
+      {seasons.some((season) => {
+        const totals = yearTotals(season);
+        return payrollPartial(totals) || committedPartial(totals);
+      }) && (
+        <p className="mb-0.5">
+          ∗ partial known sum; incomplete or unknown salary components
+          make these totals a floor, not exact apron team salary
+        </p>
+      )}
+      <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-4 text-ink-3" />
+      {unavailableTypeCount > 0 && (
+        <p className="mt-0.5">
+          Contract type unavailable for {unavailableTypeCount}{" "}
+          {unavailableTypeCount === 1 ? "player" : "players"}.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function CapGrid({
   sheet,
   seasons,
@@ -197,283 +572,38 @@ export function CapGrid({
       <div ref={setGridScrollRef} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
         <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
           <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
-              >
-                <span className="block text-ui font-bold leading-4 text-ink-2">
-                  Player
-                </span>
-                <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
-              </th>
-              {seasons.map((season) => (
-                <th
-                  key={season}
-                  scope="col"
-                  className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom"
-                >
-                  <span className="block text-ui font-bold leading-4 text-ink-2">
-                    {season}
-                  </span>
-                  {sheet.lines[season]?.projected ? (
-                    <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
-                      projected
-                    </span>
-                  ) : season === sheet.season ? (
-                    <span className="mt-0.5 block min-h-3 text-meta font-semibold leading-3 text-accent-ink">
-                      current
-                    </span>
-                  ) : (
-                    <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
+          <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>
             {sheet.players.map((player) => (
-              <tr
+              <PlayerRow
                 key={player.player_id ?? `unsigned-${player.player}`}
-                className="group"
-              >
-                <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
-                  <span className="flex items-center gap-2.5">
-                    <PlayerHeadshot
-                      id={player.player_id}
-                      name={player.player}
-                    />
-                    <span className="min-w-0">
-                      <span className="block whitespace-nowrap text-ui leading-4 text-ink">
-                        {player.player}
-                      </span>
-                      <span className="block whitespace-nowrap text-meta leading-3 text-ink-2">
-                        {compactContractType(player.contract_type)}
-                      </span>
-                    </span>
-                  </span>
-                </td>
-                {seasons.map((season) => {
-                  const year = player.years.find(
-                    (y) => y.season === season,
-                  );
-                  if (!year)
-                    return (
-                      <td
-                        key={season}
-                        className="border-b border-line-soft px-2 py-1 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset"
-                      >
-                        <MoneyWithOption salary={null} />
-                      </td>
-                    );
-                  const decision = optionDecision(player, year.season);
-                  const decided = decision != null;
-                  const declined = decided && decision.exercise !== true;
-                  const actionCopy = !decision
-                    ? "mark declined in the scenario"
-                    : decision.exercise === true
-                      ? "clear the exercise from the scenario"
-                      : "clear the decline from the scenario";
-                  const removal = removedFromSeason(player);
-                  const removed =
-                    removal != null && year.season >= removal;
-                  const nonStandard = year.counts_as_standard === false;
-                  const clickable =
-                    !!year.option &&
-                    year.salary != null &&
-                    !removed &&
-                    !nonStandard;
-                  return (
-                    <td
-                      key={season}
-                      className={`border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
-                        clickable ? "p-0" : "px-2 py-1"
-                      } ${
-                        nonStandard
-                          ? "text-ink-3 opacity-60"
-                          : !year.guaranteed
-                            ? "text-ink-3"
-                            : "text-ink"
-                      } ${declined || removed ? "line-through opacity-40" : ""}`}
-                      title={
-                        removed
-                          ? `${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`
-                          : nonStandard
-                            ? `${player.player} does not count as a standard roster contract in ${year.season}; this amount is excluded from roster payroll`
-                            : undefined
-                      }
-                    >
-                      {clickable ? (
-                        <button
-                          type="button"
-                          className="block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
-                          title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
-                          aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
-                          aria-pressed={decided}
-                          onClick={() =>
-                            optionToggled(player, year.season)
-                          }
-                        >
-                          <MoneyWithOption
-                            salary={year.salary}
-                            option={year.option}
-                          />
-                        </button>
-                      ) : (
-                        <MoneyWithOption
-                          salary={year.salary}
-                          option={
-                            year.option && year.salary != null
-                              ? year.option
-                              : null
-                          }
-                        />
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+                player={player}
+                seasons={seasons}
+                optionDecision={optionDecision}
+                optionToggled={optionToggled}
+                removedFromSeason={removedFromSeason}
+              />
             ))}
           </tbody>
         </table>
-        <div className="sticky bottom-0 z-20 border-t border-line-strong bg-page"><div aria-hidden="true" className="pointer-events-none absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-page/75 via-page/35 to-transparent" />
-        <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
-          <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
-          <tbody>
-            {(["committed", "payroll"] as const).map((row) => (
-              <tr key={row}>
-                <td
-                  className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
-                >
-                  {row === "payroll"
-                    ? "Payroll estimate"
-                    : "Committed salary"}
-                </td>
-                {seasons.map((season) => {
-                  const totals = yearTotals(season);
-                  const value =
-                    row === "payroll"
-                      ? totals?.payroll
-                      : totals?.committed;
-                  const lines = sheet.lines[season];
-                  const over =
-                    row === "payroll" &&
-                    value != null &&
-                    lines &&
-                    value > lines.apron2;
-                  const partial =
-                    row === "payroll"
-                      ? payrollPartial(totals)
-                      : committedPartial(totals);
-                  const amount = (
-                    <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
-                      <span>{moneyMillions(value)}</span>
-                      <span
-                        aria-hidden={partial ? undefined : true}
-                        className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold text-ink-3"
-                      >
-                        {partial ? "\u2217" : ""}
-                      </span>
-                    </span>
-                  );
-                  return (
-                    <td
-                      key={season}
-                      className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
-                      title={
-                        partial
-                          ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
-                          : undefined
-                      }
-                    >
-                      {row === "payroll" && totals ? (
-                        <PayrollMathPopover
-                          team={sheet.team}
-                          season={season}
-                          totals={totals}
-                          lines={lines}
-                          includePending={includePending}
-                        >
-                          {amount}
-                        </PayrollMathPopover>
-                      ) : (
-                        amount
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-            {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
-              <tr key={line}>
-                <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1 text-meta leading-4 text-ink-3">
-                  {line === "cap"
-                    ? "Salary cap"
-                    : line === "tax"
-                      ? "Luxury tax"
-                      : line === "apron1"
-                        ? "First apron"
-                        : "Second apron"}
-                </td>
-                {seasons.map((season) => {
-                  const lines = sheet.lines[season];
-                  const totals = yearTotals(season);
-                  const threshold = lines?.[line];
-                  const breached =
-                    line !== "cap" &&
-                    threshold != null &&
-                    totals != null &&
-                    totals.payroll > threshold;
-                  return (
-                    <td
-                      key={season}
-                      className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
-                    >
-                      <span className="flex items-baseline justify-end whitespace-nowrap">
-                        <span>{moneyMillions(threshold)}</span>
-                        <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
-                      </span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+        <TotalsFooter
+          sheet={sheet}
+          seasons={seasons}
+          movesEmpty={movesEmpty}
+          yearTotals={yearTotals}
+          includePending={includePending}
+        />
       </div>
       <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
       </div>
       <div ref={gridLegendNode} className="mt-1 text-meta leading-4 text-ink-3">
-        {hasOptionYears && (
-          <p className="mb-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="inline-flex items-baseline gap-1">
-              <span className={optionMarkerClass}>P</span>
-              <span>player option</span>
-            </span>
-            <span className="inline-flex items-baseline gap-1">
-              <span className={optionMarkerClass}>T</span>
-              <span>team option</span>
-            </span>
-          </p>
-        )}
-        {seasons.some((season) => {
-          const totals = yearTotals(season);
-          return payrollPartial(totals) || committedPartial(totals);
-        }) && (
-          <p className="mb-0.5">
-            ∗ partial known sum; incomplete or unknown salary components
-            make these totals a floor, not exact apron team salary
-          </p>
-        )}
-        <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-4 text-ink-3" />
-        {unavailableTypeCount > 0 && (
-          <p className="mt-0.5">
-            Contract type unavailable for {unavailableTypeCount}{" "}
-            {unavailableTypeCount === 1 ? "player" : "players"}.
-          </p>
-        )}
+        <GridLegend
+          sheet={sheet}
+          seasons={seasons}
+          hasOptionYears={hasOptionYears}
+          yearTotals={yearTotals}
+          unavailableTypeCount={unavailableTypeCount}
+        />
       </div>
     </>
   );
