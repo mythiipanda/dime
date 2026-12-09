@@ -36,9 +36,9 @@ export function auditSalvageSubmission(
     const entities = liveFlags(audit.missing_entities, acknowledged);
     if (entities.length > 0)
         fatalReasons.push(`missing_entities: asked entities not named in the answer: ${entities.join(", ")}`);
-    const surrenderFlags = auditSurrenderClaims(submission, sources);
+    const surrenderFlags = auditSurrenderClaims(submission, sources, question);
     if (surrenderFlags.length > 0)
-        fatalReasons.push(`surrender_with_evidence: the composed submission carries data-access surrender language although this run holds non-empty tool results (${surrenderFlags.length} instance(s))`);
+        fatalReasons.push(`surrender_with_evidence: ${surrenderFlags[0]}`);
     if (fatalReasons.length > 0)
         return { disclosures: [], fatalReasons };
     const disclosures = unauditedGapDisclosures(audit, acknowledged);
