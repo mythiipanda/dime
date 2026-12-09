@@ -162,7 +162,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
           </span>
         </th>;
       })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong bg-gradient-to-r from-transparent to-inset px-1 py-2 align-bottom">
-        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-end gap-0.5 whitespace-nowrap font-ui text-meta font-semibold tabular-nums text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
+        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-center gap-0.5 whitespace-nowrap rounded-full border border-line-strong bg-page px-1.5 py-0.5 font-ui text-meta font-semibold tabular-nums text-ink-2 shadow-hairline transition-colors duration-150 motion-reduce:transition-none hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
       </th> : null}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
