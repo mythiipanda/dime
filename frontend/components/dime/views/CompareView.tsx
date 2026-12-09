@@ -18,7 +18,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Button } from "../../ds/Button";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { DataBar, DataBarScale, type DataBarTone } from "../../ds/DataBar";
+import { DataBar, type DataBarTone } from "../../ds/DataBar";
 import { ArrowRight, ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { playerInitials } from "@/lib/player-initials";
@@ -176,31 +176,38 @@ function zeroAnchoredValueDomain(values: (number | null)[], key: keyof SeasonLin
   return [lo, hi];
 }
 
+type MetricEntry = { value: unknown; formatted: string; team?: string | null };
+
+function metricNumericValues(entries: MetricEntry[]): (number | null)[] {
+  return entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
+}
+
+function metricScaleLabel(domain: [number, number], fmtTick: (value: number) => string): string {
+  const scaleTick = (value: number) => fmtTick(value).replace(/\.0(\D*)$/, "$1");
+  return `${scaleTick(domain[0])}\u2013${scaleTick(domain[1])}`;
+}
+
 function PairedMetricBars({
   entries,
   playerNames,
   leaderIndex,
   tied,
   emphasis,
-  metricKey,
+  domain,
   metricLabel,
-  fmtTick,
   marginLabel,
 }: {
-  entries: { value: unknown; formatted: string; team?: string | null }[];
+  entries: MetricEntry[];
   playerNames: string[];
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
-  metricKey: keyof SeasonLine;
+  domain: [number, number];
   metricLabel: string;
-  fmtTick: (value: number) => string;
   marginLabel?: string | null;
 }) {
-  const numericValues = entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
-  const domain = zeroAnchoredValueDomain(numericValues, metricKey);
+  const numericValues = metricNumericValues(entries);
   const signed = domain[0] < 0;
-  const scaleTick = (value: number) => fmtTick(value).replace(/\.0(\D*)$/, "$1");
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5">
       {entries.map((entry, index) => {
@@ -231,9 +238,6 @@ function PairedMetricBars({
           </Fragment>
         );
       })}
-      <DataBarScale domain={domain} signed={signed} format={scaleTick} className="min-w-0" />
-      <span aria-hidden="true" />
-      <span aria-hidden="true" />
     </div>
   );
 }
@@ -265,7 +269,11 @@ function MetricCompareRows({
       </div>
       {metricDefs.map((metric, metricIndex) => {
         const values = valuesFor(metric);
+        const entries = entriesFor(metric);
         const comparison = metricComparison(values, metric.direction);
+        const fmtTick = metric.key === "gp" ? (value: number) => String(Math.round(value)) : metric.fmt;
+        const domain = zeroAnchoredValueDomain(metricNumericValues(entries), metric.key);
+        const scaleLabel = metricScaleLabel(domain, fmtTick);
         const groupStart = showGroups && (metricIndex === 0 || metricDefs[metricIndex - 1].group !== metric.group);
         return (
           <Fragment key={metric.key}>
@@ -277,16 +285,16 @@ function MetricCompareRows({
             <div className="min-w-0 border-b border-line/70 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
+                <span className="text-meta tabular-nums leading-none text-ink-3">{scaleLabel}</span>
               </div>
               <PairedMetricBars
-                entries={entriesFor(metric)}
+                entries={entries}
                 playerNames={playerNames}
                 leaderIndex={comparison?.leaderIndex ?? null}
                 tied={comparison?.tied ?? false}
                 emphasis={metric.primary}
-                metricKey={metric.key}
+                domain={domain}
                 metricLabel={metric.label}
-                fmtTick={metric.key === "gp" ? value => String(Math.round(value)) : metric.fmt}
                 marginLabel={comparison != null && !comparison.tied ? metricMarginLabel(metric.key, comparison.margin) : null}
               />
             </div>
