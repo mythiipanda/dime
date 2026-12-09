@@ -12,7 +12,7 @@ export type ApronState = {
   over_apron2: boolean;
 };
 
-export function apronScreeningEstimate(
+function apronScreeningEstimate(
   sheet: CapSheetResponse,
   totals: YearTotals | null,
 ): boolean {

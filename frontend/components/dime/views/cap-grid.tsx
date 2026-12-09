@@ -15,7 +15,7 @@ const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
 
-export const optionMarkerClass =
+const optionMarkerClass =
   "text-meta font-medium uppercase leading-none text-ink-3";
 
 function PlayerHeadshot({
@@ -50,7 +50,7 @@ function PlayerHeadshot({
   );
 }
 
-export function contractTypeLine(tag: string | null | undefined): string | null {
+function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
   return label === "type unavailable" ? null : label;
 }

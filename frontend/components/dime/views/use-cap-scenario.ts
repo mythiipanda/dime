@@ -27,7 +27,7 @@ const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 export const DEFAULT_SCENARIO_SEASON = "2026-27";
 
-export function scenarioSeasonForMoves(
+function scenarioSeasonForMoves(
   moves: ScenarioMove[],
   fallbackSeason = DEFAULT_SCENARIO_SEASON,
 ): string | null {
