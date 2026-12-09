@@ -123,7 +123,7 @@ const CHART_LEGIBILITY = [
   "[&_figure]:grid [&_figure]:grid-cols-[minmax(0,1fr)_auto] [&_figure]:items-start [&_figure]:gap-y-1",
   "[&_figure>div:first-child]:col-start-2 [&_figure>div:first-child]:row-start-1 [&_figure>div:first-child]:justify-self-end [&_figure>div:first-child_button]:[margin-top:0]",
   "[&_figure>*:nth-child(n+3)]:col-span-2",
-  "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-8 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0]",
+  "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-6 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0] [&_figcaption>span:first-child]:hidden",
   "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:600]",
   "[&_figcaption]:text-ui [&_figcaption]:font-medium [&_figcaption]:text-ink",
   "[&_figcaption_.text-ink-3]:text-ink-2",
@@ -587,29 +587,39 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 if (coverages[0].first === coverages[1].first && coverages[0].last === coverages[1].last) return null;
                 const span = arc.length - 1;
                 const pos = (i: number) => (i / span) * 100;
+                const labeledPositions = new Set<number>();
+                const coverageRows = coverages.map((entry) => ({
+                  ...entry,
+                  ends: [{ idx: entry.first, season: entry.firstSeason }, { idx: entry.last, season: entry.lastSeason }]
+                    .filter((end, i) => i === 0 || end.idx !== entry.first)
+                    .map((end) => {
+                      const firstAtPosition = !labeledPositions.has(end.idx);
+                      labeledPositions.add(end.idx);
+                      return { ...end, showLabel: firstAtPosition };
+                    }),
+                }));
                 return (
                   <div className="px-3 pb-1.5 lg:col-span-2" data-testid="domain-comparison">
                     <div className="space-y-0.5">
-                      {coverages.map((entry) => (
+                      {coverageRows.map((entry) => (
                         <div key={entry.key} className="flex items-center gap-2" aria-label={`${entry.key} covers ${entry.firstSeason} through ${entry.lastSeason}`}>
                           <span className="w-12 shrink-0 text-meta text-ink-3">{entry.key}</span>
-                          <div className="relative h-[20px] min-w-0 flex-1">
-                            <div aria-hidden="true" className="absolute inset-x-0 top-[3px] h-px bg-line" />
-                            <div aria-hidden="true" className="absolute top-[1px] h-[5px] bg-ink-2" style={{ left: `${pos(entry.first)}%`, width: `${pos(entry.last) - pos(entry.first)}%` }} />
+                          <div className="relative h-5 min-w-0 flex-1">
+                            <div aria-hidden="true" className="absolute inset-x-0 top-1 h-px bg-line" />
+                            <div aria-hidden="true" className="absolute top-1 h-0.5 bg-ink-2" style={{ left: `${pos(entry.first)}%`, width: `${pos(entry.last) - pos(entry.first)}%` }} />
                             {Array.from(new Set([entry.first, entry.last])).map((idx) => (
-                              <div key={`cap-${idx}`} aria-hidden="true" className="absolute top-0 h-[7px] w-px bg-ink" style={{ left: `${pos(idx)}%` }} />
+                              <div key={`cap-${idx}`} aria-hidden="true" className="absolute top-0.5 h-1.5 w-px bg-ink-2" style={{ left: `${pos(idx)}%` }} />
                             ))}
-                            {[{ idx: entry.first, season: entry.firstSeason }, { idx: entry.last, season: entry.lastSeason }]
-                              .filter((end, i) => i === 0 || end.idx !== entry.first)
-                              .map((end) => {
-                                const p = pos(end.idx);
-                                const anchor = p <= 6 ? "" : p >= 94 ? "-translate-x-full" : "-translate-x-1/2";
-                                return (
-                                  <span key={`label-${end.idx}`} className={`absolute top-[8px] whitespace-nowrap text-meta tabular-nums text-ink-3 ${anchor}`} style={{ left: `${p}%` }}>
-                                    {compactSeasonLabel(end.season)}
-                                  </span>
-                                );
-                              })}
+                            {entry.ends.map((end) => {
+                              if (!end.showLabel) return null;
+                              const p = pos(end.idx);
+                              const anchor = p <= 6 ? "" : p >= 94 ? "-translate-x-full" : "-translate-x-1/2";
+                              return (
+                                <span key={`label-${end.idx}`} className={`absolute top-2 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3 ${anchor}`} style={{ left: `${p}%` }}>
+                                  {compactSeasonLabel(end.season)}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
@@ -634,8 +644,8 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
                 <thead>
                   <tr>
-                    {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h) => (
-                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${h === "pts" || h === "raptor" || h === "season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
+                    {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h, index) => (
+                      <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${index > 0 ? "border-l border-line/25" : ""} ${h === "pts" || h === "raptor" || h === "season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
                     ))}
                   </tr>
                 </thead>
@@ -643,7 +653,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                   {arc.map((row, rowIndex) => (
                     <tr
                       key={row.season}
-                      className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
+                      className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 [&>td+td]:border-l [&>td+td]:border-line/25 ${selectedSeason === row.season ? "bg-accent/10" : ""}`}
                       onClick={() => setSelectedSeason(row.season)}
                     >
                       <EvidenceTd className=" px-2 py-1 text-ink">
