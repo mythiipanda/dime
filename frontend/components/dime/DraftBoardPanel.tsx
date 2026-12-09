@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GitCompareArrows } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { mintRankedBoard } from "@/lib/ranked-board-client";
@@ -308,7 +308,6 @@ export function DraftBoardPanel({
   const boardLabel = boardKind === "mock_draft" ? "Mock draft" : "Big board";
   const covered = availableSeasons.length ? availableSeasons.join(", ") : "none";
   const statsMatched = coverage?.stats_matched ?? rows.filter(row => row.stats_available).length;
-  const statsMissing = coverage?.stats_missing ?? rows.filter(row => row.stats_available !== true).length;
   const compareProspects = compare?.prospects ?? [];
   const selectionActive = selected.length > 0;
 
@@ -417,7 +416,7 @@ export function DraftBoardPanel({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched{statsMissing ? ` (${statsMissing} missing)` : ""}</span>
+          <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched</span>
           {selectionActive ? (
             <span className="flex items-center gap-2 text-meta">
               <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
@@ -430,7 +429,7 @@ export function DraftBoardPanel({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {pinArtifact ? <PinButton artifact={pinArtifact} /> : null}
-          <Button size="sm" variant="accent" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+          <Button size="sm" variant={selectionActive ? "accent" : "secondary"} disabled={creatingBoard} onClick={() => void createRankedBoard()}>
             {creatingBoard ? "Creating board…" : "Create ranked board"}
           </Button>
         </div>
@@ -444,7 +443,7 @@ export function DraftBoardPanel({
           <thead className="bg-inset text-meta text-ink-2">
             <tr>
               <EvidenceTh scope="col" className="sticky top-0 z-10 w-12 whitespace-nowrap bg-inset px-2 py-1 font-semibold">
-                <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6"><span className="sr-only">Compare</span><Check className="size-3.5" aria-hidden /></span>
+                <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6"><span className="sr-only">Compare</span><GitCompareArrows className="size-3.5 text-ink-3" aria-hidden /></span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
@@ -471,7 +470,7 @@ export function DraftBoardPanel({
                   <EvidenceTd className="px-2 py-1 align-middle">
                     <label onClick={event => event.stopPropagation()} className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
                       <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
-                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent transition-colors duration-150 group-hover:border-accent/70 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
+                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent opacity-0 transition duration-150 group-hover:border-accent/70 group-hover:opacity-100 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
                         <Check className="size-3" strokeWidth={3} />
                       </span>
                     </label>
