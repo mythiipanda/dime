@@ -160,8 +160,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .rail-inner { display: flex; min-height: 0; flex-direction: column; }
 .rail-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
 .rail-title { font-size: var(--type-meta); color: var(--ink-3); }
-.rail-strip { flex-shrink: 0; width: 34px; padding: 10px 0; border-left: 1px solid var(--line); background: var(--page); color: var(--ink-3); }
-.rail-strip-open { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0 8px; border-radius: var(--radius-control); color: inherit; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
+.rail-strip { flex-shrink: 0; display: flex; width: 34px; padding: 10px 0; border-left: 1px solid var(--line); background: var(--page); color: var(--ink-3); }
+.rail-strip-open { display: flex; width: 100%; flex: 1; flex-direction: column; align-items: center; gap: 7px; padding: 4px 0 8px; border-radius: var(--radius-control); color: inherit; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
+.rail-strip-label { margin-top: 3px; color: inherit; font-size: var(--type-meta); font-weight: 600; letter-spacing: 0.05em; writing-mode: vertical-rl; }
 .rail-strip-open:hover { background: var(--hover); color: var(--ink); }
 .rail-strip-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .rail-strip-count { display: inline-flex; min-width: 20px; height: 20px; align-items: center; justify-content: center; padding-inline: 4px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); font-weight: 650; line-height: 1; }
