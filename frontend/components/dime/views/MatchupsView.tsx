@@ -343,8 +343,37 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   return "upcoming";
 }
 
+function matchupAskPayload(game: MatchupGame, state: "live" | "final" | "upcoming"): { text: string; label: string; context: import("@/lib/view-context").ViewContext } {
+  const pair = `${game.away.abbr} @ ${game.home.abbr}`;
+  const text = state === "final"
+    ? `What decided ${pair}? Break down how the game was won: the decisive statistical story, the turning points, and what the result confirms or challenges about each team.`
+    : state === "live"
+      ? `What is the live picture in ${pair}? Break down how the game is unfolding: who is controlling the matchup, the statistical story so far, and what to watch down the stretch.`
+      : `Who has the edge in ${pair}? Break down the matchup: ratings, form, pace and the injury picture.`;
+  const label = state === "final"
+    ? "Ask Dime what decided this game"
+    : state === "live"
+      ? "Ask Dime about the live game"
+      : "Ask Dime about this matchup";
+  const context: import("@/lib/view-context").ViewContext = {
+    kind: "matchup",
+    summary: `${pair} · ${game.date}`,
+    entities: {
+      teams: [game.away.abbr, game.home.abbr],
+      away: { abbr: game.away.abbr, name: game.away.name, record: game.away.record, net_rating: game.away.net_rating, off_rating: game.away.off_rating, def_rating: game.away.def_rating, pace: game.away.pace, form: game.away.form, injuries: game.away.injuries },
+      home: { abbr: game.home.abbr, name: game.home.name, record: game.home.record, net_rating: game.home.net_rating, off_rating: game.home.off_rating, def_rating: game.home.def_rating, pace: game.home.pace, form: game.home.form, injuries: game.home.injuries },
+      date: game.date,
+      time: game.time,
+      ...(game.away_score != null && game.home_score != null ? { score: { away: game.away_score, home: game.home_score } } : {}),
+    },
+  };
+  return { text, label, context };
+}
+
 function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
   const rows = statRows(game.away, game.home);
+  const state = slateState(game);
+  const ask = matchupAskPayload(game, state);
   return (
     <div
       className="rounded-control bg-surface p-4 shadow-hairline sm:p-5"
@@ -407,30 +436,22 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
           </div>
           <div className="mt-3 flex min-w-0 flex-col lg:mt-0 lg:border-l lg:border-line lg:pl-8">
-            <InjuryNotes game={game} flush />
+            {state !== "final" ? (
+              <InjuryNotes game={game} flush />
+            ) : (
+              <p className="mt-3 border-t border-line pt-3 text-meta leading-snug text-ink-3 lg:mt-0 lg:border-t-0 lg:pt-0">
+                Bars are season-long team ratings — context for how these teams match up, not statistics from this game.
+              </p>
+            )}
             {onAsk && (
               <div className="mt-auto pt-3">
                 <Button
                   size="sm"
                   variant="secondary"
                   className="w-full justify-center"
-                  onClick={() => onAsk(
-                    `Who has the edge in ${game.away.abbr} @ ${game.home.abbr}? Break down the matchup: ratings, form, pace and the injury picture.`,
-                    {
-                      kind: "matchup",
-                      summary: `${game.away.abbr} @ ${game.home.abbr} · ${game.date}`,
-                      entities: {
-                        teams: [game.away.abbr, game.home.abbr],
-                        away: { abbr: game.away.abbr, name: game.away.name, record: game.away.record, net_rating: game.away.net_rating, off_rating: game.away.off_rating, def_rating: game.away.def_rating, pace: game.away.pace, form: game.away.form, injuries: game.away.injuries },
-                        home: { abbr: game.home.abbr, name: game.home.name, record: game.home.record, net_rating: game.home.net_rating, off_rating: game.home.off_rating, def_rating: game.home.def_rating, pace: game.home.pace, form: game.home.form, injuries: game.home.injuries },
-                        date: game.date,
-                        time: game.time,
-                        ...(game.away_score != null && game.home_score != null ? { score: { away: game.away_score, home: game.home_score } } : {}),
-                      },
-                    },
-                  )}
+                  onClick={() => onAsk(ask.text, ask.context)}
                 >
-                  Ask Dime about this matchup
+                  {ask.label}
                 </Button>
               </div>
             )}
@@ -439,7 +460,7 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       ) : (
         <>
           <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
-          <InjuryNotes game={game} />
+          {state !== "final" && <InjuryNotes game={game} />}
         </>
       )}
 
@@ -448,23 +469,9 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           <Button
             size="sm"
             variant="quiet"
-            onClick={() => onAsk(
-              `Who has the edge in ${game.away.abbr} @ ${game.home.abbr}? Break down the matchup: ratings, form, pace and the injury picture.`,
-              {
-                kind: "matchup",
-                summary: `${game.away.abbr} @ ${game.home.abbr} · ${game.date}`,
-                entities: {
-                  teams: [game.away.abbr, game.home.abbr],
-                  away: { abbr: game.away.abbr, name: game.away.name, record: game.away.record, net_rating: game.away.net_rating, off_rating: game.away.off_rating, def_rating: game.away.def_rating, pace: game.away.pace, form: game.away.form, injuries: game.away.injuries },
-                  home: { abbr: game.home.abbr, name: game.home.name, record: game.home.record, net_rating: game.home.net_rating, off_rating: game.home.off_rating, def_rating: game.home.def_rating, pace: game.home.pace, form: game.home.form, injuries: game.home.injuries },
-                  date: game.date,
-                  time: game.time,
-                  ...(game.away_score != null && game.home_score != null ? { score: { away: game.away_score, home: game.home_score } } : {}),
-                },
-              },
-            )}
+            onClick={() => onAsk(ask.text, ask.context)}
           >
-            Ask Dime about this matchup
+            {ask.label}
           </Button>
         </div>
       )}

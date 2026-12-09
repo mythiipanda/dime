@@ -32,17 +32,16 @@ function initialObjectParam() {
 
 function Selector({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (value: string) => void; options: readonly string[]; disabled?: boolean }) {
   return (
-    <label className="flex items-center gap-1.5 text-meta text-ink-3">
-      <span>{label}</span>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={event => onChange(event.target.value)}
-        className="h-8 rounded-lg border border-line bg-field px-1.5 text-ui text-ink outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
-      >
-        {options.map(option => <option key={option} value={option}>{option}</option>)}
-      </select>
-    </label>
+    <select
+      aria-label={label}
+      title={label}
+      value={value}
+      disabled={disabled}
+      onChange={event => onChange(event.target.value)}
+      className="h-7 rounded-control border border-line bg-field px-1.5 text-meta font-medium text-ink-2 outline-none transition-colors focus-visible:border-accent disabled:opacity-60"
+    >
+      {options.map(option => <option key={option} value={option}>{option}</option>)}
+    </select>
   );
 }
 
@@ -209,17 +208,20 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
 
   return (
     <section>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="text-ui font-medium text-ink-2">Game-prep dossier</h2>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="font-head text-xl font-bold leading-tight tracking-tight text-ink">{payload.team_a} vs {payload.team_b}</h2>
+          <p className="mt-0.5 text-meta text-ink-3">
+            Season-long game-prep dossier{dirty ? <span className="text-orange"> · unsaved changes</span> : objectId ? " · saved workspace" : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <Selector label="Team A" value={payload.team_a} onChange={team_a => updatePayload({ team_a })} options={NBA_TEAM_ABBRS} disabled={loading} />
           <Selector label="Team B" value={payload.team_b} onChange={team_b => updatePayload({ team_b })} options={NBA_TEAM_ABBRS} disabled={loading} />
           <Selector label="Season" value={payload.season} onChange={season => updatePayload({ season })} options={SEASONS} disabled={loading} />
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1">
-          <Button size="sm" variant="quiet" onClick={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</Button>
-          <Button size="sm" variant="quiet" onClick={askDime} disabled={!data}>Ask Dime</Button>
-          <OverflowMenu label="Export and share actions">
+          <Button size="sm" variant="quiet" onClick={askDime} disabled={!data}>Ask Dime for a game-prep brief</Button>
+          <OverflowMenu label="Save, share and export actions">
+            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportPrint} disabled={!data}>Print / PDF</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportMarkdown} disabled={!data}>Markdown</OverflowMenuItem>
