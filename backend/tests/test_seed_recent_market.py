@@ -1,13 +1,7 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import polars as pl
 import pytest
 
-BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "scripts"))
 
 import seed_recent_market as srm
 import seed_transactions as txn_seed

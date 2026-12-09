@@ -73,7 +73,7 @@ function pinBlocks(section: Extract<SharedReportSection, { kind: "pin" }>): Expo
     const lines = [...(section.note ? [section.note] : []), ...(first?.lines ?? [])];
     return [
       { heading: captured.title, meta: capturedMeta(captured), table: first?.table, lines },
-      ...rest.map((block) => ({ ...block, heading: `${captured.title} — ${block.heading}` })),
+      ...rest.map((block) => ({ ...block, heading: `${captured.title} · ${block.heading}` })),
     ];
   }
   const lines = ["This section's material renders in the live document only."];

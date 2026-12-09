@@ -4,8 +4,10 @@ from fractions import Fraction
 from typing import Any
 from zoneinfo import ZoneInfo
 
-CAP = {"cap": 164_961_000, "tax": 200_428_000,
-       "apron1": 209_015_000, "apron2": 221_686_000}
+from ..sources.cba_article_vii import cba_cap_lines
+from .hard_cap_fsm import evaluate_hard_cap_transition
+
+CAP = cba_cap_lines("2026-27")
 CAP_GROWTH_ASSUMPTION = 0.07
 EXPANDED_TPE_CUSHION = 9_096_000
 EXPANDED_TPE_LOW_MAX = EXPANDED_TPE_CUSHION - 250_000
@@ -70,6 +72,23 @@ def parse_league_evaluation_date(value: Any) -> tuple[date | None, str | None]:
         return None, "evaluation_date must be YYYY-MM-DD"
 
 
+def materialize_league_evaluation_date(value: Any) -> dict[str, Any]:
+    evaluation_day, evaluation_error = parse_league_evaluation_date(value)
+    materialized = (evaluation_day.isoformat()
+                    if evaluation_day is not None else None)
+    inputs = ["warehouse_sha256", "implementation_revision"]
+    if value in (None, ""):
+        inputs.append("league_date")
+    return {
+        "materialized_args": {"evaluation_date": materialized},
+        "implicit": value in (None, ""),
+        "cacheable": evaluation_error is None,
+        "validation_error": evaluation_error,
+        "timezone": "America/New_York",
+        "invalidation_inputs": inputs,
+    }
+
+
 def transition_tpe_active(season: str, evaluation_day: date | None) -> bool:
     return (str(season or "") == "2023-24" and evaluation_day is not None
             and date(2023, 7, 1) <= evaluation_day <= date(2024, 4, 14))
@@ -95,7 +114,7 @@ def payroll_proxy_meta() -> dict[str, Any]:
     }
 
 
-def apron_state(payroll: int, lines: dict) -> dict[str, object]:
+def apron_state(payroll: int, lines: dict[str, Any]) -> dict[str, object]:
     return {
         "over_tax": payroll > lines["tax"],
         "over_apron1": payroll > lines["apron1"],
@@ -130,7 +149,7 @@ def expanded_tpe_cushion(season: str = "2026-27",
             f"expanded TPE constants unavailable for {season or 'unknown season'}; "
             "exact season or season cap line required")
     scaled = (Fraction(7_500_000, 1) * Fraction(cap_amount, 1)
-              / Fraction(136_021_000, 1))
+              / Fraction(cba_cap_lines("2023-24")["cap"], 1))
     return _nearest_thousand(scaled)
 
 
@@ -199,6 +218,164 @@ def outgoing_needed(incoming: int, over_apron1: bool,
         room_needed = max(1, incoming - cap_room - 250_000)
         needed = min(needed, room_needed) if needed else room_needed
     return needed
+
+
+def witness_incoming_fits(incoming: int, outgoing: int, over_apron1: bool,
+                          cap_room: int = 0, *, season: str = "2026-27",
+                          lines: dict[str, Any] | None = None,
+                          apron_match_percent: int = 100) -> bool:
+    incoming = int(incoming or 0)
+    outgoing = int(outgoing or 0)
+    if incoming <= 0:
+        return True
+    if over_apron1:
+        return incoming * 100 <= outgoing * int(apron_match_percent)
+    if outgoing < 0:
+        return False
+    if cap_room > 0 and incoming <= outgoing + int(cap_room) + TPE_CUSHION:
+        return True
+    if outgoing <= 0:
+        return False
+    band = expanded_tpe_band(season, lines)
+    if outgoing <= band["low_max"]:
+        return incoming <= outgoing * 2 + TPE_CUSHION
+    if outgoing <= band["mid_max"]:
+        return incoming <= outgoing + band["cushion"]
+    return incoming * 4 <= outgoing * 5 + TPE_CUSHION * 4
+
+
+def validate_allowed_incoming_witness(
+        outgoing: int, over_apron1: bool, claimed_allowed: int,
+        cap_room: int = 0, *, season: str = "2026-27",
+        lines: dict[str, Any] | None = None,
+        apron_match_percent: int = 100) -> list[str]:
+    violations: list[str] = []
+    kwargs: dict[str, Any] = {"season": season, "lines": lines,
+              "apron_match_percent": apron_match_percent}
+    claimed = int(claimed_allowed)
+    if claimed < 0:
+        violations.append(f"claimed allowed incoming {claimed} is negative")
+        return violations
+    if int(outgoing or 0) <= 0 and int(cap_room or 0) <= 0:
+        if claimed != 0:
+            violations.append(
+                f"claimed allowed incoming {claimed} but no matching "
+                "structure exists with zero outgoing and zero cap room")
+        return violations
+    if claimed and not witness_incoming_fits(
+            claimed, outgoing, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed allowed incoming {claimed} does not itself fit "
+            f"against outgoing {outgoing}")
+    if witness_incoming_fits(
+            claimed + 1, outgoing, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed allowed incoming {claimed} is not maximal: "
+            f"{claimed + 1} still fits against outgoing {outgoing}")
+    return violations
+
+
+def validate_outgoing_needed_witness(
+        incoming: int, over_apron1: bool, claimed_needed: int,
+        cap_room: int = 0, *, season: str = "2026-27",
+        lines: dict[str, Any] | None = None,
+        apron_match_percent: int = 100) -> list[str]:
+    violations: list[str] = []
+    kwargs: dict[str, Any] = {"season": season, "lines": lines,
+              "apron_match_percent": apron_match_percent}
+    claimed = int(claimed_needed)
+    incoming = int(incoming or 0)
+    if claimed < 0:
+        violations.append(f"claimed needed outgoing {claimed} is negative")
+        return violations
+    if incoming <= 0:
+        if claimed != 0:
+            violations.append(
+                f"claimed needed outgoing {claimed} but no incoming "
+                "salary requires matching")
+        return violations
+    if not witness_incoming_fits(
+            incoming, claimed, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed needed outgoing {claimed} does not cover "
+            f"incoming {incoming}")
+    if claimed > 0 and witness_incoming_fits(
+            incoming, claimed - 1, over_apron1, cap_room, **kwargs):
+        violations.append(
+            f"claimed needed outgoing {claimed} is not minimal: "
+            f"{claimed - 1} already covers incoming {incoming}")
+    return violations
+
+
+def witness_hard_cap_aprons(*, aggregates: bool = False, cash_out: int = 0,
+                            prior_tpe: bool = False, snt_tpe: bool = False,
+                            is_snt_receiver: bool = False,
+                            snt_receiver_apron: str = "first apron",
+                            expanded_matching: bool = False,
+                            used_ntmle: bool = False, used_bae: bool = False,
+                            used_tmle: bool = False,
+                            signed_high_salary_waived_player: bool = False
+                            ) -> list[str]:
+    aprons: list[str] = []
+
+    def add(apron: str) -> None:
+        if apron not in aprons:
+            aprons.append(apron)
+
+    if aggregates:
+        add("second apron")
+    if cash_out:
+        add("second apron")
+    if prior_tpe:
+        add("first apron")
+    if snt_tpe:
+        add("second apron")
+    if is_snt_receiver:
+        add(snt_receiver_apron)
+    if expanded_matching:
+        add("first apron")
+    if used_ntmle:
+        add("first apron")
+    if used_bae:
+        add("first apron")
+    if used_tmle:
+        add("second apron")
+    if signed_high_salary_waived_player:
+        add("first apron")
+    return aprons
+
+
+def validate_hard_cap_witness(
+        payroll_after: int, result: dict[str, Any], *,
+        lines: dict[str, Any], **triggers: Any) -> list[str]:
+    violations: list[str] = []
+    line_keys = {"first apron": "apron1", "second apron": "apron2"}
+    expected_aprons = witness_hard_cap_aprons(**triggers)
+    actual_aprons = list(result.get("aprons") or [])
+    if sorted(actual_aprons) != sorted(expected_aprons):
+        violations.append(
+            f"hard-cap aprons {actual_aprons} do not match the "
+            f"trigger-witness aprons {expected_aprons}")
+    expected_violations = sorted(
+        apron for apron in expected_aprons
+        if int(payroll_after) > int(lines[line_keys[apron]]))
+    actual_violations = sorted(result.get("violations") or [])
+    if actual_violations != expected_violations:
+        violations.append(
+            f"hard-cap violations {actual_violations} do not match the "
+            f"payroll-witness violations {expected_violations} at "
+            f"payroll {payroll_after}")
+    joined = str(result.get("hard_cap") or "")
+    reconstructed = "+".join(actual_aprons)
+    if joined != reconstructed:
+        violations.append(
+            f"hard_cap string {joined!r} is not the join of the "
+            f"apron list {actual_aprons}")
+    if actual_violations and not list(result.get("issues") or []):
+        violations.append(
+            "hard-cap violations exist but no prohibition issues "
+            "were emitted")
+    return violations
 
 
 def used_expanded_matching(incoming: int, outgoing: int,
@@ -320,7 +497,7 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
                           used_bae: bool = False,
                           used_tmle: bool = False,
                           signed_high_salary_waived_player: bool = False,
-                          lines: dict) -> dict[str, Any]:
+                          lines: dict[str, Any]) -> dict[str, Any]:
     triggers: list[tuple[str, str]] = []
     if aggregates:
         triggers.append(("second apron", "aggregation"))
@@ -348,9 +525,9 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
         if apron not in aprons:
             aprons.append(apron)
         causes.setdefault(apron, []).append(cause)
-    line_keys = {"first apron": "apron1", "second apron": "apron2"}
-    violations = [apron for apron in aprons
-                  if payroll_after > lines[line_keys[apron]]]
+    transition = evaluate_hard_cap_transition([], aprons, payroll_after, lines)
+    fsm_violations = set(transition["trigger_violations"])
+    violations = [apron for apron in aprons if apron in fsm_violations]
     issues: list[str] = []
     if "second apron" in violations:
         second_order = ("aggregation", "sending cash",
@@ -385,13 +562,15 @@ def hard_cap_consequences(team: str, payroll_after: int, *,
 
 
 def active_hard_cap_failure(payroll_after: int, active_hard_caps: list[str],
-                            lines: dict,
+                            lines: dict[str, Any],
                             transaction: str = "move") -> str:
-    active = set(active_hard_caps or [])
-    if "first apron" in active and payroll_after > lines["apron1"]:
+    transition = evaluate_hard_cap_transition(
+        active_hard_caps or [], [], payroll_after, lines)
+    violations = list(transition["active_violations"])
+    if "first apron" in violations:
         return (f"post-{transaction} payroll proxy (${payroll_after:,}) exceeds "
                 f"the active first apron hard cap (${lines['apron1']:,})")
-    if "second apron" in active and payroll_after > lines["apron2"]:
+    if "second apron" in violations:
         return (f"post-{transaction} payroll proxy (${payroll_after:,}) exceeds "
                 f"the active second apron hard cap (${lines['apron2']:,})")
     return ""
@@ -442,18 +621,31 @@ def cba_restrictions(state: dict[str, Any], season: str) -> list[dict[str, str]]
         out.append({"threshold": "tax", "status": "active",
                     "rule": "luxury tax payer; taxpayer mid-level only "
                             "(no non-taxpayer MLE, no bi-annual)"})
-    if not state["over_apron2"]:
+    elif state["over_tax"] is None:
+        out.append({"threshold": "tax", "status": "unknown",
+                    "rule": "taxpayer status depends on unknown salary amounts"})
+    if state["over_apron2"] is None:
+        out.append({"threshold": "second apron", "status": "unknown",
+                    "rule": "second-apron restrictions depend on unknown salary amounts"})
+    elif not state["over_apron2"]:
         out.append({"threshold": "second apron", "status": "trigger",
                     "rule": "aggregating salaries, sending cash, or using a "
                             "sign-and-trade generated exception in a deal "
                             "hard-caps the team at the second apron"})
-    if not state["over_apron1"]:
+    if state["over_apron1"] is None:
+        out.append({"threshold": "first apron", "status": "unknown",
+                    "rule": "first-apron restrictions depend on unknown salary amounts"})
+    elif not state["over_apron1"]:
         out.append({"threshold": "first apron", "status": "trigger",
                     "rule": "acquiring a sign-and-traded player, using expanded "
                             "salary matching, or using the non-taxpayer mid-level "
                             "or bi-annual exception hard-caps the team at the "
                             "first apron"})
-    if state["cap_room"] > 0:
+    cap_room = state.get("cap_room")
+    if cap_room is None:
+        out.append({"threshold": "cap", "status": "unknown",
+                    "rule": "cap-room operating mode depends on unknown salary amounts"})
+    elif cap_room > 0:
         out.append({"threshold": "cap", "status": "active",
                     "rule": "operating with cap room; exceptions unavailable "
                             "until room is used"})

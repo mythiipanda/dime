@@ -1,3 +1,4 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
@@ -11,12 +12,17 @@ import { PromptBar } from "./components/ds/PromptBar";
 import { ShotsExplorer } from "./components/shell/ShotsExplorer";
 import TradesView from "./components/dime/views/TradesView";
 import MorningPage from "./components/dime/views/MorningPage";
+import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
-import { clearEnvelopeCache } from "./lib/api";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
+const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
+const warehouseCoverage = { season_count: 1, season_min: "2025-26", season_max: "2025-26", data_through: "2026-04-12" };
+const warehouseTableFixture = (name: string, columns: { name: string; type: string; unit: string | null; note: string | null; nullable: boolean | null }[] = []) => ({ name, layer: "silver" as const, row_count: 3, column_count: columns.length, columns, freshness: warehouseFreshness, coverage: warehouseCoverage });
+const warehouseDetailFixture = (overrides: Record<string, unknown> = {}) => ({ ok: true, table: "silver_advanced", layer: "silver", count: 3, columns: [], rows: [], seasons: ["2025-26"], last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], freshness: warehouseFreshness, coverage: warehouseCoverage, limit: 25, offset: 0, returned: 0, ...overrides });
+const warehouseCatalogFixture = (tables: ReturnType<typeof warehouseTableFixture>[]) => ({ ok: true, warehouse: {}, layers: { silver: { available: true, table_count: tables.length }, gold: { available: false, table_count: 0 } }, tables, metadata_scope: {} });
 
 async function mount(element: React.ReactElement, fetcher: typeof fetch, check: (host: HTMLElement, dom: JSDOM) => Promise<void>) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -32,21 +38,21 @@ async function mount(element: React.ReactElement, fetcher: typeof fetch, check: 
 
 test("Home distinguishes absent and empty schedules, renders next date and cites real snapshots", () => {
   const html = renderToStaticMarkup(<HomeContent data={snapshot} />);
-  assert.match(html, /No games today/); assert.match(html, /No schedule source/); assert.match(html, /silver_team_ratings/); assert.match(html, /2025-26/); assert.match(html, /2026-04-13/); assert.match(html, /\+10.3/); assert.doesNotMatch(html, /Sample data|injur/i);
+  assert.match(html, /No games today/); assert.match(html, /Schedule data is unavailable/); assert.match(html, /silver_team_ratings/); assert.match(html, /2025-26/); assert.match(html, /2026-04-13/); assert.match(html, /\+10.3/); assert.doesNotMatch(html, /Sample data|injur/i);
   const scheduled = { ...snapshot, schedule: { ...snapshot.schedule, available: true, next_date: "2026-11-20" } };
-  assert.match(renderToStaticMarkup(<HomeContent data={scheduled} />), /Next scheduled date in the warehouse: 2026-11-20/);
+  assert.match(renderToStaticMarkup(<HomeContent data={scheduled} />), /Next scheduled date: 2026-11-20/);
   const games = { ...snapshot, schedule: { ...snapshot.schedule, available: true, games: [{ GAME_ID: "1", VISITOR_TEAM_ABBREVIATION: "BOS", HOME_TEAM_ABBREVIATION: "NYK", _season: "2026-27", GAME_STATUS_TEXT: "7:30 PM" }] } };
   const slate = renderToStaticMarkup(<HomeContent data={games} />);
   assert.match(slate, /BOS at NYK/); assert.match(slate, /silver_scoreboard/); assert.match(slate, /2026-27/); assert.doesNotMatch(slate, /No games today/);
   const calendar = { ...snapshot, schedule: { ...snapshot.schedule, available: true, table: "silver_schedule", games: [{ id: "2", name: "Atlanta Hawks at Toronto Raptors", date: "2026-11-20T01:30Z", _season: "2026-27" }] } };
   const calendarHtml = renderToStaticMarkup(<HomeContent data={calendar} />);
   assert.match(calendarHtml, /Atlanta Hawks at Toronto Raptors/); assert.match(calendarHtml, /8:30 PM ET/); assert.match(calendarHtml, /silver_schedule/);
-  assert.match(renderToStaticMarkup(<HomeContent data={{ ...snapshot, snapshot: { ...snapshot.snapshot, rows: [] } }} />), /No team ratings are cached/);
+  assert.match(renderToStaticMarkup(<HomeContent data={{ ...snapshot, snapshot: { ...snapshot.snapshot, rows: [] } }} />), /No team ratings are available/);
 });
 
 test("Home errors never substitute invented data", async () => {
   await mount(<HomeView onAsk={() => {}} />, async () => new Response("offline", { status: 503 }), async host => {
-    assert.match(host.textContent!, /Could not load the warehouse snapshot/); assert.match(host.textContent!, /No sample data is substituted/); assert.ok(host.querySelector('[role="alert"]'));
+    assert.match(host.textContent!, /League data could not be loaded/); assert.match(host.textContent!, /No sample data is shown/); assert.ok(host.querySelector('[role="alert"]'));
   });
 });
 
@@ -54,16 +60,19 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   const calls: string[] = [];
   await mount(<WarehouseView />, async input => {
     const url = String(input); calls.push(url);
-    if (url.includes("freshness")) return Response.json({ ok: true, rows: ["silver_advanced", "silver_empty", "silver_broken"].map(table => ({ table, rows: 3, last_fetch: "2026-04-13", data_through: "2026-04-12" })) });
+    const column = { name: "NET_RATING", type: "DECIMAL(10,2)", unit: null, note: null, nullable: true };
+    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture(["silver_advanced", "silver_empty", "silver_broken"].map(name => warehouseTableFixture(name, [column]))));
     if (url.includes("silver_broken")) return new Response("offline", { status: 500 });
-    if (url.includes("/warehouse/tables/")) return Response.json({ ok: true, table: "silver_advanced", columns: [{ name: "NET_RATING", type: "DECIMAL(10,2)" }], count: 3, rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], seasons: ["2025-26"], limit: 50 });
+    if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
-    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through 2026-04-12/);
+    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /2026-04-12/);
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("silver_empty"))!.click());
-    assert.match(host.textContent!, /No rows for this selection/); assert.match(host.textContent!, /DECIMAL/);
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("silver_broken"))!.click());
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_empty ·"]')!.click());
+    assert.match(host.textContent!, /No rows match this selection/); assert.match(host.textContent!, /DECIMAL/);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_broken ·"]')!.click());
     assert.match(host.textContent!, /Could not load this table/);
   });
 });
@@ -72,26 +81,52 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   let sent = 0;
   const props = { value: "Question", onChange() {}, onSend() { sent++; }, onStop() {}, busy: false, models: [], model: null, onModelChange() {}, onRetry() {}, providers: ["gemini", "nvidia", "openrouter", "mistral", "cerebras"] };
   await mount(<PromptBar {...props} />, async () => Response.json({}), async (host, dom) => {
-    for (const key of ["GEMINI_API_KEY", "GOOGLE_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
-    assert.match(host.textContent!, /Restart the Node analyst backend/); assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
+    assert.match(host.textContent!, /until a model provider is connected/);
+    assert.match(host.textContent!, /Ask your administrator/);
+    assert.doesNotMatch(host.textContent!, /backend\/\.env/);
+    assert.doesNotMatch(host.textContent!, /GEMINI_API_KEY/);
+    assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
     assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
     await act(async () => { host.querySelector("textarea")!.focus(); host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); host.querySelector("textarea")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     assert.equal(sent, 0);
   });
+  const previousEnv = process.env.NODE_ENV;
+  Object.assign(process.env, { NODE_ENV: "development" });
+  try {
+    await mount(<PromptBar {...props} />, async () => Response.json({}), async (host) => {
+      assert.match(host.textContent!, /until a model provider is connected/);
+      assert.match(host.textContent!, /Operator setup/);
+      for (const key of ["GEMINI_API_KEY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"]) assert.match(host.textContent!, new RegExp(key));
+      assert.match(host.textContent!, /Restart the Node analyst backend/);
+    });
+  } finally { Object.assign(process.env, { NODE_ENV: previousEnv }); }
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
-  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Models unavailable/); assert.doesNotMatch(error, /no models are configured/);
+  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /didn(?:&#x27;|')t load, so Dime can(?:&#x27;|')t answer yet/); assert.doesNotMatch(error, /no models are configured/);
 });
 
-test("Shots explorer preserves zone data even if shot coordinates are unavailable", async () => {
+test("Shots explorer renders exact zone accuracy and league deltas", async () => {
   const previous = globalThis.fetch;
   await mount(<ShotsExplorer season="2025-26" initialPlayer="2544" />, async input => {
     const url = String(input);
-    if (url.includes("zone_splits")) return Response.json({ ok: true, data: [{ zone: "rim", FGM: 1, FGA: 2, FG_PCT: 0.5, share: 1 }], meta: { source: "warehouse:silver_zone_splits" } });
-    return Response.json({ ok: false, error: "No shot coordinates" });
+    if (url.includes("/api/shots/chart")) return Response.json({
+      ok: true,
+      scope: { player: "LeBron James" },
+      zones: [
+        { zone: "rim", x: 0, y: 1, att: 365, makes: 260, pct: 71.2, league_pct: 67.1, delta_pp: 4.1, label: "rim-C" },
+        { zone: "atb_3", x: -3.2, y: 22.2, att: 280, makes: 109, pct: 38.9, league_pct: 35, delta_pp: 3.9, label: "atb_3-L" },
+      ],
+      meta: { source: "warehouse silver_shots", season: "2025-26" },
+    });
+    return Response.json({ ok: false, error: "unexpected request" }, { status: 500 });
   }, async (host, dom) => {
     await act(async () => host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
-    assert.match(host.textContent!, /No shot coordinates/); assert.match(host.textContent!, /50.0%/); assert.match(host.textContent!, /warehouse:silver_zone_splits/);
+    assert.match(host.textContent!, /LeBron James/);
+    assert.match(host.textContent!, /260\/365/);
+    assert.match(host.textContent!, /71\.2%/);
+    assert.match(host.textContent!, /67\.1%/);
+    assert.match(host.textContent!, /\+4\.1 pp/);
+    assert.match(host.textContent!, /warehouse silver_shots/);
   });
   globalThis.fetch = previous;
 });
@@ -111,6 +146,12 @@ test("Trades renders the backend's readable domain error on HTTP 422", async () 
     await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
     assert.match(host.textContent!, /Salary data lists Luka with LAL, not DAL/);
     assert.doesNotMatch(host.textContent!, /Could not reach the backend/);
+    const roster = host.querySelector('[aria-label="DAL roster"]')!;
+    const selected = [...roster.querySelectorAll("button")].find(item => item.textContent?.includes("Luka"))!;
+    assert.equal(selected.getAttribute("aria-pressed"), "true");
+    assert.match(selected.getAttribute("title") ?? "", /Remove Luka Doncic/);
+    assert.match(host.querySelector('[aria-live="polite"]')?.getAttribute("class") ?? "", /max-md:sticky/);
+    assert.doesNotMatch(host.querySelector('[aria-label="DAL roster"]')?.getAttribute("class") ?? "", /max-h-32/);
   });
 });
 
@@ -142,6 +183,37 @@ test("Trades hydrates a seeded construction into the interactive builder and eva
   });
 });
 
+test("Trades keeps invalid manual exception input visible with honest validation", async () => {
+  await mount(<TradesView />, async input => {
+    const url = String(input);
+    if (url.includes("/trade/assets")) {
+      const abbr = new URL(url).searchParams.get("team");
+      return Response.json({ ok: true, team: abbr, season: "2026-27", players: [{ name: "Rotation Player", salary: 12.0 }], picks: [], meta: { source: "salary_records", season: "2026-27" } });
+    }
+    return Response.json({ ok: true });
+  }, async (host, dom) => {
+    const inputFor = () => host.querySelector<HTMLInputElement>('input[aria-label*="exception amount"]');
+    const typeAmount = async (value: string) => {
+      const input = inputFor()!;
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set! as (this: HTMLInputElement, next: string) => void;
+      await act(async () => {
+        setter.call(input, value);
+        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+    };
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add exception manually"))!.click());
+    await typeAmount("abc");
+    await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.ok(inputFor(), "invalid input keeps the manual-entry form open");
+    assert.match(host.textContent!, /positive exception amount/);
+    assert.doesNotMatch(host.textContent!, /ordinary exception/);
+    await typeAmount("4.5");
+    await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.equal(inputFor(), null);
+    assert.match(host.textContent!, /\$4\.5M ordinary exception/);
+  });
+});
+
 test("Morning page renders blocks with provenance and degrades missing tables", async () => {
   const morning = {
     ok: true, team: "NYK", season: "2025-26",
@@ -150,7 +222,7 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
       next_game: { ok: true, game: { date: "2026-04-13T00:30Z", name: "Utah Jazz at New York Knicks", short_name: "UTAH @ NY", season_type: "Regular Season", opponent: "UTA" }, provenance: { table: "silver_schedule", as_of: "2026-09-10T05:37:42Z" } },
       opponent: { ok: true, row: { team: "Utah Jazz", wins: 22, losses: 60, win_pct: 0.268, playoff_rank: 15, l10: "1-9", conference: "West" }, name: "Utah Jazz", provenance: { table: "silver_standings", as_of: "2026-09-07T20:26:48Z" } },
       standings: { ok: true, row: { team: "New York Knicks", wins: 53, losses: 29, win_pct: 0.646, playoff_rank: 3, l10: "6-4", conference: "East" }, projection: { projected_wins: 44.5, projected_losses: 37.5, make_playoffs_pct: 0.92, win_title_pct: 0.03 }, pace_wins: 53.0, provenance: { table: "silver_standings + silver_preseason_projections", as_of: "2026-09-07T20:26:48Z" } },
-      injuries: { ok: true, rows: [], provenance: { table: "silver_injuries", as_of: null } },
+      injuries: { ok: true, rows: [{ display_name: "New York Knicks", injuries: [{ status: "Day-To-Day", shortComment: "Diawara (finger) didn't play in Friday's game.", athlete: { displayName: "Mohamed Diawara" } }] }], provenance: { table: "silver_injuries", as_of: null } },
       news: { ok: false, rows: [], error: "silver_news not in warehouse", provenance: { table: "silver_news", as_of: null } },
       cap: { ok: true, row: { team: "NYK", payroll: 201332759, room_under_apron2: 5537241, over_tax: true }, meta: { apron1: 178132000, apron2: 206870000 }, provenance: { table: "silver_salaries", as_of: "2026-09-07" } },
     },
@@ -165,9 +237,14 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /22-60, West #15/);
     assert.match(host.textContent!, /53 wins pace vs 44\.5 projected/);
     assert.match(host.textContent!, /\$201\.3M/);
+    assert.match(host.textContent!, /Mohamed Diawara/);
+    assert.match(host.textContent!, /Day-To-Day/);
+    assert.doesNotMatch(host.textContent!, /player\s*listed/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
-    assert.match(host.textContent!, /silver_scoreboard · as of Sep 11, 2026/);
-    assert.match(host.textContent!, /salary|silver_salaries/);
+    assert.match(host.textContent!, /Scoreboard · as of Sep 11, 2026/);
+    assert.match(host.textContent!, /Exact sourcesilver_scoreboard/);
+    assert.match(host.textContent!, /Salary records/);
+    assert.match(host.textContent!, /Exact sourcesilver_salaries/);
     assert.ok(host.querySelectorAll("button").length > 3);
   });
 });
@@ -177,6 +254,24 @@ test("Morning page shows the backend error without substituting data", async () 
     assert.match(host.textContent!, /warehouse unreachable/);
     assert.match(host.textContent!, /No sample data is substituted/);
     assert.ok(host.querySelector('[role="alert"]'));
+  });
+});
+
+test("Matchup comparison markers position ratings on the shared signed scale", async () => {
+  const team = (abbr: string, net: number) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  await mount(<MatchupsView />, async input => {
+    if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
+    return Response.json({ ok: true });
+  }, async host => {
+    assert.match(host.textContent!, /Net rating/);
+    const marker = (label: string) => host.querySelector<HTMLElement>(`[role="meter"][aria-label="${label} Net rating"]`);
+    const zero = marker("AAA");
+    const plusTen = marker("BBB");
+    assert.ok(zero && plusTen, "both net rating markers render");
+    assert.equal(zero!.style.left, "50%", `zero net rating sits at the zero midpoint, got ${zero!.style.left}`);
+    assert.ok(/^83\.3/.test(plusTen!.style.left), `+10 net on the signed [-15,15] domain sits at five sixths of the scale, got ${plusTen!.style.left}`);
+    const positions = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.left).filter(l => l.endsWith("%"));
+    assert.ok(positions.length >= 12, `every row renders positioned markers, got ${positions.join(",")}`);
   });
 });
 
@@ -221,16 +316,17 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /32\.7/);
     assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · contract/);
+    assert.match(host.textContent!, /\$52\.0M · maximum contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);
   });
 });
 
-test("Compare view requires at least two players", async () => {
+test("Compare view empty state offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /Add at least two players to compare/);
+    assert.match(host.textContent!, /Start with an example/);
+    assert.match(host.textContent!, /Jokić vs Embiid/);
   });
 });
 
@@ -249,20 +345,20 @@ const draftFixture = {
   ok: true, team: "NYK", season: "",
   blocks: {
     board: { ok: true, season: "2027-28", board: "big_board" as const, order_semantics: "rank" as const, rows: [
-      { board_order: 1, pick: 1, name: "AJ Dybantsa", position: "F", school: "BYU", gp: 30, pts: 24.1, reb: 6.8, ast: 3.2, ts_pct: 0.61, usg: 31.0 },
-      { board_order: 2, pick: 2, name: "Darryn Peterson", position: "G", school: "Kansas", gp: 28, pts: 21.4, reb: 4.0, ast: 4.8, ts_pct: 0.58, usg: 28.0 },
+      { board_order: 1, pick: 1, name: "AJ Dybantsa", position: "F", school: "BYU", gp: 30, pts: 24.1, reb: 6.8, ast: 3.2, ts_pct: 0.61, usg: 31.0, stats_available: true },
+      { board_order: 2, pick: 2, name: "Darryn Peterson", position: "G", school: "Kansas", gp: 28, pts: 21.4, reb: 4.0, ast: 4.8, ts_pct: 0.58, usg: 28.0, stats_available: true },
     ], provenance: { table: "silver_draft_boards + silver_prospect_stats", as_of: "2026-09-10T04:00:00Z" } },
     free_agents: { ok: true, rows: [
       { name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480 },
       { name: "Jalen Williams", team: "OKC", fa_type: "rfa", prior_salary: 6580000, cap_hold: 8554000 },
     ], provenance: { table: "silver_free_agents", as_of: "2026-09-10T05:00:00Z" } },
-    cap_room: { ok: true, rows: [
-      { team: "NYK", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -32000000 },
-      { team: "DET", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
+    cap_room: { ok: true, cap_season: "2028-29", rows: [
+      { team: "NYK", cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -32000000 },
+      { team: "DET", cap_season: "2028-29", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
     ], provenance: { table: "silver_cap_room", as_of: "2026-09-10T05:10:00Z" } },
-    fit: { ok: true, team: "NYK",
+    fit: { ok: true, team: "NYK", cap_season: "2028-29",
       gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 22, of: 30 }, { factor: "shooting", label: "Shooting", value: 0.557, rank: 18, of: 30 }],
-      cap: { committed: 178000000, option_salary: 12000000, fa_holds: 30000000, projected_room: -32000000 },
+      cap: { cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, projected_room: -32000000 },
       targets: [{ name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480, ppg: 25.4, rpg: 2.9, apg: 11.2, spg: 1.1, bpg: 0.1, fg3_pct: 0.354, gp: 76 }],
       errors: [],
       provenance: { table: "silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season", as_of: "2026-09-08T16:57:36Z" } },
@@ -279,8 +375,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Big board · 2027-28/);
-    assert.match(host.textContent!, /Big-board population · order is a talent rank, not team placement/);
-    assert.equal(host.querySelector("th")!.textContent, "Rank");
+    assert.match(host.textContent!, /2 of 2 stats matched/);
+    assert.ok(host.querySelector("button[aria-label='Sort by Rank']"));
     assert.match(host.textContent!, /AJ Dybantsa/);
     assert.match(host.textContent!, /BYU/);
     assert.match(host.textContent!, /61\.0%/);
@@ -289,11 +385,62 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Trae Young/);
     assert.match(host.textContent!, /\$46\.0M/);
     assert.match(host.textContent!, /\$75\.0M/);
+    assert.match(host.textContent!, /2028-29 cap room/);
+    assert.match(host.textContent!, /projected room for 2028-29/);
+    assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security · #22 of 30/);
     assert.match(host.textContent!, /silver_draft_boards/);
     assert.match(host.textContent!, /silver_free_agents/);
     assert.match(host.textContent!, /silver_cap_room/);
     assert.match(host.textContent!, /silver_team_ratings/);
+  });
+});
+
+test("Draft markdown report uses the exact projected cap season", async () => {
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async (host, dom) => {
+    const blobs: Blob[] = [];
+    const originalCreateObjectURL = Object.getOwnPropertyDescriptor(globalThis.URL, "createObjectURL");
+    const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(globalThis.URL, "revokeObjectURL");
+    const originalAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
+    Object.defineProperty(globalThis.URL, "createObjectURL", { configurable: true, value: (blob: Blob) => { blobs.push(blob); return "blob:draft-report"; } });
+    Object.defineProperty(globalThis.URL, "revokeObjectURL", { configurable: true, value: () => undefined });
+    Object.defineProperty(dom.window.HTMLAnchorElement.prototype, "click", { configurable: true, value: () => undefined });
+    try {
+      const trigger = [...host.querySelectorAll("button")].find(item => item.getAttribute("aria-label") === "Export report actions")!;
+      await act(async () => { trigger.click(); });
+      const button = [...dom.window.document.querySelectorAll("button")].find(item => item.textContent === "Report (.md)")!;
+      await act(async () => { button.click(); });
+      assert.equal(blobs.length, 1);
+      const markdown = await blobs[0].text();
+      assert.match(markdown, /## 2028-29 cap room/);
+      assert.match(markdown, /Projected room for 2028-29/);
+      assert.doesNotMatch(markdown, /2027 cap room/);
+    } finally {
+      if (originalCreateObjectURL) Object.defineProperty(globalThis.URL, "createObjectURL", originalCreateObjectURL);
+      if (originalRevokeObjectURL) Object.defineProperty(globalThis.URL, "revokeObjectURL", originalRevokeObjectURL);
+      Object.defineProperty(dom.window.HTMLAnchorElement.prototype, "click", { configurable: true, value: originalAnchorClick });
+    }
+  });
+});
+
+test("Draft cap-room pin uses the exact projected cap season", async () => {
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async (host, dom) => {
+    const capSection = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("2028-29 cap room"))!;
+    const pinButton = capSection.querySelector<HTMLButtonElement>("button[aria-label='Pin to board']")!;
+    await act(async () => { pinButton.click(); });
+    const input = dom.window.document.querySelector<HTMLInputElement>("input[aria-label='New board name']");
+    assert.ok(input, "pin popover exposes the new-board field");
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(input, "Season board");
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    const create = [...dom.window.document.querySelectorAll("button")].find(item => item.textContent === "Create")!;
+    await act(async () => { create.click(); });
+    const raw = dom.window.localStorage.getItem("dime_boards_v1");
+    assert.ok(raw, "pin is stored locally");
+    const stored = JSON.parse(raw) as { boards?: { pins?: { artifact: { title: string } }[] }[] };
+    assert.equal(stored.boards?.[0]?.pins?.at(-1)?.artifact.title, "2028-29 cap room");
   });
 });
 
@@ -313,8 +460,7 @@ test("Draft view labels a mock draft as team-placement picks", async () => {
     board: { ...draftFixture.blocks.board, board: "mock_draft" as const, order_semantics: "pick" as const } } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(mockFixture), async host => {
     assert.match(host.textContent!, /Mock draft · 2027-28/);
-    assert.match(host.textContent!, /Mock-draft population · order is a projected team-placement pick/);
-    assert.equal(host.querySelector("th")!.textContent, "Pick");
+    assert.ok(host.querySelector("button[aria-label='Sort by Pick']"));
   });
 });
 
@@ -345,38 +491,37 @@ test("Shots queries follow asynchronously loaded and subsequently selected seaso
     return <><button onClick={() => setSeason("2022-23")}>Loaded season</button><button onClick={() => setSeason("2023-24")}>Selected season</button><ShotsExplorer season={season} initialPlayer="2544" /></>;
   }
   await mount(<Seasons />, async input => { calls.push(String(input)); return Response.json({ ok: true, data: [] }); }, async (host, dom) => {
-    const input = host.querySelector<HTMLInputElement>('[aria-label="Shots season"]')!;
+    const input = host.querySelector<HTMLInputElement>('[aria-label="Shot chart season"]')!;
     assert.equal(input.value, "");
-    assert.equal([...host.querySelectorAll("button")].find(button => button.textContent === "Load shots")!.disabled, true);
+    assert.equal([...host.querySelectorAll("button")].find(button => button.textContent === "Load chart")!.disabled, true);
     for (const [label, season] of [["Loaded season", "2022-23"], ["Selected season", "2023-24"]]) {
       await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === label)!.click());
       assert.equal(input.value, season);
       await act(async () => host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
-      assert.ok(calls.slice(-2).every(url => new URL(url).searchParams.get("season") === season));
+      assert.equal(new URL(calls.at(-1)!).searchParams.get("season"), season);
     }
   });
 });
 
 test("Warehouse passes loaded seasons and table filter changes to Shots", async () => {
-  clearEnvelopeCache();
   let resolveDetail!: (response: Response) => void;
   let first = true;
-  const detail = { ok: true, columns: [], rows: [], seasons: ["2022-23", "2021-22"], count: 0 };
+  const detail = warehouseDetailFixture({ table: "silver_shots", seasons: ["2022-23", "2021-22"], count: 0, rows: [], returned: 0 });
   await mount(<WarehouseView />, async input => {
     const url = String(input);
-    if (url.includes("freshness")) return Response.json({ ok: true, rows: [{ table: "silver_shots", rows: 0, last_fetch: null }] });
+    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture([warehouseTableFixture("silver_shots")]));
     if (url.includes("/warehouse/tables/")) {
       if (first) { first = false; return new Promise<Response>(resolve => { resolveDetail = resolve; }); }
       return Response.json(detail);
     }
     return Response.json({});
   }, async (host, dom) => {
-    const input = () => host.querySelector<HTMLInputElement>('[aria-label="Shots season"]')!;
-    assert.equal(input().value, "");
+    const input = () => host.querySelector<HTMLSelectElement>('[aria-label="Shot chart season"]')!;
+    assert.equal(host.querySelector('[aria-label="Shot chart season"]'), null);
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");
     await act(async () => {
-      const filter = host.querySelector<HTMLSelectElement>('[aria-label="Table season"]')!;
+      const filter = host.querySelector<HTMLSelectElement>('[aria-label="Filter sample rows by season"]')!;
       filter.value = "2021-22";
       filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     });

@@ -88,6 +88,38 @@ def to_silver(view: str, frame: pl.DataFrame) -> pl.DataFrame:
     df = df.drop([c for c in df.columns if c.startswith("__drop__")])
     return df
 
+def _payload_score(row: dict) -> tuple:
+    minutes = str(row.get("MINUTES") or "")
+    non_empty = sum(
+        1 for v in row.values()
+        if v is not None and str(v) not in ("", "0", "0.0"))
+    return (1 if minutes else 0, non_empty)
+
+
+def dedupe_view_rows(df: pl.DataFrame) -> pl.DataFrame:
+    keys = ["GAME_ID", "PLAYER_ID"]
+    if df.height == 0 or not set(keys) <= set(df.columns):
+        return df
+    counts = df.group_by(keys).agg(pl.len().alias("__n"))
+    if counts.filter(pl.col("__n") > 1).height == 0:
+        return df
+    rows = df.iter_rows(named=True)
+    best: dict[tuple, tuple] = {}
+    order: list[tuple] = []
+    for row in rows:
+        key = (str(row["GAME_ID"]), row["PLAYER_ID"])
+        score = _payload_score(row)
+        if key not in best:
+            order.append(key)
+            best[key] = (score, row)
+        elif score > best[key][0]:
+            best[key] = (score, row)
+    if len(best) == df.height:
+        return df
+    return pl.DataFrame([best[k][1] for k in order], schema=df.schema,
+                        orient="row")
+
+
 def join_views(frames: dict[str, pl.DataFrame]) -> pl.DataFrame:
     keys = ["GAME_ID", "PLAYER_ID"]
     out: pl.DataFrame | None = None
@@ -95,6 +127,7 @@ def join_views(frames: dict[str, pl.DataFrame]) -> pl.DataFrame:
         df = frames.get(view)
         if df is None or df.height == 0:
             continue
+        df = dedupe_view_rows(df)
         if out is None:
             out = df
             continue

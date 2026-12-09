@@ -1,10 +1,8 @@
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import duckdb
 
@@ -41,12 +39,77 @@ def test_clean_gates_pass_on_canonical(tmp_path):
 
 def test_cross_source_gate_reports_exact_offenders_on_canonical(tmp_path):
     rw = _load()
-    probs = rw.check_invariants(WAREHOUSE)
-    offenders = [p for p in probs if "cross-source payroll misalignment" in p]
-    assert len(offenders) == 3
+    scratch = _scratch(tmp_path)
+    con = duckdb.connect(str(scratch))
+    cp_cols = [r[1] for r in con.execute(
+        "PRAGMA table_info(silver_cap_players)").fetchall()]
+    ct_cols = [r[1] for r in con.execute(
+        "PRAGMA table_info(silver_contracts)").fetchall()]
+    cp = list(con.execute(
+        "SELECT * FROM silver_cap_players WHERE salary > 0 LIMIT 1").fetchone())
+    ct = list(con.execute(
+        "SELECT * FROM silver_contracts WHERE SALARY > 0 LIMIT 1").fetchone())
+    cp_idx = {c: i for i, c in enumerate(cp_cols)}
+    ct_idx = {c: i for i, c in enumerate(ct_cols)}
+    cp[cp_idx["player"]] = "Cross Source Case"
+    cp[cp_idx["team"]] = "BOS"
+    cp[cp_idx["salary"]] = 1_000_000
+    cp[cp_idx["_season"]] = "2026-27"
+    cp[cp_idx["PLAYER_KEY"]] = "crosssourcecase"
+    ct[ct_idx["PLAYER_NAME"]] = "Cross Source Case"
+    ct[ct_idx["PLAYER_ID"]] = 999999002
+    ct[ct_idx["TEAM"]] = "BOS"
+    ct[ct_idx["SALARY"]] = 2_000_000
+    ct[ct_idx["TERMINATED"]] = False
+    ct[ct_idx["SEASON_YEAR"]] = 2026
+    ct[ct_idx["_season"]] = "2026-27"
+    ct[ct_idx["CAP_HIT"]] = 2_000_000.0
+    ct[ct_idx["PLAYER_KEY"]] = "crosssourcecase"
+    con.execute("DELETE FROM silver_cap_players")
+    con.execute("DELETE FROM silver_contracts")
+    con.execute(
+        f"INSERT INTO silver_cap_players VALUES ({', '.join(['?'] * len(cp_cols))})", cp)
+    con.execute(
+        f"INSERT INTO silver_contracts VALUES ({', '.join(['?'] * len(ct_cols))})", ct)
+    con.close()
+    probs = rw.check_invariants(scratch)
+    offenders = [p for p in probs if "minor cross-source payroll divergence" in p]
+    assert len(offenders) == 1
     for problem in offenders:
         assert "silver_cap_players:" in problem
         assert "$" in problem
+        assert "Cross Source Case" in problem
+    hard, warnings = rw.split_invariant_severity(probs)
+    assert not any("minor cross-source payroll divergence" in p for p in hard)
+    assert any("minor cross-source payroll divergence" in p for p in warnings)
+
+
+def test_cross_source_gate_hard_fires_on_systemic_distortion(tmp_path):
+    rw = _load()
+    scratch = _scratch(tmp_path)
+    con = duckdb.connect(str(scratch))
+    row = con.execute(
+        "SELECT player, team FROM silver_cap_players "
+        "WHERE salary > 20000000 LIMIT 1").fetchone()
+    con.execute(
+        "UPDATE silver_cap_players SET salary = 999999 "
+        "WHERE player = ? AND team = ?", [row[0], row[1]])
+    con.close()
+    probs = rw.check_invariants(scratch)
+    offenders = [p for p in probs
+                 if "cross-source payroll misalignment" in p
+                 and "minor" not in p]
+    assert offenders, f"systemic distortion must fire hard: {probs[:4]}"
+    hard, _warnings = rw.split_invariant_severity(probs)
+    assert any("cross-source payroll misalignment" in p and "minor" not in p
+               for p in hard)
+
+
+def test_cross_source_gate_zero_offenders_on_canonical():
+    rw = _load()
+    probs = rw.check_invariants(WAREHOUSE)
+    offenders = [p for p in probs if "cross-source payroll misalignment" in p]
+    assert offenders == []
 
 
 def test_exact_duplicate_gate_fires_on_seeded_corruption(tmp_path):

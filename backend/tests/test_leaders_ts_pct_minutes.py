@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store as _store
 from shared.tools import _core
@@ -109,6 +105,16 @@ def test_display_derives_from_total_minutes_contract(warehouse):
     assert full["TOTAL_MINUTES"] == 2100.0
     assert full["MPG"] == pytest.approx(30.0)
     assert full["TS_PCT"] == pytest.approx(70.0)
+
+
+def test_ts_pct_final_rows_keep_public_contract(warehouse):
+    result = _call()
+    assert result["rows"]
+    assert all(set(row) == {
+        "RANK", "PLAYER", "TEAM", "GP", "MPG", "TOTAL_MINUTES",
+        "TS_PCT", "PLAYER_NAME",
+    } for row in result["rows"])
+    assert result["meta"]["season"] == SEASON
 
 
 def test_narration_evidences_total_minutes_floor(warehouse):

@@ -12,18 +12,18 @@ test("machine constants resolve to human labels", () => {
 });
 
 test("already-human labels pass through", () => {
-  assert.equal(contractLabel("Rookie Scale"), "Rookie Scale");
-  assert.equal(contractLabel("Rookie Extension"), "Rookie Extension");
-  assert.equal(contractLabel("Sign and Trade"), "Sign and Trade");
-  assert.equal(contractLabel("Two-way"), "Two-way");
+  assert.equal(contractLabel("Rookie Scale"), "rookie scale");
+  assert.equal(contractLabel("Rookie Extension"), "rookie extension");
+  assert.equal(contractLabel("Sign and Trade"), "sign and trade");
+  assert.equal(contractLabel("Two-way"), "two-way");
 });
 
 test("unknown machine strings never render raw", () => {
-  assert.equal(contractLabel("nan"), "contract");
-  assert.equal(contractLabel("rookie-maximum-extension"), "contract");
-  assert.equal(contractLabel(""), "contract");
-  assert.equal(contractLabel(null), "contract");
-  assert.equal(contractLabel(undefined), "contract");
+  assert.equal(contractLabel("nan"), "type unavailable");
+  assert.equal(contractLabel("rookie-maximum-extension"), "type unavailable");
+  assert.equal(contractLabel(""), "type unavailable");
+  assert.equal(contractLabel(null), "type unavailable");
+  assert.equal(contractLabel(undefined), "type unavailable");
 });
 
 test("faTypeLabel humanizes free-agency status enums and never renders raw keys", async () => {
@@ -33,7 +33,7 @@ test("faTypeLabel humanizes free-agency status enums and never renders raw keys"
   assert.equal(faTypeLabel("team_option"), "team option");
   assert.equal(faTypeLabel("player_option"), "player option");
   assert.equal(faTypeLabel("two_way"), "two-way");
-  assert.equal(faTypeLabel("some_future_machine_key"), "free agent");
-  assert.equal(faTypeLabel(""), "free agent");
-  assert.equal(faTypeLabel(null), "free agent");
+  assert.equal(faTypeLabel("some_future_machine_key"), "free-agent type unavailable");
+  assert.equal(faTypeLabel(""), "free-agent type unavailable");
+  assert.equal(faTypeLabel(null), "free-agent type unavailable");
 });

@@ -47,10 +47,7 @@ def unit_complete(season, kind, side):
     except Exception:
         return False
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     return row is not None and row[0] is not None and int(row[0]) >= 0
 
 
@@ -72,8 +69,8 @@ def record_failure(season, kind, side):
             except Exception:
                 try:
                     con.execute("ROLLBACK")
-                except Exception:
-                    pass
+                except Exception as rollback_exc:
+                    print(f"rollback failed for {TABLE} {season} {unit_entity(kind, side)}: {rollback_exc}", file=sys.stderr)
                 raise
     finally:
         con.close()
@@ -130,15 +127,12 @@ def table_count():
     except Exception:
         return 0
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seasons", default="2024-25,2025-26")
+    ap.add_argument("--seasons", default=None)
     ap.add_argument("--scratch-db", default="")
     ap.add_argument("--sleep", type=float, default=1.0)
     ap.add_argument("--limit-units", type=int, default=0)
@@ -154,7 +148,15 @@ def main(argv=None):
     store.warehouse_tables_cache_clear()
     store.warehouse_pool_clear()
     try:
-        seasons = [s.strip() for s in str(args.seasons).split(",") if s.strip()]
+        if args.seasons:
+            seasons = [s.strip() for s in str(args.seasons).split(",") if s.strip()]
+        else:
+            from datetime import date
+            from shared.tools._core import completed_season_for_date
+            completed = completed_season_for_date(date.today())
+            start_year = int(completed[:4]) - 1
+            prior = f"{start_year}-{str(start_year + 1)[2:]}"
+            seasons = [prior, completed]
         units = planned_units(seasons)
         if args.limit_units and args.limit_units > 0:
             units = units[: args.limit_units]

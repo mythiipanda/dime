@@ -1,230 +1,389 @@
-# Dime product design
+# Dime design system
 
-This is the design contract for **all work**, not a one-off screen brief. Read it
-with [AGENTS.md](AGENTS.md) before changing the product. Update the relevant
-decision here when behavior, architecture, or visual rules change; implementation
-details belong in the [component guide](frontend/DESIGN_SYSTEM.md).
+This is the ONE design contract for the product — tokens, type, radius, size,
+color, surfaces, motion, voice, evidence, and the AI-agent surface. Read it with
+[AGENTS.md](AGENTS.md) before changing the product. The executable tokens live
+in `frontend/app/globals.css` (color) and `frontend/app/system.css` (size,
+density, motion); this file is the authority they implement. There is no other
+design document: anything a screen needs is here, in those two stylesheets, or
+in the live `/design-system` reference. Character and evidence rules follow
+[vercel.com/design.md](https://vercel.com/design.md); structure follows
+[beui.dev/brand.md](https://beui.dev/brand.md); agent-consumption rules follow
+[beui.dev/docs/ai-agents](https://beui.dev/docs/ai-agents).
 
-## The job
+## Character
 
-Dime helps an NBA analyst move from a basketball question to a defensible decision.
-The work is a question, an analysis, inspectable evidence, and a useful next step.
-It is not a collection of dashboards or an imitation of another product's features.
-Harvey is a quality bar, not a specification.
+Precise, calm, direct, technically literate, evidence-led, and restrained.
+Dime speaks as the sharpest analyst in the room: it builds confidence through
+clarity, proof, and command of the material — never through hype, decoration,
+novelty, false certainty, or exaggerated claims. The analysis carries the
+personality; the chrome stays neutral.
 
-Priority order: truthful data and accessible behavior → clear workflow → consistent
-components and tokens → visual polish → optional motion. Polish must never hide a
-failed query, missing coverage, unassessed verification, or a slow provider.
+Start with the audience's job, not the screen. A user arrives with a basketball
+question and leaves with a defensible decision: a question, an analysis,
+inspectable evidence, a useful next step. Before designing anything, establish
+privately: who sees this and what do they need to understand, decide, or do;
+what is the strongest supported answer; what evidence earns that answer; what
+caveat could change it. Harvey is a quality bar, not a specification.
 
-## One coherent visual language
+Priority order, protected in this sequence when requirements compete:
 
-Keep Beautiful UI's restrained analyst workbench: cool neutral fields, a readable
-surface for the answer, compact pill actions, and a small blue action accent.
-Use space to separate ideas; use rules for tables and structural boundaries.
-Panels do not all need shadows. Depth means an overlay or a selected control.
-Warm color means attention or failure, not decoration.
+1. Truthful data, honest evidence, accessible behavior.
+2. The user's question and the strongest supported answer, immediately clear.
+3. Clear workflow — ask, run, read, inspect, continue.
+4. Consistent components, tokens, and one visual language.
+5. Visual polish. 6. Optional motion.
 
-| Layer | Owner | Constraint |
-| --- | --- | --- |
-| Visual foundation | Beautiful UI, `frontend/app/globals.css` | Semantic light/dark colors, existing typefaces and shadow roles. Keep the MIT attribution. |
-| Shared density and detail | `frontend/app/system.css` | 4px spacing rhythm, with 2px optical adjustments; 28/32/36px pointer controls, 44px touch targets; 8px controls, 12px panels. |
-| Component foundation | shadcn/ui (Radix variant) | Source-owned React/Tailwind recipes; Radix owns radio selection, forms, focus trapping, overlays, dismissal and portals. Native buttons and inputs retain platform semantics. |
-| Composition | `frontend/components/ds`, existing `ui` adapters | Compose existing primitives; don't fork a second Button, dialog, field or motion system. |
-| Analysis | Dime's Pi integration and Python tools | Preserve streaming, units, source records, errors and provenance; do not alter Pi itself to style a feature. |
+Polish never hides a failed query, missing coverage, unassessed verification,
+or a slow provider. Simplify language, never the claim: preserve every
+qualifier, population, period, unit, and uncertainty that changes meaning.
 
-Inter is for reading, JetBrains Mono for SQL and identifiers. Numeric table columns
-use tabular figures and right alignment, not a mono paragraph. The shared scale is
-12px metadata, 13px interface, 14px body, 28px page titles. The component-reference
-hero can use the 40px display role; ordinary app panels cannot.
+## One visual language
 
-Type discipline beyond the scale: body text sits at 400 and headings at 400/500 —
-weight contrast carries hierarchy, not size jumps. Letter spacing tightens as type
-gets bigger, and large headings keep a tight line height. Wrap balancing applies to
-display headings so a last line never holds a lone word. Text inside a card runs
-one step smaller than equivalent text in open layout, and control labels run one
-step smaller than the body around them. Headings stay upright; italic belongs to
-a deliberate display accent, not default heading style. Skip decorative labels and
-badges that restate what layout already says, and cut a button that duplicates an
-action reachable one click away.
+Every surface shares one language: the neutral palette, the type scale, the
+radius and spacing rules below. What changes between the chat stream, a
+notebook, the artifact rail, a cap-scenario workspace, and the landing page is
+scale, density, and pacing — never the language. No screen may resemble a
+generic SaaS template, a marketing theme, or a second design system.
 
-Rails, panels and menus share a small set of vertical edges, not per-item
-margins: leading icons sit on one column inside a fixed icon box, labels on one
-text line after it, and trailing badges or counts end on one trailing edge. Fix
-alignment in the container's padding, not with `mr-*` on the last child.
-Section headers put their leading glyph in the same icon box so their label
-lands on the shared text line. Elements that truncate inside a flex row need
-`min-w-0`.
+Compose each view as a field, not a stack of components: one focal relationship
+per reading moment, supporting objects around it, enough open space to amplify
+hierarchy. Repetition creates rhythm only when repeated items are true peers;
+otherwise it is template noise.
 
-New color literals belong only in the foundation palette. `line` separates regions;
-`control-edge` identifies a field against its surface at 3:1 contrast. Do not use
-the low-contrast divider token as the only indication that an input exists.
+## Typography
+
+| Family | Role | Token |
+|---|---|---|
+| Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
+| Inter (variable) | UI, body, tables | `--font-ui` |
+| JetBrains Mono (variable) | Code, changing numbers | `--font-mono` |
+
+Loaded from `@fontsource-variable/plus-jakarta-sans`,
+`@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`,
+exposed as `font-display`, `font-sans` and the mono role. Weights: 400 body,
+600/700 headings and emphasis only. Type matches the beui brand spec exactly —
+Jakarta / Inter / JetBrains Mono — one consistent system across product and
+landing.
+
+### Scale
+
+| Role | Size / line | Weight | Family |
+|---|---|---|---|
+| Display (page titles, hero readouts) | 28 / 34, `tracking-tight` | 700 | head |
+| Section title | 20 / 26, `tracking-tight` | 600 | head |
+| Body and UI (default) | 14 / 20 | 400 | ui |
+| Metadata, captions, small controls | 12 / 16 | 400 | ui |
+
+- Salaries, stats, standings and every numeric table column use `tabular-nums`
+  and right alignment.
+- Establish hierarchy through typography before surfaces or color. Weight
+  contrast carries hierarchy, not size jumps. Headings stay upright; italic is
+  a deliberate display accent, never a default.
+- Text inside a card runs one step smaller than equivalent text in open
+  layout; control labels run one step smaller than the body around them.
+- Keep prose near 60–68 characters per line. Rewrite before shrinking; never
+  use tiny gray copy to make density fit.
+- Inspect important line breaks. Fix stranded words in headings by improving
+  the copy or measure, not by shrinking the element.
+
+## Radius
+
+**Controls are fully rounded. Containers are rounded and concentric.**
+
+| Element | Radius |
+|---|---|
+| Buttons, icon buttons, inputs, select triggers, tabs, segmented controls, chips, badges, switches, pagination, toasts | `rounded-full` |
+| Rows inside menus, listboxes, selects, command palettes | `rounded-lg` (8px, concentric inside a `rounded-2xl p-2` panel) |
+| Floating panels (dropdowns, popovers, tooltips), cards, dialogs | `rounded-2xl` |
+| Sheets, drawers, sidebars | `rounded-2xl` on corners facing the page; an edge against the viewport stays square |
+| Large containers, multi-line inputs | `rounded-3xl` |
+
+Concentric rule: inner radius = outer radius − gap. When you change a
+container's padding, change its radius with it. Exceptions: checkboxes stay
+rounded squares, inline code keeps a small radius, the shot chart and court
+diagrams keep their own geometry — they are physical objects. Chart marks are
+square: bars, columns, tracks, stacked segments, area fills and legend swatches
+have no corner radius — radius belongs to controls and surfaces, never to data.
+Point marks may be circles.
+
+## Size
+
+Control heights on a 4px grid. Every control in a row shares one height.
+
+| Size | Height | Padding | Text |
+|---|---|---|---|
+| sm | `h-8` (32) | `px-3` | metadata role |
+| md (default) | `h-10` (40) | `px-5` button, `px-4` field | body role |
+| lg | `h-12` (48) | `px-6` | section-title role |
+| Icon button | `size-8` / `size-10` / `size-12` | — | — |
+
+Menu rows: `h-8 px-3`. Spacing uses the 4px grid (`gap-1` through `gap-8`),
+with 2px optical adjustments allowed inside `system.css`. Pointer controls
+never below 28px; touch targets 44px. Density is compact: tight rows, little
+description text. Give every gap one owner — the parent stack or grid sets it;
+children never add competing default margins.
+
+## Color
+
+Design in monochrome plus one blue action accent. Use color only when it adds
+significant meaning to state, action, or data, and pair it with a non-color
+cue. Semantic tokens, never raw values. Source of truth:
+`frontend/app/globals.css`.
+
+| Token | Use |
+|---|---|
+| `page`, `canvas`, `surface`, `inset` | Layered neutral backgrounds |
+| `ink`, `ink-2`, `ink-3` | Text, strongest to faintest |
+| `line`, `line-strong`, `control-edge` | Hairlines and field edges |
+| `accent`, `accent-ink`, `accent-tint` | The one action accent: selected states, primary actions, focus emphasis |
+| `green`/`orange`/`red` + tints | Status only, real hues: success green, warning amber, failure rose — never aliases of the accent or each other |
+
+- Filled emphasis goes through accent tokens, never a raw `bg-black` or hex.
+- `line` separates regions; `control-edge` identifies a field against its
+  surface at 3:1 contrast. A low-contrast divider is never the only indication
+  that an input exists.
+- Do not turn a favorable figure green merely because it is favorable — a
+  cap-space surplus, a win probability, a positive plus-minus are data, not
+  celebrations. Status hues mean status.
+- Where a series needs a hue (shot zones, heat), use a real color scale, not
+  accent. Charts keep their own data palettes.
+
+## Surfaces and elevation
+
+The page is one continuous canvas. Earn a surface or boundary only when it
+communicates selection, interaction, warning, contrast, or a real grouping
+that spacing cannot express. Prefer spacing, alignment, typography, and a
+change in density before borders or boxes.
+
+- Open layouts stay flat: cards and panels use hairline borders and neutral
+  fills, no shadow, no gray fill, no double borders. Never wrap every section
+  or metric in a card; avoid nested panels.
+- Floating panels use `shadow-overlay`; other surfaces stay flat.
+- Depth means an overlay or a selected control, not stacked elevation.
+- Focus: a visible ring in an accent or foreground tint. Never remove focus
+  without a replacement.
+- No pill spam, border spam or divider spam: use space to separate ideas;
+  rules are for tables and structural boundaries.
+- Artifact surfaces inside the chat stream carry no nested framing: the shell
+  supplies one hairline boundary, and every interior section (header, chart,
+  table, footer) pads itself — the shell surface itself adds no padding, so
+  cards never read as boxes inside boxes.
+- StatusPill is reserved for genuine failure and coverage warnings, never
+  routine metadata like row counts or source names.
+- Diagnose quantity separately from intensity. If a view feels busy, remove,
+  combine, or reorder content. If it feels loud, reduce competing color, scale,
+  weight, borders, surfaces, and motion. Preserve one deliberate anchor;
+  restraint must not flatten the page into neutral sameness.
+- Hard reject decorative gradients, glows, blobs, textures, glass effects,
+  ornamental shadows, and fake depth. A gradient is acceptable only as a
+  labelled continuous data scale.
+
+## Evidence and data
+
+Dime's product is evidence. Tables, charts, and figures are the proof the
+answer stands on; treat them with the discipline of a published audit.
+
+Tables are evidence, not decoration:
+
+- Match each column header's alignment to every cell in that column.
+  Left-align text columns and their headers; right-align numeric columns and
+  their headers, including totals. Never center a header above right-aligned
+  values.
+- Numeric columns use `tabular-nums`. Keep peer units and precision
+  consistent; never add fake precision. Thousands separators from four digits.
+- Missing is a dash, not zero. Zero is zero. An undeclared unit is labeled.
+- Tables keep their title, count, units, and source. Overflow scrolls inside
+  a keyboard-focusable named region; never shrink the page or clip the last
+  column. When a table scrolls horizontally, its first identity column stays
+  pinned and unwrapped, and the open scroll edge carries a fade, so a scrolled
+  row never reads as anonymous numbers.
+- Do not spend a column repeating the same category for a run of rows; group
+  or restructure instead.
+- Reorder columns around the reader's lookup task before shrinking or
+  wrapping them. A wide table owns the full section width; never squeeze it
+  to preserve a prose rail.
+
+Charts:
+
+- Make the visual encoding honest. Show units, periods, populations, and
+  comparators near the evidence they qualify. Bar and area charts enforce a
+  zero baseline on the value axis unless a clearly marked delta view better
+  answers the question; lines may use a fitted domain. Never exaggerate small
+  differences with cropped bars.
+- When peer denominators differ, choose count or rate explicitly from the
+  reader's question — never compare raw numerators as though bases were equal.
+- Prefer direct labels to legends. Unit and axis titles sit horizontally above
+  the axis as a small caption, never rotated -90 degrees.
+- Chart color distinguishes series or encodes a sourced state, nothing more.
+- Provide a labeled data table alternative for material chart data. Disable
+  chart animation.
+- Use tables for precise lookup, prose for one conclusion, and charts only
+  for relationships that become faster to understand visually. Do not default
+  to bars because values exist.
+
+Proportional data bars carry their scale on the bar itself. Pass an explicit
+domain, and when a bar stands alone or heads a comparison, turn on `showScale`
+so quiet endpoint labels pin the domain minimum and maximum to the bar's own
+edges in the caller's units; signed domains add a zero-position-aware midpoint
+label and keep the visible zero baseline. Never let a bar float without
+declared endpoints or a unit the reader can reach.
+
+Interaction is evidence, not decoration. Controls that manipulate assumptions
+(cap scenarios, trade construction) own one canonical state model: pre-render
+the default result, update dependent outputs atomically, preserve invalid
+entries and the last valid result rather than silently clamping. Keep the
+working tool dominant in the viewport when using it is the user's main job;
+do not precede it with a ceremonial static version of the same answer.
+
+## Icons
+
+- `size-4` in md controls, `size-3.5` in sm controls.
+- Icon-only buttons are `rounded-full` and get a tooltip.
+- Selection marks sit at the end of the row, never before the label.
+
+## Motion
+
+Tokens live in `frontend/app/system.css` (`--motion-fast` and companions,
+`--ease-out-strong`). No inline curves or one-off springs.
+
+- UI motion stays under about 300ms; press feedback 100–160ms; exits faster
+  than entrances and mirror them.
+- Animate `transform` and `opacity` only.
+- Reduced motion keeps opacity and color, drops movement.
+- Streaming tool activity renders as ONE quiet status line that names the
+  live query ("Querying shots, 2024-25") and collapses to "Used N sources"
+  when finished; per-tool detail lives behind the expander, not in spinners.
+- Motion is purposeful: it explains what changed or where something went.
+  Nothing loops, nothing decorates.
+
+## Voice
+
+Write like a trusted colleague who watches the games: clear, competent,
+direct. Sparse, precise, active, basketball-native. Name the player, the
+action, the number.
+
+- Sentence-case headings that state the specific claim or the user's
+  question — never all-caps eyebrows, decorative labels, or genre names.
+  A useful title says what happened, what changed, or what decision is
+  needed; it does not name the section type.
+- Concrete nouns and active verbs. Numerals with comma separators from four
+  digits. Exact cap figures, not "flexibility concerns".
+- Banned: revolutionary, powerful, seamless, robust, blazing, supercharge,
+  unleash, unlock, game-changing, cutting-edge, next-generation, world-class,
+  best-in-class, simply, just — and exclamation marks. No rhetorical
+  questions, no "It's not X, it's Y" reframes, no em dashes in UI copy,
+  no emoji.
+- Simplify language, never the claim. "Out of the rotation", not "diminished
+  role". Preserve the qualifier that changes meaning: "in games he finished",
+  "through December 1", "per possession, not per game".
+- Never write front-office cosplay the data cannot back.
+
+## AI agent surface
+
+Dime's agent-facing surface follows the agent-consumption model in
+[beui.dev/docs/ai-agents](https://beui.dev/docs/ai-agents): one machine-readable
+contract, no guessing.
+
+- This file is the single design authority a coding agent reads. There is no
+  second design doc to reconcile it against.
+- Executable tokens live in `globals.css` / `system.css`; agents change tokens
+  there, never inline literals in screens.
+- The live `/design-system` reference shows real shared components with
+  labeled fixtures; agents verify against it rather than inventing one-off
+  widgets. Compose the installed primitives; do not hand-roll a second Button,
+  dialog, field or motion system.
+- The generative-answer surface uses the allowlisted artifact catalog —
+  `table`, `compare`, `chart`, `shot_chart`, `scatter`, `timeline`,
+  `player_card`, `team_card`, `memo`, `trade_verdict`, `cap_summary` — never generated JSX or a second
+  chat runtime. Artifact rendering follows this document's type, radius,
+  color, density, and evidence rules exactly like hand-built UI.
+- Agent-authored prose follows the same voice rules: exact figures with exact
+  margins, qualifiers preserved, no hype. A verdict states the arithmetic
+  ("$209,989,325 exceeds the first apron by $974,325"), never just the verdict.
+
+## Product-wide quality gates
+
+These gates apply to every surface — product UI, landing pages, agent-authored
+prose, notebooks, artifact copy, docs — not only to the screen that prompted
+them. A standard noted once is a standard everywhere, permanently.
+
+- **Writing is designed, not generated.** Interface copy and agent prose pass
+  a writing review before merge: every sentence pulls weight, the density is
+  neither too much nor too little, the register is human and confident rather
+  than corporate. No filler orientation copy inside the product; the interface
+  explains itself through structure.
+- **Slop indicators are reject-on-sight.** Hype adjectives (revolutionary,
+  game-changer, cutting-edge, seamless, powerful), marketing exclamation,
+  decorative cards with no function, unimplemented controls, fictional data
+  outside labeled fixtures, stock imagery, AI-artifact visual styles, and
+  walls of explanatory text where the design should carry the meaning. Any of
+  these in a diff blocks the PR regardless of where they appear.
+- **Minimal like the reference products.** The bar is the calm density of the
+  best agent interfaces: generous whitespace, hairline borders, muted
+  metadata, content as the interface. When in doubt, delete words and add
+  whitespace. Cobalt blue is the brand accent in the product and stays
+  present; restraint never means neutralizing identity. Marketing surfaces
+  (the landing page) follow their own system — currently monochrome,
+  Notion-referenced — rather than the product palette.
+- **The interface should feel expensive.** Weight, restraint, precision:
+  nothing cheap-looking anywhere. Typography is calibrated, spacing is
+  rhythmic, borders are hairline and exact, motion is restrained and
+  purposeful, and every element looks deliberate. If a surface would look at
+  home in a template marketplace, it fails this gate.
+- **Micro-interactions carry the feel.** Press, hover, focus and popover
+  behavior follow the emil-design-eng checklist on every control, product-wide,
+  not only on surfaces currently being redesigned.
+- **Name the concept when citing a gate.** Reviews and lane briefs use the
+  shared craft vocabulary instead of re-deriving principles ad hoc: async
+  states (optimistic vs honest-pending, rollback), input forgiveness
+  (edit-and-resend, undo over confirm), copy clarity (action labels, concise
+  interface language), truth and evidence (claims traceable to measurement),
+  layout stability (no content jump on load or stream). Reference: the
+  software-craft glossary (github.com/Learnmore-smart/software-craft-glossary)
+  sections ux/async-states-and-feedback, ux/copy-and-content-clarity,
+  ux/input-forgiveness-and-errors, logic-and-measurement/truth-evidence-and-metrics,
+  ux/layout-stability. A finding tagged with the named concept is actionable;
+  an untagged vibe is not.
+
+## Contrast
+
+Emphasis pairings pass WCAG AAA in both themes: accent fills pair with their
+`accent-ink`/`primary-foreground` counterparts as designed in `globals.css`,
+and text tokens hold AAA against their surfaces. Never pair a filled emphasis
+with bare white text unless the token pairing guarantees it in dark mode too.
 Body text needs 4.5:1; focus indicators need 3:1. Test both themes.
 
-## Design rules
+## Alignment details
 
-Hard constraints for every surface, including the landing page. They sit
-above preference: when a review or library suggests something that breaks
-one, the rule wins.
+Rails, panels and menus share a small set of vertical edges: leading icons in
+one fixed icon box, labels on one text line, trailing badges on one trailing
+edge. Fix alignment in the container's padding, not with `mr-*` on the last
+child. Elements that truncate inside a flex row need `min-w-0`.
 
-### Never
+## Workflow states
 
-- No gradients, no glow.
-- No icons in rounded boxes.
-- No all caps, no eyebrow labels.
-- No nested cards, no decorative pills.
-- No bold. Regular and medium only.
+1. **Ask:** the question and composer stay prominent. Model selection and
+   tools support the task; they never overwhelm it. Keyboard actions respond
+   immediately.
+2. **Run:** distinguish queued, running, canceled and failed. Keep the draft
+   on an error. Show activity only for actual work, never permanent animated
+   decoration.
+3. **Read:** conclusions legible at reading width (760px), evidence adjacent
+   to claims. Workspaces can grow to 1200px. Never stretch prose to fill an
+   ultrawide screen.
+4. **Inspect:** source overlays preserve the user's place. Every claim keeps
+   one evidence home; a second summary must not restate the same answer at
+   equal prominence. The artifact rail is a compact list at rest; expanding
+   an artifact widens the rail within a cap instead of squeezing evidence
+   into list width, and collapsing returns it to the narrow strip.
+5. **Continue:** name the next action precisely. Saving, exporting and
+   sharing are different operations. Never show fictional success for a
+   missing endpoint.
 
-### Always
-
-- Sentence case everywhere.
-- Semantic tokens, never a hex value.
-- Shadows only on things that float.
-- Motion under 300ms, no bounce.
-- Check 390px, dark mode and keyboard.
-
-## Workflows and interaction detail
-
-1. **Ask:** Keep the question and composer prominent. Model selection and tools
-   support the task; they must not overwhelm it. Keyboard actions respond immediately.
-2. **Run:** Distinguish queued, running, canceled and failed. Keep the draft on an
-   error. Show activity only for actual work, not permanent animated decoration.
-3. **Read:** Keep conclusions legible at the reading width (760px), with evidence
-   adjacent to the claims. Workspaces can grow to 1200px. Do not stretch prose to
-   fill an ultrawide screen.
-4. **Inspect:** Tables keep their title, count, units and source. Missing is a dash,
-   not zero. Overflow scrolls inside a keyboard-focusable region; never shrink the
-   entire page or clip the last column. Source overlays preserve the user's place.
-5. **Continue:** Name the next action precisely. Saving, exporting and sharing are
-   different operations. Do not show a fictional success for a missing endpoint.
-
-Every feature considers normal, hover, focus-visible, pressed, pending, disabled,
-empty, error, long-content and narrow-width states. Field labels are persistent;
-placeholders are examples, not labels. `FormField` inside `Form` composes Radix's label,
-description and error associations around `TextField`; standalone inputs still
-need explicit accessible names. A loading button keeps its label and geometry and
-blocks repeat activation. Status uses words as well as color. On touch layouts,
-text inputs are at least 16px so iOS does not zoom the page on focus.
-
-## Motion policy
-
-Apply [Emil Kowalski's design-engineering skill](https://github.com/emilkowalski/skills/blob/main/skills/emil-design-eng/SKILL.md)
-as a craft checklist, not a request for more animation. Ask whether motion helps
-before choosing its implementation. Frequent/keyboard-initiated command search
-opens immediately; do not delay navigation, data changes or typing. Hover feedback
-is short (150ms); any occasional transition uses the shared 200ms role and an
-existing library recipe. Popovers use Radix's trigger-relative transform origin. Reduced motion
-stops nonessential movement and loading rotation without removing the status text.
-
-Do not hand-roll animation components, keyframes, gesture physics or focus traps.
-Existing Tailwind / `tw-animate-css` recipes are sufficient here. A new behavior
-requires a concrete gap in the installed stack and a deliberate library decision,
-not a dependency added for one effect. Tony's no-bespoke-motion rule overrides
-examples in third-party skills that suggest custom effects.
-
-## Research applied, not mixed themes
-
-| Reference | What Dime takes | What Dime does not take |
-| --- | --- | --- |
-| [Beautiful UI harness](https://beautifului.dev/harness) | Quiet surfaces, chat proportions, compact actions. | Marketing content or fake analyst outcomes. |
-| [design.how Quartz](https://design.how/systems/quartz.md), [space](https://design.how/systems/quartz/foundations/space.md), [motion](https://design.how/systems/quartz/foundations/motion.md) | Accessibility first, components before markup, role tokens, consistent rows, restrained feedback. | A second Quartz provider/theme or conflicting token vocabulary. |
-| [design.how systems](https://design.how/systems.md) | Compare the actual system fit before selecting a component. | Mixing Glaze glass, Sodium square mono and Beautiful UI geometry on one screen. |
-| [shadcn/ui (Radix)](https://ui.shadcn.com/docs/components/radix), [design.how library directory](https://design.how/directory/ui-libraries) | Mature SaaS-style components, owned Tailwind source, accessible Radix behavior, no competing provider/theme. Preserve upstream MIT attribution. | Base UI recipes, a second behavior stack or an unreviewed whole-theme replacement. |
-| [Emil's skills](https://aiforui.dev/skills), [library selection](https://github.com/emilkowalski/skills/blob/main/skills/pick-ui-library/SKILL.md) | Invisible detail, responsiveness, cva and Recharts; evaluate library fit before building. | Custom springs, novelty interactions or overriding Tony's library preference. |
-| [Meng To's reference list](https://x.com/mengto/status/2122984275566076395) | Concrete craft resources, including Emil; critique and compare actual output. | Installing every suggested skill or inheriting a generic visual theme. |
-| [Kosta's tactile-design](https://kosta.fyi/skills/tactile-design) | A reference for tangible control affordance and detail. | Making the analytical workbench skeuomorphic. |
-| [Gui Vilela's reference-first advice](https://x.com/guivilelaa_/status/2120298976419238016), [Rico](https://x.com/_heyrico) | Use concrete visual references and one project-specific system rather than generic style prompts. | Treating a social post or an unread reference as implementation proof. |
-
-The gated design.how skill bundle is optional; the public system/foundation pages
-above are sufficient to inspect these decisions. Do not claim a gated skill or a
-social profile was inspected when only its link was available.
-
-## Fidelity review for this foundation
-
-| Before | After | Why |
-| --- | --- | --- |
-| Very quiet field edges | Dedicated contrast-tested control edge and explicit focus ring | An input must remain discoverable in both themes. |
-| Repeated label/help/error markup | Radix `FormField` composition | Associations travel with the component. |
-| Generic left-aligned source rows | Named table, numeric alignment, missing-value labels, source footer | Analysts scan values and inspect provenance without guessing. |
-| Reference showed palette and controls only | Live shape, spacing, depth, source overlay and empty/filled table examples | Judge a system by real compositions and states, not swatches alone. |
-| Animated command-dialog entry | Immediate shared dialog entry | Frequently repeated keyboard actions must feel immediate. |
-
-## Architecture and verification boundaries
-
-### Cap scenario hold lifecycle
-
-Cap projections treat static free-agent rows as seeds, not as season-by-season truth.
-An unsigned hold persists across league-year boundaries until that free-agency instance
-is signed or renounced. Renunciation is permanent for the instance; a later re-signing
-adds salary without a second extinction. Signing extinguishes only a hold active in
-that season and suppresses repeated static seed rows for the contract term. When a
-scenario contract ends inside the horizon, the player re-enters free agency and a new
-hold is disclosed as a proxy rather than presented as a fresh rights-aware derivation.
-
-Extensions are appends to the scenario contract timeline, not parallel replacement
-contracts. A scenario signing creates the timeline that a later extension extends.
-The move is coherent when the ledger has an unexpired contract for that player and
-team in the move season; its first extension year begins immediately after the latest
-committed contract year. Signing an extension before expiry is coherent because that
-is how extensions are agreed, while extending nothing, extending an expired contract,
-or producing an overlapping contract range is rejected honestly. Extension amount,
-eligibility, raise, and max-contract validation remain explicitly out of scope.
-
-### Generative answers: a bounded component catalog
-
-The agent chooses small, useful inline views through `submit_answer.artifacts`:
-player snapshots, sortable tables, trends, comparisons, scatter and shot charts.
-Prose still leads with the answer. We adopt OpenUI's application-owned component
-catalog pattern and ChatGPT's single-purpose inline-card guidance, not their chat
-runtimes, theme providers, hosted gateways or arbitrary generated HTML/JSX.
-No provider is called just to choose a layout on the client.
-
-`player_card` is source-resolved: the model selects one successful source ref/row,
-identity columns and up to six numeric metric columns. The Dime host supplies
-the actual values and units from source metadata. No cross-row joins, synthesized
-values, unit conversion, invented portraits or model-supplied provenance. Null is
-missing; zero is zero; an undeclared unit is labeled. The source-value popover
-shows the ref, zero-based row and columns without asserting semantic verification.
-Model-authored labels, scope and conclusions remain unassessed. Existing artifact
-kinds are still model-authored and are not made source-verified by this change.
-The catalog kinds are checked against typed schemas at the `submit_answer`
-boundary: a malformed artifact is rejected with field-level errors the agent can
-retry from, while unknown kinds pass through unchanged for forward compatibility.
-
-Compose Beautiful UI `Surface`, shared Radix/shadcn actions and source popovers.
-Use installed Recharts for trend axes, hover/keyboard inspection and responsive
-sizing; always offer a labeled data table, preserve missing observation positions
-and disable chart animation. Artifact shells grow naturally rather than clipping
-the answer. Only wide/tall data tables scroll locally; they have a focusable named
-region and announce sort order. CSV copy reports clipboard failure honestly.
-Final stored submissions restore the same allowlisted components after reload.
-
-| Reference | Decision |
-| --- | --- |
-| [OpenUI component libraries](https://www.openui.com/docs/build-agents/ui-generation) | Use the bounded, application-owned catalog idea through the existing Pi tool/SSE contract. Defer a second rendering language/runtime until it fills a measured gap. |
-| [ChatGPT inline UI](https://developers.openai.com/apps-sdk/concepts/ui-guidelines) | One focused card, small metadata, no deep navigation or duplicate chat inputs. Dime keeps its own typography and evidence-table overflow rules. |
-| [AICSS](https://www.aicss.dev/llms.txt), [data-table recipe](https://www.aicss.dev/r/data-table?format=md), [HextaUI](https://hextaui.com/) | Reference compact structured output/action patterns. Reuse the installed Beautiful UI/Radix primitives instead of copying a second palette, hand-built motion or licensed components. |
-
-| Before | After | Why |
-| --- | --- | --- |
-| Generic table for every player summary | Source-selected identity and up to six exact metrics | The reader scans a player without losing the source fields. |
-| Bespoke SVG trend, generic accessible name | Recharts, answer-specific label and inspectable data table | Existing chart library owns plot behavior; missing values never shift dates. |
-| Clipped animated artifact container | Shared surface, wrapping title, natural height | Long names and provenance stay readable without extra reveal controls. |
-| Sort direction shown only by an icon | Scoped headings, `aria-sort`, numeric alignment, named scroll region | Keyboard and assistive-technology users can inspect the same data. |
-
-`/design-system#generative` renders the actual exports with fictional players,
-missing/zero values and ratio units. Development `?replay=generative` exercises
-the real chat reducer without provider/warehouse calls. Neither proves live
-agent component selection or basketball answer quality.
-
-The product host is Node under `backend/analyst`; Python provides the data engine.
-Keep domain operations, route validation, public contracts and frontend transport
-separate. UI work does not change provider settings, warehouse semantics or the
-agent harness. Synthetic design examples must say they are fixtures and make no
-provider calls. Numerical/agent changes need targeted tests and measured answer-
-quality evidence, not screenshots. Never tune on held-out eval tasks.
-
-The live contract is `/design-system`, using real exports rather than parallel
-mock components. Check both themes, keyboard/focus return, mobile overflow,
-reduced motion, field recovery and actual existing consumers. Component and token
-tests support this; they do not replace UI checks. Record what was untested.
-Legacy views are migrated as touched; this document does not assert full adoption.
+Every feature considers normal, hover, focus-visible, pressed, pending,
+disabled, empty, error, long-content and narrow-width states. Field labels
+are persistent; placeholders are examples, not labels. A loading button keeps
+its label and geometry and blocks repeat activation. Status uses words as
+well as color. On touch layouts, text inputs are at least 16px so iOS does
+not zoom the page on focus. Check 390px, dark mode, and keyboard.

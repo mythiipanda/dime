@@ -1,12 +1,8 @@
-
-import sys
 import threading
 import time
-from pathlib import Path
 
 import duckdb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
 
@@ -18,6 +14,8 @@ def _hold_write_conn(path: str, hold_s: float):
 
 def test_read_only_connect_retries_through_writer_lock(tmp_path,
                                                        monkeypatch):
+    monkeypatch.setenv("DIME_CONNECT_RETRIES", "6")
+    monkeypatch.setenv("DIME_CONNECT_BACKOFF_S", "0.2")
     monkeypatch.setattr(store, "DB_PATH", tmp_path / "lock.duckdb")
     t = threading.Thread(target=_hold_write_conn,
                          args=(str(tmp_path / "lock.duckdb"), 2.0))
@@ -34,6 +32,8 @@ def test_read_only_connect_retries_through_writer_lock(tmp_path,
 
 def test_read_write_connect_retries_through_writer_lock(tmp_path,
                                                         monkeypatch):
+    monkeypatch.setenv("DIME_CONNECT_RETRIES", "6")
+    monkeypatch.setenv("DIME_CONNECT_BACKOFF_S", "0.2")
     monkeypatch.setattr(store, "DB_PATH", tmp_path / "lock2.duckdb")
     t = threading.Thread(target=_hold_write_conn,
                          args=(str(tmp_path / "lock2.duckdb"), 1.5))
@@ -56,6 +56,8 @@ def _hold_read_conn(path: str, hold_s: float):
 
 def test_write_connect_retries_through_racing_read_lock(tmp_path,
                                                         monkeypatch):
+    monkeypatch.setenv("DIME_CONNECT_RETRIES", "6")
+    monkeypatch.setenv("DIME_CONNECT_BACKOFF_S", "0.2")
     monkeypatch.setattr(store, "DB_PATH", tmp_path / "lockr.duckdb")
     duckdb.connect(str(tmp_path / "lockr.duckdb")).close()
     t = threading.Thread(target=_hold_read_conn,

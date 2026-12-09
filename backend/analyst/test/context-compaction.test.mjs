@@ -28,7 +28,7 @@ test("recent results stay verbatim regardless of size", () => {
     assert.equal(out[5].content[0].text.length, 3000);
 });
 
-test("aged large results compact with re-fetch handle and tool name", () => {
+test("aged large results compact into a structured payload with tool name and size", () => {
     const msgs = [
         toolResult("sql_exec", big(5000), { toolCallId: "tc-1" }),
         toolResult("sql_exec", big(100)),
@@ -37,10 +37,64 @@ test("aged large results compact with re-fetch handle and tool name", () => {
     ];
     const out = compactAgedToolResults(msgs);
     const text = out[0].content[0].text;
-    assert.ok(text.length < 500, `compacted length ${text.length}`);
-    assert.match(text, /re-issue the same call to re-fetch/);
-    assert.match(text, /sql_exec/);
-    assert.match(text, /5000 chars/);
+    assert.ok(text.length < 900, `compacted length ${text.length}`);
+    assert.match(text, /"tool":"sql_exec"/);
+    assert.match(text, /"original_chars":5000/);
+    assert.match(text, /retrieval/);
+    assert.ok(!text.includes("re-issue the same call to re-fetch"), "the contradictory re-issue instruction is gone");
+});
+
+test("compacted payload carries ref, row count, columns and read_source retrieval", () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({ player: "P" + i, pts: i, min: 30 }));
+    const body = JSON.stringify({ ok: true, rows, row_count: 40, meta: { note: "x".repeat(4000) } });
+    const msgs = [
+        toolResult("sql_exec", body, { toolCallId: "tc-ref" }),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+    ];
+    const out = compactAgedToolResults(msgs, { resolveRef: () => "ref-abc-123" });
+    const text = out[0].content[0].text;
+    assert.match(text, /"ref":"ref-abc-123"/);
+    assert.match(text, /"row_count":40/);
+    assert.match(text, /"columns":\["player","pts","min"\]/);
+    assert.match(text, /tools\.read_source/);
+    assert.match(text, /ref-abc-123/);
+    assert.match(text, /inside codemode/);
+    assert.match(text, /duplicate guard intercepts/);
+});
+
+test("ledger ref resolution falls back to refs embedded in the result text", () => {
+    const body = JSON.stringify({ ref: "embedded-ref-9", rows: [{ a: 1 }], row_count: 1, pad: "y".repeat(4000) });
+    const msgs = [
+        toolResult("sql_exec", body),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+    ];
+    const out = compactAgedToolResults(msgs);
+    assert.match(out[0].content[0].text, /"ref":"embedded-ref-9"/);
+});
+
+test("evidence cited in the live draft stays uncompressed", () => {
+    const rows = Array.from({ length: 40 }, (_, i) => ({ player: "P" + i, pts: i }));
+    const body = JSON.stringify({ ok: true, rows, row_count: 40, meta: { note: "x".repeat(4000) } });
+    const msgs = [
+        toolResult("sql_exec", body, { toolCallId: "tc-cited" }),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+        toolResult("sql_exec", big(100)),
+    ];
+    const cited = compactAgedToolResults(msgs, {
+        resolveRef: () => "cited-ref",
+        citedRefs: () => new Set(["cited-ref"]),
+    });
+    assert.equal(cited[0].content[0].text, body, "cited evidence must stay verbatim");
+    const uncited = compactAgedToolResults(msgs, {
+        resolveRef: () => "cited-ref",
+        citedRefs: () => new Set(["someone-else"]),
+    });
+    assert.match(uncited[0].content[0].text, /compacted tool result/);
 });
 
 test("small results never compact regardless of age", () => {
@@ -125,6 +179,12 @@ test("error results compact like normal ones — failed reconnaissance is supers
 test("compactedResultText carries size and head deterministically", () => {
     const text = compactedResultText("run_python", "abcdef".repeat(100), 10);
     assert.match(text, /run_python/);
-    assert.match(text, /600 chars/);
-    assert.ok(text.endsWith("head: abcdefabcd".slice(0, 16) + "") || text.includes("head: abcdefabc"));
+    assert.match(text, /"original_chars":600/);
+    assert.ok(text.includes("head: abcdefabcd".slice(0, 16)) || text.includes("head: abcdefabc"));
+});
+
+test("compactedResultText without a ledger ref gives a no-ref retrieval path", () => {
+    const text = compactedResultText("run_python", "z".repeat(2000), 10);
+    assert.match(text, /no source ref was recorded/);
+    assert.ok(!text.includes("tools.read_source"));
 });

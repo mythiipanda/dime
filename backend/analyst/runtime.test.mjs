@@ -81,15 +81,18 @@ async function fixture(name, code, tools) {
   });
   const session = await createAnalystSession({ cwd, agentDir, model: runtime.getModel("fixture", "fixture"), modelRuntime: runtime, tools,
     settings: { retry: { enabled: false }, compaction: { enabled: false } } });
-  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
+  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
   assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...tools.map(t => t.name), "load_skill"]));
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
   assert(session.systemPrompt.includes("that table is the authoritative source"));
   assert(session.systemPrompt.includes("never answer warehouse-held data"));
   assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
   assert(session.systemPrompt.includes("do not spend turns on schema-discovery probes"));
+  assert(session.systemPrompt.includes("Mid-run assistant text is discarded output"));
+  assert(session.systemPrompt.includes("the running answer lives in the store.blocks draft"));
   assert(session.systemPrompt.includes("never a per-season or per-team fanout"));
   assert(session.systemPrompt.includes("silver_hist_player_seasons"));
+  assert(session.systemPrompt.includes("resolve references such as 'these teams', 'both players', or 'the top two' from prior results before querying"));
   return { session, requests };
 }
 
@@ -98,6 +101,18 @@ function tool(name, execute) {
     parameters: { type: "object", properties: {}, additionalProperties: false }, execute };
 }
 const textResult = value => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+test("compile_report and compile_notebook are active direct tools in analyst sessions", async () => {
+  const { session } = await fixture("compile-direct", "return null;", [
+    tool("compile_report", async () => textResult({ ok: true })),
+    tool("compile_notebook", async () => textResult({ ok: true })),
+  ]);
+  try {
+    const active = session.getActiveToolNames();
+    assert(active.includes("compile_report"));
+    assert(active.includes("compile_notebook"));
+  } finally { session.dispose(); }
+});
 
 test("real SDK codemode calls two tools concurrently, filters model input and retains raw references", async () => {
   const raw = new Map();
@@ -267,6 +282,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_risers",
       "get_team_four_factors",
       "get_streaks",
+      "get_rarity_events",
       "get_playtype_profile",
       "get_defensive_matchups",
       "get_head_to_head",
@@ -306,7 +322,6 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_matchup_brief",
       "get_watchlist",
       "get_games_on_date",
-      "get_boxscore",
       "get_award_race",
       "get_last_x",
       "get_player_report",
@@ -1136,15 +1151,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(gamesOnDateRes.structuredContent);
     assert.equal(gamesOnDateRes.structuredContent.tool, "get_games_on_date");
 
-    // 83. get_boxscore
-    const boxscoreTool = toolMap.get("get_boxscore");
-    assert(boxscoreTool);
-    assert.equal(boxscoreTool.name, "get_boxscore");
-    assert.deepEqual(boxscoreTool.parameters.required, ["game_id"]);
-    const boxscoreRes = await boxscoreTool.execute("call-boxscore", { game_id: "0022400001", season: "2024-25" }, undefined);
-    assert(boxscoreRes.structuredContent);
-    assert.equal(boxscoreRes.structuredContent.tool, "get_boxscore");
-
     // 84. get_award_race
     const awardRaceTool = toolMap.get("get_award_race");
     assert(awardRaceTool);
@@ -1226,7 +1232,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
 
     const anchorToolNames = bridge.tools.map(tool => tool.name);
     assert.equal(new Set(anchorToolNames).size, bridge.tools.length);
-    const columnlessTools = new Set(["get_watchlist", "get_games_on_date", "get_boxscore"]);
+    const columnlessTools = new Set(["get_watchlist", "get_games_on_date"]);
     const rowslessTools = new Set(["warehouse_schema"]);
     const observedRowsless = new Set();
     const observedColumnless = new Set();
@@ -1296,6 +1302,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_risers: { season: "2023-24", weeks: 4 },
       get_team_four_factors: { team: "BOS", season: "2023-24" },
       get_streaks: { stat: "points" },
+      get_rarity_events: { min_points: 50, min_blocks: 5, start_date: "2023-01-01", end_date: "2023-12-31" },
       get_playtype_profile: { subject: "LeBron James" },
       get_defensive_matchups: { player: "LeBron James" },
       get_head_to_head: { player: "LeBron James", opponent: "BOS" },
@@ -1338,7 +1345,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_matchup_brief: { a: "BOS", b: "MIA" },
       get_watchlist: { season: "2025-26" },
       get_games_on_date: { game_date: "01/15/2025", season: "2024-25" },
-      get_boxscore: { game_id: "0022400001", season: "2024-25" },
       get_award_race: { award: "MVP", season: "2024-25" },
       get_last_x: { player_id: 2544, n: 5, season: "2024-25" },
       get_player_report: { player: 2544, season: "2024-25" },
@@ -1566,4 +1572,103 @@ test("analystEventFrom traces provider retries in the run event stream", () => {
   assert.deepEqual(analystEventFrom({ type: "auto_retry_end", success: false, attempt: 6, finalError: "429" }), { type: "tool_result", name: "provider_retry", status: "fail", error: "429" });
   assert.deepEqual(analystEventFrom({ type: "auto_retry_end", success: true, attempt: 2 }), { type: "tool_result", name: "provider_retry", status: "ok", error: undefined });
   assert.equal(analystEventFrom({ type: "agent_start" }), undefined);
+});
+
+test("cap/trade/scenario corpus contracts survive the real MCP round trip and feed trade_verdict", async () => {
+  execFileSync(process.env.DIME_PI_PYTHON, ["-B", join(__dirname, "cap_fixture_seed.py")], {
+    cwd: root,
+    env: { ...process.env, DIME_PI_TEST_ROOT: root, DIME_WAREHOUSE: process.env.DIME_WAREHOUSE },
+    stdio: "inherit",
+  });
+  const { checkSurfaceContract, checkBridgeContract, corpus } = await import("./test-helpers/contract-corpus-checker.mjs");
+  const { resolveTradeVerdict } = await import("./dist/trade-verdict.js");
+  const bridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root,
+    env: { ...process.env } });
+  const pid = bridge.pid;
+  try {
+    const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
+    const legs = JSON.stringify([
+      { from: "BOS", to: "NYK", players: ["Jayson Tatum"], picks: [] },
+      { from: "NYK", to: "BOS", players: ["Jalen Brunson"], picks: [] },
+    ]);
+    const calls = {
+      get_trade_check: { team_a: "BOS", players_a: "Jayson Tatum", team_b: "NYK", players_b: "Jalen Brunson", season: "2026-27" },
+      get_trade_legality: { legs, season: "2026-27" },
+      get_cap_scenario: { team: "BOS", signings: "Gamma Example=5M", season: "2026-27" },
+      get_cap_table: { season: "2026-27" },
+      get_cap_ledger: { team: "BOS" },
+    };
+    const results = {};
+    for (const [surface, args] of Object.entries(calls)) {
+      const toolInstance = toolMap.get(surface);
+      assert(toolInstance, `${surface} must cross the bridge`);
+      const executed = await toolInstance.execute(`corpus-${surface}`, args, undefined);
+      const result = executed.structuredContent.result;
+      assert(result && typeof result === "object", `${surface} structured result must cross as an object`);
+      results[surface] = result;
+      const errors = checkBridgeContract(result, surface);
+      assert.deepEqual(errors, [], `${surface} MCP round-trip bridge contract drift: ${errors.join("; ")}`);
+    }
+
+    for (const [surface, paths] of Object.entries(corpus.mcp_roundtrip.probe_paths)) {
+      const result = results[surface];
+      assert(result, `probe surface ${surface} was exercised`);
+      for (const path of paths) {
+        const probe = path.replace("[*]", "").split(".")[0];
+        assert(probe in result, `${surface}: probe root ${probe} must cross the bridge`);
+      }
+    }
+
+    const checkResult = results.get_trade_check;
+    assert(Array.isArray(checkResult.rows), "get_trade_check rows cross the bridge as the flattened side-tagged list");
+    const sideA = checkResult.rows.find(row => row.side === "team_a");
+    assert(sideA, "team_a side tag present");
+    assert.equal(typeof sideA.payroll_after, "number");
+    assert(Number.isInteger(sideA.payroll_after), "money crosses as JSON integers");
+    assert("tpe_creation" in sideA, "present-null must stay distinguishable from absent across the bridge");
+    const camel = /[a-z][A-Z]/;
+    const keyStyleOffenders = [];
+    JSON.parse(JSON.stringify(checkResult), (key, value) => {
+      if (key && camel.test(key) && key !== "structuredContent") keyStyleOffenders.push(key);
+      return value;
+    });
+    assert.deepEqual(keyStyleOffenders, [], `snake_case key style drift across the bridge: ${keyStyleOffenders.slice(0, 5)}`);
+
+    for (const surface of ["get_trade_check", "get_trade_legality"]) {
+      const record = {
+        ref: `corpus-${surface}`, callId: `corpus-${surface}`, tool: surface, args: calls[surface],
+        response: { content: [], structuredContent: results[surface], isError: false },
+      };
+      const verdict = resolveTradeVerdict({ kind: "trade_verdict", title: "corpus", ref: `corpus-${surface}` }, () => record);
+      assert.equal(verdict.legal, results[surface].legal, `${surface} verdict consistency with inputs`);
+      assert.equal(verdict.evaluationTool, surface);
+      const rowsList = results[surface].rows;
+      rowsList.forEach((row, index) => {
+        const team = verdict.teams[index];
+        const payrollBefore = row.payroll ?? row.payroll_before;
+        const payrollAfter = row.payroll_after;
+        if (typeof payrollBefore === "number") assert.equal(team.payrollBefore, payrollBefore, `${surface} payroll pass-through`);
+        if (typeof payrollAfter === "number") assert.equal(team.payrollAfter, payrollAfter, `${surface} payroll_after pass-through`);
+        if (team.matchingMargin !== undefined && team.allowedIncoming !== undefined && team.incoming !== undefined)
+          assert.equal(team.matchingMargin, team.allowedIncoming - team.incoming, `${surface} margin consistency`);
+      });
+    }
+
+    for (const example of corpus.invalid_inputs) {
+      const toolInstance = toolMap.get(example.surface);
+      if (!toolInstance) continue;
+      const executed = await toolInstance.execute(`corpus-invalid-${example.name}`, example.bridge_args ?? example.args, undefined);
+      const payload = executed.structuredContent;
+      const result = payload.result;
+      const failed = payload.isError === true || (result && typeof result === "object" && result.ok === false);
+      assert(failed, `${example.surface}/${example.name}: invalid input must fail closed across MCP, got ${JSON.stringify(result).slice(0, 160)}`);
+      const errorText = typeof result === "string" ? result : String(result?.error ?? "");
+      const expected = example.bridge_error_contains ?? example.error_contains;
+      assert(errorText.includes(expected), `${example.surface}/${example.name}: error ${errorText.slice(0, 140)} lacks '${expected}'`);
+    }
+    console.log(JSON.stringify({ proof: "cap-trade-scenario-corpus-roundtrip", surfaces: Object.keys(results).length, invalids: corpus.invalid_inputs.length, pid }));
+  } finally {
+    await bridge.close();
+  }
+  assert.throws(() => process.kill(pid, 0), /ESRCH/);
 });

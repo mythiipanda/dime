@@ -1,0 +1,2234 @@
+{
+ "version": 1,
+ "bridge": {
+  "get_cap_ledger": {
+   "rows_shape": "list",
+   "transform": "the catalogue wrapper wraps the single team payload dict in a one-element rows list and adds columns",
+   "top_level_required": [
+    "ok",
+    "rows",
+    "columns",
+    "units",
+    "meta"
+   ],
+   "row_required_keys": [
+    "team",
+    "payroll",
+    "players",
+    "room_under_apron1",
+    "room_under_apron2"
+   ],
+   "relations": [
+    {
+     "id": "bridge_apron2_room_arithmetic",
+     "kind": "linear",
+     "target": "rows.0.room_under_apron2",
+     "when": {
+      "path": "rows.0.amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "meta.apron2",
+       "coeff": 1
+      },
+      {
+       "path": "rows.0.payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "bridge_single_team_row",
+     "kind": "row_count",
+     "path": "rows",
+     "count": 1
+    }
+   ]
+  },
+  "get_cap_table": {
+   "rows_shape": "list",
+   "transform": "rows pass through unchanged; the wrapper adds columns",
+   "top_level_required": [
+    "ok",
+    "rows",
+    "columns",
+    "units",
+    "meta"
+   ],
+   "row_required_keys": [
+    "team",
+    "payroll",
+    "cap_room",
+    "room_under_apron1",
+    "room_under_apron2"
+   ],
+   "relations": [
+    {
+     "id": "bridge_apron2_room_arithmetic",
+     "kind": "linear",
+     "foreach": "rows[*]",
+     "target": "room_under_apron2",
+     "when": {
+      "path": "amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "root.meta.apron2",
+       "coeff": 1
+      },
+      {
+       "path": "payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "bridge_payroll_ranked_desc",
+     "kind": "sorted_desc",
+     "path": "rows",
+     "key": "payroll"
+    },
+    {
+     "id": "bridge_league_wide_coverage",
+     "kind": "row_count",
+     "path": "rows",
+     "count": 30
+    }
+   ]
+  },
+  "get_trade_check": {
+   "rows_shape": "list",
+   "transform": "the wrapper flattens the team_a/team_b object into side-tagged rows, renames out->outgoing and allowed_in->allowed_incoming, repeats legal/issues per row and lifts legal/issues/checks/salary_date to the top level",
+   "top_level_required": [
+    "ok",
+    "rows",
+    "columns",
+    "meta",
+    "verdict",
+    "legal",
+    "issues",
+    "checks"
+   ],
+   "row_required_keys": [
+    "side",
+    "team",
+    "players",
+    "outgoing",
+    "payroll",
+    "payroll_after",
+    "allowed_incoming",
+    "match_rule",
+    "hard_cap",
+    "legal",
+    "issues",
+    "outgoing_player_rows",
+    "incoming_player_rows"
+   ],
+   "relations": [
+    {
+     "id": "bridge_legal_iff_no_issues",
+     "kind": "legal_iff_no_issues",
+     "legal_path": "legal",
+     "issues_path": "issues"
+    },
+    {
+     "id": "bridge_payroll_after_arithmetic",
+     "kind": "paired_payroll_arithmetic",
+     "rows_path": "rows"
+    },
+    {
+     "id": "bridge_mirror_player_flows",
+     "kind": "side_mirror_player_rows",
+     "rows_path": "rows"
+    },
+    {
+     "id": "bridge_side_tags",
+     "kind": "side_tags",
+     "rows_path": "rows"
+    },
+    {
+     "id": "bridge_rowcount_two",
+     "kind": "row_count",
+     "path": "rows",
+     "count": 2
+    }
+   ]
+  },
+  "get_trade_legality": {
+   "rows_shape": "list",
+   "transform": "rows pass through unchanged; the wrapper adds columns",
+   "top_level_required": [
+    "ok",
+    "rows",
+    "columns",
+    "legal",
+    "issues",
+    "checks",
+    "meta",
+    "verdict"
+   ],
+   "row_required_keys": [
+    "team",
+    "players_out",
+    "players_in",
+    "outgoing",
+    "incoming",
+    "payroll_before",
+    "payroll_after",
+    "allowed_incoming",
+    "match_rule",
+    "hard_cap"
+   ],
+   "relations": [
+    {
+     "id": "bridge_legal_iff_no_issues",
+     "kind": "legal_iff_no_issues",
+     "legal_path": "legal",
+     "issues_path": "issues"
+    },
+    {
+     "id": "bridge_payroll_after_arithmetic",
+     "kind": "linear",
+     "foreach": "rows[*]",
+     "target": "payroll_after",
+     "terms": [
+      {
+       "path": "payroll_before",
+       "coeff": 1
+      },
+      {
+       "path": "outgoing",
+       "coeff": -1
+      },
+      {
+       "path": "incoming",
+       "coeff": 1
+      }
+     ]
+    },
+    {
+     "id": "bridge_flow_conservation",
+     "kind": "flow_conservation",
+     "rows_path": "rows",
+     "out_key": "players_out",
+     "in_key": "players_in"
+    }
+   ]
+  },
+  "get_cap_scenario": {
+   "rows_shape": "list",
+   "transform": "rows pass through unchanged; the wrapper adds columns and preserves summary",
+   "top_level_required": [
+    "ok",
+    "rows",
+    "columns",
+    "summary",
+    "meta"
+   ],
+   "row_required_keys": [
+    "step",
+    "kind",
+    "detail",
+    "delta",
+    "payroll"
+   ],
+   "relations": [
+    {
+     "id": "bridge_step_chain",
+     "kind": "step_chain",
+     "rows_path": "rows",
+     "payroll_before_path": "summary.payroll_before",
+     "payroll_after_path": "summary.payroll_after"
+    },
+    {
+     "id": "bridge_delta_arithmetic",
+     "kind": "linear",
+     "target": "summary.delta",
+     "terms": [
+      {
+       "path": "summary.payroll_after",
+       "coeff": 1
+      },
+      {
+       "path": "summary.payroll_before",
+       "coeff": -1
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "money": {
+  "unit": "usd_dollars",
+  "integer": true,
+  "min": 0,
+  "max": 500000000000
+ },
+ "key_style": "snake_case",
+ "surfaces": {
+  "get_cap_ledger": {
+   "rows_shape": "team_payload",
+   "required_on_success": [
+    "ok",
+    "rows",
+    "units",
+    "meta"
+   ],
+   "rows_required_keys": [
+    "team",
+    "payroll",
+    "players",
+    "amount_unknown",
+    "room_under_apron1",
+    "room_under_apron2",
+    "over_tax",
+    "over_apron1",
+    "over_apron2"
+   ],
+   "player_required_keys": [
+    "player",
+    "team",
+    "salary",
+    "contract_schedule_available"
+   ],
+   "player_nullable_keys": [
+    "player_id",
+    "years_remaining",
+    "future_salaries",
+    "option_years",
+    "remaining_guaranteed",
+    "salary_by_season"
+   ],
+   "non_null_on_success": [
+    "rows.payroll",
+    "rows.team"
+   ],
+   "money_paths": [
+    "rows.payroll",
+    "rows.roster_payroll",
+    "rows.dead_money",
+    "rows.room_under_apron1",
+    "rows.room_under_apron2",
+    "rows.players[*].salary",
+    "rows.players[*].remaining_guaranteed"
+   ],
+   "units": {
+    "payroll": "usd_dollars",
+    "cap_room": "usd_dollars",
+    "room_under_apron1": "usd_dollars",
+    "room_under_apron2": "usd_dollars"
+   },
+   "units_channel": "units",
+   "relations": [
+    {
+     "id": "apron2_room_arithmetic",
+     "kind": "linear",
+     "target": "rows.room_under_apron2",
+     "when": {
+      "path": "rows.amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "meta.apron2",
+       "coeff": 1
+      },
+      {
+       "path": "rows.payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "apron1_room_arithmetic",
+     "kind": "linear",
+     "target": "rows.room_under_apron1",
+     "when": {
+      "path": "rows.amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "meta.apron1",
+       "coeff": 1
+      },
+      {
+       "path": "rows.payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "partial_payroll_nulls_room",
+     "kind": "conditional_null",
+     "when": {
+      "path": "rows.amount_unknown",
+      "eq": true
+     },
+     "null_paths": [
+      "rows.room_under_apron1",
+      "rows.room_under_apron2"
+     ],
+     "bound_paths": [
+      "rows.room_under_apron1_upper_bound",
+      "rows.room_under_apron2_upper_bound"
+     ]
+    },
+    {
+     "id": "complete_payroll_nonnull_room",
+     "kind": "conditional_non_null",
+     "when": {
+      "path": "rows.amount_unknown",
+      "eq": false
+     },
+     "paths": [
+      "rows.room_under_apron1",
+      "rows.room_under_apron2",
+      "rows.over_tax",
+      "rows.over_apron1",
+      "rows.over_apron2"
+     ]
+    },
+    {
+     "id": "schedule_years_consistency",
+     "kind": "years_remaining_schedule",
+     "foreach": "rows.players[*]",
+     "positive_source": "salary_by_season",
+     "years_path": "years_remaining",
+     "available_path": "contract_schedule_available",
+     "tied_paths": [
+      "future_salaries",
+      "option_years",
+      "salary_by_season"
+     ]
+    }
+   ]
+  },
+  "get_cap_table": {
+   "rows_shape": "list",
+   "required_on_success": [
+    "ok",
+    "rows",
+    "units",
+    "meta"
+   ],
+   "row_required_keys": [
+    "team",
+    "payroll",
+    "cap_room",
+    "amount_unknown",
+    "room_under_apron1",
+    "room_under_apron2",
+    "over_tax",
+    "over_apron1",
+    "over_apron2"
+   ],
+   "non_null_on_success": [
+    "rows[*].payroll",
+    "meta.cap",
+    "meta.tax",
+    "meta.apron1",
+    "meta.apron2"
+   ],
+   "money_paths": [
+    "rows[*].payroll",
+    "rows[*].cap_room",
+    "rows[*].room_under_apron1",
+    "rows[*].room_under_apron2",
+    "meta.cap",
+    "meta.tax",
+    "meta.apron1",
+    "meta.apron2"
+   ],
+   "units": {
+    "payroll": "usd_dollars",
+    "cap_room": "usd_dollars",
+    "room_under_apron1": "usd_dollars",
+    "room_under_apron2": "usd_dollars"
+   },
+   "units_channel": "units",
+   "relations": [
+    {
+     "id": "apron2_room_arithmetic",
+     "kind": "linear",
+     "foreach": "rows[*]",
+     "target": "room_under_apron2",
+     "when": {
+      "path": "amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "root.meta.apron2",
+       "coeff": 1
+      },
+      {
+       "path": "payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "cap_room_arithmetic",
+     "kind": "linear",
+     "foreach": "rows[*]",
+     "target": "cap_room",
+     "when": {
+      "path": "amount_unknown",
+      "eq": false
+     },
+     "terms": [
+      {
+       "path": "root.meta.cap",
+       "coeff": 1
+      },
+      {
+       "path": "payroll",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "partial_payroll_nulls_room",
+     "kind": "conditional_null",
+     "foreach": "rows[*]",
+     "when": {
+      "path": "amount_unknown",
+      "eq": true
+     },
+     "null_paths": [
+      "cap_room",
+      "room_under_apron1",
+      "room_under_apron2"
+     ],
+     "bound_paths": [
+      "cap_room_upper_bound",
+      "room_under_apron1_upper_bound",
+      "room_under_apron2_upper_bound"
+     ]
+    },
+    {
+     "id": "payroll_ranked_desc",
+     "kind": "sorted_desc",
+     "path": "rows",
+     "key": "payroll"
+    },
+    {
+     "id": "league_wide_coverage",
+     "kind": "row_count",
+     "path": "rows",
+     "count": 30
+    }
+   ]
+  },
+  "get_trade_check": {
+   "rows_shape": "object",
+   "required_on_success": [
+    "ok",
+    "rows",
+    "meta"
+   ],
+   "rows_required_keys": [
+    "team_a",
+    "team_b",
+    "legal",
+    "issues",
+    "checks"
+   ],
+   "side_required_keys": [
+    "team",
+    "out",
+    "players",
+    "payroll",
+    "payroll_after",
+    "allowed_in",
+    "match_rule",
+    "hard_cap",
+    "over_apron1",
+    "over_apron2",
+    "outgoing_player_rows",
+    "incoming_player_rows"
+   ],
+   "non_null_on_success": [
+    "rows.team_a.payroll",
+    "rows.team_a.out",
+    "rows.team_a.payroll_after",
+    "rows.team_b.payroll",
+    "rows.team_b.out",
+    "rows.team_b.payroll_after",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "money_paths": [
+    "rows.team_a.out",
+    "rows.team_a.payroll",
+    "rows.team_a.payroll_after",
+    "rows.team_a.allowed_in",
+    "rows.team_b.out",
+    "rows.team_b.payroll",
+    "rows.team_b.payroll_after",
+    "rows.team_b.allowed_in",
+    "rows.team_a.outgoing_player_rows[*].salary",
+    "rows.team_a.incoming_player_rows[*].salary",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "units": {
+    "salary": "usd_dollars",
+    "payroll": "usd_dollars",
+    "payroll_after": "usd_dollars",
+    "allowed_incoming": "usd_dollars",
+    "cap_room": "usd_dollars"
+   },
+   "units_channel": "declared_column_semantics",
+   "relations": [
+    {
+     "id": "legal_iff_no_issues",
+     "kind": "legal_iff_no_issues",
+     "legal_path": "rows.legal",
+     "issues_path": "rows.issues"
+    },
+    {
+     "id": "payroll_after_arithmetic_a",
+     "kind": "linear",
+     "target": "rows.team_a.payroll_after",
+     "terms": [
+      {
+       "path": "rows.team_a.payroll",
+       "coeff": 1
+      },
+      {
+       "path": "rows.team_a.out",
+       "coeff": -1
+      },
+      {
+       "path": "rows.team_b.out",
+       "coeff": 1
+      }
+     ]
+    },
+    {
+     "id": "payroll_after_arithmetic_b",
+     "kind": "linear",
+     "target": "rows.team_b.payroll_after",
+     "terms": [
+      {
+       "path": "rows.team_b.payroll",
+       "coeff": 1
+      },
+      {
+       "path": "rows.team_b.out",
+       "coeff": -1
+      },
+      {
+       "path": "rows.team_a.out",
+       "coeff": 1
+      }
+     ]
+    },
+    {
+     "id": "mirrored_player_flows",
+     "kind": "mirror_player_rows",
+     "pairs": [
+      [
+       "rows.team_a.players",
+       "rows.team_b.incoming_player_rows"
+      ],
+      [
+       "rows.team_b.players",
+       "rows.team_a.incoming_player_rows"
+      ],
+      [
+       "rows.team_a.players",
+       "rows.team_a.outgoing_player_rows"
+      ],
+      [
+       "rows.team_b.players",
+       "rows.team_b.outgoing_player_rows"
+      ]
+     ]
+    },
+    {
+     "id": "hard_cap_violations_within_lines",
+     "kind": "hard_cap_violations_subset",
+     "foreach": "rows.team_a,rows.team_b"
+    }
+   ]
+  },
+  "get_trade_legality": {
+   "rows_shape": "list",
+   "required_on_success": [
+    "ok",
+    "rows",
+    "legal",
+    "issues",
+    "checks",
+    "meta"
+   ],
+   "row_required_keys": [
+    "team",
+    "players_out",
+    "players_in",
+    "outgoing",
+    "incoming",
+    "payroll_before",
+    "payroll_after",
+    "allowed_incoming",
+    "match_rule",
+    "hard_cap",
+    "matching_ok",
+    "picks_out",
+    "picks_in"
+   ],
+   "row_nullable_keys": [
+    "tpe_creation"
+   ],
+   "non_null_on_success": [
+    "rows[*].payroll_before",
+    "rows[*].payroll_after",
+    "rows[*].outgoing",
+    "rows[*].incoming",
+    "rows[*].allowed_incoming",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "money_paths": [
+    "rows[*].outgoing",
+    "rows[*].incoming",
+    "rows[*].payroll_before",
+    "rows[*].payroll_after",
+    "rows[*].allowed_incoming",
+    "rows[*].outgoing_matching",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "units": {
+    "salary": "usd_dollars",
+    "payroll": "usd_dollars",
+    "incoming": "usd_dollars",
+    "outgoing": "usd_dollars",
+    "allowed_incoming": "usd_dollars",
+    "cap_room": "usd_dollars"
+   },
+   "units_channel": "declared_column_semantics",
+   "relations": [
+    {
+     "id": "legal_iff_no_issues",
+     "kind": "legal_iff_no_issues",
+     "legal_path": "legal",
+     "issues_path": "issues"
+    },
+    {
+     "id": "payroll_after_arithmetic",
+     "kind": "linear",
+     "foreach": "rows[*]",
+     "target": "payroll_after",
+     "terms": [
+      {
+       "path": "payroll_before",
+       "coeff": 1
+      },
+      {
+       "path": "outgoing",
+       "coeff": -1
+      },
+      {
+       "path": "incoming",
+       "coeff": 1
+      }
+     ]
+    },
+    {
+     "id": "checks_carry_rule_names",
+     "kind": "checks_have_rules",
+     "path": "checks"
+    },
+    {
+     "id": "outgoing_matching_le_outgoing",
+     "kind": "bounded",
+     "foreach": "rows[*]",
+     "path": "outgoing_matching",
+     "max_path": "outgoing"
+    },
+    {
+     "id": "roster_flow_conservation",
+     "kind": "flow_conservation",
+     "rows_path": "rows",
+     "out_key": "players_out",
+     "in_key": "players_in"
+    }
+   ]
+  },
+  "get_cap_scenario": {
+   "rows_shape": "list",
+   "required_on_success": [
+    "ok",
+    "rows",
+    "summary",
+    "meta",
+    "issues"
+   ],
+   "summary_required_keys": [
+    "team",
+    "season",
+    "payroll_before",
+    "payroll_after",
+    "delta",
+    "cap_room",
+    "team_salary_before",
+    "team_salary_after",
+    "roster_before",
+    "roster_after",
+    "over_tax",
+    "over_apron1",
+    "over_apron2",
+    "hard_cap"
+   ],
+   "non_null_on_success": [
+    "summary.payroll_before",
+    "summary.payroll_after",
+    "summary.delta",
+    "summary.cap_room",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "money_paths": [
+    "summary.payroll_before",
+    "summary.payroll_after",
+    "summary.delta",
+    "summary.cap_room",
+    "summary.team_salary_before",
+    "summary.team_salary_after",
+    "rows[*].payroll",
+    "rows[*].delta",
+    "meta.cap_lines.cap",
+    "meta.cap_lines.tax",
+    "meta.cap_lines.apron1",
+    "meta.cap_lines.apron2"
+   ],
+   "units": {
+    "payroll": "usd_dollars",
+    "payroll_before": "usd_dollars",
+    "payroll_after": "usd_dollars",
+    "delta": "usd_dollars",
+    "cap_room": "usd_dollars",
+    "amount": "usd_dollars"
+   },
+   "units_channel": "declared_column_semantics",
+   "relations": [
+    {
+     "id": "delta_arithmetic",
+     "kind": "linear",
+     "target": "summary.delta",
+     "terms": [
+      {
+       "path": "summary.payroll_after",
+       "coeff": 1
+      },
+      {
+       "path": "summary.payroll_before",
+       "coeff": -1
+      }
+     ]
+    },
+    {
+     "id": "step_chain_consistency",
+     "kind": "step_chain",
+     "rows_path": "rows",
+     "payroll_before_path": "summary.payroll_before",
+     "payroll_after_path": "summary.payroll_after"
+    },
+    {
+     "id": "team_salary_units_echoed",
+     "kind": "constant_eq",
+     "path": "summary.team_salary_unit",
+     "value": "usd_dollars"
+    },
+    {
+     "id": "cap_room_units_echoed",
+     "kind": "constant_eq",
+     "path": "summary.cap_room_unit",
+     "value": "usd_dollars"
+    },
+    {
+     "id": "roster_counts_non_negative",
+     "kind": "non_negative_int",
+     "paths": [
+      "summary.roster_before",
+      "summary.roster_after"
+     ]
+    }
+   ]
+  }
+ },
+ "invalid_inputs": [
+  {
+   "surface": "get_trade_check",
+   "name": "no_players",
+   "args": {
+    "team_a": "BOS",
+    "team_b": "NYK",
+    "season": "2026-27"
+   },
+   "error_contains": "two teams needed"
+  },
+  {
+   "surface": "get_trade_check",
+   "name": "unknown_player",
+   "args": {
+    "team_a": "BOS",
+    "players_a": "Ghost Nobody",
+    "team_b": "NYK",
+    "players_b": "Beta Example Jr.",
+    "season": "2026-27"
+   },
+   "error_contains": "unknown players",
+   "bridge_error_contains": "unknown player for players_a"
+  },
+  {
+   "surface": "get_trade_check",
+   "name": "bad_evaluation_date",
+   "args": {
+    "team_a": "BOS",
+    "players_a": "Alpha Example",
+    "team_b": "NYK",
+    "players_b": "Beta Example Jr.",
+    "season": "2026-27",
+    "evaluation_date": "15/12/2026"
+   },
+   "error_contains": "evaluation_date",
+   "bridge_args": {
+    "team_a": "BOS",
+    "players_a": "Jayson Tatum",
+    "team_b": "NYK",
+    "players_b": "Jalen Brunson",
+    "season": "2026-27",
+    "evaluation_date": "15/12/2026"
+   }
+  },
+  {
+   "surface": "get_cap_scenario",
+   "name": "no_team",
+   "args": {
+    "signings": "Gamma Example=5M"
+   },
+   "error_contains": "team needed"
+  },
+  {
+   "surface": "get_cap_scenario",
+   "name": "no_moves",
+   "args": {
+    "team": "BOS"
+   },
+   "error_contains": "no moves given"
+  },
+  {
+   "surface": "get_cap_scenario",
+   "name": "out_players_retired",
+   "args": {
+    "team": "BOS",
+    "out_players": "Alpha Example"
+   },
+   "error_contains": "out_players is retired",
+   "bridge_args": {
+    "team": "BOS",
+    "out_players": "Jayson Tatum"
+   }
+  },
+  {
+   "surface": "get_cap_scenario",
+   "name": "bad_signing_amount",
+   "args": {
+    "team": "BOS",
+    "signings": "Gamma Example=lots"
+   },
+   "error_contains": "unparseable signing amounts"
+  },
+  {
+   "surface": "get_cap_scenario",
+   "name": "stretch_without_waive",
+   "args": {
+    "team": "BOS",
+    "signings": "Gamma Example=5M",
+    "stretch": true
+   },
+   "error_contains": "stretch requires waive_players"
+  },
+  {
+   "surface": "get_trade_legality",
+   "name": "legs_not_json",
+   "args": {
+    "legs": "not json"
+   },
+   "error_contains": "legs must be JSON"
+  },
+  {
+   "surface": "get_trade_legality",
+   "name": "player_traded_twice",
+   "args": {
+    "legs": "[{\"from\": \"BOS\", \"to\": \"NYK\", \"players\": [\"Alpha Example\"], \"picks\": []}, {\"from\": \"BOS\", \"to\": \"DAL\", \"players\": [\"Alpha Example\"], \"picks\": []}]",
+    "season": "2026-27"
+   },
+   "error_contains": "traded twice"
+  },
+  {
+   "surface": "get_cap_ledger",
+   "name": "unknown_team",
+   "args": {
+    "team": "XXX"
+   },
+   "error_contains": "unknown team",
+   "bridge_error_contains": "unknown team for team"
+  }
+ ],
+ "approved_differences": [
+  {
+   "surface": "trade_verdict",
+   "difference": "python snake_case row keys are re-emitted as camelCase on verdict teams (payroll_before -> payrollBefore, allowed_incoming -> allowedIncoming)",
+   "justification": "the artifact payload is a frontend contract; the host, not the python tool, owns that translation boundary"
+  },
+  {
+   "surface": "get_trade_check",
+   "difference": "rows is an object keyed team_a/team_b while get_trade_legality rows is a list of team rows",
+   "justification": "get_trade_check is a fixed two-sided evaluation; get_trade_legality is multi-team with variable parties, so a list is the lossless shape — approved divergence, not drift"
+  },
+  {
+   "surface": "get_cap_ledger/get_cap_table",
+   "difference": "units are declared in a top-level 'units' map while trade/scenario tools use 'declared_column_semantics'",
+   "justification": "cap ledger/table predate the declared_column_semantics channel; both channels are lossless and pinned by this corpus — unifying them is a follow-up, not a bug"
+  },
+  {
+   "surface": "get_trade_check",
+   "difference": "the league layer returns rows as a team_a/team_b object while the catalogue bridge flattens them into side-tagged rows with out/allowed_in renamed to outgoing/allowed_incoming and legal/issues lifted to the top level",
+   "justification": "the catalogue wrapper normalizes every tool to the rows/columns tabular wire shape; both shapes are lossless, the verdict resolver accepts either, and this corpus pins both independently"
+  },
+  {
+   "surface": "get_cap_ledger",
+   "difference": "the league layer returns rows as a bare team payload dict while the bridge wraps it in a one-element list",
+   "justification": "the catalogue wire shape is uniformly a rows list; the wrap is lossless and pinned by the bridge contract"
+  },
+  {
+   "surface": "argnorm",
+   "difference": "unknown player/team inputs fail at the catalogue argnorm layer with 'unknown player for <field>' / 'unknown team for <field>' before the league layer would report 'unknown players' / 'unknown team'",
+   "justification": "argnorm is an input-validation layer that fails closed earlier with per-field attribution; the league error text only surfaces when the underlying matcher rejects a name argnorm passed — both are fail-closed, encoded per-example in bridge_error_contains"
+  },
+  {
+   "surface": "get_trade_check",
+   "difference": "the salary ceiling key is allowed_in on get_trade_check sides but allowed_incoming on get_trade_legality rows",
+   "justification": "historical naming; both mean the maximum incoming salary under the operative match rule and the verdict resolver accepts either — pinned here so neither drifts silently"
+  }
+ ],
+ "mcp_roundtrip": {
+  "rules": [
+   "every result key at every depth is snake_case ASCII crossing the bridge; camelCase appears only after host-side artifact resolution",
+   "money values cross as JSON integers of usd_dollars, never floats, never pre-scaled millions",
+   "null crosses as JSON null and stays distinguishable from an absent key",
+   "rows shape per surface is exactly the rows_shape declared in this corpus"
+  ],
+  "probe_paths": {
+   "get_trade_check": [
+    "rows.team_a.payroll_after",
+    "rows.team_a.tpe_creation",
+    "rows.legal"
+   ],
+   "get_cap_scenario": [
+    "summary.payroll_after",
+    "summary.hard_cap"
+   ],
+   "get_trade_legality": [
+    "rows[*].payroll_after",
+    "legal"
+   ],
+   "get_cap_table": [
+    "rows[*].cap_room",
+    "rows[*].amount_unknown"
+   ],
+   "get_cap_ledger": [
+    "rows.payroll",
+    "rows.players[*].contract_schedule_available"
+   ]
+  }
+ },
+ "verdict_examples": [
+  {
+   "name": "legality_fully_declared_passthrough",
+   "tool": "get_trade_legality",
+   "args": {
+    "legs": "[{\"from\": \"BOS\", \"to\": \"NYK\", \"players\": [\"Alpha Example\"], \"picks\": [{\"year\": 2029, \"round\": 1}]}, {\"from\": \"NYK\", \"to\": \"BOS\", \"players\": [\"Beta Example\"], \"picks\": []}]",
+    "season": "2026-27"
+   },
+   "result": {
+    "tool": "get_trade_legality",
+    "ok": true,
+    "legal": true,
+    "issues": [],
+    "rows": [
+     {
+      "team": "BOS",
+      "players_out": [
+       "Alpha Example"
+      ],
+      "players_in": [
+       "Beta Example"
+      ],
+      "outgoing": 16000000,
+      "outgoing_matching": 16000000,
+      "incoming": 15000000,
+      "payroll_before": 189000000,
+      "payroll_after": 188000000,
+      "allowed_incoming": 20000000,
+      "match_rule": "standard 100% plus $250k",
+      "matching_ok": true,
+      "aggregates": false,
+      "hard_cap": "",
+      "hard_cap_causes": {},
+      "hard_cap_violations": [],
+      "expanded_required": false,
+      "cash_out": 0,
+      "cash_in": 0,
+      "picks_out": [
+       {
+        "year": 2029,
+        "round": 1
+       }
+      ],
+      "picks_in": [],
+      "tpe_creation": null
+     },
+     {
+      "team": "NYK",
+      "players_out": [
+       "Beta Example"
+      ],
+      "players_in": [
+       "Alpha Example"
+      ],
+      "outgoing": 15000000,
+      "outgoing_matching": 15000000,
+      "incoming": 16000000,
+      "payroll_before": 170000000,
+      "payroll_after": 171000000,
+      "allowed_incoming": 19000000,
+      "match_rule": "standard 100% plus $250k",
+      "matching_ok": true,
+      "aggregates": false,
+      "hard_cap": "",
+      "hard_cap_causes": {},
+      "hard_cap_violations": [],
+      "expanded_required": false,
+      "cash_out": 0,
+      "cash_in": 0,
+      "picks_out": [],
+      "picks_in": [
+       {
+        "year": 2029,
+        "round": 1
+       }
+      ],
+      "tpe_creation": null
+     }
+    ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 188000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 16000000,
+       "matching_margin": 5000000,
+       "cap_room_after": -28000000,
+       "tax_room_after": 7000000,
+       "apron1_room": 17000000,
+       "apron2_room": 27000000,
+       "hard_cap_lines": []
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 171000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 15000000,
+       "matching_margin": 3000000,
+       "cap_room_after": -11000000,
+       "tax_room_after": 24000000,
+       "apron1_room": 34000000,
+       "apron2_room": 44000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "NYK",
+      "rule": "salary matching",
+      "incoming": 16000000,
+      "allowed_incoming": 19000000,
+      "margin": 3000000
+     }
+    },
+    "checks": [
+     {
+      "rule": "salary matching",
+      "note": "BOS standard, NYK standard"
+     }
+    ],
+    "salary_date": "2026-10-01",
+    "meta": {
+     "season": "2026-27",
+     "cap_lines": {
+      "cap": 160000000,
+      "tax": 195000000,
+      "apron1": 205000000,
+      "apron2": 215000000
+     },
+     "cap_lines_source": "synthetic-fixture",
+     "cap_lines_projected": false,
+     "salary_date": "2026-10-01",
+     "evaluation_date": "2026-12-15"
+    },
+    "declared_column_semantics": {
+     "amount": {
+      "unit": "usd_dollars"
+     },
+     "salary": {
+      "unit": "usd_dollars"
+     },
+     "incoming": {
+      "unit": "usd_dollars"
+     },
+     "outgoing": {
+      "unit": "usd_dollars"
+     },
+     "allowed_incoming": {
+      "unit": "usd_dollars"
+     },
+     "payroll": {
+      "unit": "usd_dollars"
+     },
+     "payroll_after": {
+      "unit": "usd_dollars"
+     },
+     "cap_room": {
+      "unit": "usd_dollars"
+     }
+    }
+   },
+   "expect": {
+    "legal": true,
+    "issues_absent": true,
+    "team_order": [
+     "BOS",
+     "NYK"
+    ],
+    "teams": {
+     "BOS": {
+      "team": "BOS",
+      "payrollBefore": 189000000,
+      "payrollAfter": 188000000,
+      "outgoing": 16000000,
+      "incoming": 15000000,
+      "allowedIncoming": 20000000,
+      "playersOut": [
+       "Alpha Example"
+      ],
+      "playersIn": [
+       "Beta Example"
+      ],
+      "matchRule": "standard 100% plus $250k",
+      "outgoingMatching": 16000000
+     },
+     "NYK": {
+      "team": "NYK",
+      "payrollBefore": 170000000,
+      "payrollAfter": 171000000,
+      "outgoing": 15000000,
+      "incoming": 16000000,
+      "allowedIncoming": 19000000,
+      "playersOut": [
+       "Beta Example"
+      ],
+      "playersIn": [
+       "Alpha Example"
+      ],
+      "matchRule": "standard 100% plus $250k"
+     }
+    },
+    "cap_lines": {
+     "cap": 160000000,
+     "tax": 195000000,
+     "apron1": 205000000,
+     "apron2": 215000000
+    },
+    "picks": {
+     "BOS": {
+      "picksOut": [
+       {
+        "year": 2029,
+        "round": 1
+       }
+      ]
+     },
+     "NYK": {
+      "picksIn": [
+       {
+        "year": 2029,
+        "round": 1
+       }
+      ]
+     }
+    },
+    "top_level_required": [
+     "kind",
+     "title",
+     "legal",
+     "teams",
+     "checks",
+     "evaluationTool",
+     "sourceRef",
+     "provenance"
+    ],
+    "evaluation_tool": "get_trade_legality"
+   }
+  },
+  {
+   "name": "trade_check_object_rows_hard_cap_verdict",
+   "tool": "get_trade_check",
+   "args": {
+    "team_a": "BOS",
+    "players_a": "Alpha Example, Deep Bench",
+    "team_b": "NYK",
+    "players_b": "Beta Example",
+    "season": "2026-27"
+   },
+   "result": {
+    "tool": "get_trade_check",
+    "ok": true,
+    "rows": {
+     "team_a": {
+      "team": "BOS",
+      "out": 30000000,
+      "players": [
+       "Alpha Example",
+       "Deep Bench"
+      ],
+      "outgoing_player_rows": [
+       {
+        "player": "Alpha Example",
+        "salary": 25000000
+       },
+       {
+        "player": "Deep Bench",
+        "salary": 5000000
+       }
+      ],
+      "incoming_player_rows": [
+       {
+        "player": "Beta Example",
+        "salary": 34000000
+       }
+      ],
+      "payroll": 210000000,
+      "payroll_after": 214000000,
+      "allowed_in": 30000000,
+      "match_rule": "100% exact match over first apron",
+      "hard_cap": "first apron",
+      "hard_cap_causes": {
+       "first apron": [
+        "expanded salary matching"
+       ]
+      },
+      "hard_cap_violations": [
+       "first apron"
+      ],
+      "over_apron1": true,
+      "over_apron2": false,
+      "over_tax": true,
+      "expanded_required": true,
+      "aggregates": true,
+      "tpe_creation": null
+     },
+     "team_b": {
+      "team": "NYK",
+      "out": 34000000,
+      "players": [
+       "Beta Example"
+      ],
+      "outgoing_player_rows": [
+       {
+        "player": "Beta Example",
+        "salary": 34000000
+       }
+      ],
+      "incoming_player_rows": [
+       {
+        "player": "Alpha Example",
+        "salary": 25000000
+       },
+       {
+        "player": "Deep Bench",
+        "salary": 5000000
+       }
+      ],
+      "payroll": 150000000,
+      "payroll_after": 146000000,
+      "allowed_in": 42000000,
+      "match_rule": "125% plus $250k",
+      "hard_cap": "",
+      "hard_cap_causes": {},
+      "hard_cap_violations": [],
+      "over_apron1": false,
+      "over_apron2": false,
+      "over_tax": false,
+      "expanded_required": false,
+      "tpe_creation": {
+       "amount": 4000000,
+       "condition": "non-simultaneous only"
+      }
+     },
+     "legal": false,
+     "issues": [
+      "BOS would finish over the first apron hard cap"
+     ],
+     "checks": [
+      {
+       "rule": "salary matching",
+       "note": "BOS exact match, NYK 125%"
+      }
+     ],
+     "salary_date": "2026-10-01"
+    },
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 214000000,
+       "matching_failed": true,
+       "aggregates": true,
+       "outgoing_matching": 30000000,
+       "matching_margin": -4000000,
+       "cap_room_after": -54000000,
+       "tax_room_after": -19000000,
+       "apron1_room": -9000000,
+       "apron2_room": 1000000,
+       "hard_cap_lines": [
+        {
+         "apron": "first apron",
+         "amount": 205000000,
+         "room": -9000000,
+         "violated": true,
+         "causes": [
+          "expanded salary matching"
+         ]
+        }
+       ]
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 146000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 34000000,
+       "matching_margin": 12000000,
+       "cap_room_after": 14000000,
+       "tax_room_after": 49000000,
+       "apron1_room": 59000000,
+       "apron2_room": 69000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 34000000,
+      "allowed_incoming": 30000000,
+      "margin": -4000000
+     }
+    },
+    "meta": {
+     "season": "2026-27",
+     "cap_lines": {
+      "cap": 160000000,
+      "tax": 195000000,
+      "apron1": 205000000,
+      "apron2": 215000000
+     },
+     "cap_lines_source": "synthetic-fixture",
+     "cap_lines_projected": false,
+     "salary_date": "2026-10-01",
+     "evaluation_date": "2026-12-15"
+    },
+    "declared_column_semantics": {
+     "amount": {
+      "unit": "usd_dollars"
+     },
+     "salary": {
+      "unit": "usd_dollars"
+     },
+     "incoming": {
+      "unit": "usd_dollars"
+     },
+     "outgoing": {
+      "unit": "usd_dollars"
+     },
+     "allowed_incoming": {
+      "unit": "usd_dollars"
+     },
+     "payroll": {
+      "unit": "usd_dollars"
+     },
+     "payroll_after": {
+      "unit": "usd_dollars"
+     },
+     "cap_room": {
+      "unit": "usd_dollars"
+     }
+    }
+   },
+   "expect": {
+    "legal": false,
+    "issues": [
+     "BOS would finish over the first apron hard cap"
+    ],
+    "team_order": [
+     "BOS",
+     "NYK"
+    ],
+    "teams": {
+     "BOS": {
+      "team": "BOS",
+      "payrollBefore": 210000000,
+      "payrollAfter": 214000000,
+      "outgoing": 30000000,
+      "incoming": 34000000,
+      "allowedIncoming": 30000000,
+      "playersOut": [
+       "Alpha Example",
+       "Deep Bench"
+      ],
+      "playersIn": [
+       "Beta Example"
+      ],
+      "hardCap": "first apron",
+      "matchingFailed": true,
+      "aggregates": true
+     },
+     "NYK": {
+      "team": "NYK",
+      "payrollBefore": 150000000,
+      "payrollAfter": 146000000,
+      "outgoing": 34000000,
+      "incoming": 30000000,
+      "allowedIncoming": 42000000,
+      "playersOut": [
+       "Beta Example"
+      ],
+      "playersIn": [
+       "Alpha Example",
+       "Deep Bench"
+      ]
+     }
+    },
+    "cap_lines": {
+     "cap": 160000000,
+     "tax": 195000000,
+     "apron1": 205000000,
+     "apron2": 215000000
+    },
+    "tpe_creation": {
+     "NYK": {
+      "amount": 4000000
+     }
+    },
+    "hard_cap_lines": {
+     "BOS": [
+      {
+       "apron": "first apron",
+       "violated": true,
+       "causes": [
+        "expanded salary matching"
+       ]
+      }
+     ]
+    },
+    "top_level_required": [
+     "kind",
+     "title",
+     "legal",
+     "teams",
+     "issues",
+     "checks",
+     "evaluationTool",
+     "sourceRef",
+     "provenance"
+    ],
+    "evaluation_tool": "get_trade_check"
+   }
+  },
+  {
+   "name": "trade_check_bridge_shape_rows",
+   "tool": "get_trade_check",
+   "shape": "bridge",
+   "args": {
+    "team_a": "BOS",
+    "players_a": "Alpha Example, Deep Bench",
+    "team_b": "NYK",
+    "players_b": "Beta Example",
+    "season": "2026-27"
+   },
+   "result": {
+    "tool": "get_trade_check",
+    "ok": true,
+    "rows": [
+     {
+      "team": "BOS",
+      "players": [
+       "Alpha Example",
+       "Deep Bench"
+      ],
+      "outgoing_player_rows": [
+       {
+        "player": "Alpha Example",
+        "salary": 25000000
+       },
+       {
+        "player": "Deep Bench",
+        "salary": 5000000
+       }
+      ],
+      "incoming_player_rows": [
+       {
+        "player": "Beta Example",
+        "salary": 34000000
+       }
+      ],
+      "payroll": 210000000,
+      "payroll_after": 214000000,
+      "match_rule": "100% exact match over first apron",
+      "hard_cap": "first apron",
+      "hard_cap_causes": {
+       "first apron": [
+        "expanded salary matching"
+       ]
+      },
+      "hard_cap_violations": [
+       "first apron"
+      ],
+      "over_apron1": true,
+      "over_apron2": false,
+      "over_tax": true,
+      "expanded_required": true,
+      "aggregates": true,
+      "tpe_creation": null,
+      "side": "team_a",
+      "outgoing": 30000000,
+      "allowed_incoming": 30000000,
+      "legal": false,
+      "issues": [
+       "BOS would finish over the first apron hard cap"
+      ]
+     },
+     {
+      "team": "NYK",
+      "players": [
+       "Beta Example"
+      ],
+      "outgoing_player_rows": [
+       {
+        "player": "Beta Example",
+        "salary": 34000000
+       }
+      ],
+      "incoming_player_rows": [
+       {
+        "player": "Alpha Example",
+        "salary": 25000000
+       },
+       {
+        "player": "Deep Bench",
+        "salary": 5000000
+       }
+      ],
+      "payroll": 150000000,
+      "payroll_after": 146000000,
+      "match_rule": "125% plus $250k",
+      "hard_cap": "",
+      "hard_cap_causes": {},
+      "hard_cap_violations": [],
+      "over_apron1": false,
+      "over_apron2": false,
+      "over_tax": false,
+      "expanded_required": false,
+      "tpe_creation": {
+       "amount": 4000000,
+       "condition": "non-simultaneous only"
+      },
+      "side": "team_b",
+      "outgoing": 34000000,
+      "allowed_incoming": 42000000,
+      "legal": false,
+      "issues": [
+       "BOS would finish over the first apron hard cap"
+      ]
+     }
+    ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 214000000,
+       "matching_failed": true,
+       "aggregates": true,
+       "outgoing_matching": 30000000,
+       "matching_margin": -4000000,
+       "cap_room_after": -54000000,
+       "tax_room_after": -19000000,
+       "apron1_room": -9000000,
+       "apron2_room": 1000000,
+       "hard_cap_lines": [
+        {
+         "apron": "first apron",
+         "amount": 205000000,
+         "room": -9000000,
+         "violated": true,
+         "causes": [
+          "expanded salary matching"
+         ]
+        }
+       ]
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 146000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 34000000,
+       "matching_margin": 12000000,
+       "cap_room_after": 14000000,
+       "tax_room_after": 49000000,
+       "apron1_room": 59000000,
+       "apron2_room": 69000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 34000000,
+      "allowed_incoming": 30000000,
+      "margin": -4000000
+     }
+    },
+    "columns": [
+     "side",
+     "team",
+     "payroll",
+     "outgoing",
+     "allowed_incoming",
+     "match_rule",
+     "hard_cap",
+     "legal",
+     "issues"
+    ],
+    "legal": false,
+    "issues": [
+     "BOS would finish over the first apron hard cap"
+    ],
+    "checks": [
+     {
+      "rule": "salary matching",
+      "note": "BOS exact match, NYK 125%"
+     }
+    ],
+    "salary_date": "2026-10-01",
+    "meta": {
+     "season": "2026-27",
+     "cap_lines": {
+      "cap": 160000000,
+      "tax": 195000000,
+      "apron1": 205000000,
+      "apron2": 215000000
+     },
+     "cap_lines_source": "synthetic-fixture",
+     "cap_lines_projected": false,
+     "salary_date": "2026-10-01",
+     "evaluation_date": "2026-12-15"
+    },
+    "declared_column_semantics": {
+     "amount": {
+      "unit": "usd_dollars"
+     },
+     "salary": {
+      "unit": "usd_dollars"
+     },
+     "incoming": {
+      "unit": "usd_dollars"
+     },
+     "outgoing": {
+      "unit": "usd_dollars"
+     },
+     "allowed_incoming": {
+      "unit": "usd_dollars"
+     },
+     "payroll": {
+      "unit": "usd_dollars"
+     },
+     "payroll_after": {
+      "unit": "usd_dollars"
+     },
+     "cap_room": {
+      "unit": "usd_dollars"
+     }
+    }
+   },
+   "expect": {
+    "legal": false,
+    "issues": [
+     "BOS would finish over the first apron hard cap"
+    ],
+    "team_order": [
+     "BOS",
+     "NYK"
+    ],
+    "teams": {
+     "BOS": {
+      "team": "BOS",
+      "payrollBefore": 210000000,
+      "payrollAfter": 214000000,
+      "outgoing": 30000000,
+      "incoming": 34000000,
+      "allowedIncoming": 30000000,
+      "playersOut": [
+       "Alpha Example",
+       "Deep Bench"
+      ],
+      "playersIn": [
+       "Beta Example"
+      ],
+      "hardCap": "first apron",
+      "matchingFailed": true,
+      "aggregates": true
+     },
+     "NYK": {
+      "team": "NYK",
+      "payrollBefore": 150000000,
+      "payrollAfter": 146000000,
+      "outgoing": 34000000,
+      "incoming": 30000000,
+      "allowedIncoming": 42000000,
+      "playersOut": [
+       "Beta Example"
+      ],
+      "playersIn": [
+       "Alpha Example",
+       "Deep Bench"
+      ]
+     }
+    },
+    "cap_lines": {
+     "cap": 160000000,
+     "tax": 195000000,
+     "apron1": 205000000,
+     "apron2": 215000000
+    },
+    "top_level_required": [
+     "kind",
+     "title",
+     "legal",
+     "teams",
+     "issues",
+     "checks",
+     "evaluationTool",
+     "sourceRef",
+     "provenance"
+    ],
+    "evaluation_tool": "get_trade_check"
+   }
+  },
+  {
+   "name": "legality_sparse_undeclared_optional_fields",
+   "tool": "get_trade_legality",
+   "args": {
+    "legs": "[{\"from\": \"BOS\", \"to\": \"NYK\", \"players\": [\"Alpha Example\"], \"picks\": []}, {\"from\": \"NYK\", \"to\": \"BOS\", \"players\": [\"Beta Example\"], \"picks\": []}]",
+    "season": "2026-27"
+   },
+   "result": {
+    "tool": "get_trade_legality",
+    "ok": true,
+    "legal": false,
+    "issues": [
+     "BOS takes back too much"
+    ],
+    "rows": [
+     {
+      "team": "BOS",
+      "players_out": [
+       "Alpha Example"
+      ],
+      "players_in": [
+       "Beta Example"
+      ],
+      "outgoing": 10000000,
+      "incoming": 24000000,
+      "payroll_before": 189000000,
+      "payroll_after": 203000000,
+      "allowed_incoming": 12000000,
+      "match_rule": "standard 100% plus $250k",
+      "matching_ok": false,
+      "hard_cap": "",
+      "picks_out": [],
+      "picks_in": []
+     },
+     {
+      "team": "NYK",
+      "players_out": [
+       "Beta Example"
+      ],
+      "players_in": [
+       "Alpha Example"
+      ],
+      "outgoing": 24000000,
+      "incoming": 10000000,
+      "payroll_before": 170000000,
+      "payroll_after": 156000000,
+      "allowed_incoming": 30000000,
+      "match_rule": "standard 100% plus $250k",
+      "matching_ok": true,
+      "hard_cap": "",
+      "picks_out": [],
+      "picks_in": []
+     }
+    ],
+    "verdict": {
+     "teams": [
+      {
+       "team": "BOS",
+       "payroll_after": 203000000,
+       "matching_failed": true,
+       "aggregates": false,
+       "outgoing_matching": 10000000,
+       "matching_margin": -12000000,
+       "cap_room_after": -43000000,
+       "tax_room_after": -8000000,
+       "apron1_room": 2000000,
+       "apron2_room": 12000000,
+       "hard_cap_lines": []
+      },
+      {
+       "team": "NYK",
+       "payroll_after": 156000000,
+       "matching_failed": false,
+       "aggregates": false,
+       "outgoing_matching": 24000000,
+       "matching_margin": 20000000,
+       "cap_room_after": 4000000,
+       "tax_room_after": 39000000,
+       "apron1_room": 49000000,
+       "apron2_room": 59000000,
+       "hard_cap_lines": []
+      }
+     ],
+     "decisive_margin": {
+      "team": "BOS",
+      "rule": "salary matching",
+      "incoming": 24000000,
+      "allowed_incoming": 12000000,
+      "margin": -12000000
+     }
+    },
+    "checks": [
+     {
+      "rule": "salary matching",
+      "note": "BOS standard, NYK standard"
+     }
+    ],
+    "meta": {
+     "season": "2026-27",
+     "salary_date": "2026-10-01",
+     "cap_lines": {
+      "cap": 160000000,
+      "tax": 195000000,
+      "apron1": 205000000,
+      "apron2": 215000000
+     },
+     "cap_lines_source": "synthetic-fixture",
+     "cap_lines_projected": false
+    },
+    "declared_column_semantics": {
+     "amount": {
+      "unit": "usd_dollars"
+     },
+     "salary": {
+      "unit": "usd_dollars"
+     },
+     "incoming": {
+      "unit": "usd_dollars"
+     },
+     "outgoing": {
+      "unit": "usd_dollars"
+     },
+     "allowed_incoming": {
+      "unit": "usd_dollars"
+     },
+     "payroll": {
+      "unit": "usd_dollars"
+     },
+     "payroll_after": {
+      "unit": "usd_dollars"
+     },
+     "cap_room": {
+      "unit": "usd_dollars"
+     }
+    }
+   },
+   "expect": {
+    "legal": false,
+    "issues": [
+     "BOS takes back too much"
+    ],
+    "team_order": [
+     "BOS",
+     "NYK"
+    ],
+    "teams": {
+     "BOS": {
+      "team": "BOS",
+      "payrollBefore": 189000000,
+      "payrollAfter": 203000000,
+      "outgoing": 10000000,
+      "incoming": 24000000,
+      "allowedIncoming": 12000000,
+      "matchingFailed": true
+     },
+     "NYK": {
+      "team": "NYK",
+      "payrollBefore": 170000000,
+      "payrollAfter": 156000000,
+      "outgoing": 24000000,
+      "incoming": 10000000,
+      "allowedIncoming": 30000000
+     }
+    },
+    "top_level_required": [
+     "kind",
+     "title",
+     "legal",
+     "teams",
+     "issues",
+     "evaluationTool",
+     "sourceRef",
+     "provenance"
+    ],
+    "evaluation_tool": "get_trade_legality"
+   }
+  }
+ ],
+ "verdict_error_examples": [
+  {
+   "name": "ref_not_in_run",
+   "artifact": {
+    "kind": "trade_verdict",
+    "title": "t",
+    "ref": "missing"
+   },
+   "record": null,
+   "error_contains": "is not part of this run"
+  },
+  {
+   "name": "wrong_tool",
+   "artifact": {
+    "kind": "trade_verdict",
+    "title": "t",
+    "ref": "r1"
+   },
+   "record": {
+    "tool": "get_cap_scenario",
+    "args": {},
+    "result": {
+     "ok": true,
+     "rows": []
+    }
+   },
+   "error_contains": "is not a trade evaluation"
+  },
+  {
+   "name": "errored_source",
+   "artifact": {
+    "kind": "trade_verdict",
+    "title": "t",
+    "ref": "r1"
+   },
+   "record": {
+    "tool": "get_trade_check",
+    "args": {},
+    "is_error": true,
+    "result": {
+     "ok": false,
+     "error": "unknown players"
+    }
+   },
+   "error_contains": "errored"
+  },
+  {
+   "name": "missing_verdict_structure",
+   "artifact": {
+    "kind": "trade_verdict",
+    "title": "t",
+    "ref": "r1"
+   },
+   "record": {
+    "tool": "get_trade_legality",
+    "args": {},
+    "result": {
+     "ok": true,
+     "legal": true,
+     "rows": [],
+     "issues": []
+    }
+   },
+   "error_contains": "missing the verdict structure"
+  },
+  {
+   "name": "schema_violation_extra_key",
+   "artifact": {
+    "kind": "trade_verdict",
+    "title": "t",
+    "ref": "r1",
+    "legal": true
+   },
+   "record": {
+    "tool": "get_trade_legality",
+    "args": {},
+    "result": {
+     "tool": "get_trade_legality",
+     "ok": true,
+     "legal": true,
+     "issues": [],
+     "rows": [
+      {
+       "team": "BOS",
+       "players_out": [
+        "Alpha Example"
+       ],
+       "players_in": [
+        "Beta Example"
+       ],
+       "outgoing": 16000000,
+       "outgoing_matching": 16000000,
+       "incoming": 15000000,
+       "payroll_before": 189000000,
+       "payroll_after": 188000000,
+       "allowed_incoming": 20000000,
+       "match_rule": "standard 100% plus $250k",
+       "matching_ok": true,
+       "aggregates": false,
+       "hard_cap": "",
+       "hard_cap_causes": {},
+       "hard_cap_violations": [],
+       "expanded_required": false,
+       "cash_out": 0,
+       "cash_in": 0,
+       "picks_out": [
+        {
+         "year": 2029,
+         "round": 1
+        }
+       ],
+       "picks_in": [],
+       "tpe_creation": null
+      },
+      {
+       "team": "NYK",
+       "players_out": [
+        "Beta Example"
+       ],
+       "players_in": [
+        "Alpha Example"
+       ],
+       "outgoing": 15000000,
+       "outgoing_matching": 15000000,
+       "incoming": 16000000,
+       "payroll_before": 170000000,
+       "payroll_after": 171000000,
+       "allowed_incoming": 19000000,
+       "match_rule": "standard 100% plus $250k",
+       "matching_ok": true,
+       "aggregates": false,
+       "hard_cap": "",
+       "hard_cap_causes": {},
+       "hard_cap_violations": [],
+       "expanded_required": false,
+       "cash_out": 0,
+       "cash_in": 0,
+       "picks_out": [],
+       "picks_in": [
+        {
+         "year": 2029,
+         "round": 1
+        }
+       ],
+       "tpe_creation": null
+      }
+     ],
+     "checks": [
+      {
+       "rule": "salary matching",
+       "note": "BOS standard, NYK standard"
+      }
+     ],
+     "salary_date": "2026-10-01",
+     "meta": {
+      "season": "2026-27",
+      "cap_lines": {
+       "cap": 160000000,
+       "tax": 195000000,
+       "apron1": 205000000,
+       "apron2": 215000000
+      },
+      "cap_lines_source": "synthetic-fixture",
+      "cap_lines_projected": false,
+      "salary_date": "2026-10-01",
+      "evaluation_date": "2026-12-15"
+     },
+     "declared_column_semantics": {
+      "amount": {
+       "unit": "usd_dollars"
+      },
+      "salary": {
+       "unit": "usd_dollars"
+      },
+      "incoming": {
+       "unit": "usd_dollars"
+      },
+      "outgoing": {
+       "unit": "usd_dollars"
+      },
+      "allowed_incoming": {
+       "unit": "usd_dollars"
+      },
+      "payroll": {
+       "unit": "usd_dollars"
+      },
+      "payroll_after": {
+       "unit": "usd_dollars"
+      },
+      "cap_room": {
+       "unit": "usd_dollars"
+      }
+     }
+    }
+   },
+   "error_contains": "never write outcomes"
+  }
+ ]
+}

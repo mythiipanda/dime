@@ -53,7 +53,6 @@ from .league import (
     get_win_prob,
     get_leaderboard_deltas,
     snapshot_leaderboard,
-    text_to_sql,
 )
 from .career_arc import get_career_arc
 from .lineup import get_lineup_stats, get_lineup_on_off
@@ -98,14 +97,12 @@ from .stints import get_stint_timeline
 from .streaks import get_streaks
 from .rest import get_rest_advantage
 from .competitive import get_competitive_ratings
-from .espn import get_espn_event_summary, get_espn_odds, get_espn_scores
 from .lineup_matrix import get_lineup_matchup_matrix
 from .shots import search_shots
 from .shots.leaders import get_shot_zone_leaders
 from .zone import get_team_shot_zones
 from .zonedelta import get_zone_deltas
 from .team import (
-    get_boxscore,
     get_games_on_date,
     get_injury_impact,
     get_lineups,
@@ -142,7 +139,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_team_hub,
     get_team_game_log,
     get_games_on_date,
-    get_boxscore,
     get_standings,
     get_team_trajectory,
     get_playoffs,
@@ -172,7 +168,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_playtype_profile,
     get_scouting_report,
     get_recap,
-    text_to_sql,
     query_warehouse_tool,
     get_finder,
     get_impact_rank,
@@ -253,9 +248,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_shot_zone_leaders,
     get_rapm_prior,
     get_wpa_leaders,
-    get_espn_scores,
-    get_espn_event_summary,
-    get_espn_odds,
     get_tracking_profile,
     get_defensive_matchups,
     get_transactions,

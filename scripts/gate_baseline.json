@@ -1,0 +1,156 @@
+{
+  "files": {
+    "backend/analyst/direct_data.py": 1552,
+    "backend/analyst/http.ts": 1032,
+    "backend/analyst/pi-execution.ts": 2487,
+    "backend/analyst/verify-answer.ts": 1709,
+    "backend/scripts/refresh_warehouse.py": 1245,
+    "backend/shared/tools/_core.py": 1043,
+    "backend/shared/tools/league/cap_sheet.py": 1330,
+    "backend/shared/tools/league/cba_cap.py": 1112,
+    "backend/shared/tools/league/cba_two_way.py": 1161,
+    "backend/shared/tools/league/trade_legality.py": 1860,
+    "backend/shared/tools/league/trade_value.py": 1152,
+    "backend/shared/tools/signing_rules.py": 1123,
+    "frontend/components/dime/views/CapSheetView.tsx": 1698,
+    "frontend/components/dime/views/TradesView.tsx": 1792
+  },
+  "functions": {
+    "backend/analyst/direct_data.py": {
+      "product_matchups": 152,
+      "product_morning": 151
+    },
+    "backend/analyst/http.ts": {
+      "createProductServer": 885
+    },
+    "backend/analyst/pi-execution.ts": {
+      "createPiExecution": 1055,
+      "run": 943
+    },
+    "backend/analyst/tools/cba.py": {
+      "register": 265
+    },
+    "backend/analyst/tools/core.py": {
+      "register": 227
+    },
+    "backend/analyst/tools/league.py": {
+      "register": 240
+    },
+    "backend/analyst/tools/matchup.py": {
+      "register": 194
+    },
+    "backend/analyst/tools/player.py": {
+      "register": 327
+    },
+    "backend/analyst/tools/rankings.py": {
+      "register": 212
+    },
+    "backend/analyst/tools/team.py": {
+      "register": 207
+    },
+    "backend/analyst/verify-answer.ts": {
+      "auditAnswerNumbers": 154
+    },
+    "backend/scripts/refresh_warehouse.py": {
+      "main": 373
+    },
+    "backend/scripts/replay_trade_oracle.py": {
+      "replay": 154
+    },
+    "backend/scripts/warehouse_invariant_runner.py": {
+      "check_invariants": 944
+    },
+    "backend/shared/tools/league/cap_scenario.py": {
+      "get_cap_scenario": 279
+    },
+    "backend/shared/tools/league/cap_sheet.py": {
+      "cap_sheet_rows": 182
+    },
+    "backend/shared/tools/league/fa_plan.py": {
+      "get_fa_plan": 156
+    },
+    "backend/shared/tools/league/sql_schema.py": {
+      "_column_semantics": 166
+    },
+    "backend/shared/tools/league/trade_legality.py": {
+      "_evaluate_team": 179
+    },
+    "backend/shared/tools/league/trade_targets.py": {
+      "get_trade_targets": 171
+    },
+    "backend/shared/tools/league/trade_value.py": {
+      "get_trade_check": 148
+    },
+    "backend/shared/tools/rarity.py": {
+      "get_rarity_events": 169
+    },
+    "backend/shared/tools/shots/chart.py": {
+      "get_shot_chart": 176
+    },
+    "frontend/components/BoardsPanel.tsx": {
+      "BoardsPanel": 227
+    },
+    "frontend/components/NotebooksPanel.tsx": {
+      "NotebooksPanel": 467
+    },
+    "frontend/components/dime/BoardClient.tsx": {
+      "BoardClient": 182
+    },
+    "frontend/components/dime/ComposerClient.tsx": {
+      "ComposerClient": 203
+    },
+    "frontend/components/dime/DraftBoardPanel.tsx": {
+      "DraftBoardPanel": 289
+    },
+    "frontend/components/dime/views/CapSheetView.tsx": {
+      "PayrollMathPopover": 172
+    },
+    "frontend/components/dime/views/MatchupDossierWorkspace.tsx": {
+      "MatchupDossierWorkspace": 215
+    },
+    "frontend/components/dime/views/SharedScenarioView.tsx": {
+      "SharedScenarioView": 203
+    },
+    "frontend/components/dime/views/TradesView.tsx": {
+      "renderColumn": 395
+    },
+    "frontend/components/ds/PromptBar.tsx": {
+      "PromptBar": 400
+    },
+    "frontend/components/shell/ChatView.tsx": {
+      "ChatView": 220
+    },
+    "frontend/components/shell/DimeShell.tsx": {
+      "DimeShell": 231
+    },
+    "frontend/components/site/harness/useDimeChat.ts": {
+      "useDimeChat": 512
+    },
+    "site/components/agents/code-block.tsx": {
+      "CodeBlock": 164
+    },
+    "site/components/motion/popover.tsx": {
+      "Popover": 188,
+      "PopoverContent": 207
+    },
+    "site/components/motion/table/index.tsx": {
+      "Table": 377
+    },
+    "site/components/motion/table/table-header.tsx": {
+      "TableHeader": 207
+    },
+    "site/components/motion/tabs.tsx": {
+      "TabsList": 257,
+      "TabsTrigger": 151
+    },
+    "site/components/motion/tooltip.tsx": {
+      "TooltipRoot": 405
+    },
+    "site/components/motion/tooltip/use-position.ts": {
+      "useTooltipPosition": 186
+    }
+  },
+  "max_line_lengths": {
+    "backend/analyst/skills/tool-routing-detail/SKILL.md": 16639
+  }
+}

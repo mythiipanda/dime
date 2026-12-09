@@ -9,8 +9,6 @@ import threading
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 from analyst import python_tools  # noqa: E402
 import shared.tools.player as player_module  # noqa: E402
@@ -108,8 +106,6 @@ UPSTREAM_SCHEMAS = {
 }
 
 
-
-
 def _without_descriptions(node):
     if isinstance(node, dict):
         return {k: _without_descriptions(v) for k, v in node.items() if k != "description"}
@@ -140,7 +136,7 @@ class _BlockingTool:
 
     def invoke(self, args):
         self.calls.append(args)
-        self._release.wait(30)
+        self._release.wait(2)
         return {"tool": "get_recap", "ok": True, "rows": [dict(RECAP_ROW)]}
 
 
@@ -259,7 +255,7 @@ def test_recap_timeout_returns_a_structured_error(monkeypatch):
     assert res["error"] == (
         "get_recap timed out after 0.1s: the upstream source is a live "
         "stats.nba.com call, not the warehouse. Retry later, or answer "
-        "from the warehouse-backed get_boxscore tool."
+        "from the warehouse-backed sql_exec tool."
     )
     assert fake.calls == [{"game_id": "0022400001", "season": "2024-25"}]
 
@@ -434,15 +430,15 @@ def test_network_inventory_derives_real_warehouse_alternatives(monkeypatch):
     declared = [t["name"] for t in manifest["tools"]]
     tools = _catalogue(monkeypatch, {})
 
-    assert len(python_tools.NETWORK_TOOL_SOURCES) == 36
+    assert len(python_tools.NETWORK_TOOL_SOURCES) == 35
     assert set(python_tools.NETWORK_TOOL_SOURCES) <= set(declared)
-    assert python_tools.LIVE_ONLY_TOOLS == {"get_recap": "get_boxscore"}
+    assert python_tools.LIVE_ONLY_TOOLS == {"get_recap": "sql_exec"}
     for name in python_tools.NETWORK_TOOL_SOURCES:
         _source, alternative = python_tools._network_meta(name)
         assert alternative in declared
         assert alternative != name
         assert alternative in tools
-        assert (alternative == "get_boxscore"
+        assert (alternative == "sql_exec"
                 or tools[alternative].description.endswith(
                     "Warehouse-backed with live fallback.")), name
         error = python_tools._timeout_error(name)
@@ -462,12 +458,12 @@ def test_network_tool_descriptions_state_backing(monkeypatch):
 
 
 def test_live_timeout_error_template():
-    text = python_tools._live_timeout_error("get_recap", "stats.nba.com", "get_boxscore")
+    text = python_tools._live_timeout_error("get_recap", "stats.nba.com", "sql_exec")
 
     assert text == (
         f"get_recap timed out after {python_tools.LIVE_CALL_TIMEOUT_S:.1f}s: "
         "the upstream source is a live stats.nba.com call, not the warehouse. "
-        "Retry later, or answer from the warehouse-backed get_boxscore tool."
+        "Retry later, or answer from the warehouse-backed sql_exec tool."
     )
 
 
@@ -507,7 +503,7 @@ def test_single_live_attempt_when_configured(monkeypatch):
 def test_bridge_tool_description_mutation_stays_private(monkeypatch):
     tools = _catalogue(monkeypatch, {})
 
-    for name in ("get_boxscore", "get_games_on_date"):
+    for name in ("get_games_on_date",):
         bridge_tool = tools[name]
         shared_tool = getattr(team_module, name)
         suffix = ("Live only." if name in python_tools.LIVE_ONLY_TOOLS
@@ -541,7 +537,7 @@ def test_timeout_error_text_for_each_tool_kind():
     assert python_tools._timeout_error("get_recap") == (
         f"get_recap timed out after {elapsed}: the upstream source is a live "
         "stats.nba.com call, not the warehouse. Retry later, or answer "
-        "from the warehouse-backed get_boxscore tool."
+        "from the warehouse-backed sql_exec tool."
     )
     assert python_tools._timeout_error("get_splits") == (
         f"get_splits timed out after {elapsed}: the upstream source is a live "
@@ -573,7 +569,7 @@ def test_live_source_labels_produce_clean_error_text():
     assert dataset == (
         f"get_dataset timed out after {elapsed}: the upstream source is a live "
         "upstream sources call, not the warehouse. Retry later, or answer "
-        "from the warehouse-backed get_boxscore tool."
+        "from the warehouse-backed sql_exec tool."
     )
     assert draft_model.count("a live ") == 1
     assert "live live" not in draft_model

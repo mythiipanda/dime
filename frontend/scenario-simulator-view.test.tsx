@@ -1,0 +1,397 @@
+import { testDom } from "./test-dom";
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import ScenarioSimulatorView from "./components/dime/views/ScenarioSimulatorView";
+
+async function type(element: Element, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set! as (this: Element, value: string) => void;
+  await act(async () => {
+    setter.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+}
+
+
+function mockResolveFetch() {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+        { id: 3, full_name: "Veteran Minimum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/api/objects/obj-scenario")) {
+      return Response.json({
+        object_id: "obj-scenario",
+        kind: "cap_scenario",
+        title: "Denver scenario",
+        payload: { team: "DEN", season: "2026-27", moves: [], groups: {}, surface: "scenario_simulator" },
+        schema_version: 1,
+        created_at: "2026-12-02T00:00:00Z",
+        updated_at: "2026-12-02T00:00:00Z",
+        archived: false,
+        read_token: "read-token",
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  return previousFetch;
+}
+
+async function searchAndPick(host: Element, inputId: string, query: string, resultText: string) {
+  const input = host.querySelector(`#${inputId}`)!;
+  await type(input, query);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 320)); });
+  await act(async () => {
+    [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent?.includes(resultText))!.click();
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+}
+
+async function chooseMoveType(host: Element, label: string) {
+  await act(async () => {
+    [...host.querySelectorAll("button")].find(button => button.getAttribute("role") === "radio" && button.textContent === label)!.click();
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+}
+
+function mountHost(path: string) {
+  const dom = testDom;
+  dom.window.history.replaceState({}, "", path);
+  dom.window.document.body.innerHTML = "<div id='root'></div>";
+  dom.window.localStorage.clear();
+  Object.assign(globalThis, { localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
+  return { dom, host: dom.window.document.getElementById("root")! };
+}
+
+test("scenario simulator keeps partner state aligned when the base team changes", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = mockResolveFetch();
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    const selects = host.querySelectorAll("select");
+    await act(async () => {
+      selects[0].value = "DEN";
+      selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const outgoingBefore = host.querySelector("#scenario-outgoing-search");
+    const incomingBefore = host.querySelector("#scenario-incoming-search");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
+    assert.match(host.textContent!, /send Nikola Jokic/);
+    assert.equal(host.querySelectorAll("select")[1].value, "ATL");
+    assert.notEqual(host.querySelector("#scenario-outgoing-search"), outgoingBefore);
+    assert.notEqual(host.querySelector("#scenario-incoming-search"), incomingBefore);
+    assert.equal((host.querySelector("#scenario-outgoing-search") as HTMLInputElement).value, "");
+    assert.equal((host.querySelector("#scenario-incoming-search") as HTMLInputElement).value, "");
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator initializes partner away from the team URL parameter", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios&team=DEN");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    const selects = host.querySelectorAll("select");
+    assert.equal(selects[0].value, "DEN");
+    assert.equal(selects[1].value, "ATL");
+    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator realigns partner after hydrating an object team", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios&object=obj-scenario");
+  dom.window.localStorage.setItem("dime_object_token:obj-scenario", "owner-token");
+  const previousFetch = mockResolveFetch();
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<ScenarioSimulatorView />);
+      await new Promise(resolve => setTimeout(resolve, 80));
+    });
+    const selects = host.querySelectorAll("select");
+    assert.equal(selects[0].value, "DEN");
+    assert.equal(selects[1].value, "ATL");
+    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator renders the multi-year projection as one shared matrix", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/scenarios/simulate")) {
+      const season = (name: string, payroll: number, roster: number, projected: boolean) => ({
+        season: name,
+        pay_before: payroll,
+        pay_after: payroll,
+        cap_room: -20_000_000,
+        players: [],
+        roster_before: roster,
+        roster_after: roster,
+        roster_issues: [],
+        hard_cap: "",
+        hard_cap_violation: null,
+        exception_usage: null,
+        effects: [],
+        moves_in_season: 1,
+        ordering_notes: [],
+        lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 },
+        lines_projected: projected,
+      });
+      return Response.json({
+        ok: true,
+        steps: [{
+          index: 0,
+          kind: "trade",
+          label: "trade Nikola Jokic for Jayson Tatum",
+          group: null,
+          move_indices: [0, 1],
+          validation: { ok: true },
+          projection: { ok: true, seasons: [season("2026-27", 210_000_000, 14, false), season("2027-28", 218_000_000, 13, true)], warnings: [], disclosures: [] },
+          trade_legality: null,
+          notes: [],
+        }],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+    assert.equal((host.textContent?.match(/Payroll/g) ?? []).length, 1);
+    assert.equal(host.querySelectorAll("table tbody tr").length, 2);
+    assert.equal(host.querySelectorAll("table thead th").length, 7);
+    assert.match(host.textContent!, /2026-27/);
+    assert.match(host.textContent!, /official lines/);
+    assert.match(host.textContent!, /projected lines/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator qualifies a clean league-baseline trade when scenario evaluation needs attention", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/scenarios/simulate")) {
+      return Response.json({
+        ok: true,
+        steps: [{
+          index: 0,
+          kind: "trade",
+          label: "trade Nikola Jokic for Jayson Tatum",
+          group: null,
+          move_indices: [0, 1],
+          validation: { ok: false, errors: ["first apron hard cap prohibits the transaction"], restrictions: [], hard_cap_triggers: [] },
+          projection: {
+            ok: true,
+            seasons: [{
+              season: "2026-27",
+              pay_before: 210_000_000,
+              pay_after: 210_000_000,
+              cap_room: -20_000_000,
+              players: [],
+              roster_before: 14,
+              roster_after: 14,
+              roster_issues: [],
+              hard_cap: "",
+              hard_cap_violation: null,
+              exception_usage: null,
+              effects: [],
+              moves_in_season: 1,
+              ordering_notes: [],
+              lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 },
+              lines_projected: false,
+            }],
+            warnings: [],
+            disclosures: [],
+          },
+          trade_legality: {
+            ok: true,
+            legal: true,
+            issues: [],
+            rows: [
+              { team: "DEN", matching_ok: true, issues: [] },
+              { team: "BOS", matching_ok: true, issues: [] },
+            ],
+          },
+          notes: [],
+        }],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+    assert.match(host.textContent!, /Needs attention/);
+    assert.match(host.textContent!, /Legal at the league baseline/);
+    const validationSection = host.querySelector("section[aria-label='Validation']");
+    assert.ok(validationSection);
+    assert.match(validationSection.textContent!, /first apron hard cap prohibits the transaction/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator rejects non-numeric years of service instead of serializing a silent null", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = mockResolveFetch();
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await chooseMoveType(host, "Sign");
+    const inputFor = (label: string) => [...host.querySelectorAll("label")].find(candidate => candidate.textContent?.includes(label))?.querySelector("input");
+    await searchAndPick(host, "scenario-player-search", "veteran", "Veteran Minimum");
+    await type(inputFor("Year-one salary")!, "4.0");
+    await type(inputFor("Years of service")!, "abc");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    assert.match(host.textContent!, /whole number of years of service/);
+    assert.doesNotMatch(host.textContent!, /sign Veteran Minimum/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("scenario simulator keeps uncovered projection seasons as full rows with aligned empty metrics", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/resolve")) {
+      const query = decodeURIComponent(url.split("q=")[1] ?? "").toLowerCase();
+      const players = [
+        { id: 1, full_name: "Nikola Jokic", is_active: true },
+        { id: 2, full_name: "Jayson Tatum", is_active: true },
+      ].filter(player => player.full_name.toLowerCase().includes(query));
+      return Response.json({ rows: { players } });
+    }
+    if (url.includes("/scenarios/simulate")) {
+      const season = (name: string, payroll: number, roster: number, projected: boolean, lined: boolean) => ({
+        season: name,
+        pay_before: payroll,
+        pay_after: payroll,
+        cap_room: -20_000_000,
+        players: [],
+        roster_before: roster,
+        roster_after: roster,
+        roster_issues: [],
+        hard_cap: "",
+        hard_cap_violation: null,
+        exception_usage: null,
+        effects: [],
+        moves_in_season: 1,
+        ordering_notes: [],
+        ...(lined ? { lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 }, lines_projected: projected } : {}),
+      });
+      return Response.json({
+        ok: true,
+        steps: [{
+          index: 0,
+          kind: "trade",
+          label: "trade Nikola Jokic for Jayson Tatum",
+          group: null,
+          move_indices: [0, 1],
+          validation: { ok: true },
+          projection: { ok: true, seasons: [season("2026-27", 210_000_000, 14, false, true), season("2027-28", 218_000_000, 13, true, true), season("2028-29", 200_000_000, 12, true, false), season("2029-30", 195_000_000, 12, true, false)], warnings: [], disclosures: [] },
+          trade_legality: null,
+          notes: [],
+        }],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
+    await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
+    const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
+    assert.ok(headers.includes("Payroll"));
+    assert.ok(headers.includes("Luxury tax line"));
+    assert.ok(headers.includes("Roster slots"));
+    assert.equal(host.querySelectorAll("table tbody tr").length, 4);
+    const rowHeaders = [...host.querySelectorAll("table tbody th")].map(cell => cell.textContent ?? "");
+    assert.ok(rowHeaders.some(text => text.includes("2026-27") && text.includes("official lines")));
+    assert.ok(rowHeaders.some(text => text.includes("2027-28") && text.includes("projected lines")));
+    assert.ok(rowHeaders.some(text => text.includes("2028-29") && text.includes("lines not projected")));
+    assert.ok(rowHeaders.some(text => text.includes("2029-30") && text.includes("lines not projected")));
+    const region = host.querySelector("[aria-label='Multi-year projection']")!;
+    assert.equal((region.textContent!.match(/lines not projected/g) ?? []).length, 2);
+    assert.match(host.textContent!, /\$200\.0M/);
+    assert.match(host.textContent!, /\$195\.0M/);
+    const bodyText = host.querySelector("table tbody")!.textContent!;
+    assert.equal((bodyText.match(/–/g) ?? []).length, 8, "uncovered seasons keep one aligned empty marker in each financial metric cell");
+    assert.doesNotMatch(host.textContent!, /Line math unavailable beyond projection coverage/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});

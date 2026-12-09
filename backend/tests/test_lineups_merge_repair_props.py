@@ -1,12 +1,11 @@
-import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 import duckdb
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import repair_lineups_measure_merge as rep
 
@@ -147,6 +146,44 @@ def test_repair_idempotent(rows):
     assert result2["after_rows"] == count_after_first
     assert result2["ok"]
     td.cleanup()
+
+
+@given(rows=lineups_table(), data=st.data())
+@settings(max_examples=12, deadline=None)
+def test_repair_result_is_input_order_invariant(rows, data):
+    reordered = [list(r) for r in data.draw(st.permutations(rows))]
+    td_a, path_a = build(rows)
+    td_b, path_b = build(reordered)
+    con_a = duckdb.connect(str(path_a))
+    con_b = duckdb.connect(str(path_b))
+    result_a = rep.repair(con_a)
+    result_b = rep.repair(con_b)
+    con_a.close()
+    con_b.close()
+    final_a = Counter(read_all(path_a))
+    final_b = Counter(read_all(path_b))
+    assert final_a == final_b
+    assert result_a == result_b
+    td_a.cleanup()
+    td_b.cleanup()
+
+
+def test_repair_absent_lineups_table_is_noop():
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE TABLE unrelated (value INTEGER)")
+    result = rep.repair(con)
+    count = con.execute("SELECT COUNT(*) FROM unrelated").fetchone()[0]
+    con.close()
+    assert result == {"merged_rows": 0, "skipped": "silver_lineups absent"}
+    assert count == 0
+
+
+def test_refresh_migration_wires_measure_merge_before_retag():
+    src = (Path(__file__).resolve().parent.parent / "scripts" / "refresh_warehouse.py").read_text()
+    normalize_at = src.index("normalize_lineups_src(str(warehouse))")
+    repair_at = src.index("lu_mm = repair_lineups_mm(_con)")
+    retag_at = src.index("retag_hist_pbp(str(warehouse))")
+    assert normalize_at < repair_at < retag_at
 
 
 def test_repair_empty_tagged_is_noop():

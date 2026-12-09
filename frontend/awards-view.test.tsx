@@ -15,8 +15,8 @@ const awardsPayload = {
       candidates: [
         {
           rank: 1,
-          player: "Current Alpha",
-          team: "BOS",
+          player: "Giannis Antetokounmpo",
+          team: "MIL",
           score: 1.42,
           drivers: [
             { stat: "team win%", value: 0.78, z: 1.4 },
@@ -25,6 +25,44 @@ const awardsPayload = {
           ],
           case_for: "leads the pool in team win% at 78.0",
           case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
+        },
+        {
+          rank: 2,
+          player: "Current Beta",
+          team: "NYK",
+          score: 1.11,
+          drivers: [
+            { stat: "team win%", value: 0.7, z: 1.0 },
+            { stat: "TS%", value: 0.6, z: 0.9 },
+            { stat: "PPG", value: 24.0, z: 0.7 },
+          ],
+          case_for: "stays close on team win% at 70.0",
+          case_against: "trails the leader on efficiency",
+        },
+      ],
+    },
+    {
+      award: "DPOY",
+      ok: true,
+      season: "2026-27",
+      candidates: [
+        {
+          rank: 1,
+          player: "Current Gamma",
+          team: "BOS",
+          score: 1.36,
+          drivers: [{ stat: "defensive rating", value: 104.2, z: 2.4 }],
+          case_for: "leads the pool in defensive rating at 104.2",
+          case_against: "weakest edge is steals (1.1 vs pool avg 1.4)",
+        },
+        {
+          rank: 2,
+          player: "Current Delta",
+          team: "MIN",
+          score: 1.18,
+          drivers: [{ stat: "defensive rating", value: 106.8, z: 1.7 }],
+          case_for: "stays close on defensive rating at 106.8",
+          case_against: "trails the leader on rim protection",
         },
       ],
     },
@@ -51,20 +89,70 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/api/awards")) return Response.json(awardsPayload);
+    if (url.includes("/api/warehouse/tables/silver_bbref_awards")) {
+      return Response.json({
+        ok: true,
+        rows: [
+          { SEASON: "2025-26", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.939, _source: "basketball-reference" },
+          { SEASON: "2024-25", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.913, _source: "basketball-reference" },
+        ],
+      });
+    }
     throw new Error(`Unexpected fetch ${url}`);
   };
   const { default: AwardsView } = await import("./components/dime/views/AwardsView");
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<AwardsView />));
+    await act(async () => root.render(<AwardsView onAsk={() => {}} />));
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /78\.0 team win%/);
-    assert.match(text, /62\.0 ts%/);
-    assert.match(text, /team win% at 78\.0/);
-    assert.doesNotMatch(text, /0\.78 team win%/);
+    assert.match(text, /team win%[\s\S]{0,16}78\.0/);
+    assert.match(text, /ts%[\s\S]{0,24}62\.0/);
+    assert.doesNotMatch(text, /best in pool/, "the case column states the pool comparison class once in its header, not per row");
+    assert.doesNotMatch(text, /nearest pool average/, "a non-weakness renders no case-against fragment at all");
+    assert.doesNotMatch(text, /weakest edge/, "the case column drops repeated qualifier phrasing");
+    assert.match(text, /Case vs pool/, "the column header carries the comparison class once");
+    assert.match(text, /RPG 10\.0 · pool avg 8\.0/);
+    assert.doesNotMatch(text, /Case against/);
+    assert.doesNotMatch(text, /0\.78\s*team win%/);
+    assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
+    assert.match(text, /2024-25 Shai Gilgeous-Alexander/);
+    assert.match(text, /basketball-reference/);
+    const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
+    assert.ok(playerLine);
+    assert.equal(playerLine.classList.contains("truncate"), false);
+    const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
+    assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
+    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
+    const header = askButton?.closest("div");
+    assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
+    const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
+    assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
+    const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
+    assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
+    assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
+    assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
+    const chasePack = host.querySelector('[aria-label="Chase pack"]');
+    assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
+    const runnerUpRow = playerLine.parentElement?.parentElement;
+    assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
+    assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
+    assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
+    assert.ok(leaderRow.textContent?.includes("1.42"), "the leader row states its exact projection");
+    assert.ok(leaderRow.textContent?.includes("+0.31"), "the leader row states its exact margin over the chase pack");
+    assert.ok(chasePack?.textContent?.includes("1.11"), "each chase row states its exact projection");
+    assert.ok(chasePack?.textContent?.includes("−0.31"), "each chase row states its exact gap to the leader");
+    const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
+    assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
+    const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
+    assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
+    assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
+    const raceIndex = host.querySelector('[aria-label="Other award races"]');
+    assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
+    assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
+    assert.ok(raceIndex?.textContent?.includes("+0.18"), "the cross-award index states the leader margin exactly");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

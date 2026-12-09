@@ -93,11 +93,37 @@ async function boot(compsFor: (season: string) => unknown) {
   return { host, root, HistoryView, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
+test("each trajectory chart keeps its own honest data domain — no stretched empty seasons", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const figure = host.querySelector('figure[aria-label="impact trajectory"]');
+    assert.ok(figure, "impact chart renders when raptor rows exist");
+    const region = figure.parentElement?.textContent ?? "";
+    assert.doesNotMatch(region, /raptor coverage/, "coverage is carried by the honest x-axis itself, not a footnote");
+    const text = figure.textContent ?? "";
+    assert.doesNotMatch(text, /09-10/, "uncovered seasons must not stretch the impact axis into dead space");
+    assert.match(text, /96-97/, "covered seasons remain on the axis");
+    const scoringFigure = host.querySelector('figure[aria-label="scoring trajectory"]');
+    assert.ok(scoringFigure, "scoring chart renders");
+    const scoringText = scoringFigure.textContent ?? "";
+    assert.match(scoringText, /09-10/, "the scoring axis spans its own full honest domain");
+    assert.doesNotMatch(scoringText, /career 5\.1/, "scoring panel never carries the impact series — each chart owns exactly its honest domain");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
 test("history comp cards lead with drivers, percent-format efficiency stats", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
+    const careerRegion = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
+    assert.ok(careerRegion, "career table exposes a named scroll region");
+    assert.equal(careerRegion.getAttribute("tabindex"), "0", "career table scroll region is keyboard focusable");
     clickSeasonRow(host, "1996-97");
     await flush();
     const text = host.textContent ?? "";
@@ -160,7 +186,7 @@ test("history shape chart renders paired z-profile bars for the selected comp", 
     assert.ok(width.endsWith("%"), "bar width is proportional");
     const pct = parseFloat(width);
     assert.ok(pct > 30 && pct <= 50, `z=2.1 clamped-at-3 width should be ~35% of the full track, got ${width}`);
-    assert.match(host.textContent ?? "", /shape profile/);
+    assert.match(host.textContent ?? "", /shape vs/);
     const targetBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "target" && b.getAttribute("data-z") === "2.1") as HTMLElement;
     const compBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "comp" && b.getAttribute("data-z") === "2.0") as HTMLElement;
     assert.ok(compBar, "comp bar carries its z value");

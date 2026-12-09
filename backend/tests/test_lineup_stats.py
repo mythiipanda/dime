@@ -1,9 +1,3 @@
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared import tools
 from shared.tools.lineup import (
     _apply_sample_floor,
@@ -98,15 +92,26 @@ def test_best_net_unit_none_when_everything_under_floor():
     units = [{"GROUP_NAME": "tiny", "poss": 40, "NET_RATING": 99.0}]
     assert _best_net_unit(units, 100) is None
 
+
+def test_best_net_unit_ignores_rows_without_numeric_ratings():
+    units = [
+        {"GROUP_NAME": "unrated", "poss": 400, "NET_RATING": None},
+        {"GROUP_NAME": "measured", "poss": 120, "NET_RATING": 4.0},
+    ]
+    best = _best_net_unit(units, 100)
+    assert best["GROUP_NAME"] == "measured"
+
 def _fake_warehouse(rows):
     return lambda *a, **k: (rows, {"source": "test"})
 
 def _fake_rows():
     return [
         {"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "starters", "GP": 40,
-         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0},
+         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0,
+         "OFF_RATING": 110.0, "DEF_RATING": 100.0, "NET_RATING": 10.0},
         {"GROUP_ID": "6-7-8-9-10", "GROUP_NAME": "bench mob", "GP": 12,
-         "MIN": 60.0, "PTS": 660.0, "PLUS_MINUS": 30.0},
+         "MIN": 60.0, "PTS": 660.0, "PLUS_MINUS": 30.0,
+         "OFF_RATING": 120.0, "DEF_RATING": 102.0, "NET_RATING": 18.0},
     ]
 
 def test_tool_marks_best_unit_not_most_used(monkeypatch):
@@ -118,7 +123,7 @@ def test_tool_marks_best_unit_not_most_used(monkeypatch):
     res = get_lineup_stats.invoke({"team": "NYK"})
     assert res["ok"] is True
     assert res["best_net_unit"]["GROUP_NAME"] == "bench mob"
-    assert res["best_net_unit"]["NET_RATING"] == 50.0
+    assert res["best_net_unit"]["NET_RATING"] == 18.0
     flags = {r["GROUP_NAME"]: r["is_best_net_unit"] for r in res["rows"]}
     assert flags == {"starters": False, "bench mob": True}
     assert res["rows"][0]["GROUP_NAME"] == "starters"
@@ -144,13 +149,18 @@ def _truncation_fixture_rows():
     for i in range(25):
         rows.append({"GROUP_ID": f"1-2-3-4-{100 + i}",
                      "GROUP_NAME": f"unit-{i}", "GP": 20,
-                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 5.0})
+                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 5.0,
+                     "OFF_RATING": 110.0, "DEF_RATING": 100.0,
+                     "NET_RATING": 10.0})
     for i in range(25, 29):
         rows.append({"GROUP_ID": f"1-2-3-4-{100 + i}",
                      "GROUP_NAME": f"unit-{i}", "GP": 20,
-                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 6.0})
+                     "MIN": 100.0, "PTS": 210.0, "PLUS_MINUS": 6.0,
+                     "OFF_RATING": 110.0, "DEF_RATING": 100.0,
+                     "NET_RATING": 10.0})
     rows.append({"GROUP_ID": "1-2-3-4-999", "GROUP_NAME": "best unit",
-                 "GP": 25, "MIN": 90.5, "PTS": 207.0, "PLUS_MINUS": 51.0})
+                 "GP": 25, "MIN": 90.5, "PTS": 207.0, "PLUS_MINUS": 51.0,
+                 "OFF_RATING": 130.0, "DEF_RATING": 70.0, "NET_RATING": 60.0})
     return rows
 
 def test_best_net_unit_computed_past_warehouse_row_cap(monkeypatch):
@@ -211,9 +221,9 @@ def test_get_lineup_stats_dedupes_before_limit(monkeypatch):
 def _provenance_rows():
     return [
         {"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "measured", "GP": 40,
-         "MIN": 210.0, "PTS": 2310.0, "PLUS_MINUS": 21.0},
+         "MIN": 210.0, "PTS": 241.0, "PLUS_MINUS": 21.0},
         {"GROUP_ID": "6-7-8-9-10", "GROUP_NAME": "fallback", "GP": 12,
-         "MIN": 100.0, "PTS": 220.0, "PLUS_MINUS": 20.0},
+         "MIN": 100.0, "PTS": 115.0, "PLUS_MINUS": 20.0},
     ]
 
 def _provenance_agg(include_fallback):
@@ -229,6 +239,8 @@ def _run_provenance(monkeypatch, agg):
                         lambda *a, **k: [])
     monkeypatch.setattr("shared.tools.lineup._warehouse_or_live",
                         _fake_warehouse(_provenance_rows()))
+    monkeypatch.setattr("shared.tools.lineup._merge_official_lineup_ratings",
+                        lambda rows, *a: (rows, {}))
     monkeypatch.setattr("shared.tools.lineup._possession_aggs",
                         lambda *a: agg)
     return get_lineup_stats.invoke({"team": 1610612752, "season": "2024-25",
@@ -243,13 +255,16 @@ def test_mixed_lineup_flags_only_fallback_estimated(monkeypatch):
     rows = _by_name(res)
     assert rows["measured"]["poss"] == 200
     assert rows["measured"]["NET_RATING"] == 20.0
-    assert rows["fallback"]["poss"] == 200
-    assert rows["fallback"]["NET_RATING"] == 20.0
+    assert rows["fallback"]["poss"] == 400
+    assert rows["fallback"]["NET_RATING"] is None
+    assert rows["fallback"]["rating_basis"] == (
+        "unavailable: no possession-level or official ratings")
+    assert res["best_net_unit"]["GROUP_NAME"] == "measured"
     assert not any("estimated-possessions" in f for f in rows["measured"]["flags"])
     assert any("estimated-possessions" in f for f in rows["fallback"]["flags"])
     note = res["meta"]["data_note"]
     assert "mixed possession data" in note
-    assert "MIN*2" in note
+    assert "omit per-100 ratings" in note
     assert "verified against gamelog" not in note
 
 def test_all_measured_lineup_no_estimated_flag(monkeypatch):
@@ -267,8 +282,13 @@ def test_no_agg_lineup_all_estimated_flagged(monkeypatch):
     assert res["ok"] is True
     for r in res["rows"]:
         assert any("estimated-possessions" in f for f in r["flags"])
+        assert r["OFF_RATING"] is None
+        assert r["DEF_RATING"] is None
+        assert r["NET_RATING"] is None
+    assert res["best_net_unit"] is None
     note = res["meta"]["data_note"]
     assert "play-level data missing" in note
+    assert "omit per-100 ratings" in note
     assert "verified against gamelog" not in note
     assert "mixed possession data" not in note
 
@@ -281,3 +301,29 @@ def test_empty_agg_lineup_all_estimated_flagged(monkeypatch):
     assert "play-level data missing" in note
     assert "verified against gamelog" not in note
     assert "mixed possession data" not in note
+
+
+def test_minute_fallback_suppresses_ratings_and_estimates_each_side(monkeypatch):
+    rows = [{"GROUP_ID": "1-2-3-4-5", "GROUP_NAME": "observed unit",
+             "GP": 6, "MIN": 64.726667, "PTS": 165.0, "PLUS_MINUS": 42.0}]
+    monkeypatch.setattr("shared.tools.lineup._hist_lineup_rows",
+                        lambda *a, **k: [])
+    monkeypatch.setattr("shared.tools.lineup._warehouse_or_live",
+                        _fake_warehouse(rows))
+    monkeypatch.setattr("shared.tools.lineup._merge_official_lineup_ratings",
+                        lambda rows, *a: (rows, {}))
+    monkeypatch.setattr("shared.tools.lineup._possession_aggs",
+                        lambda *a: None)
+    res = get_lineup_stats.invoke({"team": "LAL", "season": "2026-27",
+                                   "min_possessions": 0})
+    assert res["ok"] is True
+    row = res["rows"][0]
+    assert row["off_poss"] == 129
+    assert row["def_poss"] == 129
+    assert row["poss"] == 258
+    assert row["OFF_RATING"] is None
+    assert row["DEF_RATING"] is None
+    assert row["NET_RATING"] is None
+    assert row["rating_basis"] == (
+        "unavailable: no possession-level or official ratings")
+    assert res["best_net_unit"] is None

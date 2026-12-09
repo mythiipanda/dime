@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "description": "Canonical machine-readable artifact catalog for Dime's generative-answer surface. Every copy of this catalog (submit_answer tool schema and description, runtime prompt, visual-artifacts skill, frontend DimeArtifact union and resolver map, DESIGN.md, GLOSSARY.md, artifact-kind-contract test) must stay in parity with this file; backend/scripts/artifact_catalog_parity.py enforces it in CI. Edit this file first when adding or removing a kind.",
+  "modelKinds": {
+    "table": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Sortable multi-row evidence table with typed numeric columns and source footnotes.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "columns",
+          "columns[].key",
+          "columns[].label",
+          "rows",
+          "sources[].ref"
+        ],
+        "optional": [
+          "columns[].numeric",
+          "columns[].sparkline",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "compare": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Head-to-head normalized bar comparison between exactly two entities.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "aName",
+          "bName",
+          "rows",
+          "rows[].label",
+          "rows[].a",
+          "rows[].b",
+          "sources[].ref"
+        ],
+        "optional": [
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "chart": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Line/bar/percentile series over ordered x labels with unit, tone, marks and annotations.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "series",
+          "series[].name",
+          "series[].values",
+          "marks[].value",
+          "marks[].label",
+          "annotations[].index",
+          "annotations[].text",
+          "sources[].ref"
+        ],
+        "optional": [
+          "subtitle",
+          "variant",
+          "series[].valueLabels",
+          "series[].tone",
+          "series[].rollingAverageWindow",
+          "unit",
+          "xLabels",
+          "xLabel",
+          "yLabel",
+          "marks",
+          "annotations",
+          "labelValues",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "shot_chart": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Court zones with attempt counts and shooting percentages versus league average.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "zones",
+          "zones[].x",
+          "zones[].y",
+          "zones[].att",
+          "zones[].pct",
+          "sources[].ref"
+        ],
+        "optional": [
+          "zones[].makes",
+          "zones[].delta",
+          "zones[].delta_pp",
+          "zones[].league_pct",
+          "zones[].zone",
+          "zones[].label",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "scatter": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Two continuous variables with quadrant midlines and focal point highlighting.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "xLabel",
+          "yLabel",
+          "points",
+          "points[].label",
+          "points[].x",
+          "points[].y",
+          "sources[].ref"
+        ],
+        "optional": [
+          "xMid",
+          "yMid",
+          "points[].highlight",
+          "points[].labelFew",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "timeline": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Complete chronological enumeration of dated rarity or record events.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "events",
+          "events[].date",
+          "events[].label",
+          "sources[].ref"
+        ],
+        "optional": [
+          "xLabel",
+          "yLabel",
+          "events[].value",
+          "events[].valueLabel",
+          "events[].detail",
+          "events[].highlight",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "player_card": {
+      "emission": "host-resolved",
+      "typeboxSchema": false,
+      "summary": "Compact player overview selecting identity and metrics from one source row; the host supplies values and declared units."
+    },
+    "team_card": {
+      "emission": "host-resolved",
+      "typeboxSchema": false,
+      "summary": "Team overview with headline metrics and optional per-section source rows; the host supplies values and declared units."
+    },
+    "memo": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Titled multi-section document deliverable with per-section citation anchors.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "sections",
+          "sections[].heading",
+          "sections[].body",
+          "sections[].anchors[].ref",
+          "sections[].anchors[].row",
+          "sections[].anchors[].columns",
+          "sources[].ref"
+        ],
+        "optional": [
+          "subtitle",
+          "sections[].anchors",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
+    "trade_verdict": {
+      "emission": "ref-only",
+      "typeboxSchema": false,
+      "summary": "Exactly {kind, title, ref} of this run's trade evaluation; the host resolves verdict, salary math and issues from the evaluator."
+    },
+    "cap_summary": {
+      "emission": "ref-only",
+      "typeboxSchema": false,
+      "summary": "Exactly {kind, title, ref} of this run's cap scenario evaluation; the host resolves payroll movement, room figures and apron status from the evaluator."
+    }
+  },
+  "hostInjectedKinds": {
+    "report_link": {
+      "summary": "Host-injected link artifact for a compiled report object; never model-emittable."
+    },
+    "notebook_link": {
+      "summary": "Host-injected link artifact for a compiled notebook object; never model-emittable."
+    }
+  },
+  "fieldScales": {
+    "shot_chart.pct": {
+      "scale": "0-100",
+      "note": "Model-facing instructions express zone pct on the 0-100 percentage-point scale, matching get_shot_chart output. The submit boundary tolerates fractional 0-1 input only when every zone is fractional and normalizes it to 0-100; runtime output is always 0-100."
+    }
+  }
+}

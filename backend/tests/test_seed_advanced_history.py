@@ -1,15 +1,11 @@
-
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import duckdb
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import seed_advanced_history as seed
 from shared import store
@@ -89,7 +85,7 @@ def test_writes_every_fetched_column_with_provenance(tmp_path, monkeypatch):
     assert report["skipped"] == []
     assert report["rows"] == ROWS
     assert _columns(path, seed.TABLE) == (
-        set(_frame().columns) | set(store.PROVENANCE_COLS) | {"_entity"})
+        set(_frame().columns) | set(store.PROVENANCE_COLS) | {"_entity", "PLAYER_KEY"})
     assert _query(
         path,
         f"SELECT PLAYER_ID, PLAYER_NAME, AGE, TS_PCT, NET_RATING, DEF_RATING,"
@@ -117,7 +113,7 @@ def test_a_season_missing_a_column_keeps_the_table_shape(tmp_path, monkeypatch):
     seed.run(["2024-25", "2023-24"], fetch=fetch, delay_s=0)
 
     assert _columns(path, seed.TABLE) == (
-        set(_frame().columns) | set(store.PROVENANCE_COLS) | {"_entity"})
+        set(_frame().columns) | set(store.PROVENANCE_COLS) | {"_entity", "PLAYER_KEY"})
     assert _query(
         path,
         f"SELECT _season, FG_PCT IS NULL FROM {seed.TABLE}"

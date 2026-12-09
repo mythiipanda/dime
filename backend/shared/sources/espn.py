@@ -7,8 +7,19 @@ SOURCE = "espn"
 
 _espn_ids: dict[str, int] | None = None
 
+NBA_TO_ESPN_ABBREV = {
+    "NOP": "NO",
+    "GSW": "GS",
+    "NYK": "NY",
+    "SAS": "SA",
+    "UTA": "UTAH",
+    "WAS": "WSH",
+}
+
+
 def espn_team_id(abbrev: str) -> int | None:
     global _espn_ids
+    abbrev = NBA_TO_ESPN_ABBREV.get(abbrev, abbrev)
     if _espn_ids is None:
         from sportsdataverse.nba import espn_nba_teams
 
@@ -31,11 +42,10 @@ def _pl(obj: object) -> pl.DataFrame:
         return obj
     try:
         import pandas as pd
-
-        if isinstance(obj, pd.DataFrame):
-            return pl.from_pandas(obj)
-    except Exception:
-        pass
+    except ImportError:
+        return pl.DataFrame()
+    if isinstance(obj, pd.DataFrame):
+        return pl.from_pandas(obj)
     return pl.DataFrame()
 
 def scoreboard(date_yyyymmdd: str, season: str) -> FetchResult:

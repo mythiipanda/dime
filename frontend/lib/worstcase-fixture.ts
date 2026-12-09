@@ -48,6 +48,14 @@ export const worstcaseFixtures: DimeArtifact[] = [
   { kind: "scatter", title: "Worst-case single-point scatter", xLabel: "Usage rate", yLabel: "True shooting", points: [
     { label: "Luka Dončić", x: 35.4, y: 60.1, highlight: true },
   ], footnote: "One-game sample. Degenerate axes are the probe." },
+  { kind: "timeline", title: "Worst-case dense rarity timeline (24 events)", xLabel: "Game date", yLabel: "Points", events: Array.from({ length: 24 }, (_, i) => ({
+    date: `202${1 + Math.floor(i / 6)}-${String(1 + (i % 6) * 2).padStart(2, "0")}-${String(3 + (i % 4) * 5).padStart(2, "0")}`,
+    label: i % 5 === 0 ? "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo" : `Fixture Player ${i + 1}`,
+    value: 40 + (i * 7) % 22,
+    valueLabel: `${40 + (i * 7) % 22} pts · ${5 + (i % 4)} blk`,
+    detail: "Fixture Team vs Fixture Opponent",
+    highlight: i === 11,
+  })), footnote: "Fictional density probe. Complete enumeration stays available in event data when labels are withheld." },
   { kind: "chart", title: "Worst-case scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], series: [
     { name: "Nikola Jokić", values: [0, null, 48.2, 0, 100, 3.1], tone: "accent" },
   ], footnote: "Extreme values probe: zero is real zero, and missing stays missing." },
@@ -64,8 +72,8 @@ export const worstcaseFixtures: DimeArtifact[] = [
   { kind: "trade_verdict", title: "Worst-case illegal aggregation", legal: false, sourceRef: "worstcase-verdict-fixture",
     issues: ["Valančiūnas Fixture-O'Neill Long-Name Athletics takes back too much", "Aggregation is prohibited above the second apron for the 2026-27 season and this issue string is deliberately verbose to probe wrapping inside the issue list"],
     teams: [
-      { team: "VFL", playersOut: ["Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo"], playersIn: ["Nikola Jokić", "Jonas Valančiūnas"], picksIn: [{ year: 2028, round: 1, protection: "top-3 protected through 2030 conveyance" }, { year: 2029, round: 2, swap: true }], outgoing: 18125000, incoming: 57078728, payrollBefore: 157719786, payrollAfter: 196675514, allowedIncoming: 27128000, matchRule: "outgoing salary plus $9.096M (below the first apron)", hardCap: "first apron", matchingFailed: true },
-      { team: "PHX", playersOut: ["Nikola Jokić", "Jonas Valančiūnas"], playersIn: ["Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo"], outgoing: 57078728, incoming: 18125000, payrollBefore: 193393075, payrollAfter: 154439347, allowedIncoming: 57078728, matchRule: "100% of outgoing (above the first apron)", overApron1: true, overApron2: true, tpeCreation: { amount: 38953728, condition: "would generate only if this construction is executed as a non-simultaneous trade" } },
+      { team: "VFL", playersOut: ["Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo"], playersIn: ["Nikola Jokić", "Jonas Valančiūnas"], playersOutDetail: [{ player: "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo", salary: 18125000 }], playersInDetail: [{ player: "Nikola Jokić", salary: 35000000 }, { player: "Jonas Valančiūnas", salary: 22078728 }], picksIn: [{ year: 2028, round: 1, protection: "top-3 protected through 2030 conveyance" }, { year: 2029, round: 2, swap: true }], outgoing: 18125000, incoming: 57078728, payrollBefore: 157719786, payrollAfter: 196675514, allowedIncoming: 27128000, matchRule: "outgoing salary plus $9.096M (below the first apron)", hardCap: "first apron", matchingFailed: true },
+      { team: "PHX", playersOut: ["Nikola Jokić", "Jonas Valančiūnas"], playersIn: ["Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo"], playersOutDetail: [{ player: "Nikola Jokić", salary: 35000000 }, { player: "Jonas Valančiūnas", salary: 22078728 }], playersInDetail: [{ player: "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo", salary: 18125000 }], outgoing: 57078728, incoming: 18125000, payrollBefore: 193393075, payrollAfter: 154439347, allowedIncoming: 57078728, matchRule: "100% of outgoing (above the first apron)", overApron1: true, overApron2: true, tpeCreation: { amount: 38953728, condition: "would generate only if this construction is executed as a non-simultaneous trade" } },
     ],
     checks: [
       { rule: "salary matching", note: "VFL incoming exceeds the band by $29.9M" },

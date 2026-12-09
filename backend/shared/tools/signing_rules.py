@@ -1,20 +1,30 @@
 from datetime import date as _date
 from fractions import Fraction
-from typing import Any
+from typing import Any, cast
 
+from ..sources.cba_article_vii import (
+    BAE_CAP_RATE,
+    CBA_ARTICLE_VII_SEASONS,
+    NTMLE_CAP_RATE,
+    ROOM_EXCEPTION_CAP_RATE,
+    cba_cap_lines,
+    cba_exception_amounts,
+)
 from .cap_rules import (
     CAP,
     CAP_GROWTH_ASSUMPTION,
     active_hard_cap_failure,
-    hard_cap_consequences,
 )
+from .hard_cap_fsm import evaluate_hard_cap_transition
 from .signing_contract_rules import (
+    _strict_integer,
     SIGNING_INPUT_KEYS,
     enrich_free_agent_context,
     evaluate_annual_salary_shape,
     evaluate_offer_sheet,
     evaluate_option_dependency,
     initial_exception_state,
+    legal_outcome_with_decisive_unknowns,
     maximum_salary_check,
     minimum_reimbursement_fields,
     normalize_declared_context,
@@ -29,29 +39,34 @@ SIGNING_MECHANISMS = (
 )
 SUPPORTED_MECHANISMS = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
 AUTO_ORDER = ("minimum", "cap_room", "room_exception", "tmle", "ntmle", "bae")
+_EXCEPTION_AMOUNTS_2026_27 = cba_exception_amounts("2026-27")
 EXCEPTION_RULES = {
     "room_exception": {
-        "amount": 9_366_000, "max_years": 3, "used_key": "room_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["room_exception"],
+        "max_years": 3, "used_key": "room_used",
         "apron": "", "label": "mid-level exception for room teams",
-        "cap_percentage": 0.05678,
+        "cap_percentage": ROOM_EXCEPTION_CAP_RATE,
         "refs": ["Art. VII §6(g)"],
     },
     "ntmle": {
-        "amount": 15_044_000, "max_years": 4, "used_key": "ntmle_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["ntmle"],
+        "max_years": 4, "used_key": "ntmle_used",
         "apron": "first apron", "label": "non-taxpayer mid-level exception",
-        "cap_percentage": 0.0912,
+        "cap_percentage": NTMLE_CAP_RATE,
         "refs": ["Art. VII §6(e)", "Art. VII §2(e)(2) row B"],
     },
     "tmle": {
-        "amount": 6_064_000, "max_years": 2, "used_key": "tmle_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["tmle"],
+        "max_years": 2, "used_key": "tmle_used",
         "apron": "second apron", "label": "taxpayer mid-level exception",
         "cap_percentage": None,
         "refs": ["Art. VII §6(f)", "Art. VII §2(e)(2) row K"],
     },
     "bae": {
-        "amount": 5_477_000, "max_years": 2, "used_key": "bae_used",
+        "amount": _EXCEPTION_AMOUNTS_2026_27["bae"],
+        "max_years": 2, "used_key": "bae_used",
         "apron": "first apron", "label": "bi-annual exception",
-        "cap_percentage": 0.0332,
+        "cap_percentage": BAE_CAP_RATE,
         "refs": ["Art. VII §6(d)", "Art. VII §2(e)(2) row A"],
     },
 }
@@ -59,28 +74,9 @@ WAREHOUSE_EXCEPTION_AMOUNT_BASIS = (
     "warehouse silver_cap_room projected estimate; not official cba amounts")
 FALLBACK_EXCEPTION_AMOUNT_BASIS = (
     "warehouse-style exact cap-growth projection; not official cba amounts")
-OFFICIAL_EXCEPTION_AMOUNT_BASIS = "2026-27 official cba amounts"
 OFFICIAL_EXCEPTION_AMOUNTS = {
-    "2023-24": {"room_exception": 7_723_000, "ntmle": 12_405_000,
-                "tmle": 5_000_000, "bae": 4_516_000},
-    "2024-25": {"room_exception": 7_983_000, "ntmle": 12_822_000,
-                "tmle": 5_168_000, "bae": 4_668_000},
-    "2025-26": {"room_exception": 8_781_000, "ntmle": 14_104_000,
-                "tmle": 5_685_000, "bae": 5_134_000},
-    "2026-27": {"room_exception": 9_366_000, "ntmle": 15_044_000,
-                "tmle": 6_064_000, "bae": 5_477_000},
-}
-OFFICIAL_EXCEPTION_AMOUNT_PROVENANCE = {
-    "nba_communications": {
-        "2023-24": "https://pr.nba.com/nba-salary-cap-for-2023-24-season-set-at-136-021-million/",
-        "2024-25": "https://pr.nba.com/2024-25-nba-season-salary-cap/",
-        "2025-26": "https://pr.nba.com/nba-salary-cap-2025-26-season/",
-        "2026-27": "https://pr.nba.com/2026-27-salary-cap/",
-    },
-    "bae_cross_checks": {
-        "2024-25": "https://official.nba.com/wp-content/uploads/sites/4/2024/11/2024-25-CBA-101.pdf",
-        "all_seasons": "https://www.spotrac.com/nba/cba/exceptions",
-    },
+    season: cba_exception_amounts(season)
+    for season in CBA_ARTICLE_VII_SEASONS
 }
 MECHANISM_REFS = {
     "cap_room": ["Art. VII §2(b)(2)", "Art. IX §1"],
@@ -97,8 +93,9 @@ MINIMUM_SECOND_YEAR_SCALE_2023_24 = {
     9: 3_051_153, 10: 3_356_271,
 }
 MINIMUM_CAP_BY_START_YEAR = {
-    2023: 136_021_000, 2024: 140_588_000,
-    2025: 154_647_000, 2026: int(CAP["cap"]),
+    start: cba_cap_lines(season)["cap"]
+    for start, season in ((2023, "2023-24"), (2024, "2024-25"),
+                          (2025, "2025-26"), (2026, "2026-27"))
 }
 MINIMUM_PROJECTED_CAP_2027 = 181_457_100
 MINIMUM_PROJECTED_CAP_GROWTH = 1 + Fraction(str(CAP_GROWTH_ASSUMPTION))
@@ -153,16 +150,6 @@ _EAPS_RELEASE_URLS = {
 }
 
 
-def _strict_integer(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    return None
-
-
 def _positive_fraction(value: Any) -> Fraction | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -209,8 +196,8 @@ def scaled_exception_rules(lines: dict[str, Any], season: str = "2026-27",
             rule["amount_basis"] = override_basis
         else:
             amount = _scaled_whole_dollars(
-                int(base["amount"]), cap_amount, int(CAP["cap"]), "floor")
-            rule["amount"] = amount if amount is not None else int(base["amount"])
+                int(cast(int, base["amount"])), cap_amount, int(CAP["cap"]), "floor")
+            rule["amount"] = amount if amount is not None else int(cast(int, base["amount"]))
             rule["amount_basis"] = FALLBACK_EXCEPTION_AMOUNT_BASIS
         scaled[mechanism] = rule
     return scaled
@@ -419,7 +406,10 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     missing: list[str] = []
     amount = move["amount"]
     move["unresolved_dependencies"] = []
-    term_limit = {"bird": 5, "sign_and_trade": 4}.get(move.get("mechanism"), 4)
+    mechanism_key = move.get("mechanism")
+    if not isinstance(mechanism_key, str):
+        mechanism_key = ""
+    term_limit = {"bird": 5, "sign_and_trade": 4}.get(mechanism_key, 4)
     if move["years"] > term_limit:
         checks["term"] = "failed"
         failures.append(
@@ -469,9 +459,11 @@ def _generic_checks(move: dict[str, Any], lines: dict[str, Any],
     if option["state"] == "failed":
         failures.append(str(option["failure"]))
     elif option["state"] == "unknown":
+        option_key = str(option.get("missing_input") or "option_decision")
         move["unresolved_dependencies"].append({
-            "dependency": "prior_option_decision",
-            "key": "option_decision",
+            "dependency": ("prior_option_type" if option_key == "option_dependency"
+                           else "prior_option_decision"),
+            "key": option_key,
             "state": "unknown",
         })
     return checks, failures, missing
@@ -696,12 +688,10 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
         return _candidate(
             mechanism, True, exception_remaining=remaining - use_amount,
             refs=refs, exception_amount=capacity)
-    consequence = hard_cap_consequences(
-        team, post_move, used_ntmle=mechanism == "ntmle",
-        used_bae=mechanism == "bae", used_tmle=mechanism == "tmle",
-        lines=lines)
-    if consequence["violations"]:
-        apron = consequence["violations"][0]
+    transition = evaluate_hard_cap_transition([], [trigger], post_move, lines)
+    violations = list(transition["trigger_violations"])
+    if violations:
+        apron = violations[0]
         line_key = "apron1" if apron == "first apron" else "apron2"
         return _candidate(
             mechanism, False,
@@ -709,7 +699,7 @@ def _exception_candidate(mechanism: str, move: dict[str, Any], team: str,
             f"proxy (${post_move:,}) would exceed the {apron} "
             f"(${lines[line_key]:,}); the signing is prohibited",
             hard_cap_trigger=trigger, exception_remaining=remaining,
-            violations=list(consequence["violations"]), refs=refs,
+            violations=violations, refs=refs,
             exception_amount=capacity)
     return _candidate(
         mechanism, True, hard_cap_trigger=trigger,
@@ -1036,6 +1026,7 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
     reimbursement = minimum_reimbursement_fields(move, minimum_salary, season, lines)
     move["minimum_reimbursement"] = reimbursement
     move["team_salary_hit"] = int(reimbursement["cap_hit"])
+    state_seed: Any
     if exception_state is not None:
         state_seed = exception_state
     elif isinstance(raw, dict) and "exception_state" in raw:
@@ -1070,8 +1061,10 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
             team_salary_before=team_salary_before)
         if selected:
             evaluation = candidates[selected]
+            legal_outcome = legal_outcome_with_decisive_unknowns(
+                move, selected)
             return _result(
-                move, outcome="legal_approximation", selected=selected,
+                move, outcome=legal_outcome, selected=selected,
                 inference=inference, candidates=candidates, evaluation=evaluation,
                 blocking=[], checks=checks, missing=missing,
                 payroll_before=payroll_before, lines=lines,
@@ -1090,8 +1083,10 @@ def validate_signing(raw: Any, *, team: str, payroll_before: int,
     if evaluation["ok"]:
         preferred = next((candidate for candidate in AUTO_ORDER
                           if candidates.get(candidate, {}).get("ok")), None)
+        legal_outcome = legal_outcome_with_decisive_unknowns(
+            move, mechanism)
         result = _result(
-            move, outcome="legal_approximation", selected=mechanism,
+            move, outcome=legal_outcome, selected=mechanism,
             inference="explicit", candidates=candidates, evaluation=evaluation,
             blocking=[], checks=checks, missing=missing,
             payroll_before=payroll_before, lines=lines, season=season,

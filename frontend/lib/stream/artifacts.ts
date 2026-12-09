@@ -9,8 +9,13 @@ import type {
   MemoAnchor,
   MemoArtifactPayload,
   ReportLinkArtifactPayload,
+  NotebookLinkArtifactPayload,
   TradeVerdictArtifactPayload,
   CapSummaryArtifactPayload,
+  TradeVerdictCapLinesPayload,
+  TradeVerdictDecisiveMarginPayload,
+  TradeVerdictHardCapLinePayload,
+  TradeVerdictPlayerSalaryPayload,
   TradeVerdictTeamPayload,
   MemoSectionPayload,
   PlayerCardArtifactPayload,
@@ -18,6 +23,7 @@ import type {
   TeamCardArtifactPayload,
   ScatterArtifactPayload,
   ShotChartArtifactPayload,
+  TimelineArtifactPayload,
   TableArtifactPayload,
 } from "./types";
 
@@ -54,10 +60,25 @@ function parseChartSeries(raw: unknown): ChartSeriesPayload[] {
     const record = line as Record<string, unknown>;
     const name = typeof record.name === "string" ? record.name : "";
     const tone = parseChartTone(record.tone);
+    const rollingAverageWindow = finiteNumber(record.rollingAverageWindow);
     const values = (Array.isArray(record.values) ? record.values : [])
       .map(value => finiteNumber(value) ?? null);
+    const valueLabels = Array.isArray(record.valueLabels)
+      ? record.valueLabels.map(value => {
+          if (value === null) return null;
+          if (typeof value === "string" && value) return value;
+          const number = finiteNumber(value);
+          return number !== undefined ? number : null;
+        })
+      : undefined;
     if (name && values.some(value => value !== null)) {
-      series.push({ name, values, ...(tone ? { tone } : {}) });
+      series.push({
+        name,
+        values,
+        ...(valueLabels && valueLabels.length === values.length ? { valueLabels } : {}),
+        ...(tone ? { tone } : {}),
+        ...(rollingAverageWindow !== undefined && Number.isInteger(rollingAverageWindow) && rollingAverageWindow >= 2 ? { rollingAverageWindow } : {}),
+      });
     }
   }
   return series;
@@ -96,7 +117,18 @@ function resolveChart(
         : null;
     })
     .filter((a): a is { index: number; text: string } => a !== null);
-  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : undefined;
+  const variant = entry.variant === "bar" ? "bar" : entry.variant === "line" ? "line" : entry.variant === "percentile" ? "percentile" : undefined;
+  if (variant === "percentile") {
+    const profile = series[0];
+    if (
+      series.length !== 1 ||
+      !xLabels?.length ||
+      xLabels.length !== profile.values.length ||
+      !profile.valueLabels ||
+      profile.values.some(value => value !== null && (value < 0 || value > 100)) ||
+      marks.some(mark => mark.value < 0 || mark.value > 100)
+    ) return null;
+  }
   return {
     kind: "chart",
     title,
@@ -118,7 +150,7 @@ function resolveChart(
 
 function parseShotZone(
   line: unknown,
-): { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } | null {
+): { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } | null {
   if (typeof line !== "object" || line === null) return null;
   const z = line as Record<string, unknown>;
   const x = finiteNumber(z.x);
@@ -128,11 +160,14 @@ function parseShotZone(
   if (x === undefined || y === undefined || att === undefined || pct === undefined) {
     return null;
   }
-  const parsed: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number } = { x, y, att, pct };
+  const parsed: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number } = { x, y, att, pct };
   if (typeof z.label === "string" && z.label) parsed.label = z.label;
+  if (typeof z.zone === "string" && z.zone) parsed.zone = z.zone;
+  const leaguePct = finiteNumber(z.league_pct);
+  if (leaguePct !== undefined) parsed.league_pct = leaguePct;
   const makes = finiteNumber(z.makes);
   if (makes !== undefined) parsed.makes = makes;
-  const delta = finiteNumber(z.delta);
+  const delta = finiteNumber(z.delta) ?? finiteNumber(z.delta_pp);
   if (delta !== undefined) parsed.delta = delta;
   return parsed;
 }
@@ -142,7 +177,7 @@ function resolveShotChart(
   title: string,
   provenance: DimeProvenance | undefined,
 ): ShotChartArtifactPayload {
-  const zones: { x: number; y: number; att: number; pct: number; label?: string; makes?: number; delta?: number }[] = [];
+  const zones: { x: number; y: number; att: number; pct: number; label?: string; zone?: string; league_pct?: number; makes?: number; delta?: number }[] = [];
   for (const line of Array.isArray(entry.zones) ? entry.zones : []) {
     const parsed = parseShotZone(line);
     if (parsed) zones.push(parsed);
@@ -160,8 +195,8 @@ function resolveShotChart(
 
 function parseTableColumns(
   raw: unknown,
-): { key: string; label: string; numeric?: boolean }[] {
-  const columns: { key: string; label: string; numeric?: boolean }[] = [];
+): { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] {
+  const columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[] = [];
   for (const col of Array.isArray(raw) ? raw : []) {
     if (typeof col !== "object" || col === null) continue;
     const c = col as Record<string, unknown>;
@@ -169,26 +204,32 @@ function parseTableColumns(
     if (!key) continue;
     const label = typeof c.label === "string" ? c.label : key;
     const numeric = typeof c.numeric === "boolean" ? c.numeric : undefined;
-    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}) });
+    const sparkline = typeof c.sparkline === "boolean" ? c.sparkline : undefined;
+    columns.push({ key, label, ...(numeric !== undefined ? { numeric } : {}), ...(sparkline !== undefined ? { sparkline } : {}) });
   }
   return columns;
 }
 
-function tableCell(val: unknown): string | number {
+function tableCell(val: unknown, sparkline?: boolean): string | number | number[] {
+  if (sparkline && Array.isArray(val)) {
+    const points = val.map((item) => finiteNumber(item)).filter((item): item is number => item !== undefined);
+    if (points.length >= 2) return points;
+    return "";
+  }
   return finiteNumber(val) !== undefined ? (val as number) : String(val ?? "");
 }
 
 function parseTableRows(
   raw: unknown,
-  columns: { key: string; label: string; numeric?: boolean }[],
-): (string | number)[][] {
-  const rows: (string | number)[][] = [];
+  columns: { key: string; label: string; numeric?: boolean; sparkline?: boolean }[],
+): (string | number | number[])[][] {
+  const rows: (string | number | number[])[][] = [];
   for (const row of Array.isArray(raw) ? raw : []) {
     if (Array.isArray(row)) {
-      rows.push(row.map(tableCell));
+      rows.push(row.map((cell, i) => tableCell(cell, columns[i]?.sparkline)));
     } else if (typeof row === "object" && row !== null) {
       const r = row as Record<string, unknown>;
-      rows.push(columns.map((col) => tableCell(r[col.key])));
+      rows.push(columns.map((col) => tableCell(r[col.key], col.sparkline)));
     }
   }
   return rows;
@@ -248,7 +289,7 @@ function resolveCompare(
 
 function parseScatterPoint(
   line: unknown,
-): { label: string; x: number; y: number; highlight?: boolean } | null {
+): { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean } | null {
   if (typeof line !== "object" || line === null) return null;
   const p = line as Record<string, unknown>;
   const label = typeof p.label === "string" ? p.label : "";
@@ -256,7 +297,14 @@ function parseScatterPoint(
   const y = finiteNumber(p.y);
   if (!label || x === undefined || y === undefined) return null;
   const highlight = typeof p.highlight === "boolean" ? p.highlight : undefined;
-  return { label, x, y, ...(highlight !== undefined ? { highlight } : {}) };
+  const labelFew = typeof p.labelFew === "boolean" ? p.labelFew : undefined;
+  return {
+    label,
+    x,
+    y,
+    ...(highlight !== undefined ? { highlight } : {}),
+    ...(labelFew !== undefined ? { labelFew } : {}),
+  };
 }
 
 function resolveScatter(
@@ -270,7 +318,7 @@ function resolveScatter(
   const yMid = finiteNumber(entry.yMid);
   const footnote =
     typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
-  const points: { label: string; x: number; y: number; highlight?: boolean }[] = [];
+  const points: { label: string; x: number; y: number; highlight?: boolean; labelFew?: boolean }[] = [];
   for (const line of Array.isArray(entry.points) ? entry.points : []) {
     const parsed = parseScatterPoint(line);
     if (parsed) points.push(parsed);
@@ -285,6 +333,47 @@ function resolveScatter(
     ...(xMid !== undefined ? { xMid } : {}),
     ...(yMid !== undefined ? { yMid } : {}),
     ...(footnote ? { footnote } : {}),
+    source: provenanceSource(provenance),
+    provenance,
+  };
+}
+
+function parseTimelineEvent(line: unknown) {
+  if (typeof line !== "object" || line === null) return null;
+  const event = line as Record<string, unknown>;
+  const date = typeof event.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.date) ? event.date : "";
+  const label = typeof event.label === "string" ? event.label : "";
+  if (!date || !label) return null;
+  const value = finiteNumber(event.value);
+  return {
+    date,
+    label,
+    ...(value !== undefined ? { value } : {}),
+    ...(typeof event.valueLabel === "string" && event.valueLabel ? { valueLabel: event.valueLabel } : {}),
+    ...(typeof event.detail === "string" && event.detail ? { detail: event.detail } : {}),
+    ...(event.highlight === true ? { highlight: true } : {}),
+  };
+}
+
+function resolveTimeline(
+  entry: Record<string, unknown>,
+  title: string,
+  provenance: DimeProvenance | undefined,
+): TimelineArtifactPayload | null {
+  const events = (Array.isArray(entry.events) ? entry.events : [])
+    .map(parseTimelineEvent)
+    .filter((event): event is NonNullable<ReturnType<typeof parseTimelineEvent>> => event !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (events.length === 0) return null;
+  const textField = (key: string) =>
+    typeof entry[key] === "string" && entry[key] ? (entry[key] as string) : undefined;
+  return {
+    kind: "timeline",
+    title,
+    events,
+    ...(textField("xLabel") ? { xLabel: textField("xLabel") } : {}),
+    ...(textField("yLabel") ? { yLabel: textField("yLabel") } : {}),
+    ...(textField("footnote") ? { footnote: textField("footnote") } : {}),
     source: provenanceSource(provenance),
     provenance,
   };
@@ -393,28 +482,33 @@ function resolveMemo(
   title: string,
   provenance: DimeProvenance | undefined,
 ): MemoArtifactPayload | null {
+  const allowedTopLevel = new Set(["kind", "title", "subtitle", "sections", "footnote", "provenance", "source", "sources", "text"]);
+  if (Object.keys(entry).some(key => !allowedTopLevel.has(key))) return null;
+  if (!Array.isArray(entry.sections) || entry.sections.length === 0) return null;
   const sections: MemoSectionPayload[] = [];
-  for (const line of Array.isArray(entry.sections) ? entry.sections : []) {
-    if (typeof line !== "object" || line === null) continue;
+  for (const line of entry.sections) {
+    if (typeof line !== "object" || line === null || Array.isArray(line)) return null;
     const s = line as Record<string, unknown>;
+    if (Object.keys(s).some(key => !["heading", "body", "anchors"].includes(key))) return null;
     const heading = typeof s.heading === "string" ? s.heading : "";
     const body = typeof s.body === "string" ? s.body : "";
-    if (!heading || !body) continue;
+    if (!heading || !body) return null;
     const anchors: MemoAnchor[] = [];
-    for (const raw of Array.isArray(s.anchors) ? s.anchors : []) {
-      const a = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-      const ref = a && typeof a.ref === "string" ? a.ref : "";
-      const row = a ? finiteNumber(a.row) : undefined;
-      const columns = a && Array.isArray(a.columns)
-        ? a.columns.filter((c): c is string => typeof c === "string" && c !== "")
-        : [];
-      if (ref && row !== undefined && row >= 0 && columns.length > 0) {
-        anchors.push({ ref, row, columns });
+    if (s.anchors !== undefined) {
+      if (!Array.isArray(s.anchors) || s.anchors.length === 0) return null;
+      for (const raw of s.anchors) {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+        const a = raw as Record<string, unknown>;
+        if (Object.keys(a).some(key => !["ref", "row", "columns"].includes(key))) return null;
+        const ref = typeof a.ref === "string" ? a.ref : "";
+        const row = finiteNumber(a.row);
+        const columns = Array.isArray(a.columns) ? a.columns : [];
+        if (!ref || row === undefined || !Number.isInteger(row) || row < 0 || columns.length === 0 || columns.some(c => typeof c !== "string" || c === "")) return null;
+        anchors.push({ ref, row, columns: columns as string[] });
       }
     }
     sections.push({ heading, body, ...(anchors.length > 0 ? { anchors } : {}) });
   }
-  if (sections.length === 0) return null;
   const subtitle = typeof entry.subtitle === "string" && entry.subtitle ? entry.subtitle : undefined;
   const footnote = typeof entry.footnote === "string" && entry.footnote ? entry.footnote : undefined;
   return {
@@ -430,6 +524,89 @@ function resolveMemo(
 }
 
 
+function parseExactStringList(raw: unknown): string[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.some(item => typeof item !== "string" || item === "")) return null;
+  return raw as string[];
+}
+
+function parsePlayerSalaryRows(raw: unknown): TradeVerdictPlayerSalaryPayload[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const rows: TradeVerdictPlayerSalaryPayload[] = [];
+  for (const rawRow of raw) {
+    if (!rawRow || typeof rawRow !== "object") return null;
+    const entry = rawRow as Record<string, unknown>;
+    const salary = finiteNumber(entry.salary);
+    if (typeof entry.player !== "string" || !entry.player || salary === undefined) return null;
+    const row: TradeVerdictPlayerSalaryPayload = { player: entry.player, salary };
+    for (const key of ["baseSalary", "tradeKickerAmount"] as const) {
+      if (entry[key] === undefined) continue;
+      const value = finiteNumber(entry[key]);
+      if (value === undefined) return null;
+      row[key] = value;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function parseHardCapLines(raw: unknown): TradeVerdictHardCapLinePayload[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const lines: TradeVerdictHardCapLinePayload[] = [];
+  for (const rawLine of raw) {
+    if (!rawLine || typeof rawLine !== "object") return null;
+    const entry = rawLine as Record<string, unknown>;
+    const amount = finiteNumber(entry.amount);
+    const room = finiteNumber(entry.room);
+    if (typeof entry.apron !== "string" || !entry.apron || amount === undefined || room === undefined || typeof entry.violated !== "boolean") return null;
+    const causes = parseExactStringList(entry.causes);
+    if (causes === null) return null;
+    lines.push({ apron: entry.apron, amount, room, violated: entry.violated, ...(causes?.length ? { causes } : {}) });
+  }
+  return lines;
+}
+
+function parseVerdictCapLines(raw: unknown): TradeVerdictCapLinesPayload | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const cap = finiteNumber(entry.cap);
+  const tax = finiteNumber(entry.tax);
+  const apron1 = finiteNumber(entry.apron1);
+  const apron2 = finiteNumber(entry.apron2);
+  if (cap === undefined || tax === undefined || apron1 === undefined || apron2 === undefined) return null;
+  if (entry.source !== undefined && typeof entry.source !== "string") return null;
+  if (entry.season !== undefined && typeof entry.season !== "string") return null;
+  if (entry.projected !== undefined && typeof entry.projected !== "boolean") return null;
+  return {
+    cap, tax, apron1, apron2,
+    ...(typeof entry.source === "string" && entry.source ? { source: entry.source } : {}),
+    ...(typeof entry.season === "string" && entry.season ? { season: entry.season } : {}),
+    ...(typeof entry.projected === "boolean" ? { projected: entry.projected } : {}),
+  };
+}
+
+function parseDecisiveMargin(raw: unknown): TradeVerdictDecisiveMarginPayload | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const margin = finiteNumber(entry.margin);
+  if (typeof entry.team !== "string" || !entry.team || typeof entry.rule !== "string" || !entry.rule || margin === undefined) return null;
+  const out: TradeVerdictDecisiveMarginPayload = { team: entry.team, rule: entry.rule, margin };
+  for (const key of ["incoming", "allowedIncoming", "payrollAfter", "line"] as const) {
+    if (entry[key] === undefined) continue;
+    const value = finiteNumber(entry[key]);
+    if (value === undefined) return null;
+    out[key] = value;
+  }
+  const causes = parseExactStringList(entry.causes);
+  if (causes === null) return null;
+  if (causes?.length) out.causes = causes;
+  return out;
+}
+
 function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
   if (!raw || typeof raw !== "object") return null;
   const entry = raw as Record<string, unknown>;
@@ -439,13 +616,21 @@ function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
   const playersIn = entry.playersIn.filter((p): p is string => typeof p === "string");
   if (playersOut.length !== entry.playersOut.length || playersIn.length !== entry.playersIn.length) return null;
   const team: TradeVerdictTeamPayload = { team: entry.team, playersOut, playersIn };
-  const numericKeys = ["outgoing", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming"] as const;
+  const numericKeys = ["outgoing", "outgoingMatching", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming", "matchingMargin", "capRoomAfter", "taxRoomAfter", "apron1Room", "apron2Room"] as const;
   for (const key of numericKeys) {
     if (entry[key] === undefined) continue;
     const value = finiteNumber(entry[key]);
     if (value === undefined) return null;
     team[key] = value;
   }
+  for (const key of ["playersOutDetail", "playersInDetail"] as const) {
+    const rows = parsePlayerSalaryRows(entry[key]);
+    if (rows === null) return null;
+    if (rows?.length) team[key] = rows;
+  }
+  const hardCapLines = parseHardCapLines(entry.hardCapLines);
+  if (hardCapLines === null) return null;
+  if (hardCapLines?.length) team.hardCapLines = hardCapLines;
   if (typeof entry.matchRule === "string" && entry.matchRule) team.matchRule = entry.matchRule;
   if (typeof entry.hardCap === "string" && entry.hardCap) team.hardCap = entry.hardCap;
   for (const flag of ["overApron1", "overApron2", "matchingFailed", "aggregates"] as const) {
@@ -529,9 +714,15 @@ function resolveTradeVerdict(entry: Record<string, unknown>, title: string, prov
       checks.push({ rule: check.rule, ...(typeof check.note === "string" && check.note ? { note: check.note } : {}) });
     }
   }
+  const capLines = parseVerdictCapLines(entry.capLines);
+  if (capLines === null) return null;
+  const decisiveMargin = parseDecisiveMargin(entry.decisiveMargin);
+  if (decisiveMargin === null) return null;
   return {
     kind: "trade_verdict", title, legal: entry.legal, teams,
     ...(issues.length ? { issues } : {}),
+    ...(capLines ? { capLines } : {}),
+    ...(decisiveMargin ? { decisiveMargin } : {}),
     ...(checks.length ? { checks } : {}),
     ...(typeof entry.evaluationTool === "string" && entry.evaluationTool ? { evaluationTool: entry.evaluationTool } : {}),
     sourceRef: entry.sourceRef,
@@ -610,13 +801,24 @@ function resolveReportLink(
   return { kind: "report_link", title, object_id: objectId };
 }
 
+function resolveNotebookLink(
+  entry: Record<string, unknown>,
+  title: string,
+): NotebookLinkArtifactPayload | null {
+  const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
+  if (!objectId) return null;
+  return { kind: "notebook_link", title, object_id: objectId };
+}
+
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   report_link: resolveReportLink,
+  notebook_link: resolveNotebookLink,
   chart: resolveChart,
   shot_chart: resolveShotChart,
   table: resolveTable,
   compare: resolveCompare,
   scatter: resolveScatter,
+  timeline: resolveTimeline,
   player_card: resolvePlayerCard,
   team_card: resolveTeamCard,
   memo: resolveMemo,

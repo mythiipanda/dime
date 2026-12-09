@@ -1,138 +1,13 @@
 import { BACKEND, ModelsResponse } from "./chat";
-import { humanDate } from "./provenance";
-
-const SEASON = "2025-26";
-
 export function apiPath(p: string): string {
   return `/api${p}`;
 }
-
-interface GameRow {
-  HOME_TEAM_ABBREVIATION?: string;
-  VISITOR_TEAM_ABBREVIATION?: string;
-  HOME_TEAM_PTS?: number | null;
-  VISITOR_TEAM_PTS?: number | null;
-  GAME_STATUS_TEXT?: string;
-}
-
-interface TodayMover {
-  PLAYER?: string;
-  TEAM?: string;
-  RANK_CHANGE?: string;
-  PTS_CHANGE?: number;
-  note?: string;
-}
-
-interface TeamStreak {
-  TEAM?: string;
-  W?: number;
-  L?: number;
-  STREAK?: string;
-  GAMES?: number;
-}
-
-interface TodayRows {
-  last_night: GameRow[];
-  tonight: GameRow[];
-  movers: TodayMover[];
-  streaks: TeamStreak[];
-}
-
-interface WatchSnapshot {
-  found?: boolean;
-  player?: string;
-  team?: string;
-  name?: string;
-  gp?: number;
-  ppg?: number | null;
-  rpg?: number | null;
-  apg?: number | null;
-  wins?: number;
-  losses?: number;
-  record?: string | null;
-}
-
-interface WatchItem {
-  entity_type: "player" | "team";
-  entity_id: string;
-  added_at?: string;
-  snapshot: WatchSnapshot;
-}
-
-interface Mover {
-  player?: string;
-  team?: string;
-  rank_base?: number;
-  rank_now?: number;
-  rank_change?: number;
-  pts_base?: number;
-  pts_now?: number;
-  pts_change?: number;
-}
-
-interface NewEntry {
-  player?: string;
-  team?: string;
-  pts?: number;
-  rank?: number;
-}
-
-interface MoversRows {
-  climbers: Mover[];
-  fallers: Mover[];
-  new_entries: NewEntry[];
-}
-
-const ENVELOPE_TTL_MS = 60_000;
-const envelopeCache = new Map<string, { at: number; data: unknown }>();
-
-function bustEnvelopeCache(fragment: string) {
-  for (const key of [...envelopeCache.keys()]) {
-    if (key.includes(fragment)) envelopeCache.delete(key);
-  }
-}
-
-export function clearEnvelopeCache() {
-  envelopeCache.clear();
-}
-
-async function getEnvelope<T>(path: string): Promise<T> {
-  const url = `${BACKEND}${path}`;
-  const hit = envelopeCache.get(url);
-  if (hit && Date.now() - hit.at < ENVELOPE_TTL_MS) return hit.data as T;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`request failed: ${res.status}`);
-  const data = (await res.json()) as {
-    ok?: boolean;
-    rows?: T;
-    error?: string;
-  };
-  if (data && data.ok === false) throw new Error(data.error || "request failed");
-  const rows = (data.rows ?? []) as T;
-  envelopeCache.set(url, { at: Date.now(), data: rows });
-  return rows;
-}
-
-
-
-
-
 
 export interface FreshRow {
   table: string;
   rows: number;
   last_fetch: string | null;
   data_through?: string | null;
-}
-
-export function getFreshness(): Promise<FreshRow[]> {
-  return getEnvelope<FreshRow[]>(apiPath("/datasets/freshness"));
-}
-
-export async function getRevision(): Promise<unknown> {
-  const res = await fetch(`${BACKEND}/api/revision`);
-  if (!res.ok) throw new Error(`revision failed: ${res.status}`);
-  return res.json();
 }
 
 export async function getModels(): Promise<ModelsResponse> {
@@ -146,22 +21,57 @@ export interface SqlRerunRows {
   rows: Record<string, unknown>[];
   ms: number;
   capped: boolean;
+  bytes_capped?: boolean;
+  total_rows?: number;
+  offset?: number;
+  limit?: number;
+  returned_rows?: number;
 }
 
-export async function rerunSql(sql: string): Promise<SqlRerunRows> {
+export class SqlExecutionError extends Error {
+  constructor(message: string, readonly kind = "execution", readonly line?: number, readonly column?: number, readonly engineType?: string) { super(message); }
+}
+
+export async function rerunSql(sql: string, page?: { offset: number; limit: number }, signal?: AbortSignal): Promise<SqlRerunRows> {
   const res = await fetch(`${BACKEND}${apiPath("/sql/rerun")}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sql }),
+    body: JSON.stringify({ sql, ...(page ? { offset: page.offset, limit: page.limit } : {}) }),
+    signal,
   });
-  if (!res.ok) throw new Error(`re-run failed: ${res.status}`);
+  if (!res.ok) throw new SqlExecutionError(`Query failed with status ${res.status}.`);
   const data = (await res.json()) as {
     ok?: boolean;
     rows?: SqlRerunRows;
     error?: string;
+    error_kind?: string;
+    error_line?: number;
+    error_column?: number;
+    error_type?: string;
   };
-  if (data && data.ok === false) throw new Error(data.error || "re-run failed");
+  if (data && data.ok === false) throw new SqlExecutionError(data.error || "Query failed.", data.error_kind, data.error_line, data.error_column, data.error_type);
   return (data.rows ?? { columns: [], rows: [], ms: 0, capped: false }) as SqlRerunRows;
+}
+
+export interface WarehouseCatalogColumn {
+  name: string;
+  type?: string;
+  unit?: string;
+}
+
+export interface WarehouseCatalogTable {
+  name: string;
+  row_count?: number;
+  columns?: WarehouseCatalogColumn[];
+  coverage?: { season_min?: string | null; season_max?: string | null };
+}
+
+export async function getWarehouseCatalog(): Promise<WarehouseCatalogTable[]> {
+  const res = await fetch(`${BACKEND}${apiPath("/warehouse/tables")}`);
+  if (!res.ok) throw new Error(`warehouse catalog failed: ${res.status}`);
+  const data = await res.json() as { ok?: boolean; tables?: WarehouseCatalogTable[] };
+  if (!data.ok || !Array.isArray(data.tables)) throw new Error("warehouse catalog unavailable");
+  return data.tables;
 }
 
 interface StreamHandlers {
@@ -315,7 +225,7 @@ export async function postChatStream(
       } else if (cause === "ceiling") {
         handlers.onError("This run is taking longer than the live window, but it continues on the server - reload this thread in a few minutes to see the completed answer.");
       } else if ((e as Error)?.name !== "AbortError") {
-        handlers.onError("Connection to the backend dropped. Try again.");
+        handlers.onError("The live connection dropped before the run completed.");
       }
       return;
     }
@@ -344,35 +254,20 @@ export async function postChatStream(
   }
   if (!terminal) {
     handlers.onError(
-      "Connection to the backend ended before the run completed. Try again.",
+      "The live connection ended before the run completed.",
     );
     return;
   }
   handlers.onDone();
 }
 
-function datasetUrl(
-  name: string,
-  params: Record<string, string>,
-  fmt: string,
-): string {
-  const q = new URLSearchParams({ ...params, fmt });
-  return `${BACKEND}${apiPath(`/datasets/${name}?${q.toString()}`)}`;
-}
-
-export async function getDatasetJson(
-  name: string,
-  params: Record<string, string>,
-): Promise<{ ok: boolean; data?: unknown[]; meta?: Record<string, unknown>; error?: string }> {
-  const res = await fetch(datasetUrl(name, params, "json"));
-  return res.json();
-}
 
 export interface ThreadInfo {
   id: string;
   title: string;
   updated: string;
   turns: number;
+  preview?: string;
 }
 
 const THREADS_KEY = () => `dime_threads_${getClientId()}`;
@@ -417,6 +312,18 @@ function mergeThreads(server: ThreadInfo[]): ThreadInfo[] {
   return merged;
 }
 
+export function rememberCachedThread(thread: string, question: string): void {
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const row: ThreadInfo = {
+    id: thread,
+    title: existing?.title || question.slice(0, 90),
+    updated: new Date().toISOString(),
+    turns: (existing?.turns ?? 0) + 2,
+  };
+  saveThreads([row, ...cached.filter(item => item.id !== thread)]);
+}
+
 const RUN_DEDUPE_SKEW_MS = 10 * 60 * 1000;
 
 function createdMs(v: unknown): number | null {
@@ -427,20 +334,27 @@ function createdMs(v: unknown): number | null {
 function isSameTurn(a: RunInfo, b: RunInfo): boolean {
   if (a.id && b.id) return a.id === b.id;
 
-  if (a.id || b.id) return false;
-
-  if (a.question !== b.question || a.answer !== b.answer) return false;
   const ta = createdMs(a.created_at);
   const tb = createdMs(b.created_at);
-  if (ta === null || tb === null) return a.created_at === b.created_at;
-  return Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  const withinSkew = ta === null || tb === null ? a.created_at === b.created_at : Math.abs(ta - tb) <= RUN_DEDUPE_SKEW_MS;
+  if (a.id || b.id) {
+    if (a.question !== b.question || !withinSkew) return false;
+    return a.answer === b.answer || a.answer.startsWith(b.answer) || b.answer.startsWith(a.answer);
+  }
+
+  if (a.question !== b.question || a.answer !== b.answer) return false;
+  return withinSkew;
 }
 
 function mergeRuns(thread: string, serverOldestFirst: RunInfo[]): RunInfo[] {
   const merged: RunInfo[] = [];
   const push = (r: RunInfo) => {
-    if (merged.some((m) => isSameTurn(m, r))) return;
-    merged.push(r);
+    const dupe = merged.findIndex((m) => isSameTurn(m, r));
+    if (dupe === -1) {
+      merged.push(r);
+      return;
+    }
+    if (!merged[dupe].id && r.id) merged[dupe] = r;
   };
   for (const r of loadCachedRuns(thread)) push(r);
   for (const r of serverOldestFirst) push(r);
@@ -508,33 +422,36 @@ export interface RunInfo {
   tables: unknown[];
   suggestions: string[];
   created_at: string;
+  duration_ms?: number;
 }
 
-export async function getRuns(thread: string): Promise<RunInfo[]> {
+export interface ThreadRunStatus {
+  runs: RunInfo[];
+  serverReachable: boolean;
+}
+
+export async function getThreadRunStatus(thread: string): Promise<ThreadRunStatus> {
   try {
     const res = await fetch(
       `${BACKEND}${apiPath(`/threads/${thread}/runs?client=${encodeURIComponent(getClientId())}`)}`,
     );
-    if (!res.ok) return loadCachedRuns(thread);
+    if (!res.ok) return { runs: loadCachedRuns(thread), serverReachable: false };
     const server = ((await res.json()).runs || []) as RunInfo[];
     const runs = [...server].reverse();
-    return mergeRuns(thread, runs);
+    return { runs: mergeRuns(thread, runs), serverReachable: true };
   } catch {
-    return loadCachedRuns(thread);
+    return { runs: loadCachedRuns(thread), serverReachable: false };
   }
+}
+
+export async function getRuns(thread: string): Promise<RunInfo[]> {
+  return (await getThreadRunStatus(thread)).runs;
 }
 
 export interface PlayerHit {
   id: number;
   name: string;
 }
-
-interface DebateCardRows {
-  path: string;
-  players: string[];
-  url: string;
-}
-
 
 
 export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]> {
@@ -547,11 +464,6 @@ export async function resolvePlayers(q: string, limit = 4): Promise<PlayerHit[]>
   } catch {
     return [];
   }
-}
-
-export async function resolveFirstPlayerId(q: string): Promise<number | null> {
-  const hit = (await resolvePlayers(q, 1))[0];
-  return hit ? hit.id : null;
 }
 
 interface ResolvePlayerRow {
@@ -570,16 +482,20 @@ interface ResolveHits {
   teams: ResolveTeamRow[];
 }
 
-
-
-
-interface CitationInput {
-  title?: string;
-  source?: string;
-  fetchedAt?: string;
-  season?: string;
-  qualification?: string;
-  coverage?: string;
-  warnings?: string[];
+export interface TeamHit {
+  id: number;
+  name: string;
+  abbreviation: string;
 }
 
+export async function resolveEntities(q: string, limit = 4): Promise<{ players: PlayerHit[]; teams: TeamHit[] }> {
+  const res = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(q)}`)}`);
+  if (!res.ok) throw new Error(`entity search failed (${res.status})`);
+  const data = (await res.json()) as unknown;
+  if (typeof data !== "object" || data === null || !("rows" in data)) return { players: [], teams: [] };
+  const rows = (data as { rows?: Partial<ResolveHits> }).rows;
+  return {
+    players: (rows?.players || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name })),
+    teams: (rows?.teams || []).slice(0, limit).map((v) => ({ id: v.id, name: v.full_name, abbreviation: v.abbreviation || v.full_name })),
+  };
+}

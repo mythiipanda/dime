@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 from shared import stints
 
 
@@ -183,4 +178,3 @@ def test_team_possessions_are_not_game_counter_scale():
     game_counter = first["poss_end"] - first["poss_start"]
     assert game_counter == 13
     assert first["poss_home"] != game_counter
-

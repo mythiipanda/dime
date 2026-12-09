@@ -1,13 +1,10 @@
 import hashlib
 import json
-import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from shared import store
 from analyst import boards as service
 from analyst.board_metrics import METRICS
@@ -35,7 +32,6 @@ def warehouse(tmp_path, monkeypatch):
     con.close()
     monkeypatch.setattr(store, "connect", lambda **kwargs: duckdb.connect(str(path), read_only=kwargs.get("read_only", False)))
     return path
-
 
 
 def fill(ids=None, metrics=None, **extra):

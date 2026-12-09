@@ -155,8 +155,8 @@ def get_splits(player_id: str | int, season: str | None = None) -> dict[str, Any
     player_id = pkg.coerce_player_id(player_id)
     rows_data, warehouse_meta = pkg._warehouse_or_live(
         "silver_player_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{player_id}"],
+        pkg.player_gamelog_where(),
+        [season, player_id],
         lambda: pkg.nba_stats.player_gamelog(player_id, season),
         season,
         entity=f"player:{player_id}",
@@ -206,6 +206,31 @@ def get_splits(player_id: str | int, season: str | None = None) -> dict[str, Any
     }
 
 
+def _rapm_fallback(name: str, season: str) -> list[dict[str, Any]]:
+    con = _pkg().store.connect(read_only=True)
+    try:
+        rows: list[dict[str, Any]] = []
+        for table in ("silver_rapm_prior", "silver_rapm"):
+            try:
+                q = (
+                    f"SELECT name, _season, rapm, possessions FROM {table} WHERE "
+                    f"{_player_name_key_sql('name')} = {_player_name_key_sql('?')}"
+                    + (" AND _season = ?" if season else "")
+                    + " ORDER BY _season ASC LIMIT 25"
+                )
+                for r in con.execute(q, [name] + ([season] if season else [])).fetchall():
+                    rows.append({"SEASON": str(r[1]), "NAME": str(r[0]), "RAPM": r[2],
+                                 "POSSESSIONS": r[3], "METRIC": "RAPM"})
+            except Exception:
+                continue
+        rows.sort(key=lambda row: str(row.get("SEASON") or ""))
+        return rows
+    except Exception:
+        return []
+    finally:
+        con.close()
+
+
 @tool(description="Season-by-season RAPTOR and WAR for one player name. Warehouse only.")
 def get_raptor_history(player: str, season: str = "") -> dict[str, Any]:
     pkg = _pkg()
@@ -245,9 +270,26 @@ def get_raptor_history(player: str, season: str = "") -> dict[str, Any]:
     finally:
         con.close()
     if frame.height == 0:
+        rapm_rows = _rapm_fallback(name, season)
+        if rapm_rows:
+            return {
+                "tool": "get_raptor_history",
+                "ok": True,
+                "rows": rapm_rows,
+                "meta": {
+                    "source": "silver_rapm/silver_rapm_prior",
+                    "metric": "RAPM",
+                    "substitution": ("RAPTOR was discontinued after 2021-22; these rows are RAPM, "
+                                     "a different impact metric on a different scale. Never cite them "
+                                     "as RAPTOR, RAPTOR component, or WAR values."),
+                    "seasons": len(rapm_rows),
+                },
+            }
         where = f" in {season}" if season else ""
         pointer = (f" - silver_raptor_player covers {covered[0]} through {covered[-1]}; "
-                   f"for seasons outside that range use sql_exec over silver_hist_player_seasons"
+                   f"for post-2021-22 impact data query silver_rapm (current season) and "
+                   f"silver_rapm_prior (2021-22 onward) instead - RAPTOR itself does not "
+                   f"exist for those seasons anywhere in the warehouse"
                    if covered else "")
         return {"tool": "get_raptor_history", "ok": False,
                 "error": f"no RAPTOR history for '{name}'{where}{pointer}"}

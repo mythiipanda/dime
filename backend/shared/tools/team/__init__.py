@@ -33,7 +33,6 @@ from ._helpers import (
     game_links,
 )
 from .hub import (
-    get_boxscore,
     get_games_on_date,
     get_preview,
     get_recap,
@@ -50,11 +49,12 @@ from .lineups_rotations import (
     _closing_candidates,
     _competitive_lineup_nets,
     _fetch_rotation_clutch,
-    _fetch_rotation_onoff,
     _fetch_rotation_players,
     _fetch_rotation_units,
     _hist_lineup_rows,
     _lineup_key,
+    _lineup_ratings_missing,
+    _merge_official_lineup_ratings,
     _lineup_key_fuzzy,
     _slim_unit_row,
     _thin_rotation_flags,

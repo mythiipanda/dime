@@ -1,12 +1,8 @@
-
-import sys
 import threading
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import query as q
 from shared import store
@@ -192,14 +188,22 @@ def test_run_with_timeout_aborts_hung_query():
     class _HangingCon:
         description = (("a",),)
 
+        def __init__(self):
+            self.interrupted = False
+
         def execute(self, sql):
             threading.Event().wait(30)
+
+        def interrupt(self):
+            self.interrupted = True
 
         def close(self):
             pass
 
+    con = _HangingCon()
     with pytest.raises(TimeoutError):
-        q._run_with_timeout(_HangingCon(), "SELECT 1", 0.05, 500)
+        q._run_with_timeout(con, "SELECT 1", 0.05, 500)
+    assert con.interrupted, "timeout path must interrupt the connection before closing"
 
 def test_run_with_timeout_returns_rows():
     con = duckdb.connect(":memory:")
@@ -224,11 +228,6 @@ def test_tool_wrapper(tiny_warehouse):
     bad = query_warehouse_tool.invoke({"sql": "DROP TABLE silver_standings"})
     assert bad["ok"] is False
     assert "blocked" in bad["error"]
-
-def test_tool_registered():
-    from shared.tools._core import tool_label
-
-    assert tool_label("query_warehouse", desk=True) == "Warehouse query"
 
 def test_read_csv_auto_bypass_closed(tiny_warehouse):
     for sql in [

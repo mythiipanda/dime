@@ -1,0 +1,318 @@
+import type { ReactNode } from "react";
+import { DataState } from "@/components/ds/DataState";
+import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
+import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
+
+function pct(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function rawPct(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return `${value.toFixed(1)}%`;
+}
+
+function num(value: number | null | undefined, digits = 1): string {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return value.toFixed(digits);
+}
+
+function signed(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" && value.trim() ? value : "-";
+}
+
+function h2hZoneLabel(zone: string): string {
+  const labels: Record<string, string> = {
+    rim: "Rim",
+    short_mid: "Short mid-range",
+    long_mid: "Long mid-range",
+    midrange: "Mid-range",
+    corner_3: "Corner 3",
+    atb_3: "Above the break 3",
+  };
+  return labels[zone] ?? zone.replaceAll("_", " ");
+}
+
+function sourceLabel(source: TeamMatchupSource): string {
+  const parts = (source.scout?.provenance?.sources ?? []).slice(0, 4).flatMap(row => {
+    const label = [row.section, row.table].filter(Boolean).join(" · ");
+    return label ? [label] : [];
+  });
+  if (parts.length) return parts.join(" / ");
+  return source.scout?.provenance?.origin ?? "Warehouse provenance unavailable";
+}
+
+function SectionShell({ title, children, unavailable, detail }: { title: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
+  return (
+    <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
+      <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
+      {unavailable ? <DataState tone="absent" label={`${title} is unavailable for this matchup.`} detail={detail ?? "The warehouse did not return usable rows. No substitute values are shown."} /> : <div className="mt-3">{children}</div>}
+    </section>
+  );
+}
+
+const FACTORS = [
+  ["efg_pct", "Effective field goal %"],
+  ["tov_pct", "Turnover %"],
+  ["oreb_pct", "Offensive rebound %"],
+  ["ftr", "Free-throw rate"],
+] as const;
+
+function factorValue(factors: FactorSnapshot | null, side: "offense" | "defense", key: string): string {
+  const value = factors?.[side]?.[key];
+  if (key === "ftr") return num(value, 3);
+  return pct(value);
+}
+
+function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
+  const a = factorSnapshot(data.teamA);
+  const b = factorSnapshot(data.teamB);
+  const unavailable = !a && !b;
+  return (
+    <SectionShell title="Four factors" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+      {!unavailable && (
+        <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
+          <table className="w-full max-w-2xl min-w-[620px] border-collapse text-meta">
+            <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
+            <thead>
+              <tr className="border-b border-line text-left text-ink-3">
+                <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Factor</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} offense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} offense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} defense</th>
+                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} defense</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FACTORS.map(([key, label]) => (
+                <tr key={key} className="odd:bg-inset">
+                  <th scope="row" className="py-2 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
+                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "defense", key)}</td>
+                  <td className="py-2 pl-4 pr-2 text-right tabular-nums text-ink">{factorValue(b, "defense", key)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </SectionShell>
+  );
+}
+
+function PlayerStat({ value, unit }: { value: string; unit: string }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-medium text-ink">{value}</span>
+      <span className="ml-0.5 text-ink-3">{unit}</span>
+    </span>
+  );
+}
+
+function KeyPlayer({ player }: { player: RotationPlayer }) {
+  const mpg = playerNumber(player, ["MPG", "mpg", "minutes_per_game"]);
+  const ppg = playerNumber(player, ["PPG", "ppg", "points_per_game"]);
+  const gp = playerNumber(player, ["GP", "gp"]);
+  const diff = playerNumber(player, ["DIFF", "diff", "on_off_diff"]);
+  return (
+    <li className="flex items-baseline justify-between gap-4 border-b border-line py-2 last:border-b-0">
+      <span className="min-w-0 truncate text-meta font-medium text-ink">{playerName(player)}</span>
+      <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 text-meta tabular-nums">
+        <PlayerStat value={num(ppg)} unit="pts" />
+        <PlayerStat value={num(mpg)} unit="mpg" />
+        <PlayerStat value={gp == null ? "-" : num(gp, 0)} unit="gp" />
+        <PlayerStat value={signed(diff)} unit="diff" />
+      </span>
+    </li>
+  );
+}
+
+function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
+  const players = rotationPlayers(source).slice(0, 5);
+  const form = recentForm(source);
+  const injuries = injuryRows(source).slice(0, 3);
+  return (
+    <article className="min-w-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
+        {form?.last10_record ? <span className="text-meta text-ink-3">last 10 {form.last10_record}</span> : null}
+      </div>
+      {players.length ? (
+        <ul className="mt-3">
+          {players.map((player, index) => <KeyPlayer key={`${playerName(player)}-${index}`} player={player} />)}
+        </ul>
+      ) : (
+        <DataState tone="absent" label={`No rotation rows are available for ${source.team}.`} detail={source.scoutError ?? "The rotation section did not return usable player rows."} />
+      )}
+      <div className="mt-3 border-t border-line pt-3">
+        <h4 className="text-meta font-medium text-ink-2">Availability</h4>
+        {injuries.length ? (
+          <ul className="mt-1.5 space-y-1 text-meta leading-[1.45] text-ink-3">
+            {injuries.map((row, index) => <li key={index}>{text(row.player ?? row.PLAYER ?? row.name)} · {text(row.status ?? row.STATUS ?? row.note ?? row.injury)}</li>)}
+          </ul>
+        ) : (
+          <p className="mt-1.5 text-meta text-ink-3">No injury rows returned for this team.</p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function KeyPlayers({ data }: { data: MatchupDossierData }) {
+  return (
+    <SectionShell title="Key-player scouting">
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+        <TeamScoutingCard source={data.teamA} />
+        <TeamScoutingCard source={data.teamB} />
+      </div>
+    </SectionShell>
+  );
+}
+
+function RotationPanel({ source }: { source: TeamMatchupSource }) {
+  const summary = rotationSummary(source);
+  const lineups = lineupRows(source).slice(0, 3);
+  return (
+    <article className="min-w-0">
+      <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
+      {summary ? (
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-meta">
+          <div>
+            <dt className="text-ink-3">Starter minutes</dt>
+            <dd className="mt-0.5 tabular-nums text-ink">{pct(summary.starter_bench_split?.starter_min_share)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Starter diff</dt>
+            <dd className="mt-0.5 tabular-nums text-ink">{signed(summary.starter_bench_split?.starter_avg_diff)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Bench diff</dt>
+            <dd className="mt-0.5 tabular-nums text-ink">{signed(summary.starter_bench_split?.bench_avg_diff)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <DataState tone="absent" label={`Rotation shape is unavailable for ${source.team}.`} detail={source.scoutError ?? "No starter/bench split was returned."} />
+      )}
+      {summary?.thin_flags?.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Thin rotation: {summary.thin_flags.join(" · ")}</p> : null}
+      <div className="mt-3 border-t border-line pt-3">
+        <h4 className="text-meta font-medium text-ink-2">Most-used lineups</h4>
+        {lineups.length ? (
+          <ul className="mt-2 space-y-2">
+            {lineups.map((lineup, index) => (
+              <li key={`${lineup.group ?? "lineup"}-${index}`} className="text-meta leading-[1.45]">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate text-ink-2">{lineup.group ?? "Unnamed lineup"}</span>
+                  <span className="shrink-0 tabular-nums text-ink-3">{num(lineup.min, 0)} min</span>
+                </div>
+                <div className="mt-0.5 flex justify-between gap-3 tabular-nums text-ink-3">
+                  <span>{lineup.sample ?? ""}</span>
+                  <span>{signed(lineup.plus_minus)} plus/minus</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-meta text-ink-3">No lineup rows met the warehouse sample floor.</p>
+        )}
+        {lineups.some(lineup => !lineup.sample) ? <p className="mt-2 text-meta text-ink-3">The warehouse does not declare sample sufficiency for these lineups.</p> : null}
+      </div>
+    </article>
+  );
+}
+
+function RotationMatchups({ data }: { data: MatchupDossierData }) {
+  return (
+    <SectionShell title="Lineup and rotation matchup">
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+        <RotationPanel source={data.teamA} />
+        <RotationPanel source={data.teamB} />
+      </div>
+    </SectionShell>
+  );
+}
+
+function ShotZones({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
+  const rows = zoneMatchups(shotProfile(data.teamA), shotProfile(data.teamB)).slice(0, 8);
+  const aH2h = h2hZoneRows(data.teamA).slice(0, 5);
+  const bH2h = h2hZoneRows(data.teamB).slice(0, 5);
+  const unavailable = rows.length === 0;
+  return (
+    <SectionShell title="Shot-zone mismatches" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+      {!unavailable && (
+        <div className="space-y-6">
+          <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
+            <table className="w-full max-w-2xl min-w-[560px] border-collapse text-meta">
+              <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-ink-3">
+                  <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Zone</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} share</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} FG%</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} share</th>
+                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} FG%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.zone} className="odd:bg-inset">
+                    <th scope="row" className="py-2.5 pl-2 pr-3 text-left font-medium capitalize text-ink-2">{row.zone.replaceAll("-", " ")}</th>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.b?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-2 text-right tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+            {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
+              <article key={source.team}>
+                <h3 className="text-meta font-bold text-ink-2">{source.team} direct head-to-head zones</h3>
+                {zoneRows.length ? (
+                  <ul className="mt-2 space-y-1.5 text-meta tabular-nums">
+                    {zoneRows.map(row => (
+                      <li key={row.zone} className="flex items-baseline justify-between gap-3">
+                        <span className="text-ink-2">{h2hZoneLabel(row.zone)}</span>
+                        <span className="text-ink-3">{row.att} att · {rawPct(row.pct)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-meta leading-[1.45] text-ink-3">{source.shotError ?? source.shots?.note ?? "No shot rows matched this direct team matchup."}</p>
+                )}
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </SectionShell>
+  );
+}
+
+export function MatchupDossierSections({ payload, data }: { payload: MatchupDossierPayload; data: MatchupDossierData }) {
+  return (
+    <div className="space-y-5">
+      <FourFactors data={data} payload={payload} />
+      <RotationMatchups data={data} />
+      <ShotZones data={data} payload={payload} />
+      <KeyPlayers data={data} />
+      <section className="border-t border-line pt-5">
+        <h2 className="text-body font-semibold tracking-tight text-ink">Provenance</h2>
+        <div className="mt-2 grid gap-3 text-meta leading-[1.5] text-ink-3 lg:grid-cols-2">
+          {[data.teamA, data.teamB].map(source => (
+            <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceLabel(source)}</p>
+          ))}
+        </div>
+        <p className="mt-2 text-meta leading-[1.5] text-ink-3">Dashes mean a warehouse source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
+      </section>
+    </div>
+  );
+}

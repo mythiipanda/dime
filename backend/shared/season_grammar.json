@@ -1,0 +1,289 @@
+{
+  "boundary": {
+    "rolloverMonth": 7,
+    "seasonStartMonth": 10,
+    "seasonStartDay": 20,
+    "minEndYear": 1900,
+    "maxEndYear": 2200,
+    "sqlMinEndYear": 1947,
+    "sqlMaxEndYear": 2100
+  },
+  "userInputs": [
+    {
+      "input": "2024-25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024/25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024–25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024—25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024_25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024.25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024 25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2024 - 25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "season 2024-25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "the 2024/25 season",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "nba 2024-25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "25-26",
+      "status": "label",
+      "expected": "2025-26"
+    },
+    {
+      "input": "2024-2025",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "202425",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "20242025",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "Season 2024-25",
+      "status": "label",
+      "expected": "2024-25"
+    },
+    {
+      "input": "2025",
+      "status": "bare_year",
+      "expected": "2025"
+    },
+    {
+      "input": "2021-23",
+      "status": "range",
+      "expected": null
+    },
+    {
+      "input": "2024-26",
+      "status": "range",
+      "expected": null
+    },
+    {
+      "input": "2024-1825",
+      "status": "invalid",
+      "expected": null
+    },
+    {
+      "input": "abc",
+      "status": "invalid",
+      "expected": null
+    },
+    {
+      "input": "20245",
+      "status": "invalid",
+      "expected": null
+    },
+    {
+      "input": "next year",
+      "status": "invalid",
+      "expected": null
+    },
+    {
+      "input": "",
+      "status": "invalid",
+      "expected": null
+    }
+  ],
+  "strictLabels": [
+    {
+      "input": "2024-25",
+      "expected": "2024-25"
+    },
+    {
+      "input": "1999-00",
+      "expected": "1999-00"
+    },
+    {
+      "input": "2099-00",
+      "expected": "2099-00"
+    },
+    {
+      "input": "2024-26",
+      "expected": null
+    },
+    {
+      "input": "2024/25",
+      "expected": null
+    },
+    {
+      "input": "24-25",
+      "expected": null
+    },
+    {
+      "input": " 2024-25",
+      "expected": null
+    }
+  ],
+  "endYears": [
+    {
+      "input": 2025,
+      "expected": "2024-25"
+    },
+    {
+      "input": "2025",
+      "expected": "2024-25"
+    },
+    {
+      "input": 1900,
+      "expected": "1899-00"
+    },
+    {
+      "input": 2200,
+      "expected": "2199-00"
+    },
+    {
+      "input": 1899,
+      "expected": null
+    },
+    {
+      "input": 2201,
+      "expected": null
+    },
+    {
+      "input": "25",
+      "expected": null
+    }
+  ],
+  "nbaSeasonIds": [
+    {
+      "input": "22025",
+      "expected": "2025-26"
+    },
+    {
+      "input": 22025,
+      "expected": "2025-26"
+    },
+    {
+      "input": "21999",
+      "expected": "1999-00"
+    },
+    {
+      "input": "12025",
+      "expected": null
+    },
+    {
+      "input": "2025",
+      "expected": null
+    },
+    {
+      "input": "22199",
+      "expected": "2199-00"
+    },
+    {
+      "input": "22200",
+      "expected": null
+    }
+  ],
+  "dates": [
+    {
+      "date": "2026-07-01",
+      "current": "2026-27",
+      "completed": "2025-26",
+      "classYear": "2027"
+    },
+    {
+      "date": "2026-06-30",
+      "current": "2025-26",
+      "completed": "2024-25",
+      "classYear": "2026"
+    },
+    {
+      "date": "2026-12-31",
+      "current": "2026-27",
+      "completed": "2025-26",
+      "classYear": "2027"
+    },
+    {
+      "date": "2027-01-01",
+      "current": "2026-27",
+      "completed": "2025-26",
+      "classYear": "2027"
+    },
+    {
+      "date": "2099-07-01",
+      "current": "2099-00",
+      "completed": "2098-99",
+      "classYear": "2100"
+    }
+  ],
+  "sql": [
+    {
+      "text": "select * from silver_x where _season = '2024-25'",
+      "expected": [
+        "2024-25"
+      ]
+    },
+    {
+      "text": "select * from silver_x where season = 2025",
+      "expected": [
+        "2024-25"
+      ]
+    },
+    {
+      "text": "select * from silver_x where _season = '2024-26' and season = 2025",
+      "expected": [
+        "2024-25"
+      ]
+    },
+    {
+      "text": "select * from silver_x where season = 1946",
+      "expected": []
+    },
+    {
+      "text": "select * from silver_x where season = 2101",
+      "expected": []
+    },
+    {
+      "text": "select * from silver_x where _season = '2099-00'",
+      "expected": [
+        "2099-00"
+      ]
+    }
+  ]
+}

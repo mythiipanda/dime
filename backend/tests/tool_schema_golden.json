@@ -20,7 +20,7 @@
     },
     "warehouse_schema": {
       "name": "warehouse_schema",
-      "description": "Index declared warehouse tables by name, column count and season span. Pass tables=[...] to read column names, units and season encodings for specific declared tables; the default is an index, not a catalog. Declared table allowlist: silver_advanced, silver_bbref_awards, silver_bbref_gamelogs_2024_25, silver_boxscores, silver_boxscores_ext, silver_cap_history, silver_cap_players, silver_cap_room, silver_clutch, silver_combine, silver_contracts, silver_draft_boards, silver_draft_value_curve, silver_four_factors, silver_four_factors_team, silver_free_agents, silver_future_picks, silver_games_missed, silver_hist_draft, silver_hist_gamelogs, silver_hist_hustle, silver_hist_lineups, silver_hist_pbp, silver_hist_player_seasons, silver_hist_possessions, silver_hist_salaries, silver_hist_shots, silver_hist_standings, silver_hist_team_seasons, silver_hustle_player, silver_hustle_team, silver_impact, silver_injuries, silver_injury_entries, silver_leaders_ast, silver_leaders_blk, silver_leaders_dreb, silver_leaders_fg_pct, silver_leaders_ft_pct, silver_leaders_fta, silver_leaders_pts, silver_leaders_reb, silver_leaders_stl, silver_lineups, silver_news, silver_on_off, silver_on_off_derived, silver_player_gamelogs, silver_player_season, silver_playoff_gamelogs, silver_playoff_inactive, silver_playoffs, silver_preseason_projections, silver_prospect_stats, silver_rapm, silver_rapm_prior, silver_raptor_player, silver_raptor_team, silver_rosters, silver_salaries, silver_schedule, silver_scoreboard, silver_shots, silver_standings, silver_stints, silver_team_games, silver_team_ratings, silver_tracking_pt_defend, silver_tracking_pt_shot, silver_tracking_pt_stats, silver_transactions, silver_wowy, silver_wowy_derived, silver_zone_splits. This allowlist names declared tables, not proof of actual table content, complete warehouse inventory or data freshness. catalog_scope covers the returned declared tables and columns only, not the full warehouse inventory; a name absent here is not evidence it is absent everywhere.",
+      "description": "Index declared warehouse tables by name, column count and season span. Pass tables=[...] to read column names, units and season encodings for specific declared tables; the default is an index, not a catalog. Declared table allowlist: silver_advanced, silver_bbref_awards, silver_bbref_gamelogs_2024_25, silver_boxscores, silver_boxscores_ext, silver_cap_history, silver_cap_players, silver_cap_room, silver_clutch, silver_coaches_history, silver_combine, silver_contract_overrides, silver_contracts, silver_draft_boards, silver_draft_value_curve, silver_four_factors, silver_four_factors_team, silver_free_agents, silver_future_picks, silver_games_missed, silver_hist_draft, silver_hist_gamelogs, silver_hist_hustle, silver_hist_lineups, silver_hist_pbp, silver_hist_player_seasons, silver_hist_possessions, silver_hist_salaries, silver_hist_shots, silver_hist_standings, silver_hist_team_seasons, silver_hustle_player, silver_hustle_team, silver_impact, silver_injuries, silver_injury_entries, silver_leaders_ast, silver_leaders_blk, silver_leaders_dreb, silver_leaders_fg_pct, silver_leaders_ft_pct, silver_leaders_fta, silver_leaders_pts, silver_leaders_reb, silver_leaders_stl, silver_lineups, silver_news, silver_officials, silver_on_off, silver_on_off_derived, silver_player_dimension, silver_player_gamelogs, silver_player_season, silver_playoff_gamelogs, silver_playoff_inactive, silver_playoffs, silver_playtypes, silver_preseason_projections, silver_prospect_stats, silver_rapm, silver_rapm_prior, silver_raptor_player, silver_raptor_team, silver_rookie_extensions, silver_rosters, silver_salaries, silver_schedule, silver_scoreboard, silver_shots, silver_standings, silver_stints, silver_team_games, silver_team_ratings, silver_tracking_pt_defend, silver_tracking_pt_shot, silver_tracking_pt_stats, silver_transactions, silver_wowy, silver_wowy_derived, silver_zone_splits. This allowlist names declared tables, not proof of actual table content, complete warehouse inventory or data freshness. catalog_scope covers the returned declared tables and columns only, not the full warehouse inventory; a name absent here is not evidence it is absent everywhere.",
       "args_schema": {
         "description": "Read declared warehouse columns, source units and season encodings.",
         "properties": {
@@ -179,7 +179,7 @@
     },
     "get_wpa_leaders": {
       "name": "get_wpa_leaders",
-      "description": "WPA-by-play leaderboard for one season. Season is an end-year clamped to 2021..2025.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.",
+      "description": "WPA-by-play leaderboard for one season. Season is an end-year clamped to 2022..2026.\n\nDeltas come from the fitted win-probability model before and after\neach play, credited to the acting player. Documented estimates.",
       "args_schema": {
         "description": "WPA-by-play leaderboard for one season.",
         "properties": {
@@ -411,7 +411,7 @@
     },
     "get_lineup_on_off": {
       "name": "get_lineup_on_off",
-      "description": "On/off-court splits for an arbitrary 2-5 player combination on one team, computed from possession-level data. Names or ids, comma-separated. For single-player splits use get_on_off; for a named two-player pair use get_wowy; for whole-lineup ratings use get_lineup_stats. With exactly two players the response also carries a four_way split: both on, A only, B only, and both off, each with possessions and per-100 OFF/DEF/NET ratings - use those cells directly for is-it-the-pair-or-just-one-player asks instead of hand-deriving them.\n\nReturns possessions, points for/against, and per-100 OFF/DEF/NET ratings\nfor the unit together versus all other possessions by that team, plus\nthe on-minus-off delta. Possessions flagged as garbage time are excluded.\nUnits under min_possessions (default 100) are flagged as tiny-sample, not\ndropped; blowout-heavy splits are flagged at the same share rule as\nget_lineup_stats.",
+      "description": "On/off-court splits for an arbitrary 2-5 player combination on one team, computed from possession-level data. Names or ids, comma-separated. For single-player splits use get_on_off; for a named two-player pair use get_wowy; for whole-lineup ratings use get_lineup_stats. With exactly two players the response also carries a four_way split: both on, A only, B only, and both off, each with possessions and per-100 OFF/DEF/NET ratings - use those cells directly for is-it-the-pair-or-single-player asks instead of hand-deriving them.\n\nReturns possessions, points for/against, and per-100 OFF/DEF/NET ratings\nfor the unit together versus all other possessions by that team, plus\nthe on-minus-off delta. Possessions flagged as garbage time are excluded.\nUnits under min_possessions (default 100) are flagged as tiny-sample, not\ndropped; blowout-heavy splits are flagged at the same share rule as\nget_lineup_stats.",
       "args_schema": {
         "properties": {
           "team": {
@@ -782,7 +782,7 @@
     },
     "get_clutch_stats": {
       "name": "get_clutch_stats",
-      "description": "Clutch stats (last 5 min, margin 5 or less), player or team scope. For league-wide clutch leaderboards or qualifying counts, run one sql_exec GROUP BY over silver_clutch with GROUP_SET='Players' (the table multiplexes group sets) — never loop this tool per player. Warehouse-backed with live fallback.",
+      "description": "Clutch stats (last 5 min, margin 5 or less). scope=\"league\" returns the league-wide clutch leaderboard with canonical true shooting (PTS / (2 * (FGA + 0.44 * FTA))), min_fga qualification cutoff, ties broken by FGA, and pool_size — use it for any \"most efficient clutch scorer\" or qualifying-count ask instead of hand-computing in sql_exec. Player or team scope for single entities; never loop per player. Warehouse-backed with live fallback.",
       "args_schema": {
         "description": "NBA clutch statistics (last 5 min, margin <= 5) for player or team scope.",
         "properties": {
@@ -1591,7 +1591,7 @@
     },
     "get_draft_board": {
       "name": "get_draft_board",
-      "description": "College production stats plus combine measurements for a draft class, sorted by an ad-hoc blend (2*PTS + 50*TS + USG), top 30 rows only. This is NOT the published big-board/mock-draft ranking and rows carry no board rank; for big-board order, mock placement, or any blend/join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither. Warehouse-backed with live fallback.",
+      "description": "College production stats plus combine measurements for a draft class, sorted by big-board rank when the player is ranked in silver_draft_boards — rows carry BOARD_ORDER from the published big board — with unranked players following by ad-hoc blend (2*PTS + 50*TS + USG), top 30 rows only. For mock placement, the full ranked class beyond the 30-row cap, or any custom join of board rank with production, query silver_draft_boards (ORDER, PLAYER_NAME, BOARD) joined to silver_prospect_stats via sql_exec instead. Pick-value math, career-WAR-by-slot and draft value-curve asks belong to silver_draft_value_curve (SLOT, MEDIAN_CAREER_WAR, VALUE_INDEX) via sql_exec, and swap-rights or pick-ownership asks to get_draft_capital — this board carries neither. Warehouse-backed with live fallback.",
       "args_schema": {
         "description": "Blended draft board rankings combining college production and combine testing.",
         "properties": {
@@ -1792,9 +1792,9 @@
     },
     "get_trade_legality": {
       "name": "get_trade_legality",
-      "description": "Trade legality verdict across 2+ teams. \"legs\" is a JSON array:\n[{\"from\":\"BOS\",\"to\":\"DEN\",\"players\":\"Jayson Tatum, Sam Hauser\",\"picks\":[{\"year\":2028,\"round\":1,\"protection\":\"top-4\"},{\"year\":2030,\"round\":1,\"swap\":true}]}].\nOptional \"sign_and_trade\" = {\"player\":\"...\",\"new_salary\":15000000,\"years\":3} (positive salary, 3-4 season term, salary-only BYC screen; first-season full guarantee required by 2023 CBA Art. VII sec. 8(e)(1) is not validated; prior-team and preseason eligibility not modeled; years is treated as total declared seasons; non-option seasons cannot be distinguished, so option-year treatment is unsupported; base-year compensation is a salary-only screen: it represents the strict 120%-of-prior-salary raise test and the greater-of prior salary or 50% of new salary matching branch on a payroll proxy; Salary plus Unlikely Bonuses, the 120% minimum-salary branch, RFA qualifying-offer amounts, exact non-qualifying signing capacity, and exact free-agent team-salary state are not modeled), \"cash\" = [{\"from\",\"to\",\"amount\"}] with positive integer amounts between trade parties, \"tpe\" = [{\"team\",\"amount\",\"kind\":\"ordinary|sign_and_trade\",\"origin_season\":\"YYYY-YY\",\"origin_date\":\"YYYY-MM-DD\",\"expiry_date\":\"YYYY-MM-DD\"}]; rows are declared uses, not inventory. Present keys must be non-null; omit unused optional keys. Amount and origin_year must be JSON integers. Optional \"evaluation_date\" is YYYY-MM-DD and defaults to the league date in America/New_York. Amount-only legacy rows assume an ordinary current-season origin. origin_date must agree with origin_year/origin_season when both are supplied and derives a one-year expiry when expiry_date is omitted. Exact expiry deadlines remain usable through their date and expire only afterward; weekend and federal-holiday deadlines roll to the following business day. Season-only rows keep conservative approximate legacy season bins. TPE capacity is amount plus the CBA $250k cushion, reduced to $0 over the first apron; entries older than the prior season are treated as expired. Outgoing first-round picks are duplicate-checked and validated at year grain against silver_future_picks when seeded; protections parse into deterministic conveyance rules but draft-slot outcomes are unknown at trade time, so protection/swap reconciliation and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain because the leg input does not identify the original team of a same-year first. Checks 2023 CBA salary matching tiers, apron aggregation bans, post-trade hard caps, typed TPE restrictions, cash bans, the frozen second-apron pick, and Stepien consecutive-first rules. REACH FOR THIS for any trade-legality ask beyond a trivial two-team player swap: sign-and-trade, multi-team, picks/Stepien, apron aggregation, TPE or cash involved. For a simple two-team salary match get_trade_check is enough. Payroll/apron values use the warehouse salary ledger as a proxy for exact Apron Team Salary; bonus, dead-money, roster-status, exception-inventory, free-agent/tender, and offseason adjustments are not computable, so apron and hard-cap conclusions are screening estimates near either apron. Legality rows expose matching_structure, matching_mechanisms, expanded_required, and a matching_note inferred as the least restrictive available simultaneous structure; they do not model actual trade-call exception elections or prior hard-cap history. TPE kind is optional: ordinary accepts the standard alias, and sign_and_trade accepts sign_and_trade_generated, snt and snt_generated. TPEs cannot combine with player salary or each other for one acquisition. At season grain, current and prior season origins are active, older entries expire, and future entries are unavailable.",
+      "description": "Trade legality verdict across 2+ teams. \"legs\" is a JSON array:\n[{\"from\":\"BOS\",\"to\":\"DEN\",\"players\":\"Jayson Tatum, Sam Hauser\",\"picks\":[{\"year\":2028,\"round\":1,\"protection\":\"top-4\"},{\"year\":2030,\"round\":1,\"swap\":true}]}].\nOptional JSON inputs: \"sign_and_trade\"={\"player\":\"...\",\"new_salary\":15000000,\"years\":3} (positive salary, 3-4 seasons); \"cash\"=[{\"from\":\"BOS\",\"to\":\"DEN\",\"amount\":1000000}] for positive integer cash between parties; \"tpe\"=[{\"team\",\"amount\",\"kind\":\"ordinary|sign_and_trade\",\"origin_season\":\"YYYY-YY\",\"origin_date\":\"YYYY-MM-DD\",\"expiry_date\":\"YYYY-MM-DD\"}] as declared uses, not inventory; \"player_trade_terms\"=[{\"player\":\"exact leg player\",\"trade_kicker_amount\":3000000,\"signed_as_free_agent\":true,\"signed_date\":\"YYYY-MM-DD\",\"signed_with_prior_team\":false,\"raise_over_20_percent\":true,\"acquired_via_exception\":true,\"acquired_date\":\"YYYY-MM-DD\"}]; \"cash_ledger\"=[{\"team\":\"BOS\",\"sent\":0,\"received\":0}] for prior same-league-year cash. Omit unused keys; present keys and nested object keys must be non-null and correctly spelled. Amounts and origin_year are strict JSON integers. \"evaluation_date\" is YYYY-MM-DD and defaults to the league date in America/New_York. \"trade_deadline_date\" declares the season trade deadline (YYYY-MM-DD); when evaluation lands on it, the two-month aggregation restriction is waived per the sec. 6(j)(4) deadline proviso.\nDeclared kickers count in receiving-team incoming salary, not sending-team outgoing salary. Signing and aggregation timing use only declared dates: Art. VII sec. 8(d)(ii) and sec. 6(j)(4)(i); the stricter Jan. 15 prior-team/raise variant applies when declared and the trade-deadline proviso applies when trade_deadline_date is declared. Cash caps apply seasonally to each direction at 5.15% of the Salary Cap, rounded to $1,000; omitted prior ledger rows are treated as zero.\nTPE rows accept exact dates or conservative legacy season bins. Exact deadlines remain valid through their date; weekend and federal-holiday deadlines roll forward. Active capacity is amount plus $250k, reduced to $0 over the first apron; TPEs cannot combine with salary or each other for one acquisition. Picks are duplicate-checked and validated at year grain when silver_future_picks is seeded; protection/swap reconciliation and pooled/conditional picks are not modeled.\nChecks salary matching, apron aggregation and hard caps, TPE restrictions, cash bans, sign-and-trade terms/BYC, frozen second-apron picks, and Stepien rules. Reach for this beyond a simple two-team player swap; get_trade_check is enough there. Payroll and apron values are salary-ledger proxies, so apron conclusions are screening estimates near either apron. Matching rows infer the least-restrictive simultaneous structure; actual trade-call exception elections, prior hard-cap history, no-trade clauses, poison-pill contracts, minimum-salary exceptions, and exact free-agent team-salary state are not modeled.",
       "args_schema": {
-        "description": "Full CBA trade legality verdict for a proposed multi-team deal: salary matching tiers, apron aggregation bans, post-trade hard caps, typed TPE use restrictions, cash bans, sign-and-trade term validation, year-grain pick ownership, and Stepien pick rules. Pick ownership limitations: protection/swap reconciliation and pooled/conditional picks are not modeled; same-year multiple firsts are validated only at year grain because the leg input does not identify the original team of a same-year first. Sign-and-trade first-season full guarantee required by 2023 CBA Art. VII sec. 8(e)(1) is not validated; prior-team/preseason eligibility is not modeled; option-year treatment is unsupported. Payroll/apron values are a salary-ledger proxy for exact Apron Team Salary, so apron and hard-cap conclusions are screening estimates near either apron. Rows expose the inferred least-restrictive simultaneous matching structure and whether expanded matching is required.",
+        "description": "Full CBA trade legality verdict for multi-team deals: salary matching, apron aggregation and hard caps, TPEs, cash, sign-and-trade terms, year-grain pick ownership, and Stepien rules. Payroll and apron values are salary-ledger proxies, so conclusions near either apron are screening estimates. Rows expose the inferred least-restrictive simultaneous matching structure.",
         "properties": {
           "legs": {
             "default": "",
@@ -1818,6 +1818,18 @@
             "default": "",
             "description": "JSON array of declared traded-player-exception uses: [{'team','amount','kind','origin_season'|'origin_year','origin_date','expiry_date'}]. kind is optional: ordinary accepts the standard alias, and sign_and_trade accepts sign_and_trade_generated, snt and snt_generated. Use origin_season in consecutive-year YYYY-YY form or origin_year as the season-start year; they must agree if both are present. Optional origin_date/expiry_date are YYYY-MM-DD exact dates. origin_date uses the July-June league year, must agree with origin season/year when both are supplied, and derives a one-year expiry when expiry_date is omitted; expiry_date must be after origin_date. Present keys must be non-null; amount/origin_year are strict JSON integers (bool/float rejected). Amount-only legacy rows default to ordinary current-season uses and return legacy_defaults. Exact expiry deadlines remain usable through their dates and expire only afterward; weekend and federal-holiday deadlines roll to the following business day; season-only rows use approximate legacy season bins where current/prior origins are active, older expire and future entries are unavailable; each active row is a separate amount+$250k capacity bin (cushion $0 over first apron) and cannot combine with salary or another TPE for one acquisition. Default: ''.",
             "title": "Tpe",
+            "type": "string"
+          },
+          "player_trade_terms": {
+            "default": "",
+            "description": "Optional JSON array declaring per-player edge inputs with keys player, trade_kicker_amount, signed_as_free_agent, signed_date, acquired_via_exception, acquired_date. Player must exactly match one outgoing leg player; flags require their dates. Default: ''.",
+            "title": "Player Trade Terms",
+            "type": "string"
+          },
+          "cash_ledger": {
+            "default": "",
+            "description": "Optional JSON array of prior same-league-year cash totals with keys team, sent, received for each trade party; omitted teams count as zero. Default: ''.",
+            "title": "Cash Ledger",
             "type": "string"
           },
           "season": {
@@ -2545,6 +2557,197 @@
           }
         },
         "title": "get_streaks",
+        "type": "object"
+      }
+    },
+    "get_rarity_events": {
+      "name": "get_rarity_events",
+      "description": "Enumerate exact player rarity/record events league-wide from warehouse box scores. mode 'game': every player-game crossing ALL supplied stat floors; 'season': player-seasons whose per-game means cross all floors. Floors: min_points/rebounds/assists/steals/blocks/threes/plus_minus (at least one, inclusive >=). Era: inclusive start_date/end_date (ISO) or start_season/end_season — use start_date=2020-01-01 for 'since 2020'. season_type regular-season/playoffs/all. player narrows to one player; min_games only for mode='season'. max_events is a completeness guard — errors rather than truncate. Rows include date, player, team, game id, matchup, result, full box line. Coverage 2015-16 forward; no birthdates, so age/youngest claims unsupported.",
+      "args_schema": {
+        "description": "Exact enumeration of every player-game or player-season crossing a combination of stat thresholds inside a declared era.",
+        "properties": {
+          "mode": {
+            "default": "game",
+            "description": "'game' for player-game events or 'season' for per-game season averages. Default: game.",
+            "title": "Mode",
+            "type": "string"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Full player name, e.g. 'Jayson Tatum' (not a numeric id). Default: None.",
+            "title": "Player"
+          },
+          "min_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum points filter. Default: None.",
+            "title": "Min Points"
+          },
+          "min_rebounds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum rebounds filter. Default: None.",
+            "title": "Min Rebounds"
+          },
+          "min_assists": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum assists filter. Default: None.",
+            "title": "Min Assists"
+          },
+          "min_steals": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum steals filter. Default: None.",
+            "title": "Min Steals"
+          },
+          "min_blocks": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum blocks filter. Default: None.",
+            "title": "Min Blocks"
+          },
+          "min_threes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum made three-pointers filter. Default: None.",
+            "title": "Min Threes"
+          },
+          "min_plus_minus": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum plus-minus filter; may be negative. Default: None.",
+            "title": "Min Plus Minus"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Start date filter ISO YYYY-MM-DD; omit for unbounded. Default: None.",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "End date filter ISO YYYY-MM-DD; omit for unbounded. Default: None.",
+            "title": "End Date"
+          },
+          "start_season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "First season year, e.g. 2015. Default: None.",
+            "title": "Start Season"
+          },
+          "end_season": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Last season year, e.g. 2026. Default: None.",
+            "title": "End Season"
+          },
+          "season_type": {
+            "default": "regular-season",
+            "description": "'regular-season', 'playoffs', or 'all'. Default: regular-season.",
+            "title": "Season Type",
+            "type": "string"
+          },
+          "min_games": {
+            "default": 1,
+            "description": "Minimum games-played floor. Default: 1.",
+            "title": "Min Games",
+            "type": "integer"
+          },
+          "max_events": {
+            "default": 1000,
+            "description": "Completeness guard; matching sets above this size error instead of truncating. Default: 1000.",
+            "title": "Max Events",
+            "type": "integer"
+          }
+        },
+        "title": "get_rarity_events",
         "type": "object"
       }
     },
@@ -4217,40 +4420,9 @@
         "type": "object"
       }
     },
-    "get_boxscore": {
-      "name": "get_boxscore",
-      "description": "Traditional boxscore player stats for one game id. Warehouse-backed with live fallback.",
-      "args_schema": {
-        "properties": {
-          "game_id": {
-            "description": "nba_api game id, e.g. '0042500401'.",
-            "title": "Game Id",
-            "type": "string"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "required": [
-          "game_id"
-        ],
-        "title": "get_boxscore",
-        "type": "object"
-      }
-    },
     "get_award_race": {
       "name": "get_award_race",
-      "description": "Award race top 5 for MVP/DPOY/ROY/6MOY.\n\nThe formula is computed from warehouse stats only and listed in meta.",
+      "description": "Award race top 5 for MVP/DPOY/ROY/6MOY/MIP.\n\nThe formula is computed from warehouse stats only and listed in meta.",
       "args_schema": {
         "properties": {
           "award": {
@@ -4693,7 +4865,7 @@
     },
     "get_prospect": {
       "name": "get_prospect",
-      "description": "Prospect lookup for the upcoming draft: public big-board/mock placement, current college production stats, pick-slot comps from historical drafts, and nearest historical combine measurables. Player name; draft_year defaults to the current class (2027). Warehouse only; refresh with seed_prospects.py. International prospects carry board/physical data without college stats.",
+      "description": "Prospect lookup for the upcoming draft: public big-board/mock placement, current college production stats, pick-slot comps from historical drafts, and nearest historical combine measurables. Player name; draft_year defaults to the current class. Warehouse only; refresh with seed_prospects.py. International prospects carry board/physical data without college stats.",
       "args_schema": {
         "properties": {
           "player": {
@@ -4896,6 +5068,12 @@
             "description": "Run identifier to persist.",
             "title": "Run Id",
             "type": "string"
+          },
+          "duration_ms": {
+            "default": 0,
+            "description": "Wall-clock duration of the run in milliseconds. Default: 0.",
+            "title": "Duration Ms",
+            "type": "integer"
           }
         },
         "required": [
@@ -5064,9 +5242,9 @@
     },
     "product_table_detail": {
       "name": "product_table_detail",
-      "description": "Read a bounded public warehouse table schema and sample.",
+      "description": "Read a bounded public warehouse table schema and paginated sample.",
       "args_schema": {
-        "description": "Read a bounded public warehouse table schema and sample.",
+        "description": "Read a bounded public warehouse table schema and paginated sample.",
         "properties": {
           "table": {
             "description": "Warehouse table name to inspect.",
@@ -5078,12 +5256,34 @@
             "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
             "title": "Season",
             "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Zero-based row offset for pagination. Default: 0.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Maximum rows returned. Default: 50.",
+            "title": "Limit",
+            "type": "integer"
           }
         },
         "required": [
           "table"
         ],
         "title": "product_table_detail",
+        "type": "object"
+      }
+    },
+    "product_warehouse_catalog": {
+      "name": "product_warehouse_catalog",
+      "description": "List actual public warehouse tables with schema, units, coverage, source and freshness metadata.",
+      "args_schema": {
+        "description": "List actual public warehouse tables with schema, units, coverage, source and freshness metadata.",
+        "properties": {},
+        "title": "product_warehouse_catalog",
         "type": "object"
       }
     },
@@ -5097,6 +5297,61 @@
         "type": "object"
       }
     },
+    "product_comparison_board_evaluate": {
+      "name": "product_comparison_board_evaluate",
+      "description": "Evaluate a durable comparison board against warehouse or domain sources.",
+      "args_schema": {
+        "description": "Evaluate a durable comparison board against warehouse or domain sources.",
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "description": "JSON object carrying the artifact's section data.",
+            "title": "Payload",
+            "type": "object"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "title": "product_comparison_board_evaluate",
+        "type": "object"
+      }
+    },
+    "product_lineup_search": {
+      "name": "product_lineup_search",
+      "description": "Search cached regular-season advanced lineup rows for comparison board construction.",
+      "args_schema": {
+        "description": "Search cached regular-season advanced lineup rows for comparison board construction.",
+        "properties": {
+          "query": {
+            "default": "",
+            "description": "Free-text name or identifier to resolve. Default: ''.",
+            "title": "Query",
+            "type": "string"
+          },
+          "season": {
+            "default": "2025-26",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2025-26'.",
+            "title": "Season",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "description": "Team as 3-letter abbreviation or full name, e.g. 'BOS' or 'Boston Celtics'. Default: ''.",
+            "title": "Team",
+            "type": "string"
+          },
+          "limit": {
+            "default": 8,
+            "description": "Maximum rows returned. Default: 8.",
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "product_lineup_search",
+        "type": "object"
+      }
+    },
     "product_rerun": {
       "name": "product_rerun",
       "description": "Run the existing read-only SQL rerun operation.",
@@ -5107,6 +5362,18 @@
             "description": "DuckDB SELECT query over the warehouse tables.",
             "title": "Sql",
             "type": "string"
+          },
+          "offset": {
+            "default": -1,
+            "description": "Zero-based row offset for pagination. Default: -1.",
+            "title": "Offset",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 0,
+            "description": "Maximum rows returned. Default: 0.",
+            "title": "Limit",
+            "type": "integer"
           }
         },
         "required": [
@@ -5461,6 +5728,47 @@
         "type": "object"
       }
     },
+    "product_shot_chart": {
+      "name": "product_shot_chart",
+      "description": "Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.",
+      "args_schema": {
+        "description": "Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.",
+        "properties": {
+          "player": {
+            "default": "",
+            "description": "Full player name, e.g. 'Jayson Tatum' (not a numeric id). Default: ''.",
+            "title": "Player",
+            "type": "string"
+          },
+          "team": {
+            "default": "",
+            "description": "Team as 3-letter abbreviation or full name, e.g. 'BOS' or 'Boston Celtics'. Default: ''.",
+            "title": "Team",
+            "type": "string"
+          },
+          "season": {
+            "default": "2025-26",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2025-26'.",
+            "title": "Season",
+            "type": "string"
+          },
+          "playoffs": {
+            "default": false,
+            "description": "true for playoff games only. Default: False.",
+            "title": "Playoffs",
+            "type": "boolean"
+          },
+          "opponent": {
+            "default": "",
+            "description": "Opposing team's 3-letter abbreviation, e.g. 'NYK'. Default: ''.",
+            "title": "Opponent",
+            "type": "string"
+          }
+        },
+        "title": "product_shot_chart",
+        "type": "object"
+      }
+    },
     "product_draft": {
       "name": "product_draft",
       "description": "Aggregate the draft and free-agency workspace: prospect board, 2027 free agent class, cap room, and team fit targets.",
@@ -5483,6 +5791,31 @@
           "team"
         ],
         "title": "product_draft",
+        "type": "object"
+      }
+    },
+    "product_prospect_compare": {
+      "name": "product_prospect_compare",
+      "description": "Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.",
+      "args_schema": {
+        "description": "Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.",
+        "properties": {
+          "prospect_names": {
+            "description": "Comma-separated full prospect names to compare, two to four entries.",
+            "title": "Prospect Names",
+            "type": "string"
+          },
+          "draft_year": {
+            "default": "",
+            "description": "Draft class year, e.g. '2027'. Default: .",
+            "title": "Draft Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prospect_names"
+        ],
+        "title": "product_prospect_compare",
         "type": "object"
       }
     },
@@ -5573,6 +5906,23 @@
           "team"
         ],
         "title": "product_cap_sheet",
+        "type": "object"
+      }
+    },
+    "product_league_cap_explorer": {
+      "name": "product_league_cap_explorer",
+      "description": "Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.",
+      "args_schema": {
+        "description": "Read the league-wide cap, apron, exception and expiring-contract explorer from the existing per-team cap-sheet composition.",
+        "properties": {
+          "season": {
+            "default": "2026-27",
+            "description": "Season id 'YYYY-YY' (e.g. '2026-27'). Default: '2026-27'.",
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "title": "product_league_cap_explorer",
         "type": "object"
       }
     },
@@ -5765,7 +6115,7 @@
             "type": "string"
           },
           "season": {
-            "default": "2025-26",
+            "default": "",
             "title": "Season",
             "type": "string"
           },
@@ -5791,7 +6141,7 @@
             "type": "string"
           },
           "season": {
-            "default": "2025-26",
+            "default": "",
             "title": "Season",
             "type": "string"
           }

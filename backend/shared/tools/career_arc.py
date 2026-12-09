@@ -3,21 +3,13 @@ from typing import Any
 
 from .. import store
 from ..contracts import player_name_key_sql as _player_name_key_sql
-
-CURRENT_SEASON = "2026-27"
-CURRENT_END_YEAR = 2027
+from ..season_grammar import current_calendar_season, season_end_year, season_label
 
 def to_label(end_year: int) -> str:
-    y = int(end_year)
-    return f"{y - 1}-{str(y)[-2:]}"
+    return season_label(int(end_year) - 1)
 
 def to_end_year(season: object) -> int | None:
-    s = str(season or "").strip()
-    if len(s) == 4 and s.isdigit():
-        return int(s)
-    if len(s) == 7 and s[:4].isdigit() and s[4] == "-" and s[5:].isdigit():
-        return 2000 + int(s[5:])
-    return None
+    return season_end_year(season)
 
 def _tables() -> set[str]:
     try:
@@ -40,14 +32,11 @@ def _rows(sql: str, params: list) -> list[dict[str, Any]]:
         return []
     try:
         try:
-            return con.execute(sql, params).fetchdf().to_dict(orient="records")
+            return con.execute(sql, params).fetch_arrow_table().to_pylist()
         except Exception:
             return []
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def raptor_end_year() -> int | None:
     if "silver_raptor_player" not in _tables():
@@ -65,10 +54,7 @@ def _columns(table: str) -> set[str]:
             return {r[1] for r in con.execute(
                 f"PRAGMA table_info({table})").fetchall()}
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
     except Exception:
         return set()
 
@@ -138,7 +124,8 @@ def _current_season_info() -> tuple[str, int]:
             ey = to_end_year(s)
             if ey:
                 return s, ey
-    return CURRENT_SEASON, CURRENT_END_YEAR
+    season = current_calendar_season()
+    return season, season_end_year(season) or int(season[:4]) + 1
 
 def current_row(pid: int) -> dict[str, Any] | None:
     if "silver_leaders_pts" not in _tables():
@@ -215,6 +202,7 @@ def arc_for_id(pid: int) -> list[dict[str, Any]]:
             "season": to_label(year),
             "source": "hist",
             "player_name": h.get("player_name"),
+            "player_id": h.get("player_id"),
             "team_abbreviation": h.get("team_abbreviation"),
             "gp": h.get("gp"),
             "pts": _num(h.get("pts")),
@@ -239,6 +227,7 @@ def arc_for_id(pid: int) -> list[dict[str, Any]]:
             "season": cur_season,
             "source": "current",
             "player_name": cur.get("player_name"),
+            "player_id": cur.get("player_id"),
             "team_abbreviation": cur.get("team_abbreviation"),
         }
         for key in ("gp", "pts", "reb", "ast", "stl", "blk", "min",
@@ -300,23 +289,20 @@ def get_career_arc(player: str = "", player_id: int = 0) -> dict[str, Any]:
         except Exception:
             pass
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
 
     if not ident:
         return {
             "ok": False,
             "tool": "get_career_arc",
             "rows": [],
-            "columns": ["season", "pts", "reb", "ast", "min", "ts_pct", "raptor"],
+            "columns": ["season", "player_name", "player_id", "pts", "reb", "ast", "min", "ts_pct", "raptor"],
             "error": f"Player '{name or player_id}' not found in career history",
         }
 
     rows = arc_for_id(ident)
     cols = [
-        "season", "end_year", "player_name", "team_abbreviation", "gp", "min",
+        "season", "end_year", "player_name", "player_id", "team_abbreviation", "gp", "min",
         "pts", "reb", "ast", "stl", "blk", "fg_pct", "fg3_pct", "ft_pct",
         "ts_pct", "raptor", "raptor_gap", "source"
     ]

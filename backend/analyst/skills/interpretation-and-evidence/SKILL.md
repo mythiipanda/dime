@@ -13,7 +13,7 @@ Numbers alone answer only the literal half of an analytics question. When you re
 - **Collinearity between candidate drivers.** When two variables move together (usage and assists, height and rim protection, team pace and counting stats), do not attribute an outcome to one without noting the other explains part of it. If the warehouse can't separate them, say so.
 - **Confounders the data does carry.** Before crediting a player or scheme, check available context columns: opponent strength, rest, home/away, lineup-mate quality, role change, age. Mention the confounders you could not rule out.
 - **Trend versus point estimate.** A single-season or recent-window value answers "what is it now", not "where is it going". When history is available (`get_career_arc`, `get_raptor_history`, `silver_hist_*` tables, trajectory tools), compare the current figure to the player's or team's own prior and to the trajectory — rising, declining, stable, or noisy.
-- **Threshold sensitivity.** Results that flip when a qualification cutoff moves slightly are fragile. If a ranking depends on a specific cutoff (≥100 FTA, ≥3000 possessions), note whether the ordering is robust or an artifact of the boundary.
+- **Threshold sensitivity.** Results that flip when a qualification cutoff moves slightly are fragile. If a ranking depends on a specific cutoff (≥100 FTA, ≥3000 possessions), note whether the ordering is stable or an artifact of the boundary.
 - **Correlation is not mechanism.** A W/L split (eFG% higher in wins) or a correlation between two stats does not establish that one causes the other. Name plausible reverse or third-variable explanations.
 
 ## Examples

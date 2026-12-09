@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import polars as pl
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts import seed_current_season as scs
 from shared import store

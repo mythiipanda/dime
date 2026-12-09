@@ -1,10 +1,8 @@
 import json
 import random
-import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
 
@@ -20,15 +18,6 @@ pytestmark = pytest.mark.skipif(
 def _run(code):
     res = shared_mod.run_python.invoke({"code": code})
     return res
-
-
-def _rendered(res):
-    parts = []
-    for key in ("result", "output", "out", "stdout"):
-        v = res.get(key)
-        if v is not None:
-            parts.append(json.dumps(v) if not isinstance(v, str) else v)
-    return " ".join(parts)
 
 
 def test_worker_roundtrip_smoke():

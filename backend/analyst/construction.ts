@@ -2,9 +2,6 @@ import { Value } from "typebox/value";
 import { capScenarioPayloadSchema, tradeScenarioPayloadSchema } from "./object-payloads.js";
 import { objectValue } from "./python-tools.js";
 
-function textOrNull(value: unknown): string | null {
-    return typeof value === "string" && value.trim() ? value.trim() : null;
-}
 
 function parseJsonText(value: unknown): unknown {
     const text = textOrNull(value);
@@ -83,4 +80,14 @@ export function constructionSeasonEcho(data: unknown): string | undefined {
     const root = objectValue(data);
     const summary = objectValue(root?.summary);
     return textOrNull(summary?.season) ?? textOrNull(root?.season) ?? undefined;
+}
+
+export function textOrNull(value: unknown): string | null {
+    return typeof value === "string" && value.trim() ? value : null;
+}
+export function numOrNull(value: unknown): number | null {
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+export function stringList(value: unknown): string[] {
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }

@@ -1,0 +1,7 @@
+{
+  "entry": [
+    "host.ts",
+    "manifest.ts",
+    "behavior-evals-cli.ts"
+  ]
+}

@@ -12,7 +12,11 @@ const PROJECTION = {
   seasons: [
     {
       season: "2026-27", pay_before: 198_000_000, pay_after: 198_000_000, cap_room: -33_000_000,
-      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Guard", salary: 20_000_000, option: "team" }],
+      players: [
+        { player: "Fixture Wing", salary: 30_000_000 },
+        { player: "Fixture Guard", salary: 20_000_000, option: "team" },
+        { player: "Fixture Minimum", salary: 1_000_000 },
+      ],
       roster_before: 14, roster_after: 14, roster_issues: [],
       hard_cap: "", hard_cap_violation: "", exception_usage: [],
       effects: [], moves_in_season: 0, ordering_notes: [],
@@ -79,12 +83,33 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over the cap/);
     assert.match(text, /\$14\.0M room/);
-    assert.match(text, /line math not shown — beyond projection coverage/);
+    assert.match(text, /Line math unavailable beyond projection coverage/);
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
-    assert.match(text, /proxy/);
+    assert.match(text, /approximate/);
     assert.match(text, /per-year guarantee allocations unavailable/);
     assert.match(text, /one-year deals/);
+    for (const label of ["Cap planner payroll projection", "Exception usage by season"]) {
+      const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
+      assert.ok(region, `${label} exposes a named scroll region`);
+      assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
+    }
+    const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
+    const signingTrigger = [...host.querySelectorAll("summary")].find((el) => el.textContent?.includes("Sign a free agent"));
+    assert.ok(signingTrigger, "signing workflow is present as a collapsed trigger");
+    assert.ok(Boolean(signingTrigger.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "signing workflow precedes the payroll reference grid");
+    assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
+    const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
+    assert.ok(meter, "payroll meters declare the salary-cap reference");
+    assert.match(text, /cap lines/, "threshold values are consolidated into one shared ledger");
+    assert.doesNotMatch(meter.parentElement?.textContent ?? "", /\$165\.0M/, "per-row threshold labels are removed from the payroll rails");
+    assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
+    assert.equal((text.match(/\$125\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its midpoint once");
+    assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
+    assert.match(text, /cap\s*\$165\.0M\s*\$176\.0M/, "cap line keeps both season values in the shared ledger");
+    assert.match(text, /apron 1\s*\$209\.0M\s*\$223\.0M/, "first-apron line keeps both season values in the shared ledger");
+    assert.doesNotMatch(text, /Shared scale/, "detached tactical scale furniture is removed");
+    assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
     root.unmount();
   }
   finally {

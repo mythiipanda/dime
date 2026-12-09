@@ -32,6 +32,8 @@ def _prod_rows(con, season: str) -> tuple[list[dict], set[str], str | None]:
     need = ["PLAYER", "TEAM", "GP", "MIN"] + list(_PROD_WEIGHTS)
     have = {c for c in need if c in cols}
     pick = [c for c in need if c in have]
+    if "PLAYER_ID" in cols:
+        pick.append("PLAYER_ID")
     rows = [dict(zip(pick, tup)) for tup in con.execute(
         f"SELECT {', '.join(pick)} FROM silver_leaders_pts "
         "WHERE _season = ?", [season]).fetchall()]
@@ -65,7 +67,8 @@ def _team_rows(team: str, prod: list[dict], cap: list[dict],
         cap_share = round(salary / CAP["cap"], 4)
         vpd = round(score / (salary / 1_000_000), 3) \
             if score is not None and salary > 0 else None
-        row = {"player": name, "team": team,
+        row = {"player": name, "player_id": (p or {}).get("PLAYER_ID") or c.get("PLAYER_ID"),
+               "team": team,
                "salary": salary, "cap_share": cap_share,
                "cap_band": _cap_band(cap_share),
                "gp": gp, "mpg": mpg, "rotation": rotation,

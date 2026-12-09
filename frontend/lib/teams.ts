@@ -43,6 +43,8 @@ export const TEAM_IDS: Record<string, number> = {
 
 
 
+export const NBA_TEAM_ABBRS: string[] = Object.keys(TEAM_IDS).sort();
+
 export function isTeamAbbr(v: string): boolean {
   return Object.hasOwn(TEAM_IDS, String(v).trim().toUpperCase());
 }
@@ -79,13 +81,6 @@ export const TEAM_ABBR_BY_FULL_NAME: Record<string, string> = {
   "Utah Jazz": "UTA",
   "Washington Wizards": "WAS",
 };
-
-const FULL_NAME_LOOKUP = new Map<string, string>(
-  Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [
-    name.trim().replace(/\s+/g, " ").toLowerCase(),
-    abbr,
-  ]),
-);
 
 
 export interface MorningTeam {

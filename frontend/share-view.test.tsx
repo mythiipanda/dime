@@ -370,17 +370,52 @@ const artifactShared = {
 
 test("shared artifact renders body, provenance, evidence and capture honesty read-only", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={artifactShared.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={artifactShared.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /pinned cap ledger/);
     assert.match(text, /capture-time figures/);
-    assert.match(text, /sql_exec/);
+    assert.match(text, /Queried warehouse/);
     assert.match(text, /silver_salaries/);
     assert.match(text, /no longer resolvable/);
     assert.match(text, /capture-time snapshot/);
-    const controls = [...mounted.host.querySelectorAll("button, input, select, textarea")].filter(el => !/download/i.test(el.getAttribute("aria-label") || ""));
-    assert.equal(controls.length, 0);
+    assert.doesNotMatch(text, /Fork this artifact/);
+    assert.match(text, /Open in Dime/);
+    assert.ok(!text.includes("sql_exec"), text);
+    assert.ok(!text.includes("r1"), text);
+    assert.equal(mounted.host.querySelectorAll("input, select, textarea").length, 0);
+  }
+  finally {
+    await mounted.cleanup();
+  }
+});
+
+test("shared shot chart preserves zone accuracy metadata without a fork affordance the backend rejects", async () => {
+  const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
+  const shotArtifact = {
+    ...artifactShared,
+    title: "Shared zone profile",
+    artifact: {
+      kind: "shot_chart",
+      title: "Shared zone profile",
+      zones: [
+        { x: 0, y: 1, att: 365, makes: 260, pct: 71.2, league_pct: 67.1, delta: 4.1, zone: "rim", label: "rim-C" },
+        { x: -3.2, y: 22.2, att: 280, makes: 109, pct: 38.9, league_pct: 35, delta: 3.9, zone: "atb_3", label: "atb_3-L" },
+      ],
+      footnote: "Source: warehouse silver_shots",
+    },
+  };
+  const mounted = await mountView(<SharedArtifactView object={shotArtifact} artifact={shotArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
+  try {
+    const text = mounted.host.textContent!;
+    assert.match(text, /Shared zone profile/);
+    assert.match(text, /Rim/);
+    assert.match(text, /260\/365/);
+    assert.match(text, /71\.2%/);
+    assert.match(text, /67\.1%/);
+    assert.match(text, /\+4\.1 pp/);
+    assert.doesNotMatch(text, /Fork this artifact/);
+    assert.ok(mounted.host.querySelector('[role="img"][aria-label*="Rim"]'), text);
   }
   finally {
     await mounted.cleanup();
@@ -389,9 +424,10 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
 
 test("shared artifact unavailable state renders honestly", async () => {
   const { SharedArtifactView } = await import("./components/dime/views/SharedScenarioView");
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={null} evidence={[]} capturedAt={null} unavailable={true} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={null} evidence={[]} capturedAt={null} unavailable={true} token="tok" />);
   try {
-    assert.match(mounted.host.textContent!, /no longer available/);
+    assert.match(mounted.host.textContent!, /unavailable or is not renderable/);
+    assert.match(mounted.host.textContent!, /Nothing is substituted/);
   }
   finally {
     await mounted.cleanup();
@@ -426,11 +462,11 @@ test("shared artifact view normalizes object-shaped table rows into rendered cel
       ],
     },
   };
-  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={tableArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} />);
+  const mounted = await mountView(<SharedArtifactView object={artifactShared} artifact={tableArtifact.artifact} evidence={artifactShared.evidence} capturedAt={artifactShared.captured_at} unavailable={false} token="tok" />);
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /Fixture Team/);
-    assert.match(text, /218062392/);
+    assert.match(text, /218,062,392/);
   }
   finally {
     await mounted.cleanup();
@@ -582,5 +618,48 @@ test("loadSharedScenario dispatches report kind to the document shape", async ()
   if (result.status === "ok-report") {
     assert.equal(result.object.pinned, true);
     assert.equal(result.object.newer_exists, true, "edit disclosure carries through");
+  }
+});
+
+test("shared matchup dossier renders composed sections read-only with a fork affordance", async () => {
+  const { SharedMatchupDossierView } = await import("./components/dime/views/SharedMatchupDossierView");
+  const object = {
+    kind: "matchup_dossier",
+    title: "BOS vs LAL game-prep dossier",
+    payload: { team_a: "BOS", team_b: "LAL", season: "2025-26" },
+    schema_version: 1,
+    updated_at: "2026-11-28T12:00:00.000Z",
+    archived: false,
+  };
+  const data = {
+    season: "2025-26",
+    teamA: {
+      team: "BOS",
+      scout: { ok: true, season: "2025-26", sections: {
+        four_factors: { rows: { offense: { efg_pct: 0.55, tov_pct: 0.12, oreb_pct: 0.27, ftr: 0.25 }, defense: { efg_pct: 0.52, tov_pct: 0.13, oreb_pct: 0.25, ftr: 0.24 } } },
+        rotation: { rows: { tiers: { core: [{ PLAYER: "Jayson Tatum", MPG: 36.2, PPG: 27.1, RPG: 8.7, APG: 5.2, DIFF: 7.4 }], bench: [], fringe: [] }, starter_bench_split: { starter_min_share: 0.68, starter_avg_diff: 5.2, bench_avg_diff: -1.1 }, most_used_unit: null, thin_flags: [] } },
+        shot_profile: { rows: [{ zone: "rim", fga: 20, share: 0.3, fg_pct: 0.65 }] },
+        top_lineups: { rows: [{ group: "Five", min: 120, plus_minus: 6.2, sample: "stable" }] },
+        injuries: { rows: [] },
+      }, provenance: { origin: "warehouse", sources: [{ section: "rotation", table: "silver_player_season" }] } },
+      scoutError: null,
+      shots: { ok: true, zones: [{ zone: "rim", att: 8, makes: 5, pct: 62.5 }] },
+      shotError: null,
+    },
+    teamB: { team: "LAL", scout: null, scoutError: "warehouse unavailable", shots: null, shotError: "warehouse unavailable" },
+  };
+  const mounted = await mountView(<SharedMatchupDossierView object={object} data={data} token="rtok-matchup" />);
+  try {
+    const text = mounted.host.textContent!;
+    assert.match(text, /BOS vs LAL game-prep dossier/);
+    assert.match(text, /Four factors/);
+    assert.match(text, /Jayson Tatum/);
+    assert.match(text, /Lineup and rotation matchup/);
+    assert.match(text, /Shot-zone mismatches/);
+    assert.match(text, /warehouse unavailable/);
+    assert.match(text, /Fork this dossier/);
+    assert.equal(mounted.host.querySelectorAll("input, textarea, form").length, 0, "shared dossier has no editing controls");
+  } finally {
+    await mounted.cleanup();
   }
 });

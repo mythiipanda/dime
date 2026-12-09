@@ -231,10 +231,9 @@ def _run_with_timeout(con, sql: str, timeout_s: float,
     th.start()
     th.join(timeout_s)
     if th.is_alive():
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.interrupt()
+        th.join(min(5.0, timeout_s))
+        con.close()
         raise TimeoutError(f"query exceeded {timeout_s:g}s")
     if "error" in out:
         raise out["error"]
@@ -285,10 +284,7 @@ def query_warehouse(sql: str, max_rows: int = ROW_CAP,
             return {"tool": "query_warehouse", "ok": False,
                     "error": f"{kind}: {msg[:300]}"}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     duplicate = _duplicate_output_name(cols)
     if duplicate is not None:
         return {"tool": "query_warehouse", "ok": False,

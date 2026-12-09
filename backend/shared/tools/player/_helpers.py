@@ -34,8 +34,8 @@ def _display_name(raw: object) -> str:
         hit = _pl_static.find_player_by_id(int(txt))
         if hit and hit.get("full_name"):
             return str(hit["full_name"])
-    except Exception:
-        pass
+    except ImportError:
+        return txt
     return txt
 
 
@@ -50,7 +50,7 @@ def _read_df(sql: str, params: list, tries: int = 5) -> list[dict[str, Any]]:
         try:
             con = pkg.store.connect(read_only=True)
             try:
-                return con.execute(sql, params).fetchdf().to_dict(orient="records")
+                return con.execute(sql, params).fetch_arrow_table().to_pylist()
             finally:
                 con.close()
         except _duckdb.CatalogException:
@@ -120,8 +120,8 @@ def _std_context(player_id: object, season: str,
         try:
             rows = _read_df(
                 "SELECT COUNT(DISTINCT Game_ID) AS n FROM silver_player_gamelogs "
-                "WHERE _season = ? AND _entity = ?",
-                [season, f"player:{player_id}"])
+                "WHERE " + _pkg().player_gamelog_where(),
+                [season, player_id])
             gp = int(rows[0]["n"]) if rows and rows[0].get("n") else None
         except Exception:
             gp = None
@@ -206,6 +206,6 @@ def _season_line(player_id: object, season: str) -> dict[str, Any] | None:
             slim = {k: v for k, v in row.items() if v is not None}
             if slim.get("PPG") is not None and slim.get("GP") is not None:
                 return slim
-    except Exception:
-        pass
+    except Exception as exc:
+        _logger.debug("career-arc season line fallback failed for %s %s: %r", player_id, season, exc)
     return None

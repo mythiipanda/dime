@@ -1,12 +1,9 @@
 import asyncio
 import json
-import sys
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.count_evidence import basis_for, count_evidence_meta, profile_for
 

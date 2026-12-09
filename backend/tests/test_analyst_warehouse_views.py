@@ -31,7 +31,7 @@ def test_table_detail_actual_schema_bounded_rows_and_seasons(warehouse):
     result = engine.warehouse_table('silver_sample', '2025-26')
     assert result['count'] == 80
     assert len(result['rows']) == result['limit'] == 50
-    assert result['columns'][0] == {'name': 'value', 'type': 'INTEGER'}
+    assert result['columns'][0] == {'name': 'value', 'type': 'INTEGER', 'unit': None, 'note': None, 'nullable': True}
     assert result['seasons'] == ['2025-26', '2024-25']
     assert result['last_fetch'] == '2026-04-13'
     assert modes == [{'read_only': True}]
@@ -40,7 +40,7 @@ def test_table_detail_actual_schema_bounded_rows_and_seasons(warehouse):
 
 def test_empty_and_unknown_tables(warehouse):
     result = engine.warehouse_table('silver_empty')
-    assert result['columns'] == [{'name': 'value', 'type': 'DOUBLE'}]
+    assert result['columns'] == [{'name': 'value', 'type': 'DOUBLE', 'unit': None, 'note': None, 'nullable': True}]
     assert result['rows'] == [] and result['count'] == 0
     for table in ['silver_missing', 'private_state', 'silver_sample;DROP TABLE silver_sample', '../silver_sample']:
         assert engine.warehouse_table(table)['ok'] is False

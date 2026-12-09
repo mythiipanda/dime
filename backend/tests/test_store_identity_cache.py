@@ -1,12 +1,10 @@
 import hashlib
 import os
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import change_token, store
 
@@ -376,10 +374,6 @@ def test_derivation_contract_is_a_named_version():
     assert list(signature.parameters) == ["path"]
     assert "probe" not in inspect.getsource(store._warehouse_identity_uncached)
     assert "sample" not in inspect.getsource(store._warehouse_identity_uncached)
-
-
-
-
 
 
 def test_absent_error_factory_is_single_sourced():

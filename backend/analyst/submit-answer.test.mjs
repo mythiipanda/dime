@@ -7,6 +7,7 @@ import {
   validateAnswerSubmission,
   createSubmitAnswerTool,
   resolveSalvagedArtifacts,
+  validateRewrittenSubmissionArtifacts,
 } from "./dist/submit-tool.js";
 import { ProductStore } from "./dist/product-store.js";
 import { Type } from "typebox";
@@ -18,6 +19,10 @@ import { createPiExecution } from "./dist/pi-execution.js";
 import { createAnalyst } from "./dist/analyst.js";
 import { priorSourceTool } from "./dist/pi-context.js";
 import { sourceResult } from "./dist/python-tools.js";
+import { appendAuditGapDisclosure, auditGapDisclosure, auditGapSignature, packagingOnlyAuditGaps } from "./dist/pi-runtime-policy.js";
+import { createSubmissionAuditState, createSubmissionPreAudit } from "./dist/pi-submit-audit.js";
+import { auditAnswerNumbers } from "./dist/verify-answer.js";
+import { attachVerdict } from "./test-helpers/verdict-oracle.mjs";
 
 function makeSourceRecord(ref, { rows = [], isError = false, error, tool = "sql_exec", meta } = {}) {
   const result = error !== undefined ? { rows, error } : meta !== undefined ? { rows, meta } : { rows };
@@ -173,6 +178,40 @@ test("createSubmitAnswerTool executes and calls onAccept", async () => {
   assert.equal(accepted.blocks[0].text, "10 rebounds recorded.");
   assert.deepEqual(result.content, [{ type: "text", text: "Answer submitted with 1 block(s)." }]);
   assert.equal(result.details, undefined);
+});
+
+test("a narration-only resubmission never displaces the substantive canonical submission or its artifacts", async () => {
+  const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
+  const accepted = [];
+  const tool = createSubmitAnswerTool(
+    () => [source],
+    sub => { accepted.push(sub); }
+  );
+  const substantive = {
+    blocks: [{ text: "The fixture big recorded 10 rebounds, the decisive figure in this synthetic window.", anchors: [{ ref: "src-1", row: 0, columns: ["stat", "value"] }] }],
+    artifacts: [{ kind: "table", title: "Canonical rebound board", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] }]
+  };
+  await tool.execute("submit-substantive", substantive);
+  const metaResult = await tool.execute("submit-meta", {
+    blocks: [{ text: "The answer was already submitted successfully in the previous turn. The analysis covered: rebounding dominance, rotation context, and the fixture window." }]
+  });
+  assert.equal(accepted.length, 1, "the meta narration is not accepted as a replacement");
+  assert.match(accepted[0].blocks[0].text, /10 rebounds/);
+  assert.equal(accepted[0].artifacts?.[0]?.title, "Canonical rebound board");
+  assert.match(metaResult.content[0].text, /remains canonical/i);
+});
+
+test("a substantive resubmission still replaces the prior answer", async () => {
+  const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
+  const accepted = [];
+  const tool = createSubmitAnswerTool(
+    () => [source],
+    sub => { accepted.push(sub); }
+  );
+  await tool.execute("submit-first", { blocks: [{ text: "The first synthetic answer records 10 rebounds in the audited window." }] });
+  await tool.execute("submit-second", { blocks: [{ text: "The revised synthetic answer still records 10 rebounds and adds the rotation context." }] });
+  assert.equal(accepted.length, 2);
+  assert.match(accepted.at(-1).blocks[0].text, /revised synthetic answer/);
 });
 
 test("ProductStore persists and reads submission in pi-sources artifact", async () => {
@@ -1040,6 +1079,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
         zones: [
           { x: 0, y: 2, att: 180, pct: 0.68 },
           { x: 22, y: 1, att: 90, pct: 0.425 },
+          { x: -20, y: 6, att: 4, pct: 0 },
         ],
       },
     ],
@@ -1047,6 +1087,7 @@ test("validateAnswerSubmission permits omitted anchors and normalizes shot_chart
   assert.deepEqual(validated.blocks[0].anchors, []);
   assert.equal(validated.artifacts[0].zones[0].pct, 68);
   assert.equal(validated.artifacts[0].zones[1].pct, 42.5);
+  assert.equal(validated.artifacts[0].zones[2].pct, 0);
 });
 
 test("validateAnswerSubmission accepts valid typed artifacts for every known kind", () => {
@@ -1112,8 +1153,8 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
       xMid: 20,
       yMid: 57.5,
       points: [
-        { label: "Player One", x: 29.5, y: 66.8, highlight: true },
-        { label: "League average", x: 20, y: 57.5 },
+        { label: "Player One", x: 29.5, y: 61.2, highlight: true },
+        { label: "League average", x: 20, y: 57.5, labelFew: true },
       ],
     },
   ];
@@ -1126,6 +1167,63 @@ test("validateAnswerSubmission accepts valid typed artifacts for every known kin
   assert.equal(validated.artifacts[4].zones[0].pct, 68.4);
   assert.equal(validated.artifacts[4].zones[1].pct, 39.5);
   assert.deepEqual(validated.artifacts[5], artifacts[5]);
+});
+
+test("validateAnswerSubmission rejects divergent values for one entity metric", () => {
+  const artifacts = [
+    { kind: "compare", title: "Head to head", aName: "Luka Dončić", bName: "Player Two", rows: [{ label: "True shooting", a: 60.6, b: 59.8 }] },
+    { kind: "scatter", title: "Usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", points: [{ label: "Luka Doncic", x: 31, y: 59.5 }] },
+  ];
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts }, () => undefined),
+    /Inconsistent artifact values for Luka Dončić True shooting/
+  );
+});
+
+test("validateAnswerSubmission treats ratio and percent forms as equivalent", () => {
+  const artifacts = [
+    { kind: "compare", title: "Head to head", aName: "Player One", bName: "Player Two", rows: [{ label: "True shooting", a: 61.2, b: 59.8 }] },
+    { kind: "scatter", title: "Usage vs efficiency", xLabel: "Usage rate", yLabel: "True shooting", points: [{ label: "Player One", x: 31, y: 0.612 }] },
+  ];
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts }, () => undefined);
+  assert.equal(validated.artifacts.length, 2);
+});
+
+test("chart rolling averages validate as line-only trailing overlays", () => {
+  const base = {
+    kind: "chart",
+    title: "Scoring trend",
+    unit: "PPG",
+    xLabels: ["G1", "G2", "G3"],
+    series: [{ name: "Player One", values: [20, 24, 25], rollingAverageWindow: 2 }],
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [base] }, () => undefined);
+  assert.equal(validated.artifacts[0].series[0].rollingAverageWindow, 2);
+  assert.throws(
+    () => validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [{ ...base, variant: "bar" }] }, () => undefined),
+    /rollingAverageWindow applies only to line charts/
+  );
+});
+
+test("percentile chart artifacts carry aligned exact values and honest gaps", () => {
+  const artifact = {
+    kind: "chart",
+    title: "Creation first profile",
+    variant: "percentile",
+    unit: "Percentile",
+    xLabels: ["Scoring", "Playmaking", "Rebounding"],
+    xLabel: "Percentile vs wings",
+    series: [{
+      name: "Player One",
+      values: [86, 74, null],
+      valueLabels: ["24.6 pts", "7.2 ast", null],
+      tone: "accent",
+    }],
+    marks: [{ value: 50, label: "Wing median" }],
+    footnote: "n=68 qualified wings · rebounding unavailable",
+  };
+  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture answer." }], artifacts: [artifact] }, () => undefined);
+  assert.deepEqual(validated.artifacts[0], artifact);
 });
 
 test("validateAnswerSubmission rejects malformed typed artifacts with actionable errors", () => {
@@ -1142,12 +1240,17 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [] }] }, /\/series\/0\/values: must not have fewer than 1 items/i],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [null] }] }, /every series value is null/],
     [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1], tone: "neon" }] }, /\/series\/0\/tone/i],
+    [{ kind: "chart", title: "Bad", series: [{ name: "A", values: [1, 2], valueLabels: ["1 pt"] }] }, /valueLabels must align one-to-one/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72] }] }, /require valueLabels/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [72], valueLabels: ["24 pts"] }, { name: "B", values: [60], valueLabels: ["20 pts"] }] }, /exactly one series/i],
+    [{ kind: "chart", title: "Bad", variant: "percentile", xLabels: ["Scoring"], series: [{ name: "A", values: [104], valueLabels: ["24 pts"] }] }, /within 0 to 100/i],
     [{ kind: "shot_chart", title: "Bad", zones: [] }, /Invalid shot_chart artifact.*\/zones: must not have fewer than 1 items/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: 10 }] }, /\/zones\/0: must have required properties pct/i],
     [{ kind: "shot_chart", title: "Bad", zones: [{ x: 0, y: 0, att: -3, pct: 50 }] }, /\/zones\/0\/att: must be >= 0/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [] }, /Invalid scatter artifact.*\/points: must not have fewer than 1 items/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", y: 60 }] }, /\/points\/0: must have required properties x/i],
     [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", xMid: "20", points: [{ label: "A", x: 1, y: 2 }] }, /\/xMid: must be number/i],
+    [{ kind: "scatter", title: "Bad", xLabel: "USG", yLabel: "TS", points: [{ label: "A", x: 1, y: 2, labelFew: "yes" }] }, /\/points\/0\/labelFew: must be boolean/i],
   ];
   for (const [artifact, pattern] of cases) {
     assert.throws(
@@ -1172,7 +1275,7 @@ test("validateAnswerSubmission rejects malformed typed artifacts with actionable
   );
 });
 
-test("shot_chart zones carry optional label, makes and league-delta fields", () => {
+test("shot_chart zones carry region metadata and canonicalize delta_pp", () => {
   const validated = validateAnswerSubmission({
     blocks: [{ text: "Shot diet" }],
     artifacts: [
@@ -1180,16 +1283,19 @@ test("shot_chart zones carry optional label, makes and league-delta fields", () 
         kind: "shot_chart",
         title: "Zone efficiency vs league",
         zones: [
-          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta: 8.1, label: "rim-C" },
-          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, label: "long_mid-L" },
+          { x: 0, y: 4, att: 380, makes: 260, pct: 68.4, delta_pp: 8.1, league_pct: 60.3, zone: "rim", label: "rim-C" },
+          { x: -14, y: 14, att: 120, makes: 56, pct: 46.5, delta: -3.4, league_pct: 49.9, zone: "long_mid", label: "long_mid-L" },
         ],
       },
     ],
   }, () => undefined);
   const zone = validated.artifacts[0].zones[0];
   assert.equal(zone.label, "rim-C");
+  assert.equal(zone.zone, "rim");
   assert.equal(zone.makes, 260);
   assert.equal(zone.delta, 8.1);
+  assert.equal(zone.delta_pp, undefined);
+  assert.equal(zone.league_pct, 60.3);
   assert.equal(zone.pct, 68.4);
 });
 
@@ -1451,57 +1557,6 @@ test("team cards reject forged values, bad rows and invalid selectors", () => {
     { sections: [{ label: "S", ref: "other-src", row: 0, metrics: [{ column: "val", label: "V", unit: "%" }] }] },
   ]) assert.throws(() => validate(teamCardInput(overrides)));
 });
-test("player card sections resolve values and provenance from their own source rows", () => {
-  const header = playerCardSource();
-  const contract = makeSourceRecord("contract-src", { rows: [{ salary: 30000000, contract_type: "DVET-EXT" }] });
-  contract.response.structuredContent.meta = { season: "2026-27", source: "bref_contracts" };
-  const injury = makeSourceRecord("injury-src", { rows: [{ status: "Questionable", detail: "Ankle" }] });
-  injury.response.structuredContent.meta = { season: "2026-27", source: "espn" };
-  const sources = new Map([[header.ref, header], [contract.ref, contract], [injury.ref, injury]]);
-  const input = playerCardInput({
-    sections: [
-      { label: "Contract", ref: "contract-src", row: 0,
-        metrics: [{ column: "salary", label: "Salary" }],
-        fields: [{ column: "contract_type", label: "Deal" }] },
-      { label: "Availability", ref: "injury-src", row: 0,
-        fields: [{ column: "status", label: "Status" }, { column: "detail", label: "Detail" }] },
-    ],
-  });
-  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, ref => sources.get(ref));
-  const card = result.artifacts[0];
-  assert.equal(card.sections.length, 2);
-  const [contractSection, injurySection] = card.sections;
-  assert.equal(contractSection.label, "Contract");
-  assert.equal(contractSection.sourceRef, "contract-src");
-  assert.deepEqual(contractSection.metrics, [{ column: "salary", label: "Salary", value: 30000000 }]);
-  assert.deepEqual(contractSection.fields, [{ column: "contract_type", label: "Deal", value: "DVET-EXT" }]);
-  assert.equal(contractSection.provenance.season, "2026-27");
-  assert.equal(contractSection.provenance.dataset, "bref_contracts");
-  assert.equal(contractSection.provenance.capability, "sql_exec");
-  assert.deepEqual(injurySection.fields, [{ column: "status", label: "Status", value: "Questionable" }, { column: "detail", label: "Detail", value: "Ankle" }]);
-  assert.equal(injurySection.metrics, undefined);
-  assert.equal(injurySection.provenance.dataset, "espn");
-});
-
-test("player card sections reject bad selectors, forged values and empty sections", () => {
-  const header = playerCardSource();
-  const other = makeSourceRecord("other-src", { rows: [{ val: 5, status: "ok" }] });
-  const sources = new Map([[header.ref, header], [other.ref, other]]);
-  const validate = input => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [input] }, ref => sources.get(ref));
-  for (const sections of [
-    [],
-    Array.from({ length: 7 }, () => ({ label: "S", ref: "other-src", row: 0, metrics: [{ column: "val", label: "V" }] })),
-    [{ label: "S", ref: "other-src", row: 0 }],
-    [{ label: "S", ref: "other-src", row: 0, metrics: [], fields: [] }],
-    [{ label: "S", ref: "missing-src", row: 0, metrics: [{ column: "val", label: "V" }] }],
-    [{ label: "S", ref: "other-src", row: 3, metrics: [{ column: "val", label: "V" }] }],
-    [{ label: "S", ref: "other-src", row: 0, metrics: [{ column: "missing", label: "V" }] }],
-    [{ label: "S", ref: "other-src", row: 0, metrics: [{ column: "status", label: "V" }] }],
-    [{ label: "S", ref: "other-src", row: 0, fields: [{ column: "val", label: "F" }] }],
-    [{ label: "S", ref: "other-src", row: 0, fields: [{ column: "status", label: "F", value: "forged" }] }],
-    [{ label: "S", ref: "other-src", row: 0, metrics: [{ column: "val", label: "V" }], provenance: { origin: "warehouse" } }],
-  ]) assert.throws(() => validate(playerCardInput({ sections })));
-});
 test("priorSubmissions returns thread submissions in order and compactPriorSubmissions bounds them", async () => {
   const dir = await mkdtemp(join(tmpdir(), "prior-subs-"));
   try {
@@ -1568,10 +1623,217 @@ test("memo artifacts reject anchors to unknown refs, bad rows and missing column
   assert.throws(() => validate(memo([{ ref: "ghost", row: 0, columns: ["team"] }])), /Unknown source ref/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 5, columns: ["team"] }])), /out of bounds/);
   assert.throws(() => validate(memo([{ ref: "cap-source", row: 0, columns: ["salary"] }])), /does not exist/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /Invalid memo section anchor/);
+  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /must have required properties columns/);
 });
 
-test("unknown and empty artifact kinds are dropped with a warning the agent sees", async () => {
+test("strict memo schema rejects mixed sections and extra keys", () => {
+  const valid = {
+    kind: "memo",
+    title: "Cap memo",
+    sections: [
+      { heading: "Cap position", body: "Under the first apron." },
+      { heading: "Options", body: "Aggregate salary carefully." },
+    ],
+  };
+  assert.doesNotThrow(() => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [valid] }, () => undefined));
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, sections: [valid.sections[0], { heading: "Broken", body: "" }] }],
+  }, () => undefined), /Invalid memo artifact/);
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, sections: [{ ...valid.sections[0], note: "not in schema" }] }],
+  }, () => undefined), /Invalid memo artifact/);
+  assert.throws(() => validateAnswerSubmission({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [{ ...valid, model_override: "fabricated" }],
+  }, () => undefined), /Invalid memo artifact/);
+});
+
+test("fatal audit gaps reject lexical omission and late-budget leniency and never enter rescue", () => {
+  const source = makeSourceRecord("fatal-evidence", { rows: [{ rating: 30.5 }] });
+  const events = [];
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "What happened in the second half?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const baseline = auditAnswerNumbers({ blocks: [{ text: "Efficiency fell 45.3% after halftime." }] }, [source], "What happened in the second half?", "");
+  assert.equal(baseline.unsupported_claims.length, 1);
+  const rejection = preAudit({ blocks: [{ text: "Efficiency fell 45.3% after halftime." }], omitted: [baseline.unsupported_claims[0]] });
+  assert.ok(rejection);
+  assert.match(rejection, /fatal correctness gaps/);
+  assert.equal(rescued.length, 0, "fatal drafts must not enter the richness/salvage channel");
+  assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
+});
+
+test("fatal surrender gaps reject late-budget leniency and never enter rescue", () => {
+  const source = makeSourceRecord("surrender-evidence", { rows: [{ rating: 30.5 }] });
+  const events = [];
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "What happened in the second half?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({ blocks: [{ text: "I was not able to retrieve the data." }] });
+  assert.ok(rejection);
+  assert.match(rejection, /surrender_with_evidence/);
+  assert.match(rejection, /fatal correctness gaps/);
+  assert.equal(rescued.length, 0);
+  assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
+});
+
+test("nonfatal rejected drafts enter rescue only with structured disclosure", () => {
+  const source = makeSourceRecord("nonfatal-evidence", { rows: [{ player: "Giannis", ts: 41.2 }] });
+  const rescued = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: () => {},
+    start: { q: "Show a table of Giannis shooting.", history: [], model: "fixture:fixture", sources: [] },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now(),
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({ blocks: [{ text: "Giannis shot efficiently." }] });
+  assert.ok(rejection);
+  assert.equal(rescued.length, 1);
+  assert.ok(rescued[0].omitted?.some(item => item.includes("audit disclosure (audit-rejected draft preserved with disclosed gaps)")), JSON.stringify(rescued[0].omitted));
+  assert.ok(rescued[0].host_notes?.some(item => item.includes("audit disclosure (audit-rejected draft preserved with disclosed gaps)")), JSON.stringify(rescued[0].host_notes));
+});
+
+test("rewritten artifacts are schema-validated and invalid refs are dropped before acceptance", () => {
+  const source = makeSourceRecord("rewrite-src", { rows: [{ player: "Luka", pts: 33.9 }] });
+  const dictTradeSource = makeSourceRecord("rewrite-trade-dict", { rows: { team_a: { team: "DAL" }, legal: true }, tool: "get_trade_check" });
+  const sources = new Map([[source.ref, source], [dictTradeSource.ref, dictTradeSource]]);
+  const getSource = ref => sources.get(ref);
+  const validTable = {
+    kind: "table",
+    title: "Scoring",
+    columns: [{ key: "player", label: "Player" }, { key: "pts", label: "PTS", numeric: true }],
+    rows: [["Luka", 33.9]],
+    sources: [{ ref: "rewrite-src", rows: [0] }],
+  };
+  const validMemo = {
+    kind: "memo",
+    title: "Scoring memo",
+    sections: [{ heading: "Lead", body: "Luka led at 33.9.", anchors: [{ ref: "rewrite-src", row: 0, columns: ["player", "pts"] }] }],
+  };
+  const validCard = {
+    kind: "player_card",
+    title: "Luka",
+    sourceRef: "rewrite-src",
+    sourceRow: 0,
+    metrics: [],
+  };
+  const validVerdict = {
+    kind: "trade_verdict",
+    title: "Trade",
+    sourceRef: "rewrite-src",
+    teams: [],
+  };
+  const validDictVerdict = {
+    kind: "trade_verdict",
+    title: "Dictionary-shaped trade",
+    sourceRef: "rewrite-trade-dict",
+    teams: [],
+  };
+  const result = validateRewrittenSubmissionArtifacts({
+    blocks: [{ text: "Fixture" }],
+    artifacts: [
+      validTable,
+      validMemo,
+      validCard,
+      validVerdict,
+      validDictVerdict,
+      { kind: "table", title: "Broken", columns: [{ key: "player", label: "Player" }] },
+      { kind: "memo", title: "Broken memo", sections: [{ heading: "Valid", body: "Valid." }, { heading: "Broken", body: "" }] },
+      { kind: "player_card", title: "Ghost", sourceRef: "ghost", sourceRow: 0, metrics: [] },
+      { kind: "player_card", title: "Missing section ref", sourceRef: "rewrite-src", sourceRow: 0, metrics: [], sections: [{ label: "Orphaned", metrics: [] }] },
+      { kind: "report_link", title: "Host only", object_id: "obj-1" },
+    ],
+  }, getSource, ["rewrite-src", "rewrite-trade-dict"]);
+  assert.deepEqual(result.submission.artifacts.map(artifact => artifact.kind), ["table", "memo", "player_card", "trade_verdict", "trade_verdict"]);
+  assert.equal(result.submission.artifacts[1].sections.length, 1);
+  assert.equal(result.dropped.length, 5, JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("report_link")), JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("ghost")), JSON.stringify(result.dropped));
+  assert.ok(result.dropped.some(entry => entry.includes("missing a section sourceRef")), JSON.stringify(result.dropped));
+});
+
+test("post-preaudit validation drops a fastpath artifact with an invalid ref before acceptance", () => {
+  const source = makeSourceRecord("real-ledger", { rows: [{ team: "MEM", payroll: 100 }] });
+  const events = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "Show a table of Memphis payroll.", history: [], model: "fixture:fixture", sources: [] },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now(),
+    setLastRejected: () => {},
+    fastPathFacts: () => ({
+      team: "MEM",
+      season: "2026-27",
+      payroll: 100,
+      rosterPayroll: null,
+      deadMoney: null,
+      cap: null,
+      tax: null,
+      apron1: null,
+      apron2: null,
+      roomUnderApron1: null,
+      roomUnderApron2: null,
+      ref: "ghost-fastpath",
+    }),
+  });
+  const submission = { blocks: [{ text: "Memphis payroll is $100." }], artifacts: [] };
+  const rejection = preAudit(submission);
+  assert.ok(rejection, "dropping the only fastpath artifact must surface as an audit rejection");
+  assert.equal(submission.artifacts.length, 0, JSON.stringify(submission.artifacts));
+  const validation = events.find(event => event.type === "tool_result" && event.name === "artifact_postrewrite_validation");
+  assert.ok(validation, JSON.stringify(events));
+  assert.match(String(validation.result), /Unknown artifact source ref: ghost-fastpath/);
+});
+
+test("unknown and empty artifact kinds are dropped while schema-invalid memos are rejected", async () => {
   const source = makeSourceRecord("src-1", { rows: [{ stat: "reb", value: 10 }] });
   let accepted = null;
   const tool = createSubmitAnswerTool(
@@ -1587,14 +1849,20 @@ test("unknown and empty artifact kinds are dropped with a warning the agent sees
       { kind: "table", title: "Rebounds", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] },
     ],
   };
-  const result = await tool.execute("call-2", submission);
-  assert.equal(accepted.artifacts.length, 1);
-  assert.equal(accepted.artifacts[0].kind, "table");
-  const text = result.content[0].text;
-  assert.match(text, /unknown artifact kind "pie"/);
-  assert.match(text, /"chart" artifact has no series/);
-  assert.match(text, /"memo" artifact has no sections/);
-  assert.match(text, /Supported kinds: .*memo/);
+  await assert.rejects(() => tool.execute("call-2", submission), /Invalid memo artifact/);
+  assert.equal(accepted, null);
+  const warnings = [];
+  const validated = validateAnswerSubmission({
+    blocks: [{ text: "Done." }],
+    artifacts: [
+      { kind: "pie", title: "Playstyle pie" },
+      { kind: "chart", title: "Empty trend" },
+      { kind: "table", title: "Rebounds", columns: [{ key: "stat", label: "Stat" }, { key: "value", label: "Value" }], rows: [["reb", 10]] },
+    ],
+  }, ref => ref === "src-1" ? source : undefined, undefined, warnings);
+  assert.equal(validated.artifacts.length, 1);
+  assert.equal(validated.artifacts[0].kind, "table");
+  assert.deepEqual(warnings, ['dropped artifact: unknown artifact kind "pie"', 'dropped artifact: "chart" artifact has no series']);
 });
 
 test("validateAnswerSubmission drops rejected artifacts but keeps valid ones", () => {
@@ -1608,36 +1876,6 @@ test("validateAnswerSubmission drops rejected artifacts but keeps valid ones", (
   assert.equal(validated.artifacts.length, 1);
   assert.equal(validated.artifacts[0].kind, "scatter");
   assert.deepEqual(warnings, ['dropped artifact: unknown artifact kind "mystery"']);
-});
-test("memo artifacts validate section anchors like block anchors", () => {
-  const sources = new Map([
-    ["cap-source", makeSourceRecord("cap-source", { rows: [{ team: "ORL", payroll: 172400000 }] })],
-  ]);
-  const memo = {
-    kind: "memo",
-    title: "Cap & roster strategy",
-    sections: [
-      { heading: "Cap position", body: "Orlando sits under the first apron.", anchors: [{ ref: "cap-source", row: 0, columns: ["team", "payroll"] }] },
-      { heading: "Options", body: "Aggregate mid-tier salary." },
-    ],
-  };
-  const validated = validateAnswerSubmission({ blocks: [{ text: "Fixture only" }], artifacts: [memo] }, ref => sources.get(ref));
-  assert.equal(validated.artifacts[0].kind, "memo");
-  assert.equal(validated.artifacts[0].sections[0].anchors[0].ref, "cap-source");
-});
-
-test("memo artifacts reject anchors to unknown refs, bad rows and missing columns", () => {
-  const source = makeSourceRecord("cap-source", { rows: [{ team: "ORL", payroll: 172400000 }] });
-  const memo = anchors => ({
-    kind: "memo",
-    title: "Cap & roster strategy",
-    sections: [{ heading: "Cap position", body: "Body.", anchors }],
-  });
-  const validate = artifact => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [artifact] }, ref => ref === "cap-source" ? source : undefined);
-  assert.throws(() => validate(memo([{ ref: "ghost", row: 0, columns: ["team"] }])), /Unknown source ref/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 5, columns: ["team"] }])), /out of bounds/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0, columns: ["salary"] }])), /does not exist/);
-  assert.throws(() => validate(memo([{ ref: "cap-source", row: 0 }])), /Invalid memo section anchor/);
 });
 test("validateAnswerSubmission promotes a markdown table in blocks into a table artifact", () => {
   const text = [
@@ -1799,12 +2037,126 @@ test("createPiExecution formats missing_in_artifacts feedback with the figure na
   assert.ok(String(auditFail.error).includes("missing_in_artifacts"), "missing_in_artifacts fired");
   assert.ok(String(auditFail.error).includes("359"), "the missing figure itself is named in the feedback");
   assert.ok(String(auditFail.error).includes("artifact payload"), "feedback explains the figure must move into an artifact row");
+  assert.ok(String(auditFail.error).includes("without removing prose or neighboring rows"), "feedback explicitly blocks repair-by-amputation");
+  assert.ok(String(auditFail.error).includes("near ") && String(auditFail.error).includes("Giannis posted"), "feedback names the prose context so the repair target is unambiguous");
   assert.ok(!String(auditFail.error).includes("**"), "markdown debris is stripped from the feedback");
 
   await rm(cwd, { recursive: true, force: true });
 });
 
-test("createPiExecution salvages a rejected submission over a thin meta-echo ending", async () => {
+test("createPiExecution late-budget leniency accepts a gapped submission instead of bouncing with no recovery room", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-exec-leniency-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+
+  const currentRecord = makeSourceRecord("src-cur", { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model, context) {
+      execRequests++;
+      if (execRequests === 1) {
+        const code = `
+          await tools.query_tool({ q: "x" });
+          await tools.submit_answer({
+            blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts this season, a heavy workload.", anchors: [] }],
+            artifacts: [{ kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] }]
+          });
+          return { done: true };
+        `;
+        const msg = {
+          role: "assistant", api: model.api, provider: model.provider, model: model.id,
+          content: [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }],
+          stopReason: "toolUse", timestamp: Date.now(),
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: "toolUse", message: msg });
+        stream.end();
+        return stream;
+      }
+      const msg = {
+        role: "assistant", api: model.api, provider: model.provider, model: model.id,
+        content: [{ type: "text", text: "Done." }],
+        stopReason: "stop", timestamp: Date.now(),
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+
+  const mockBridge = {
+    tools: [
+      {
+        name: "query_tool",
+        label: "Query Tool",
+        description: "Run query",
+        parameters: Type.Object({ q: Type.String() }),
+        async execute() {
+          return {
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] }) }],
+            structuredContent: { ref: "src-cur", tool: "query_tool", isError: false, result: { rows: [{ player: "Giannis", ts_pct: 41.2, fga: 359 }] } },
+          };
+        },
+      },
+    ],
+    results: new Map([["src-cur", currentRecord]]),
+    pid: 12345,
+    close: async () => {},
+  };
+
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+
+  const events = [];
+  for await (const event of pi.stream({
+    q: "How did Giannis shoot?",
+    history: [],
+    model: "fixture:fixture",
+    cwd,
+    agentDir,
+    runTimeoutMs: 1,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+
+  const rejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail" && String(e.error || "").includes("missing_in_artifacts"));
+  assert.ok(!rejection, "late-budget submission must not bounce on gap rejections");
+  const leniency = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "ok" && String(e.result || "").includes("late-budget leniency"));
+  assert.ok(leniency, "leniency event emitted for observability");
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (late-budget leniency)")), "late leniency discloses the accepted gaps");
+
+  await rm(cwd, { recursive: true, force: true });
+});
+
+test("createPiExecution never salvages a fatally rejected fabricated submission", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-exec-salvage-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -1918,8 +2270,8 @@ test("createPiExecution salvages a rejected submission over a thin meta-echo end
 
   const answerEvent = events.find((e) => e.type === "answer");
   assert.ok(answerEvent);
-  assert.equal(answerEvent.text, realContent + " He also scored 99.9 in the finale.");
-  assert.ok(answerEvent.submission, "salvaged submission should be attached");
+  assert.ok(!answerEvent.text.includes("99.9"), "fabricated bytes must never ship through rejection salvage");
+  assert.ok(!answerEvent.text.includes(realContent), "the fatally rejected draft is not restored by richness");
   const auditRejection = events.find((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === "fail");
   assert.ok(auditRejection, "the submission must actually have been rejected for this test to exercise the salvage path");
   assert.ok(execRequests >= 2, "model should have continued after the rejection");
@@ -1932,7 +2284,7 @@ test("createPiExecution salvages final narration when a normal-end run never sub
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
 
-  const currentRecord = makeSourceRecord("src-current", { rows: [{ gp: 75, ppg: 18.43 }] });
+  const currentRecord = makeSourceRecord("src-current", { rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] });
   const runtime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: null,
@@ -1940,7 +2292,7 @@ test("createPiExecution salvages final narration when a normal-end run never sub
     refreshOnCreate: false,
   });
 
-  const narration = "Reconciling the stints: Detroit 28 games at 10.79 points per game, Brooklyn 23 games at 18.43 points per game, Golden State 24 games at 10.58 points per game, for a confirmed total of 75 games matching the season summary row exactly.";
+  const narration = "Reconcile the stints: Detroit 11 games at 10.79 points per game, Brooklyn 13 games at 18.43 points per game, Golden State 16 games at 10.58 points per game, for a confirmed total of 40 games matching the season summary row exactly.";
   let execRequests = 0;
   runtime.registerProvider("fixture", {
     api: "openai-completions",
@@ -1989,8 +2341,8 @@ test("createPiExecution salvages final narration when a normal-end run never sub
         parameters: Type.Object({ q: Type.String() }),
         async execute() {
           return {
-            content: [{ type: "text", text: JSON.stringify({ rows: [{ gp: 75, ppg: 18.43 }] }) }],
-            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ gp: 75, ppg: 18.43 }] } },
+            content: [{ type: "text", text: JSON.stringify({ rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] }) }],
+            structuredContent: { ref: "src-current", tool: "query_tool", isError: false, result: { rows: [{ gp: 40, ppg: 18.43 }, { gp: 11, ppg: 10.79 }, { gp: 16, ppg: 10.58 }] } },
           };
         },
       },
@@ -2327,7 +2679,7 @@ test("artifact sources: single-tool selector attaches capability provenance", ()
   assert.deepEqual(artifact.sources, [{ ref: "src-1", rows: [0], columns: ["player", "pts"] }]);
 });
 
-test("artifact sources: multi-tool merge omits capability but keeps uniform fields", () => {
+test("artifact sources: multi-tool merge combines capability labels and keeps uniform fields", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], tool: "sql_exec", meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], tool: "get_standings", meta: { season: "2025-26" } })],
@@ -2344,11 +2696,14 @@ test("artifact sources: multi-tool merge omits capability but keeps uniform fiel
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
   const artifact = validated.artifacts[0];
-  assert.equal(artifact.provenance.capability, undefined);
+  assert.equal(artifact.provenance.capability, "sql_exec + get_standings");
   assert.equal(artifact.provenance.season, "2025-26");
+  assert.equal(artifact.provenance.evidence.length, 2);
+  assert.equal(artifact.provenance.evidence[0].label, "Source 1");
+  assert.equal(artifact.provenance.evidence[1].provenance.capability, "get_standings");
 });
 
-test("artifact sources: divergent seasons drop the merged field", () => {
+test("artifact sources: divergent seasons disclose multiplicity with per-source evidence", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }], meta: { season: "2025-26" } })],
     ["src-2", makeSourceRecord("src-2", { rows: [{ b: 2 }], meta: { season: "2024-25" } })],
@@ -2364,8 +2719,9 @@ test("artifact sources: divergent seasons drop the merged field", () => {
     }],
   };
   const validated = validateAnswerSubmission(submission, ref => sources.get(ref));
-  assert.equal(validated.artifacts[0].provenance.season, undefined);
+  assert.equal(validated.artifacts[0].provenance.season, "multiple seasons");
   assert.equal(validated.artifacts[0].provenance.capability, "sql_exec");
+  assert.deepEqual(validated.artifacts[0].provenance.evidence.map(entry => entry.provenance.season), ["2025-26", "2024-25"]);
 });
 
 test("artifact sources: unknown ref rejected", () => {
@@ -2449,7 +2805,7 @@ test("artifact sources: malformed selector shape rejected at wire level for type
   );
 });
 
-test("artifact sources: malformed selector shape rejected semantically for memo", () => {
+test("artifact sources: memo rejects selectors semantically after wire validation", () => {
   const sources = new Map([
     ["src-1", makeSourceRecord("src-1", { rows: [{ a: 1 }] })],
   ]);
@@ -2459,12 +2815,12 @@ test("artifact sources: malformed selector shape rejected semantically for memo"
       kind: "memo",
       title: "m",
       sections: [{ heading: "h", body: "b" }],
-      sources: [{ rows: [0] }],
+      sources: [{ ref: "ghost" }],
     }],
   };
   assert.throws(
     () => validateAnswerSubmission(submission, ref => sources.get(ref)),
-    /Invalid artifact sources/
+    /Unknown artifact source ref/
   );
 });
 
@@ -2565,6 +2921,7 @@ function tradeCheckSource(overrides = {}) {
   source.response.structuredContent.legal = legal;
   source.response.structuredContent.issues = issues;
   source.response.structuredContent.checks = checks;
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
   return source;
 }
 
@@ -2574,7 +2931,9 @@ function tradeCheckDictSource() {
     team_b: { team: "TOR", out: 19500000, players: ["Jakob Poeltl"], payroll: 201188888, allowed_in: 28596000, match_rule: "outgoing plus $9.096M", hard_cap: "first apron" },
     legal: true, issues: [], checks: [{ rule: "salary matching", note: "fits" }]
   };
-  return makeSourceRecord("trade-dict-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+  const source = makeSourceRecord("trade-dict-src", { rows, tool: "get_trade_check", meta: { season: "2026-27", source: "fixture-cap" } });
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
+  return source;
 }
 
 function tradeLegalitySource() {
@@ -2582,10 +2941,11 @@ function tradeLegalitySource() {
     { team: "DAL", payroll_before: 183593937, payroll_after: 179322417, outgoing: 34270627, incoming: 30000000, players_out: ["Daniel Gafford", "Santi Aldama"], players_in: ["Jalen Johnson"], picks_out: [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }], allowed_incoming: 43522627, match_rule: "outgoing plus $9.096M", matching_ok: true, aggregates: true, hard_cap: "second apron", tpe_creation: { amount: 4270627, condition: "non-simultaneous only" } },
     { team: "ATL", payroll_before: 150000000, payroll_after: 154270627, outgoing: 30000000, incoming: 34270627, players_out: ["Jalen Johnson"], players_in: ["Daniel Gafford", "Santi Aldama"], allowed_incoming: 40000000, match_rule: "cap room", matching_ok: true, hard_cap: "first apron" }
   ];
-  const source = makeSourceRecord("legality-src", { rows, tool: "get_trade_legality", meta: { season: "2026-27" } });
+  const source = makeSourceRecord("legality-src", { rows, tool: "get_trade_legality", meta: { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_room", cap_lines_projected: true } });
   source.response.structuredContent.legal = true;
   source.response.structuredContent.issues = [];
   source.response.structuredContent.checks = [{ rule: "salary matching", note: "fits" }];
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_legality").verdict;
   return source;
 }
 
@@ -2638,6 +2998,82 @@ test("trade_verdict resolves the multi-team get_trade_legality shape", () => {
   assert.deepEqual(verdict.teams[0].picksOut, [{ year: 2028, round: 1, protection: "top-3" }, { year: 2029, round: 2, swap: true }]);
   assert.equal(verdict.teams[1].picksOut, undefined);
   assert.equal(verdict.teams[1].hardCap, "first apron");
+  assert.deepEqual(verdict.decisiveMargin, { team: "ATL", rule: "salary matching", incoming: 34270627, allowedIncoming: 40000000, margin: 5729373 });
+});
+
+test("trade_verdict resolves exact cap lines, hard-cap chain and decisive dollar margin", () => {
+  const rows = [
+    {
+      team: "LAL", payroll_before: 201332759, payroll_after: 209989325,
+      outgoing: 49800000, outgoing_matching: 49800000, incoming: 58456566,
+      players_out: ["Luka Doncic"], players_in: ["Giannis Antetokounmpo"],
+      outgoing_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      incoming_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      allowed_incoming: 49800000, match_rule: "100% (above the first apron)", matching_ok: false,
+      hard_cap: "first apron", hard_cap_causes: { "first apron": ["expanded salary matching"] },
+      hard_cap_violations: ["first apron"], expanded_required: true
+    },
+    {
+      team: "MIA", payroll_before: 206935956, payroll_after: 198279390,
+      outgoing: 58456566, incoming: 49800000,
+      players_out: ["Giannis Antetokounmpo"], players_in: ["Luka Doncic"],
+      outgoing_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      incoming_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      allowed_incoming: 73320707, match_rule: "standard TPE matching: 100% of outgoing salary plus applicable cushion", matching_ok: true,
+      hard_cap: ""
+    }
+  ];
+  const meta = { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_history", cap_lines_projected: false };
+  const source = makeSourceRecord("luka-giannis-src", { rows, tool: "get_trade_legality", meta });
+  source.response.structuredContent.legal = false;
+  source.response.structuredContent.issues = ["LAL cannot use expanded salary matching because post-trade payroll proxy ($209,989,325) would exceed the first apron ($209,015,000); the transaction is prohibited"];
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_legality").verdict;
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "luka-giannis-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  assert.equal(verdict.legal, false);
+  assert.deepEqual(verdict.capLines, { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000, source: "silver_cap_history", projected: false, season: "2026-27" });
+  const lal = verdict.teams.find(team => team.team === "LAL");
+  assert.equal(lal.apron1Room, -974325);
+  assert.equal(lal.matchingMargin, -8656566);
+  assert.deepEqual(lal.playersOutDetail, [{ player: "Luka Doncic", salary: 49800000 }]);
+  assert.deepEqual(lal.playersInDetail, [{ player: "Giannis Antetokounmpo", salary: 58456566 }]);
+  assert.deepEqual(lal.hardCapLines, [{ apron: "first apron", amount: 209015000, room: -974325, violated: true, causes: ["expanded salary matching"] }]);
+  assert.deepEqual(verdict.decisiveMargin, { team: "LAL", rule: "first apron hard cap", payrollAfter: 209989325, line: 209015000, margin: -974325, causes: ["expanded salary matching"] });
+});
+
+test("trade_verdict derives the same kill-shot margin from two-team check rows", () => {
+  const rows = {
+    team_a: {
+      team: "LAL", out: 49800000, players: ["Luka Doncic"], payroll: 201332759, payroll_after: 209989325,
+      outgoing_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      incoming_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      allowed_in: 49800000, match_rule: "100% (above the first apron)", hard_cap: "first apron",
+      hard_cap_causes: { "first apron": ["expanded salary matching"] }, hard_cap_violations: ["first apron"],
+      expanded_required: true, over_apron1: true, over_apron2: false
+    },
+    team_b: {
+      team: "MIA", out: 58456566, players: ["Giannis Antetokounmpo"], payroll: 206935956, payroll_after: 198279390,
+      outgoing_player_rows: [{ player: "Giannis Antetokounmpo", salary: 58456566 }],
+      incoming_player_rows: [{ player: "Luka Doncic", salary: 49800000 }],
+      allowed_in: 73320707, match_rule: "standard TPE matching: 100% of outgoing salary plus applicable cushion", hard_cap: "",
+      expanded_required: false, over_apron1: false, over_apron2: false
+    },
+    legal: false,
+    issues: ["LAL cannot use the Expanded Traded Player Exception because post-trade payroll proxy ($209,989,325) would exceed the first apron ($209,015,000); the transaction is prohibited"],
+    checks: [{ rule: "salary matching", note: "LAL 100% (above the first apron)" }]
+  };
+  const meta = { season: "2026-27", cap_lines: { cap: 164961000, tax: 200428000, apron1: 209015000, apron2: 221686000 }, cap_lines_source: "silver_cap_history", cap_lines_projected: false };
+  const source = makeSourceRecord("check-luka-src", { rows, tool: "get_trade_check", meta });
+  source.response.structuredContent.verdict = attachVerdict(source.response.structuredContent, "get_trade_check").verdict;
+  const result = validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [{ kind: "trade_verdict", title: "Luka-for-Giannis fails", ref: "check-luka-src" }] }, () => source);
+  const verdict = result.artifacts[0];
+  const lal = verdict.teams.find(team => team.team === "LAL");
+  assert.equal(lal.payrollAfter, 209989325);
+  assert.equal(lal.apron1Room, -974325);
+  assert.deepEqual(lal.playersOutDetail, [{ player: "Luka Doncic", salary: 49800000 }]);
+  assert.deepEqual(lal.playersInDetail, [{ player: "Giannis Antetokounmpo", salary: 58456566 }]);
+  assert.deepEqual(lal.hardCapLines, [{ apron: "first apron", amount: 209015000, room: -974325, violated: true, causes: ["expanded salary matching"] }]);
+  assert.deepEqual(verdict.decisiveMargin, { team: "LAL", rule: "first apron hard cap", payrollAfter: 209989325, line: 209015000, margin: -974325, causes: ["expanded salary matching"] });
 });
 
 test("trade_verdict rejects illegal verdicts structure intact, not silently legal", () => {
@@ -2809,6 +3245,15 @@ test("extractNarratedSubmissionPayload recovers a bare-json narration with trail
   assert.equal(payload.blocks[0].text, "Cap room audit answer text.");
 });
 
+test("extractNarratedSubmissionPayload recovers an object-missing lineup payload shape", async () => {
+  const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
+  const narrated = '[{"text":"The Lakers most-used lineup is their closing five."}], "artifacts":[{"kind":"table","title":"Lakers lineup ratings","columns":[{"key":"lineup","label":"Lineup"},{"key":"net","label":"Net rating","numeric":true}],"rows":[{"lineup":"Five","net":25.0}]}]';
+  const payload = extractNarratedSubmissionPayload(narrated);
+  assert.ok(payload, "malformed object wrapper recovered");
+  assert.equal(payload.blocks[0].text, "The Lakers most-used lineup is their closing five.");
+  assert.equal(payload.artifacts.length, 1);
+});
+
 test("extractNarratedSubmissionPayload returns undefined for plain prose or malformed json", async () => {
   const { extractNarratedSubmissionPayload } = await import("./dist/submit-tool.js");
   assert.equal(extractNarratedSubmissionPayload("The answer is purely narrative prose with no json at all."), undefined);
@@ -2925,4 +3370,147 @@ test("submit_answer tool accepts string blocks through the input schema", async 
   const result = await tool.execute("call-1", { blocks: ["The whole answer in one string block."] });
   assert.match(result.content[0].text, /Answer submitted with 1 block/);
   assert.equal(accepted.blocks[0].text, "The whole answer in one string block.");
+});
+
+async function runAuditSequence({ rows, submissions, question = "What happened in the second half?" }) {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-audit-econ-"));
+  const agentDir = join(cwd, "agent");
+  await mkdir(agentDir, { recursive: true });
+  const runtime = await ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    allowModelNetwork: false,
+    refreshOnCreate: false,
+  });
+  let execRequests = 0;
+  runtime.registerProvider("fixture", {
+    api: "openai-completions",
+    apiKey: "synthetic",
+    baseUrl: "http://invalid.test",
+    models: [
+      {
+        id: "fixture",
+        name: "Fixture",
+        input: ["text"],
+        reasoning: false,
+        contextWindow: 100000,
+        maxTokens: 4000,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    streamSimple(model) {
+      execRequests++;
+      const submission = submissions[execRequests - 1];
+      const msg = submission
+        ? { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "audit-call-" + execRequests, name: "submit_answer", arguments: submission }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } }
+        : { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      const stream = createAssistantMessageEventStream();
+      stream.push({ type: "done", reason: submission ? "toolUse" : "stop", message: msg });
+      stream.end();
+      return stream;
+    },
+  });
+  const record = makeSourceRecord("audit-ev-1", { rows });
+  const mockBridge = { tools: [], results: new Map([[record.ref, record]]), pid: 12345, close: async () => {} };
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
+    connectTools: async () => mockBridge,
+  });
+  const events = [];
+  for await (const event of pi.stream({
+    q: question,
+    history: [],
+    model: "fixture:fixture",
+    sources: [],
+    cwd,
+    agentDir,
+    bridge: { python: "fake", cwd, env: {} },
+  })) {
+    events.push(event);
+  }
+  await rm(cwd, { recursive: true, force: true });
+  return { events, execRequests };
+}
+
+function auditResults(events, status) {
+  return events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && e.status === status);
+}
+
+test("audit economy helpers normalize volatile context and classify presentation-only gaps", () => {
+  const first = {
+    missing_in_artifacts: ["359 — prose-stated figure missing near one context"],
+    unsupported_claims: ["45.3% | deficit:not-in-tool-results | fix:drop-claim — first wording"],
+    artifact_payload_shape: "derived feedback",
+  };
+  const second = {
+    missing_in_artifacts: ["359 — prose-stated figure missing near different context"],
+    unsupported_claims: ["45.3% | deficit:not-in-tool-results | fix:drop-claim — changed wording"],
+    artifact_payload_shape: "different derived feedback",
+  };
+  assert.equal(auditGapSignature(first), auditGapSignature(second));
+  assert.equal(packagingOnlyAuditGaps({ missing_in_artifacts: ["359"], artifact_payload_shape: "shape" }), true);
+  assert.equal(packagingOnlyAuditGaps({ missing_in_artifacts: ["359"], unsupported_claims: ["45.3%"] }), false);
+  const disclosure = auditGapDisclosure(first, "test reason");
+  assert.ok(disclosure.includes("audit disclosure (test reason)"));
+  assert.ok(disclosure.includes("prose figure(s) not mirrored"));
+  const submission = { omitted: ["existing gap"] };
+  appendAuditGapDisclosure(submission, first, "test reason");
+  assert.equal(submission.omitted.length, 2);
+  assert.equal(submission.host_notes.length, 1);
+  appendAuditGapDisclosure(submission, first, "test reason");
+  assert.equal(submission.omitted.length, 2, "disclosure insertion is idempotent");
+});
+
+test("createPiExecution bounds presentation-only audit churn to one repair and discloses the residual", async () => {
+  const artifact = { kind: "table", title: "TS leaders", columns: [{ key: "player", label: "Player" }, { key: "ts", label: "TS%", numeric: true }], rows: [{ player: "Giannis", ts: 41.2 }] };
+  const { events } = await runAuditSequence({
+    rows: [{ player: "Giannis", ts: 41.2, fga: 359, gp: 35 }],
+    question: "How did Giannis shoot?",
+    submissions: [
+      { blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts." }], artifacts: [artifact] },
+      { blocks: [{ text: "Giannis posted 41.2% true shooting across 359 attempts in 35 games." }], artifacts: [artifact] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 1, JSON.stringify(failures.map((e) => e.error)));
+  const accepted = auditResults(events, "ok").find((e) => String(e.result).includes("artifact packaging gaps survived"));
+  assert.ok(accepted, JSON.stringify(events.filter((e) => e.type === "tool_result" && e.name === "submit_answer_audit")));
+  const answer = events.find((e) => e.type === "answer");
+  assert.ok(answer?.submission?.omitted?.some((item) => item.includes("audit disclosure (artifact packaging gaps survived one repair)")), JSON.stringify(answer?.submission?.omitted));
+});
+
+test("createPiExecution never accepts a stalled unsupported-figure repair", async () => {
+  const { events } = await runAuditSequence({
+    rows: [{ rating: 30.5 }],
+    submissions: [
+      { blocks: [{ text: "Efficiency dropped 45.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency fell 45.3% after halftime." }] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 2, JSON.stringify(failures.map((e) => e.error)));
+  assert.ok(String(failures[0].error).includes("replace the figure; delete it only when the ask does not need it"), String(failures[0].error));
+  assert.equal(auditResults(events, "ok").length, 0, "fatal correctness gaps never receive stalled-repair leniency");
+  const answer = events.find((e) => e.type === "answer");
+  if (answer) assert.ok(!answer.text.includes("45.3%"), "the fabricated figure never ships");
+});
+
+test("createPiExecution never exhausts the repair budget into unsupported-figure acceptance", async () => {
+  const { events } = await runAuditSequence({
+    rows: [{ rating: 30.5 }],
+    submissions: [
+      { blocks: [{ text: "Efficiency dropped 45.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency dropped 46.3% in the second half." }] },
+      { blocks: [{ text: "Efficiency dropped 47.3% in the second half." }] },
+    ],
+  });
+  const failures = auditResults(events, "fail");
+  assert.equal(failures.length, 3, JSON.stringify(failures.map((e) => e.error)));
+  assert.equal(auditResults(events, "ok").length, 0, "fatal correctness gaps never receive cap leniency");
+  const answer = events.find((e) => e.type === "answer");
+  if (answer) {
+    assert.ok(!answer.text.includes("45.3%"), "unsupported figures never ship after the audit cap");
+    assert.ok(!answer.text.includes("46.3%"), "unsupported figures never ship after the audit cap");
+    assert.ok(!answer.text.includes("47.3%"), "unsupported figures never ship after the audit cap");
+  }
 });

@@ -11,6 +11,7 @@ from .common import (
     sanitize_for_wire,
 )
 from .errors import enrich_error
+from .python_preflight import ast_import_violations
 from .sql_hints import grain_warning_for_sql, schema_hint_for_sql_empty, schema_hint_for_sql_failure
 
 
@@ -72,7 +73,7 @@ _RUN_PYTHON_RULES = [
      "dime_analyst is not a package in this sandbox",
      "preloaded: con, pl, np, math, statistics; scientific imports "
      "(scipy, statsmodels, sklearn, matplotlib, duckdb, polars) allowed"),
-    (r"(?:import|from)\s+(subprocess|socket|requests|urllib|http)\b",
+    (r"(?:import|from)\s+(subprocess|ctypes|multiprocessing|socket|requests|urllib|http)\b",
      "network/process imports are unavailable in the sandbox",
      "allowed imports: scipy, statsmodels, sklearn, matplotlib, duckdb, "
      "polars, json, pathlib + stdlib"),
@@ -93,6 +94,10 @@ def _run_python_violations(code: str) -> list[dict[str, Any]]:
                 violations.append({"line": i, "rule": rule, "fix": fix,
                                    "code": line.strip()[:200]})
                 break
+    for violation in ast_import_violations(code):
+        key = (violation["line"], violation["rule"])
+        if key not in {(row["line"], row["rule"]) for row in violations}:
+            violations.append(violation)
     return violations
 
 
@@ -217,7 +222,19 @@ def register() -> dict[str, Any]:
             res = {"tool": "sql_exec", "ok": False, "error": f"{type(exc).__name__}: {exc}"}
         hint = schema_hint_for_sql_failure(sql, res)
         if hint is not None:
-            res["schema_hint"] = hint
+            table_schema = res.get("table_schema")
+            if isinstance(table_schema, dict) and isinstance(hint.get("referenced_tables"), dict):
+                remaining = {
+                    name: cols
+                    for name, cols in hint["referenced_tables"].items()
+                    if name not in table_schema
+                }
+                if remaining:
+                    hint["referenced_tables"] = remaining
+                else:
+                    hint.pop("referenced_tables", None)
+            if hint:
+                res["schema_hint"] = hint
         empty_hint = schema_hint_for_sql_empty(sql, res)
         if empty_hint is not None:
             res["schema_hint"] = empty_hint

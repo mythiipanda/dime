@@ -159,8 +159,8 @@ def season_rows(year_start: int, standings: pd.DataFrame,
                     df = df.with_columns(
                         pl.col(col).rank(method="min", descending=True)
                         .alias(f"{col}_rank"))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    print(f"rank derivation skipped for {col}: {exc}")
     return df
 
 

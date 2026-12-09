@@ -30,6 +30,8 @@ def _coerce_lines(*values: Any) -> dict[str, int] | None:
             lines[key] = int(round(number))
     except (TypeError, ValueError):
         return None
+    if not (lines["cap"] < lines["tax"] <= lines["apron1"] < lines["apron2"]):
+        return None
     return lines
 
 

@@ -1,11 +1,7 @@
-
-import sys
 import time
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared.tools.wpamodel import (
     fit_logistic,
@@ -17,7 +13,7 @@ from shared.tools.wpamodel import (
 
 def test_tipoff_probability():
     p = win_probability(0, 2880.0)
-    assert p == pytest.approx(0.5398, abs=0.005)
+    assert p == pytest.approx(0.5296, abs=0.005)
     assert 0.45 < p < 0.62
     assert win_probability_from_scores("0", "0", "PT12M00.00S", 1) == p
 

@@ -1,7 +1,4 @@
 import pytest
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from shared import store
 from shared.tools import get_leaders, get_ratings
 
@@ -75,7 +72,7 @@ def test_steals_per_game_leader_carries_sample_size():
     assert out["meta"]["rows"] == len(out["rows"])
     lead = out["rows"][0]
     assert set(lead) == {"RANK", "PLAYER", "TEAM", "SPG", "GP", "MIN",
-                         "PLAYER_NAME"}
+                         "PLAYER_NAME", "CONFERENCE", "PLAYER_ID"}
     assert out["meta"]["qualification_floor"] == {
         "metric": "total_minutes", "floor": 500,
         "label": "500+ total minutes", "cleared_column": "MIN"}

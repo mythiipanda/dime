@@ -1,10 +1,7 @@
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import duckdb
 
@@ -76,8 +73,11 @@ def test_exemption_drops_gardner_not_others_from_gate(tmp_path):
     xs = [p for p in probs if "cross-source" in p]
     assert not any("Gardner" in p for p in xs)
     assert not any("Champagnie" in p for p in xs)
-    assert any("Kam Jones" in p for p in xs), (
-        "Jones must remain until terminated-flag data lands")
+    assert not any("Kam Jones" in p for p in xs), (
+        "Jones documented-exempt: dual standard+two-way rows for 2026-27 make "
+        "the cross-source comparison structurally inapplicable (cap sheet "
+        "2150917 vs standard-row 1075459); terminated-flag data would still "
+        "improve precision but the exemption records the verified dual-row state")
 
 
 def test_staleness_gate_fires_when_upstream_changes(tmp_path):

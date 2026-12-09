@@ -49,6 +49,63 @@ def _trade_check_rows(raw_rows: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _attach_trade_verdict(res: dict[str, Any], tool_name: str, raw_rows: Any,
+                          rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        return
+    from shared.tools.league.trade_verdict import build_trade_verdict
+    legal_val = raw_rows.get("legal") if isinstance(raw_rows, dict) else None
+    if legal_val is None:
+        legal_val = res.get("legal")
+    verdict_rows = raw_rows if isinstance(raw_rows, dict) else rows
+    verdict = build_trade_verdict(tool_name, verdict_rows, res.get("meta"), legal_val)
+    if verdict is not None:
+        res["verdict"] = verdict
+
+
+def _trade_check_impl(orig: Any, team_a: str, players_a: str, team_b: str,
+                      players_b: str, season: str | None, evaluation_date: str) -> dict:
+    res = call_sync(orig, "get_trade_check", {
+        "team_a": team_a, "players_a": players_a, "team_b": team_b, "players_b": players_b, "season": season, "evaluation_date": evaluation_date,
+    })
+    default_cols = ["side", "team", "payroll", "outgoing", "allowed_incoming", "match_rule", "outgoing_needed", "hard_cap", "legal", "issues"]
+    raw_rows = res.get("rows")
+    rows = _trade_check_rows(raw_rows) if res.get("ok") else []
+    res["rows"] = rows
+    res["columns"] = list(rows[0].keys()) if rows else default_cols
+    if isinstance(raw_rows, dict):
+        for key in ("legal", "issues", "checks", "salary_date"):
+            if key in raw_rows:
+                res[key] = raw_rows[key]
+    _attach_trade_verdict(res, "get_trade_check", raw_rows, rows)
+    res["ok"] = bool(res.get("ok", False))
+    if not res["ok"]:
+        enrich_error("get_trade_check", res)
+    return sanitize_for_wire(res)
+
+
+def _trade_legality_impl(orig: Any, legs: str, sign_and_trade: str, cash: str, tpe: str,
+                         player_trade_terms: str, cash_ledger: str, season: str | None,
+                         evaluation_date: str) -> dict:
+    res = call_sync(orig, "get_trade_legality", {
+        "legs": legs, "sign_and_trade": sign_and_trade,
+        "cash": cash, "tpe": tpe,
+        "player_trade_terms": player_trade_terms, "cash_ledger": cash_ledger,
+        "evaluation_date": evaluation_date, "season": season,
+    })
+    default_cols = ["team", "payroll_before", "payroll_after", "outgoing",
+                    "incoming", "allowed_incoming", "match_rule",
+                    "matching_ok", "hard_cap", "over_apron2"]
+    rows = [r for r in res.get("rows") or [] if isinstance(r, dict)] if res.get("ok") else []
+    res["rows"] = rows
+    res["columns"] = list(rows[0].keys()) if rows else default_cols
+    _attach_trade_verdict(res, "get_trade_legality", rows, rows)
+    res["ok"] = bool(res.get("ok", False))
+    if not res["ok"]:
+        enrich_error("get_trade_legality", res)
+    return sanitize_for_wire(res)
+
+
 def _player_value_row(side_key: str, side_team: str, p: dict[str, Any]) -> dict[str, Any]:
     sal = p.get("salary_26_27")
     salary_m = round(sal / 1e6, 2) if isinstance(sal, (int, float)) else p.get("salary_m")
@@ -109,10 +166,7 @@ def register() -> dict[str, Any]:
         get_trade_targets as _orig_get_trade_targets,
         get_trade_value as _orig_get_trade_value,
     )
-    try:
-        from shared.tools.transactions import get_transactions as _orig_get_transactions
-    except ImportError:
-        from backend.shared.tools.transactions import get_transactions as _orig_get_transactions
+    from shared.tools.transactions import get_transactions as _orig_get_transactions
 
     @tool("get_cap_ledger", description=_orig_get_cap_ledger.description)
     def get_cap_ledger(team: str = "", season: str | None = None) -> dict:
@@ -166,43 +220,16 @@ def register() -> dict[str, Any]:
 
     @tool("get_trade_check", description=_orig_get_trade_check.description)
     def get_trade_check(team_a: str = "", players_a: str = "", team_b: str = "", players_b: str = "", season: str | None = None, evaluation_date: str = "") -> dict:
-        res = call_sync(_orig_get_trade_check, "get_trade_check", {
-            "team_a": team_a, "players_a": players_a, "team_b": team_b, "players_b": players_b, "season": season, "evaluation_date": evaluation_date,
-        })
-        default_cols = ["side", "team", "payroll", "outgoing", "allowed_incoming", "match_rule", "outgoing_needed", "hard_cap", "legal", "issues"]
-        raw_rows = res.get("rows")
-        rows = _trade_check_rows(raw_rows) if res.get("ok") else []
-        res["rows"] = rows
-        res["columns"] = list(rows[0].keys()) if rows else default_cols
-        if isinstance(raw_rows, dict):
-            for key in ("legal", "issues", "checks", "salary_date"):
-                if key in raw_rows:
-                    res[key] = raw_rows[key]
-        res["ok"] = bool(res.get("ok", False))
-        if not res["ok"]:
-            enrich_error("get_trade_check", res)
-        return sanitize_for_wire(res)
+        return _trade_check_impl(_orig_get_trade_check, team_a, players_a, team_b, players_b, season, evaluation_date)
 
     @tool("get_trade_legality", description=_orig_get_trade_legality.description)
     def get_trade_legality(legs: str = "", sign_and_trade: str = "",
                            cash: str = "", tpe: str = "",
+                           player_trade_terms: str = "", cash_ledger: str = "",
                            season: str | None = None,
                            evaluation_date: str = "") -> dict:
-        res = call_sync(_orig_get_trade_legality, "get_trade_legality", {
-            "legs": legs, "sign_and_trade": sign_and_trade,
-            "cash": cash, "tpe": tpe,
-            "evaluation_date": evaluation_date, "season": season,
-        })
-        default_cols = ["team", "payroll_before", "payroll_after", "outgoing",
-                        "incoming", "allowed_incoming", "match_rule",
-                        "matching_ok", "hard_cap", "over_apron2"]
-        rows = [r for r in res.get("rows") or [] if isinstance(r, dict)] if res.get("ok") else []
-        res["rows"] = rows
-        res["columns"] = list(rows[0].keys()) if rows else default_cols
-        res["ok"] = bool(res.get("ok", False))
-        if not res["ok"]:
-            enrich_error("get_trade_legality", res)
-        return sanitize_for_wire(res)
+        return _trade_legality_impl(_orig_get_trade_legality, legs, sign_and_trade, cash, tpe,
+                                    player_trade_terms, cash_ledger, season, evaluation_date)
 
     @tool("get_trade_partners", description=_orig_get_trade_partners.description)
     def get_trade_partners(player: str = "", season: str | None = None, teams: str = "", max_packages: int = 3, evaluation_date: str = "") -> dict:

@@ -6,7 +6,6 @@ import sys
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -133,6 +132,15 @@ def catalogue() -> dict[str, Any]:
     return registry
 
 
+
+def slim_schema(schema: Any) -> Any:
+    if isinstance(schema, dict):
+        return {key: slim_schema(value) for key, value in schema.items() if key != "title"}
+    if isinstance(schema, list):
+        return [slim_schema(item) for item in schema]
+    return schema
+
+
 TOOL_REGISTRY = catalogue
 
 
@@ -147,7 +155,7 @@ async def main() -> None:
     async def list_tools(_ctx: Any, _params: Any) -> ListToolsResult:
         return ListToolsResult(tools=[
             Tool(name=item.name, description=item.description,
-                 inputSchema=item.args_schema.model_json_schema())
+                 inputSchema=slim_schema(item.args_schema.model_json_schema()))
             for item in tools.values()
         ])
 

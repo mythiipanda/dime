@@ -11,7 +11,7 @@ def test_schema_note_teaches_variant_row_multiplication():
 
 
 def test_routing_bullet_teaches_variant_filtering():
-    src = (ROOT / "backend/analyst/runtime.ts").read_text()
+    src = (ROOT / "backend/analyst/skills/tool-routing-detail/SKILL.md").read_text()
     assert "season_type='regular-season' AND measure_type='advanced' AND per_mode='totals'" in src
     assert "measure_type='advanced'" in src
     assert "multiplies minutes and possessions" in src

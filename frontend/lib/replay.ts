@@ -5,7 +5,7 @@ export function replayName(search: string, environment: string = process.env.NOD
   return environment === "development" && (name === "scouting" || name === "generative" || name === "worstcase") ? name : null;
 }
 
-export async function replayStream(name: string, handlers: Parameters<typeof postChatStream>[2], signal?: AbortSignal, turn: number = 0): Promise<void> {
+export async function replayStream(name: string, handlers: Parameters<typeof postChatStream>[2], signal?: AbortSignal, turn: number = 0, paceMs?: number): Promise<void> {
   if (process.env.NODE_ENV !== "development" || (name !== "scouting" && name !== "generative" && name !== "worstcase")) {
     handlers.onError("Replay is unavailable.");
     return;
@@ -16,7 +16,7 @@ export async function replayStream(name: string, handlers: Parameters<typeof pos
     handlers.onEvent(type, data);
     await new Promise<void>(resolve => {
       const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
-      const ms = typeof (data as { ms?: unknown }).ms === "number" ? (data as { ms: number }).ms : 340;
+      const envPace = Number(process.env.DIME_REPLAY_PACE_MS); const ms = paceMs ?? (Number.isFinite(envPace) && envPace >= 0 && process.env.DIME_REPLAY_PACE_MS !== undefined ? envPace : (typeof (data as { ms?: unknown }).ms === "number" ? (data as { ms: number }).ms : 340));
       const timer = setTimeout(done, ms);
       signal?.addEventListener("abort", done, { once: true });
     });

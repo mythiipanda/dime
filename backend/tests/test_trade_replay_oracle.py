@@ -1,11 +1,8 @@
 import contextlib
 import io
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.replay_trade_oracle import replay
+from scripts.replay_trade_oracle import player_season_salary, replay
 
 DOCUMENTED_RESIDUAL_GROUPS = {
     "Trade 2023019", "Trade 2023033", "Trade 2024027", "Trade 2024028",
@@ -24,6 +21,24 @@ def _results():
         with contextlib.redirect_stdout(buf):
             _CACHE = replay(json_out=False)
     return _CACHE
+
+
+def test_player_season_salary_matches_contract_name_variants_for_trades():
+    rows = [
+        {"name": "AJ Lawson", "team": "TOR", "salary": 1234567, "two_way": False, "pid": 999},
+        {"name": "Nicolas Claxton", "team": "CHI", "salary": 23320738, "two_way": False, "pid": None},
+        {"name": "Cameron Whitmore", "team": "WAS", "salary": 5458643, "two_way": False, "pid": None},
+    ]
+    contracts = {2026: {999: rows}}
+    cases = [
+        ("a-j-lawson", "TOR", 1234567),
+        ("nic-claxton", "CHI", 23320738),
+        ("cam-whitmore", "WAS", 5458643),
+    ]
+    for slug, team, salary in cases:
+        assert player_season_salary(contracts, 2026, None, team, slug) == (None, "missing_contract_row")
+        assert player_season_salary(contracts, 2026, None, team, slug,
+                                    allow_name_variants=True) == (salary, None)
 
 
 def test_replay_violations_are_only_documented_residuals():

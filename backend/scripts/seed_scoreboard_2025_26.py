@@ -115,14 +115,14 @@ def main() -> None:
                         continue
                     pf = prefix_for(d)
                     seq[pf] += 1
-                    gid = f"{pf}25{seq[pf]:05d}"
+                    gid = f"{pf}{SEASON[2:4]}{seq[pf]:05d}"
                     con.execute(
                         f"INSERT INTO silver_scoreboard ({', '.join(COLS)})"
                         f" VALUES ({', '.join(['?'] * len(COLS))})",
                         [f"{d.isoformat()}T00:00:00", gi, gid, 3, "Final",
                          f"{d:%Y%m%d}/{g['away']}{g['home']}",
                          TEAM_IDS.get(g["home"]), TEAM_IDS.get(g["away"]),
-                         "2025", None, None, None, None, None, None,
+                         SEASON[:4], None, None, None, None, None, None,
                          g["arena"], None, None, g["hp"], g["ap"],
                          g["home"], g["away"], "espn:scoreboard", SEASON,
                          now, entity])

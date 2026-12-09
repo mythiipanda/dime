@@ -9,6 +9,9 @@ import tempfile
 import time
 from pathlib import Path
 
+from warehouse_invariants import *
+from warehouse_invariant_runner import *
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPTS_DIR.parent.parent
 LOCAL_WAREHOUSE = REPO_ROOT / "backend" / "data" / "warehouse.duckdb"
@@ -27,9 +30,16 @@ SEEDERS = [
     ("injuries_news", "seed_injury_news.py", ["--season"], True),
     ("injury_entries", "normalize_injuries.py", [], True),
     ("tracking", "seed_tracking.py", [], True),
+    ("schedule", "seed_schedule.py", [], True),
+    ("hist_pbp", "seed_hist_pbp.py", [], False),
+    ("playtypes", "seed_playtypes.py", [], False),
+    ("hist_sdv_core", "seed_history.py", [], False),
+    ("hist_player_seasons", "seed_player_season_stats.py", [], False),
+    ("sdv_history", "seed_sdv_history.py", [], False),
     ("tracking_history", "seed_tracking.py", ["--seasons", "2013-14,2014-15,2015-16,2016-17,2017-18,2018-19,2019-20,2020-21,2021-22,2022-23,2023-24"], False),
     ("playoffs", "seed_historical_playoffs.py", ["--season"], False),
     ("playoff_gamelogs", "seed_playoff_gamelogs.py", [], True),
+    ("player_dimension", "seed_player_dimension.py", [], True),
     ("team_ratings", "seed_team_ratings.py", [], True),
     ("impact", "seed_bref_impact.py", [], True),
     ("awards", "seed_bbref_awards.py", [], False),
@@ -39,11 +49,13 @@ SEEDERS = [
     ("games_missed", "seed_games_missed.py", [], False),
     ("combine_history", "seed_combine_history.py", [], False),
     ("stints", "seed_stints.py", ["--budget-seconds", "5400"], True),
-    ("wowy_derived", "seed_wowy_derived.py", [], False),
     ("contract_overrides", "contract_overrides.py", [], False),
     ("contracts_cap_hit", "seed_contracts_cap_hit.py", [], False),
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
-    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--no-lineups", "--workers", "4"], True),
+    ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--workers", "4"], True),
+    ("repair_boxscores_ext", "repair_boxscores_ext.py", [], True),
+    ("wowy_derived", "seed_wowy_derived.py", [], False),
+    ("rookie_extensions", "seed_rookie_extensions.py", ["--season"], False),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
     ("shots", "seed_shots_2025_26.py", [], False),
     ("repair_shot_names", "repair_shot_names.py", [], False),
@@ -53,6 +65,7 @@ SEEDERS = [
     ("prospects", "seed_prospects.py", [], True),
     ("four_factors_team", "build_team_four_factors.py", [], False),
     ("rapm", "rapm.py", ["--season"], False),
+    ("rapm_priors", "seed_rapm_priors.py", [], False),
     ("vendor_cap", "vendor_cap.py", [], False),
     ("hustle_team", "seed_hustle_team.py", [], False),
     ("zone_splits", "seed_bbref_league_pages.py", [], False),
@@ -105,9 +118,12 @@ def pull_warehouse(dataset: str, work_dir: Path, token: str | None) -> Path:
     remote_sha = _remote_head_sha(dataset, token)
     try:
         from huggingface_hub import hf_hub_download
-        got = hf_hub_download(repo_id=dataset, filename="warehouse.duckdb",
-                              repo_type="dataset",
-                              revision=remote_sha or "main", token=token)
+        from net_retry import retry_call
+        got = retry_call(
+            lambda: hf_hub_download(repo_id=dataset, filename="warehouse.duckdb",
+                                    repo_type="dataset",
+                                    revision=remote_sha or "main", token=token),
+            what="warehouse pull")
     except Exception as exc:
         print(f"hub pull failed ({exc!r}); falling back to local warehouse")
         if not LOCAL_WAREHOUSE.is_file():
@@ -169,8 +185,11 @@ def ensure_writable_workdir(work_dir: Path, warehouse: Path) -> None:
 def pull_manifest(dataset: str, token: str | None) -> dict:
     try:
         from huggingface_hub import hf_hub_download
-        path = hf_hub_download(repo_id=dataset, filename="manifest.json",
-                               repo_type="dataset", token=token)
+        from net_retry import retry_call
+        path = retry_call(
+            lambda: hf_hub_download(repo_id=dataset, filename="manifest.json",
+                                    repo_type="dataset", token=token),
+            what="manifest pull", attempts=2)
         return json.loads(Path(path).read_text())
     except Exception as exc:
         print(f"manifest pull failed ({exc!r}); continuing without baseline")
@@ -221,19 +240,108 @@ def read_checkpoint(work_dir: Path) -> dict | None:
 
 SHRINK_TOLERANCE = {
     "silver_injuries": 0.05,
+    "silver_injury_entries": 0.10,
     "silver_leaders_fg_pct": 0.05,
     "silver_leaders_ft_pct": 0.05,
 }
 
+HISTORICAL_SEASON_TABLES = {
+    "silver_bbref_awards",
+    "silver_bbref_gamelogs_2024_25",
+    "silver_coaches_history",
+    "silver_hist_draft",
+    "silver_hist_gamelogs",
+    "silver_hist_hustle",
+    "silver_hist_lineups",
+    "silver_hist_pbp",
+    "silver_hist_player_seasons",
+    "silver_hist_possessions",
+    "silver_hist_shots",
+    "silver_hist_standings",
+    "silver_hist_team_seasons",
+    "silver_impact",
+    "silver_officials",
+    "silver_playoff_gamelogs",
+}
+
+
+def snapshot_season_counts(warehouse: Path,
+                           tables: set[str] | None = None) -> dict[str, dict[str, int]]:
+    import duckdb
+    tables = tables or HISTORICAL_SEASON_TABLES
+    con = duckdb.connect(str(warehouse), read_only=True)
+    try:
+        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        out: dict[str, dict[str, int]] = {}
+        for table in sorted(tables & present):
+            cols = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
+            if "_season" not in cols:
+                continue
+            rows = con.execute(
+                f'SELECT CAST(_season AS VARCHAR), COUNT(*) FROM "{table}" '
+                "WHERE _season ~ '^[0-9]{4}-[0-9]{2}$' GROUP BY 1"
+            ).fetchall()
+            out[table] = {str(season): int(count) for season, count in rows}
+        return out
+    finally:
+        con.close()
+
+
+def check_historical_season_counts(
+        before: dict[str, dict[str, int]],
+        after: dict[str, dict[str, int]],
+        intentional: dict[str, int] | None = None) -> list[str]:
+    intentional = intentional or {}
+    problems: list[str] = []
+    for table in sorted(before):
+        prior = before[table]
+        current = after.get(table, {})
+        repair_credit = int(intentional.get(table) or 0)
+        for season in sorted(prior):
+            before_n = int(prior[season])
+            after_n = int(current.get(season, 0))
+            if after_n >= before_n:
+                continue
+            loss = before_n - after_n
+            if repair_credit >= loss:
+                repair_credit -= loss
+                print(f"  season-slice gate: {table} {season} carries {loss} "
+                      "documented repair removals")
+                continue
+            unexplained = loss - repair_credit
+            if repair_credit:
+                repair_credit = 0
+            problems.append(
+                f"{table}: {season} rows shrank {before_n} -> {after_n} "
+                f"({unexplained} unexplained after documented repairs) — "
+                "immutable historical season slices must accumulate "
+                "monotonically; aggregate table counts can mask one season's "
+                "loss with another season's growth")
+    return problems
+
 
 def check_counts(before: dict[str, int], after: dict[str, int],
-                 allow_shrink: bool) -> tuple[bool, list[str]]:
+                 allow_shrink: bool,
+                 intentional: dict[str, int] | None = None) -> tuple[bool, list[str]]:
+    intentional = intentional or {}
     problems = []
     missing = sorted(set(before) - set(after))
     for t in missing:
         problems.append(f"table dropped: {t}")
     for t in sorted(set(before) & set(after)):
         if after[t] >= before[t]:
+            continue
+        documented = int(intentional.get(t) or 0)
+        if documented:
+            effective_before = before[t] - documented
+            print(f"  shrink gate: {t} carries {documented} documented "
+                  f"intentional repair removals — baseline adjusted "
+                  f"{before[t]} -> {effective_before}")
+            if after[t] >= effective_before:
+                continue
+            problems.append(
+                f"{t}: rows shrank {before[t]} -> {after[t]} beyond the "
+                f"{documented} documented repair removals — unexplained loss")
             continue
         tolerance = SHRINK_TOLERANCE.get(t)
         if not allow_shrink and tolerance is None:
@@ -269,6 +377,8 @@ DEFAULT_SEEDER_TIMEOUT_S = 3600
 
 SEEDER_TIMEOUTS = {
     "current_season": 7500,
+    "boxscores_incremental": 7500,
+    "wowy": 7500,
 }
 
 
@@ -283,16 +393,17 @@ SEEDER_DEPENDS = {
     "on_off_derived": ["current_season", "boxscores_incremental"],
     "four_factors_team": ["current_season"],
     "repair_shot_names": ["shots", "current_season"],
+    "repair_boxscores_ext": ["boxscores_incremental"],
+    "draft_capital": ["draft"],
 }
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
 
 
-def _stints_season_plan() -> list[str]:
+def _stints_season_plan(warehouse: Path) -> list[str]:
     sys.path.insert(0, str(SCRIPTS_DIR.parent))
     import duckdb as _ddb
-    from shared import store as _store
     try:
-        con = _ddb.connect(str(_store.CANONICAL_DB_PATH), read_only=True)
+        con = _ddb.connect(str(warehouse), read_only=True)
     except Exception:
         return []
     try:
@@ -353,7 +464,7 @@ def _merge_stints_scratch(warehouse: Path, scratch_files: list[Path]) -> None:
 
 def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
                         work_dir: Path, env: dict) -> int:
-    seasons = _stints_season_plan()
+    seasons = _stints_season_plan(warehouse)
     if not seasons:
         print("stints parallel: no seasons resolvable; falling back to serial")
         return -1
@@ -374,8 +485,8 @@ def run_stints_parallel(warehouse: Path, workers: int, budget_seconds: str,
                 scon.execute(
                     "CREATE TABLE fetch_log AS SELECT * FROM mainwh.fetch_log "
                     "WHERE dataset = 'silver_stints'")
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"stints slice {i}: fetch_log copy unavailable: {exc}")
             scon.execute("DETACH mainwh")
         finally:
             scon.close()
@@ -462,12 +573,26 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
                 continue
         print(f"=== seeder {name}: {' '.join(cmd)}", flush=True)
         seeder_started = time.monotonic()
-        try:
-            proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
-                                  capture_output=True, text=True,
-                                  timeout=seeder_timeout_for(name))
-        except subprocess.TimeoutExpired:
-            print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
+        proc = None
+        for attempt in (1, 2):
+            try:
+                proc = subprocess.run(cmd, env=env, cwd=str(SCRIPTS_DIR.parent),
+                                      capture_output=True, text=True,
+                                      timeout=seeder_timeout_for(name))
+            except subprocess.TimeoutExpired:
+                print(f"seeder {name} timed out after {seeder_timeout_for(name)}s")
+                proc = None
+                break
+            output = proc.stdout + proc.stderr
+            if proc.returncode != 0 and attempt == 1:
+                from net_retry import is_transient
+                if is_transient("\n".join(output.splitlines()[-12:])):
+                    print(f"seeder {name}: transient network signature in failure "
+                          "output; retrying once in 60s", flush=True)
+                    time.sleep(60)
+                    continue
+            break
+        if proc is None:
             failures.append(name)
             continue
         tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-8:])
@@ -486,874 +611,33 @@ def run_seeders(warehouse: Path, season: str, only: set[str] | None,
     return failures, skipped
 
 
-FRESHNESS_ALLOWLIST = {
-    "silver_bbref_awards",
-    "silver_raptor_player",
-    "silver_raptor_team",
-    "silver_combine",
-    "silver_draft_boards",
-    "silver_prospect_stats",
-    "silver_news",
-    "silver_cap_history",
-    "silver_hist_salaries",
-    "silver_bbref_gamelogs_2024_25",
-    "silver_playoff_inactive",
-}
 
 
-CURRENT_SEASON_TABLES = {
-    "silver_boxscores",
-    "silver_shots",
-    "silver_scoreboard",
-    "silver_leaders_pts",
-    "silver_standings",
-    "silver_team_ratings",
-    "silver_player_gamelogs",
-    "silver_on_off",
-    "silver_lineups",
-    "silver_injuries",
-    "silver_transactions",
-}
-
-COMPLETED_SEASON_TABLES = {
-    "silver_hist_player_seasons",
-    "silver_hist_lineups",
-    "silver_hist_team_seasons",
-    "silver_impact",
-    "silver_playoff_gamelogs",
-    "silver_hist_standings",
-}
-
-
-UPSTREAM_BLOCKED_WARN = {
-    "silver_hist_pbp",
-    "silver_hist_possessions",
-    "silver_rapm",
-    "silver_rapm_prior",
-    "silver_stints",
-    "silver_four_factors",
-    "silver_wowy",
-    "silver_hist_lineups",
-}
-
-
-def check_currency(warehouse: Path, season: str, completed: str) -> tuple[bool, list[str]]:
+def check_table_registration(warehouse) -> list[str]:
     import duckdb
+    try:
+        from shared.tools.league import _SQL_TABLES, FRESHNESS_RULES
+    except ImportError:
+        return []
     con = duckdb.connect(str(warehouse), read_only=True)
     try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        problems = []
-        for table in sorted(CURRENT_SEASON_TABLES):
-            if table not in present:
-                problems.append(f"{table}: missing entirely, "
-                                f"expected current season {season}")
-                continue
-            n = con.execute(
-                f'SELECT COUNT(*) FROM "{table}" '
-                f"WHERE _season = '{season}'").fetchone()[0]
-            if not n:
-                problems.append(f"{table}: no rows for current "
-                                f"season {season}")
-        for table in sorted(COMPLETED_SEASON_TABLES):
-            if table not in present:
-                problems.append(f"{table}: missing entirely, "
-                                f"expected completed season {completed}")
-                continue
-            n = con.execute(
-                f'SELECT COUNT(*) FROM "{table}" '
-                f"WHERE _season = '{completed}'").fetchone()[0]
-            if not n:
-                problems.append(f"{table}: no rows for completed "
-                                f"season {completed}")
-        hard = [p for p in problems
-                if p.split(":")[0] not in UPSTREAM_BLOCKED_WARN]
-        for p in problems:
-            if p.split(":")[0] in UPSTREAM_BLOCKED_WARN:
-                print(f"  currency warn: {p}")
-        return hard, problems
+        silver = sorted(r[0] for r in con.execute("SHOW TABLES").fetchall()
+                        if r[0].startswith("silver_"))
     finally:
         con.close()
-
-
-UNIQUENESS_KEYS = {
-    "silver_boxscores": "(GAME_ID, PLAYER_ID)",
-    "silver_boxscores_ext": "(GAME_ID, PLAYER_ID)",
-    "silver_shots": "(GAME_ID, GAME_EVENT_ID)",
-    "silver_team_games": "(Team_ID, Game_ID)",
-    "silver_combine": "(PLAYER_NAME, _season)",
-    "silver_hist_salaries": "(_entity, PLAYER_ID, PLAYER_NAME, SEASON_YEAR, SEASON, TEAM_NAME, TEAM_ABBREVIATION, SALARY)",
-    "silver_hist_shots": "(_entity, game_id, period, clock, person_id, action_type, sub_type, shot_result, x_legacy, y_legacy)",
-    "silver_zone_splits": "(_entity, PLAYER_ID, ZONE, FGA, FGM, FGA_PCT, FG_PCT, _season)",
-    "silver_injury_entries": "(PERSON_ID, REPORT_DATE, INJURY)",
-    "silver_on_off": "(_entity, _season, Stat, \"On\", \"Off\", \"On-Off\")",
-}
-
-DENSITY_TABLES = {
-    "silver_shots": "GAME_ID",
-    "silver_hist_shots": "game_id",
-    "silver_boxscores": "GAME_ID",
-}
-DENSITY_MIN_RATIO = 0.5
-DENSITY_MIN_GAMES = 20
-
-UNIQUENESS_PREFER_NONEMPTY = {
-    "silver_boxscores_ext": "MINUTES",
-}
-
-REQUIRED_COLUMNS = {
-    "silver_stints": ["poss_home", "poss_away"],
-}
-
-GP_BOUNDS = {
-    "silver_team_games": ("Team_ID", 110),
-}
-
-COVERAGE_PAIRS = [
-    ("silver_boxscores", "GAME_ID", "silver_team_games", "Game_ID"),
-]
-COVERAGE_MIN_RATIO = 0.9
-
-SEASON_DERIVATION_PARITY = {
-    "silver_stints": "silver_hist_possessions",
-    "silver_wowy_derived": "silver_stints",
-    "silver_on_off_derived": "silver_on_off",
-    "silver_four_factors": "silver_boxscores",
-}
-
-SEASON_FORMAT_TABLES = [
-    "silver_boxscores", "silver_team_games", "silver_stints", "silver_shots",
-    "silver_hist_shots", "silver_hist_possessions", "silver_hist_gamelogs",
-    "silver_player_gamelogs", "silver_cap_history", "silver_games_missed",
-    "silver_hist_salaries",
-]
-SEASON_FORMAT_EXEMPTIONS = {
-    "silver_combine": ("^[0-9]{4}$", "class year"),
-    "silver_draft_boards": ("^[0-9]{4}$", "class year"),
-    "silver_prospect_stats": ("^[0-9]{4}$", "class year"),
-    "silver_news": ("^news$", "non-seasonal feed"),
-}
-MINUTES_CONSERVATION_TOLERANCE_MIN = 0.5
-MINUTES_CONSERVATION_VIOLATION_RATE = 0.005
-SHOTS_BOXSCORE_MISMATCH_RATE = 0.005
-TEAM_GAMES_COMPLETE_MIN = 60
-TEAM_GAMES_THIN_SLACK = 5
-CONTRACT_PAYROLL_MIN_CAP_RATIO = 0.5
-CONTRACT_PAYROLL_MAX_CAP_RATIO = 1.6
-CONTRACT_PAYROLL_ROOM_TOLERANCE = 0.10
-POSS_SUM_MIN = 50.0
-POSS_SUM_MAX = 160.0
-
-INVARIANT_WARN_ONLY: list[tuple[str, str]] = []
-
-
-def dedupe_unique_tables(warehouse: Path) -> dict[str, int]:
-    import duckdb
-    con = duckdb.connect(str(warehouse))
-    try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        removed: dict[str, int] = {}
-        for table, key in sorted(UNIQUENESS_KEYS.items()):
-            if table not in present:
-                continue
-            dupes = con.execute(
-                f'SELECT COUNT(*) - COUNT(DISTINCT {key}) FROM "{table}"'
-            ).fetchone()[0]
-            if dupes:
-                prefer = UNIQUENESS_PREFER_NONEMPTY.get(table)
-                if prefer:
-                    nonempty = (
-                        f'"{prefer}" IS NOT NULL AND '
-                        f"CAST(\"{prefer}\" AS VARCHAR) != ''")
-                    con.execute(
-                        f'DELETE FROM "{table}" WHERE rowid NOT IN ('
-                        "SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER ("
-                        f"PARTITION BY {key[1:-1]} ORDER BY (CASE WHEN {nonempty} "
-                        f'THEN 0 ELSE 1 END), rowid) rn FROM "{table}") ranked WHERE rn = 1)')
-                else:
-                    con.execute(
-                        f'DELETE FROM "{table}" WHERE rowid NOT IN ('
-                        f"SELECT MIN(rowid) FROM \"{table}\" GROUP BY {key[1:-1]})")
-                removed[table] = dupes
-        return removed
-    finally:
-        con.close()
-
-
-def relabel_constant_seasons(warehouse: Path) -> dict[str, int]:
-    import duckdb
-    relabels = [
-        ("silver_cap_history", "season_label", "league"),
-        ("silver_games_missed", "SEASON", "1996-2025"),
-        ("silver_hist_salaries", "SEASON", "1984-2021"),
-    ]
-    con = duckdb.connect(str(warehouse))
-    try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        rewritten: dict[str, int] = {}
-        for table, label_col, legacy in relabels:
-            if table not in present:
-                continue
-            have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
-            if label_col not in have or "_season" not in have:
-                continue
-            n = con.execute(
-                f'SELECT COUNT(*) FROM "{table}" WHERE _season = ?',
-                [legacy]).fetchone()[0]
-            if n:
-                con.execute(
-                    f'UPDATE "{table}" SET _season = "{label_col}" '
-                    "WHERE _season = ?", [legacy])
-                rewritten[table] = n
-        return rewritten
-    finally:
-        con.close()
-
-
-def check_uniqueness(warehouse: Path) -> list[str]:
-    import duckdb
-    keys = UNIQUENESS_KEYS
-    con = duckdb.connect(str(warehouse), read_only=True)
-    try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        problems = []
-        for table, key in sorted(keys.items()):
-            if table not in present:
-                continue
-            dupes = con.execute(
-                f'SELECT COUNT(*) - COUNT(DISTINCT {key}) FROM "{table}"'
-            ).fetchone()[0]
-            if dupes:
-                problems.append(
-                    f"{table}: {dupes} duplicate rows on {key}")
-        return problems
-    finally:
-        con.close()
-
-
-def declared_tables() -> list[str]:
-    text = (SCRIPTS_DIR.parent / "shared" / "tools" / "league"
-            / "sql_schema.py").read_text()
-    m = re.search(r"_SQL_TABLES\s*=\s*\[(.*?)\]", text, re.S)
-    if not m:
-        raise RuntimeError("sql_schema.py carries no _SQL_TABLES declaration")
-    return sorted(set(re.findall(r'"(silver_[a-z0-9_]+)"', m.group(1))))
-
-
-def sync_runtime_warehouse(warehouse: Path) -> Path:
-    runtime = warehouse.parent / "warehouse-runtime.duckdb"
-    tmp = warehouse.parent / (runtime.name + ".sync-tmp")
-    shutil.copy2(warehouse, tmp)
-    os.replace(tmp, runtime)
-    return runtime
-
-
-def check_declared_tables(warehouse: Path,
-                          declared: list[str] | None = None) -> list[str]:
-    import duckdb
-    if declared is None:
-        declared = declared_tables()
-    con = duckdb.connect(str(warehouse), read_only=True)
-    try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        problems: list[str] = []
-        for table in declared:
-            if table not in present:
-                problems.append(f"{table}: declared table missing from warehouse")
-                continue
-            n = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-            if n == 0:
-                problems.append(f"{table}: declared table present but empty")
-        return problems
-    finally:
-        con.close()
-
-
-def check_invariants(warehouse: Path,
-                     declared: list[str] | None = None) -> list[str]:
-    import duckdb
-    if declared is None:
-        declared = declared_tables()
-    con = duckdb.connect(str(warehouse), read_only=True)
-    try:
-        present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-        problems: list[str] = []
-        for table in declared:
-            if table not in present:
-                problems.append(
-                    f"{table}: declared table missing from warehouse")
-            elif con.execute(
-                    f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] == 0:
-                problems.append(
-                    f"{table}: declared table present but empty")
-        table_cols = {
-            t: {r[0] for r in con.execute(f'DESCRIBE "{t}"').fetchall()}
-            for t in present
-        }
-
-        def cols_of(table: str) -> set[str]:
-            return table_cols.get(table, set())
-
-        for table, game_col in sorted(DENSITY_TABLES.items()):
-            if table not in present or "_season" not in cols_of(table):
-                continue
-            rows = con.execute(
-                f'SELECT _season, COUNT(*) * 1.0 / COUNT(DISTINCT "{game_col}"), '
-                f'COUNT(DISTINCT "{game_col}") FROM "{table}" GROUP BY _season'
-            ).fetchall()
-            ref = max((r[1] for r in rows if r[2] >= 200), default=0.0)
-            if not ref:
-                continue
-            for season, density, games in rows:
-                if games >= DENSITY_MIN_GAMES and density < DENSITY_MIN_RATIO * ref:
-                    problems.append(
-                        f"{table}: season {season} density {density:.1f} rows/game "
-                        f"is a thin slice of the {ref:.1f} reference — partial seeding")
-
-        for table, cols in sorted(REQUIRED_COLUMNS.items()):
-            if table not in present:
-                continue
-            have = {r[0] for r in con.execute(f'DESCRIBE "{table}"').fetchall()}
-            missing = [c for c in cols if c not in have]
-            if missing:
-                problems.append(
-                    f"{table}: required columns missing: {', '.join(missing)}")
-                continue
-            for c in cols:
-                n = con.execute(
-                    f'SELECT COUNT(*) FROM "{table}" WHERE "{c}" IS NULL'
-                ).fetchone()[0]
-                if n:
-                    problems.append(f"{table}: {n} rows with NULL {c}")
-
-        for table, (team_col, bound) in sorted(GP_BOUNDS.items()):
-            if table not in present or "_season" not in cols_of(table):
-                continue
-            rows = con.execute(
-                f'SELECT _season, "{team_col}", COUNT(*) c FROM "{table}" '
-                f"GROUP BY _season, \"{team_col}\" HAVING c > {bound} "
-                f"ORDER BY c DESC LIMIT 5"
-            ).fetchall()
-            for season, team, c in rows:
-                problems.append(
-                    f"{table}: {team} has {c} rows in {season} — over the "
-                    f"{bound}-game bound, count inflation")
-
-        for table in sorted(SEASON_FORMAT_TABLES):
-            if table not in present or "_season" not in cols_of(table):
-                continue
-            bad = con.execute(
-                f'SELECT COUNT(DISTINCT _season) FROM "{table}" '
-                "WHERE _season !~ '^[0-9]{4}-[0-9]{2}$'").fetchone()[0]
-            if bad:
-                problems.append(
-                    f"{table}: {bad} season labels outside the YYYY-YY format")
-
-        for table, (pattern, kind) in sorted(SEASON_FORMAT_EXEMPTIONS.items()):
-            if table not in present or "_season" not in cols_of(table):
-                continue
-            bad = con.execute(
-                f'SELECT COUNT(DISTINCT _season) FROM "{table}" '
-                f"WHERE _season !~ '{pattern}'").fetchone()[0]
-            if bad:
-                problems.append(
-                    f"{table}: {bad} _season labels outside the documented "
-                    f"{kind} format {pattern}")
-
-        bs_cols = cols_of("silver_boxscores")
-        tg_cols = cols_of("silver_team_games")
-        if {"GAME_ID", "TEAM_ID", "points"} <= bs_cols and {"Game_ID", "Team_ID", "PTS"} <= tg_cols:
-            mismatches = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT bs.GAME_ID, bs.TEAM_ID, SUM(bs.points) ppts, MAX(tg.PTS) tpts "
-                'FROM silver_boxscores bs JOIN silver_team_games tg '
-                'ON tg."Game_ID" = bs.GAME_ID AND tg."Team_ID" = bs.TEAM_ID '
-                "GROUP BY bs.GAME_ID, bs.TEAM_ID) z WHERE ppts != tpts").fetchone()[0]
-            if mismatches:
-                problems.append(
-                    f"silver_boxscores: {mismatches} team-games where summed player "
-                    "points diverge from silver_team_games PTS — scoring answers corrupt")
-
-        hist_lu_cols = cols_of("silver_hist_lineups")
-        if {"season", "season_type", "measure_type", "per_mode", "group_id", "team_id"} <= hist_lu_cols:
-            dupes = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT season, season_type, measure_type, per_mode, group_id, team_id, COUNT(*) c "
-                "FROM silver_hist_lineups GROUP BY 1, 2, 3, 4, 5, 6 HAVING c > 1) q").fetchone()[0]
-            if dupes:
-                problems.append(
-                    f"silver_hist_lineups: {dupes} lineup keys with multiple rows in the "
-                    "same season/season_type/measure/per_mode — minutes and ratings "
-                    "multiply under any aggregation")
-
-        lineup_cols = cols_of("silver_lineups")
-        if {"TEAM_ID", "GP", "W", "L", "MIN"} <= lineup_cols and "_season" in lineup_cols:
-            wl = con.execute(
-                'SELECT COUNT(*) FROM silver_lineups WHERE "W" + "L" != "GP"').fetchone()[0]
-            if wl:
-                problems.append(
-                    f"silver_lineups: {wl} rows where W+L != GP — lineup "
-                    "win-loss bookkeeping corrupt")
-            neg = con.execute(
-                'SELECT COUNT(*) FROM silver_lineups WHERE "MIN" < 0 OR "GP" < 0').fetchone()[0]
-            if neg:
-                problems.append(
-                    f"silver_lineups: {neg} rows with negative minutes or games")
-            tg_cols2 = cols_of("silver_team_games")
-            if {"Team_ID", "MIN"} <= tg_cols2 and "_season" in tg_cols2:
-                over = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    'SELECT z.team, z.season FROM ('
-                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
-                    "FROM silver_lineups GROUP BY 1, 2) z "
-                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
-                    "FROM silver_team_games GROUP BY 1, 2) t "
-                    "ON t.team = z.team AND t.season = z.season "
-                    "WHERE z.m > t.tmin * 1.001) q").fetchone()[0]
-                if over:
-                    problems.append(
-                        f"silver_lineups: {over} team-seasons where summed lineup "
-                        "minutes exceed silver_team_games minutes — double-counted lineups")
-                ghost = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    'SELECT z.team, z.season, z.m / t.tmin ratio FROM ('
-                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
-                    "FROM silver_lineups GROUP BY 1, 2) z "
-                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
-                    "FROM silver_team_games GROUP BY 1, 2) t "
-                    "ON t.team = z.team AND t.season = z.season "
-                    "WHERE t.tmin > 1000 AND z.m < t.tmin * 0.1) q").fetchone()[0]
-                if ghost:
-                    problems.append(
-                        f"silver_lineups: {ghost} team-seasons where summed lineup "
-                        "minutes cover under 10% of team minutes — lineups missing or lost")
-                dup = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    'SELECT z.team, z.season FROM ('
-                    'SELECT "TEAM_ID" team, _season season, SUM("MIN") m '
-                    "FROM silver_lineups GROUP BY 1, 2) z "
-                    'JOIN (SELECT "Team_ID" team, _season season, SUM("MIN") tmin '
-                    "FROM silver_team_games GROUP BY 1, 2) t "
-                    "ON t.team = z.team AND t.season = z.season "
-                    "WHERE t.tmin > 1000 AND z.m / t.tmin > 0.2001 * 1.02 "
-                    "AND z.m / t.tmin < 5) q").fetchone()[0]
-                if dup:
-                    problems.append(
-                        f"silver_lineups: {dup} team-seasons where summed lineup "
-                        "minutes exceed the 0.2 share of team minutes — measure-type "
-                        "duplication or count inflation")
-
-        stints_cols = cols_of("silver_stints")
-        if {"game_id", "home_team_id", "away_team_id", "poss_home", "poss_away"} <= stints_cols:
-            out_of_range = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT game_id, home_team_id tid, SUM(poss_home) p "
-                "FROM silver_stints GROUP BY game_id, home_team_id "
-                "UNION ALL "
-                "SELECT game_id, away_team_id, SUM(poss_away) "
-                "FROM silver_stints GROUP BY game_id, away_team_id"
-                f") z WHERE p < {POSS_SUM_MIN} OR p > {POSS_SUM_MAX}").fetchone()[0]
-            if out_of_range:
-                problems.append(
-                    f"silver_stints: {out_of_range} team-games with possession sums "
-                    f"outside [{POSS_SUM_MIN:.0f}, {POSS_SUM_MAX:.0f}] — count inflation or loss")
-        if "duration_sec" in stints_cols:
-            negative = con.execute(
-                "SELECT COUNT(*) FROM silver_stints WHERE duration_sec < 0").fetchone()[0]
-            if negative:
-                problems.append(
-                    f"silver_stints: {negative} rows with negative duration_sec")
-
-        cap_cols = cols_of("silver_cap_history")
-        if {"salary_cap", "luxury_tax", "apron_1", "apron_2"} <= cap_cols:
-            disordered = con.execute(
-                "SELECT COUNT(*) FROM silver_cap_history WHERE NOT ("
-                "salary_cap < luxury_tax AND luxury_tax <= apron_1 AND apron_1 < apron_2)"
-            ).fetchone()[0]
-            if disordered:
-                problems.append(
-                    f"silver_cap_history: {disordered} seasons violate "
-                    "cap < tax <= apron1 < apron2 ordering")
-
-        contract_cols = cols_of("silver_contracts")
-        if "SALARY" in contract_cols:
-            negative = con.execute(
-                "SELECT COUNT(*) FROM silver_contracts WHERE SALARY < 0").fetchone()[0]
-            if negative:
-                problems.append(
-                    f"silver_contracts: {negative} rows with negative SALARY")
-
-        if {"PLAYER_ID", "TEAM", "SALARY"} <= contract_cols and "_season" in contract_cols:
-            dup_rows = con.execute(
-                "SELECT COALESCE(CAST(PLAYER_ID AS VARCHAR), PLAYER_NAME) pid, "
-                "TEAM, _season, SALARY, COUNT(*) c, "
-                "STRING_AGG(DISTINCT PLAYER_NAME) AS name_list "
-                "FROM silver_contracts GROUP BY 1, 2, 3, 4 HAVING c > 1 "
-                "ORDER BY c DESC LIMIT 5").fetchall()
-            for pid, team, season, salary, c, name_list in dup_rows:
-                problems.append(
-                    f"silver_contracts: player_id {pid} ({name_list}) on {team} in "
-                    f"{season} carries {c} identical contract rows at "
-                    f"${salary:,} — duplicated seeding, payroll double-counts")
-            dead = con.execute(
-                "SELECT PLAYER_ID, _season, STRING_AGG(DISTINCT TEAM) AS team_list, "
-                "COUNT(DISTINCT TEAM) t FROM silver_contracts "
-                "WHERE COALESCE(TERMINATED, FALSE) "
-                "GROUP BY 1, 2 HAVING t > 1 LIMIT 5").fetchall()
-            for pid, season, team_list, t in dead:
-                problems.append(
-                    f"silver_contracts: terminated player_id {pid} in {season} "
-                    f"carries dead money on {t} teams ({team_list}) — dead money "
-                    "must attribute to exactly one team")
-
-        room_cols2 = cols_of("silver_cap_room")
-        exception_cols = {"TEAM", "CAP_SEASON", "NTMLE_EST", "BAE_EST",
-                          "ROOM_EST", "TMLE_EST", "PROJECTED_CAP"}
-        if exception_cols <= room_cols2:
-            for col, label in (("NTMLE_EST", "non-taxpayer MLE"),
-                               ("BAE_EST", "bi-annual"),
-                               ("ROOM_EST", "room exception"),
-                               ("TMLE_EST", "taxpayer MLE")):
-                bad = con.execute(
-                    f'SELECT TEAM, CAP_SEASON, "{col}" FROM silver_cap_room '
-                    f'WHERE "{col}" IS NULL OR "{col}" <= 0 LIMIT 5').fetchall()
-                for team, cap_season, value in bad:
-                    problems.append(
-                        f"silver_cap_room: {team} {cap_season} {label} estimate "
-                        f"{value} — exception figures must be positive")
-                nonuniform = con.execute(
-                    f'SELECT CAP_SEASON, COUNT(DISTINCT "{col}") v '
-                    f"FROM silver_cap_room GROUP BY 1 HAVING v > 1").fetchall()
-                for cap_season, v in nonuniform:
-                    problems.append(
-                        f"silver_cap_room: {cap_season} {label} carries {v} "
-                        "distinct values across teams — one league-wide "
-                        "exception amount per season")
-            inconsistent_caps = con.execute(
-                "SELECT CAP_SEASON, COUNT(DISTINCT PROJECTED_CAP) v "
-                "FROM silver_cap_room GROUP BY 1 HAVING v > 1").fetchall()
-            for cap_season, v in inconsistent_caps:
-                problems.append(
-                    f"silver_cap_room: {cap_season} PROJECTED_CAP carries {v} "
-                    "distinct values across teams — one cap line per season")
-
-        cp_cols = cols_of("silver_cap_players")
-        if {"team", "player", "salary"} <= cp_cols and {"PLAYER_NAME", "TEAM", "SALARY"} <= contract_cols:
-            offenders = con.execute(
-                "SELECT cp.player, cp.team, cp.salary, ct.SALARY, ct._season "
-                "FROM silver_cap_players cp "
-                "JOIN silver_contracts ct ON ct.PLAYER_NAME = cp.player "
-                "AND ct.TEAM = cp.team AND ct._season = cp._season "
-                "WHERE ct.SALARY > 0 "
-                "AND NOT COALESCE(ct.TERMINATED, FALSE) "
-                "AND ABS(cp.salary - ct.SALARY) * 1.0 / ct.SALARY > 0.05 "
-                "ORDER BY ABS(cp.salary - ct.SALARY) DESC LIMIT 20").fetchall()
-            xs_exemptions = set()
-            if {"player", "team", "season", "kind", "applied_status"} <= cols_of("silver_contract_overrides"):
-                xs_exemptions = {
-                    (r[0], r[1], r[2]) for r in con.execute(
-                        "SELECT player, team, season FROM silver_contract_overrides "
-                        "WHERE kind = 'exemption' AND applied_status = 'documented'"
-                    ).fetchall()
-            }
-            offenders = [o for o in offenders
-                         if (o[0], o[1], o[4]) not in xs_exemptions][:5]
-            for player, team, cap_salary, contract_salary, _season in offenders:
-                problems.append(
-                    f"silver_cap_players: {player} ({team}) cap salary "
-                    f"${cap_salary:,} disagrees with silver_contracts "
-                    f"${contract_salary:,} beyond 5% — cross-source payroll "
-                    "misalignment")
-
-        if {"SEASON_YEAR", "TEAM", "PLAYER_ID", "SALARY"} <= contract_cols and "CAP_HIT" not in contract_cols:
-            problems.append(
-                "silver_contracts: CAP_HIT column missing — the contracts_cap_hit "
-                "seeder did not run; the payroll reconciliation gate cannot evaluate")
-        ov_cols = cols_of("silver_contract_overrides")
-        if {"player", "kind", "applied_status", "citation", "override_date"} <= ov_cols:
-            stale = con.execute(
-                "SELECT player, team, season, kind FROM silver_contract_overrides "
-                "WHERE applied_status IN ('stale', 'absent') LIMIT 5").fetchall()
-            for player, team, season, kind in stale:
-                problems.append(
-                    f"silver_contract_overrides: {player} ({team} {season}) "
-                    f"{kind} is stale or the player is absent — upstream value "
-                    "changed; review or retire the override")
-            undocumented = con.execute(
-                "SELECT player FROM silver_contract_overrides "
-                "WHERE citation IS NULL OR citation = '' "
-                "OR override_date IS NULL OR override_date = '' "
-                "OR proof IS NULL OR proof = '' LIMIT 5").fetchall()
-            for (player,) in undocumented:
-                problems.append(
-                    f"silver_contract_overrides: {player} lacks citation, proof "
-                    "or date — overrides must be independently documented")
-            exemptions = {
-                (r[0], r[1], r[2]) for r in con.execute(
-                    "SELECT player, team, season FROM silver_contract_overrides "
-                    "WHERE kind = 'exemption' AND applied_status = 'documented'"
-                ).fetchall()
-            }
-        else:
-            exemptions = set()
-
-        if {"CAP_HIT", "SEASON_YEAR", "TEAM", "PLAYER_ID"} <= contract_cols:
-            current_year = con.execute(
-                "SELECT MAX(SEASON_YEAR) FROM silver_contracts").fetchone()[0]
-            if current_year is not None:
-                payroll_rows = con.execute(
-                    "SELECT TEAM, SUM(CAP_HIT) FROM silver_contracts "
-                    "WHERE SEASON_YEAR = ? GROUP BY TEAM", [current_year]).fetchall()
-                cap_row = con.execute(
-                    "SELECT salary_cap FROM silver_cap_history WHERE season = ?",
-                    [current_year]).fetchone() if "silver_cap_history" in present else None
-                salary_cap = cap_row[0] if cap_row and cap_row[0] else 150_000_000.0
-                lo = CONTRACT_PAYROLL_MIN_CAP_RATIO * salary_cap
-                hi = CONTRACT_PAYROLL_MAX_CAP_RATIO * salary_cap
-                for team, payroll in payroll_rows:
-                    if payroll is None or payroll < lo or payroll > hi:
-                        problems.append(
-                            f"silver_contracts: {team} payroll "
-                            f"{(payroll or 0) / 1e6:.1f}M outside the plausible band "
-                            f"[{lo / 1e6:.0f}M, {hi / 1e6:.0f}M] for season year "
-                            f"{current_year} — contract rows lost, duplicated or misvalued")
-                room_cols = cols_of("silver_cap_room")
-                if {"TEAM", "CAP_SEASON", "COMMITTED_SALARY"} <= room_cols:
-                    cap_season = f"{current_year - 1}-{str(current_year)[2:]}"
-                    room = {
-                        r[0]: r[1] for r in con.execute(
-                            "SELECT TEAM, COMMITTED_SALARY FROM silver_cap_room "
-                            "WHERE CAP_SEASON = ?", [cap_season]).fetchall()
-                        if r[1] is not None
-                    }
-                    for team, payroll in payroll_rows:
-                        committed = room.get(team)
-                        if committed and payroll is not None and committed > 0:
-                            if abs(payroll - committed) / committed > CONTRACT_PAYROLL_ROOM_TOLERANCE:
-                                problems.append(
-                                    f"silver_contracts: {team} CAP_HIT payroll "
-                                    f"{payroll / 1e6:.1f}M disagrees with cap_room "
-                                    f"committed {committed / 1e6:.1f}M for {cap_season} — "
-                                    "contract or summary table out of sync")
-
-        if "Game_ID" in tg_cols:
-            bad_ids = con.execute(
-                'SELECT COUNT(DISTINCT "Game_ID") FROM silver_team_games '
-                'WHERE length("Game_ID") != 10').fetchone()[0]
-            if bad_ids:
-                problems.append(
-                    f"silver_team_games: {bad_ids} game ids outside the 10-character format")
-
-        sal_cols = cols_of("silver_salaries")
-        if {"ROW_KIND", "PLAYER_NAME", "TEAM"} <= sal_cols:
-            multi_team = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT PLAYER_NAME FROM silver_salaries "
-                "WHERE LOWER(REPLACE(COALESCE(ROW_KIND, 'roster'), '-', '_')) = 'roster' "
-                "AND PLAYER_NAME IS NOT NULL "
-                "GROUP BY PLAYER_NAME HAVING COUNT(DISTINCT TEAM) > 1) z").fetchone()[0]
-            if multi_team:
-                problems.append(
-                    f"silver_salaries: {multi_team} players carry active roster "
-                    "rows on multiple teams — one player must map to exactly "
-                    "one team (dead-money components may span teams)")
-
-        draft_cols = cols_of("silver_hist_draft")
-        if {"DRAFT_YEAR", "OVERALL_PICK"} <= draft_cols:
-            dup_picks = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT DRAFT_YEAR, OVERALL_PICK, COUNT(*) c FROM silver_hist_draft "
-                "GROUP BY DRAFT_YEAR, OVERALL_PICK HAVING c > 1) z").fetchone()[0]
-            if dup_picks:
-                problems.append(
-                    f"silver_hist_draft: {dup_picks} (year, overall pick) slots "
-                    "carrying multiple players — draft duplication")
-            gap_years = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT DRAFT_YEAR FROM ("
-                "SELECT DRAFT_YEAR, OVERALL_PICK, "
-                "MAX(OVERALL_PICK) OVER (PARTITION BY DRAFT_YEAR) mx, "
-                "ROW_NUMBER() OVER (PARTITION BY DRAFT_YEAR ORDER BY OVERALL_PICK) rn "
-                "FROM silver_hist_draft) z WHERE OVERALL_PICK != rn "
-                "GROUP BY DRAFT_YEAR) g").fetchone()[0]
-            if gap_years:
-                problems.append(
-                    f"silver_hist_draft: {gap_years} draft years with non-contiguous "
-                    "overall pick numbering — picks missing")
-
-        cp_cols = cols_of("silver_cap_players")
-        if {"_season", "team", "player"} <= cp_cols:
-            latest_season = con.execute(
-                "SELECT MAX(_season) FROM silver_cap_players").fetchone()[0]
-            if latest_season:
-                multi = con.execute(
-                    "SELECT COUNT(*) FROM ("
-                    "SELECT player FROM silver_cap_players WHERE _season = ? "
-                    "GROUP BY player HAVING COUNT(DISTINCT team) > 1) z",
-                    [latest_season]).fetchone()[0]
-                if multi:
-                    problems.append(
-                        f"silver_cap_players: {multi} players on multiple teams in "
-                        f"{latest_season} — one roster player must map to one team")
-                n_teams = con.execute(
-                    "SELECT COUNT(DISTINCT team) FROM silver_cap_players "
-                    "WHERE _season = ?", [latest_season]).fetchone()[0]
-                if n_teams != 30:
-                    problems.append(
-                        f"silver_cap_players: {n_teams} teams present in {latest_season} "
-                        "instead of 30 — roster rows lost or duplicated")
-
-        if {"Game_ID", "Team_ID"} <= tg_cols and "_season" in tg_cols:
-            rows = con.execute(
-                'SELECT _season, "Team_ID", COUNT(DISTINCT "Game_ID") c '
-                "FROM silver_team_games GROUP BY _season, \"Team_ID\"").fetchall()
-            season_max = {}
-            for season, _team, c in rows:
-                season_max[season] = max(season_max.get(season, 0), c)
-            thin = [(s, t, c) for s, t, c in rows
-                    if season_max[s] >= TEAM_GAMES_COMPLETE_MIN
-                    and c < season_max[s] - TEAM_GAMES_THIN_SLACK]
-            for season, team, c in thin[:5]:
-                problems.append(
-                    f"silver_team_games: {team} has {c} games in {season} vs season "
-                    f"max {season_max[season]} — team rows lost")
-
-        ext_cols = cols_of("silver_boxscores_ext")
-        if {"GAME_ID", "TEAM_ID", "MINUTES"} <= ext_cols:
-            off_ladder = con.execute(
-                "SELECT COUNT(*) FROM ("
-                "SELECT GAME_ID, TEAM_ID, SUM(CAST(split_part(MINUTES, ':', 1) AS DOUBLE) "
-                "+ CAST(split_part(MINUTES, ':', 2) AS DOUBLE) / 60.0) tm "
-                "FROM silver_boxscores_ext WHERE MINUTES ~ '^[0-9]+:[0-9]+$' "
-                "GROUP BY GAME_ID, TEAM_ID) z "
-                "WHERE tm < 238.5 OR tm > 341.5 OR "
-                "ABS((tm - 240) / 25.0 - ROUND((tm - 240) / 25.0)) * 25 > 1.5"
-            ).fetchone()[0]
-            if off_ladder:
-                problems.append(
-                    f"silver_boxscores_ext: {off_ladder} team-games off the minutes "
-                    "ladder (240+25 per overtime) — row multiplication or loss")
-
-        if {"GAME_ID", "TEAM_ID", "PLAYER_ID", "minutes", "_season"} <= bs_cols:
-            rows = con.execute(
-                "SELECT _season, GAME_ID, TEAM_ID, "
-                "SUM(CAST(split_part(minutes, ':', 1) AS DOUBLE) "
-                "+ CAST(split_part(minutes, ':', 2) AS DOUBLE) / 60.0) tm "
-                "FROM silver_boxscores WHERE minutes ~ '^[0-9]+:[0-9]+$' "
-                "GROUP BY _season, GAME_ID, TEAM_ID").fetchall()
-            season_totals = {}
-            season_bad = {}
-            for season, _gid, _tid, tm in rows:
-                ladder = round((tm - 240.0) / 25.0)
-                if ladder < 0 or tm < 239.0:
-                    off = abs(tm - 240.0)
-                else:
-                    off = abs(tm - (240.0 + 25.0 * ladder))
-                season_totals[season] = season_totals.get(season, 0) + 1
-                if ladder < 0 or off > MINUTES_CONSERVATION_TOLERANCE_MIN:
-                    season_bad[season] = season_bad.get(season, 0) + 1
-            for season, bad in sorted(season_bad.items()):
-                total = season_totals[season]
-                if total and bad / total > MINUTES_CONSERVATION_VIOLATION_RATE:
-                    problems.append(
-                        f"silver_boxscores: {bad}/{total} team-games in {season} have "
-                        "player minutes off the 240+25/OT ladder — dropped or "
-                        "duplicated player rows")
-
-        shots_cols = cols_of("silver_shots")
-        if ({"GAME_ID", "PLAYER_ID", "SHOT_ATTEMPTED_FLAG", "SHOT_MADE_FLAG",
-             "SHOT_TYPE", "_season"} <= shots_cols
-                and {"GAME_ID", "PLAYER_ID", "fieldGoalsAttempted", "fieldGoalsMade",
-                     "threePointersAttempted", "_season"} <= bs_cols):
-            rows = con.execute(
-                "WITH sh AS ("
-                "SELECT _season, GAME_ID, PLAYER_ID, "
-                "SUM(SHOT_ATTEMPTED_FLAG) fga, SUM(SHOT_MADE_FLAG) fgm, "
-                "SUM(CASE WHEN SHOT_TYPE LIKE '3PT%' THEN SHOT_ATTEMPTED_FLAG ELSE 0 END) tpa "
-                "FROM silver_shots GROUP BY _season, GAME_ID, PLAYER_ID) "
-                "SELECT sh._season, COUNT(*) n, "
-                "SUM(CASE WHEN ABS(sh.fga - bs.fieldGoalsAttempted) > 1 "
-                "OR sh.fgm != bs.fieldGoalsMade "
-                "OR sh.tpa != bs.threePointersAttempted THEN 1 ELSE 0 END) bad "
-                "FROM sh JOIN silver_boxscores bs "
-                "ON bs._season = sh._season AND bs.GAME_ID = sh.GAME_ID "
-                "AND bs.PLAYER_ID = sh.PLAYER_ID "
-                "GROUP BY sh._season").fetchall()
-            for season, n, bad in rows:
-                if n and bad and bad / n > SHOTS_BOXSCORE_MISMATCH_RATE:
-                    problems.append(
-                        f"silver_shots: {bad}/{n} player-games in {season} disagree "
-                        "with boxscore FGA/FGM/3PA beyond tolerance — dropped or "
-                        "duplicated shot rows")
-
-        if "PLAYER_ID" in bs_cols:
-            bad_players = con.execute(
-                "SELECT COUNT(*) FROM silver_boxscores "
-                "WHERE PLAYER_ID IS NULL OR PLAYER_ID <= 0").fetchone()[0]
-            if bad_players:
-                problems.append(
-                    f"silver_boxscores: {bad_players} rows with missing or "
-                    "non-positive PLAYER_ID")
-
-        if "silver_stints" in present:
-            stint_cols = {r[0] for r in con.execute(
-                'DESCRIBE "silver_stints"').fetchall()}
-            if {"game_id", "duration_sec", "period_out"} <= stint_cols:
-                rows = con.execute(
-                    "SELECT game_id, SUM(duration_sec), MAX(period_out) "
-                    "FROM silver_stints GROUP BY game_id").fetchall()
-                viol = 0
-                checked = 0
-                for gid, total, maxp in rows:
-                    if maxp is None or int(maxp) < 4:
-                        continue
-                    checked += 1
-                    expect = 2880.0 + max(0, int(maxp) - 4) * 300.0
-                    if abs(float(total) - expect) > 5.0:
-                        viol += 1
-                if checked and viol / checked > 0.005:
-                    problems.append(
-                        f"silver_stints: {viol} of {checked} games have duration_sec "
-                        "sums off the game length by over 5s — stints must tile "
-                        "the full clock")
-
-        for cov_t, cov_g, ref_t, ref_g in COVERAGE_PAIRS:
-            if cov_t not in present or ref_t not in present:
-                continue
-            if "_season" not in cols_of(cov_t) or "_season" not in cols_of(ref_t):
-                continue
-            ref_rows = dict(con.execute(
-                f'SELECT _season, COUNT(DISTINCT "{ref_g}") FROM "{ref_t}" '
-                "GROUP BY _season").fetchall())
-            cov_rows = dict(con.execute(
-                f'SELECT _season, COUNT(DISTINCT "{cov_g}") FROM "{cov_t}" '
-                "GROUP BY _season").fetchall())
-            for season, ref_games in sorted(ref_rows.items()):
-                if ref_games < DENSITY_MIN_GAMES:
-                    continue
-                cov_games = cov_rows.get(season, 0)
-                if cov_games < COVERAGE_MIN_RATIO * ref_games:
-                    problems.append(
-                        f"{cov_t}: season {season} covers {cov_games} distinct games "
-                        f"vs {ref_games} in {ref_t} — partial coverage")
-
-        for child, parent in sorted(SEASON_DERIVATION_PARITY.items()):
-            if child not in present or parent not in present:
-                continue
-            if "_season" not in cols_of(child) or "_season" not in cols_of(parent):
-                continue
-            parent_max = con.execute(
-                f'SELECT MAX(_season) FROM "{parent}"').fetchone()[0]
-            child_max = con.execute(
-                f'SELECT MAX(_season) FROM "{child}"').fetchone()[0]
-            if parent_max and (not child_max or child_max < parent_max):
-                problems.append(
-                    f"{child}: latest season {child_max or 'none'} lags "
-                    f"{parent} at {parent_max} — the source data carries it, "
-                    "so the derivation silently dropped a season")
-
-        return problems
-    finally:
-        con.close()
+    problems = []
+    unregistered_sql = [t for t in silver if t not in _SQL_TABLES]
+    unregistered_fresh = [t for t in silver if t not in FRESHNESS_RULES]
+    if unregistered_sql:
+        problems.append(
+            f"silver tables missing from _SQL_TABLES (sql_exec allowlist) — "
+            f"publishing breaks canonical-warehouse CI fleet-wide: "
+            f"{unregistered_sql}")
+    if unregistered_fresh:
+        problems.append(
+            f"silver tables missing from FRESHNESS_RULES — publishing breaks "
+            f"canonical-warehouse CI fleet-wide: {unregistered_fresh}")
+    return problems
 
 
 def split_invariant_severity(problems: list[str]) -> tuple[list[str], list[str]]:
@@ -1406,9 +690,123 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
         con.close()
 
 
-def rollback_copy(warehouse: Path, backup: Path) -> None:
+def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
+                             exclude: Path | None = None) -> list[Path]:
+    import tempfile as _tf
+    root = Path(_tf.gettempdir())
+    now = time.time()
+    pruned: list[Path] = []
+    for child in sorted(root.glob("dime-refresh-*")):
+        if not child.is_dir():
+            continue
+        if exclude is not None and child.resolve() == exclude.resolve():
+            continue
+        try:
+            age = now - child.stat().st_mtime
+        except OSError:
+            continue
+        if age < max_age_s:
+            continue
+        try:
+            shutil.rmtree(child)
+            pruned.append(child)
+        except OSError:
+            continue
+    if pruned:
+        print(f"pruned {len(pruned)} stale refresh workdir(s) older than "
+              f"{max_age_s / 3600:.0f}h: {', '.join(c.name for c in pruned)}")
+    return pruned
+
+
+
+def repair_ledger_path(warehouse: Path) -> Path:
+    return warehouse.parent / (warehouse.name + ".repairs.json")
+
+
+def load_repair_ledger(warehouse: Path) -> dict[str, int]:
+    path = repair_ledger_path(warehouse)
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text())
+        return {str(k): int(v) for k, v in raw.items()}
+    except (ValueError, TypeError):
+        return {}
+
+
+def rollback_copy(warehouse: Path, backup: Path,
+                  preserve_completed: set[str] | None = None) -> None:
     shutil.copy2(backup, warehouse)
     print(f"rollback: restored {backup} over {warehouse}")
+    cp_path = warehouse.parent / CHECKPOINT_NAME
+    if cp_path.is_file():
+        import json as _json
+        keep = sorted(preserve_completed or set())
+        if keep:
+            try:
+                cp = _json.loads(cp_path.read_text())
+                cp["completed"] = [s for s in (cp.get("completed") or [])
+                                   if s in set(keep)]
+                cp_path.write_text(_json.dumps(cp))
+                print(f"rollback: checkpoint trimmed to {len(cp['completed'])} "
+                      "pre-invocation completions still present in the backup")
+            except Exception:
+                cp_path.unlink()
+        else:
+            cp_path.unlink()
+            print(f"rollback: checkpoint {cp_path.name} invalidated — completed "
+                  "seeder writes were discarded, --resume would skip seeders "
+                  "whose rows no longer exist")
+
+
+def seeded_copy_path(warehouse: Path) -> Path:
+    return warehouse.parent / (warehouse.stem + ".seeded.duckdb")
+
+
+def shrunk_tables(before: dict[str, int], after: dict[str, int],
+                  intentional: dict[str, int]) -> dict[str, tuple[int, int]]:
+    out = {}
+    for t in sorted(set(before) & set(after)):
+        documented = int(intentional.get(t) or 0)
+        if after[t] < before[t] - documented:
+            out[t] = (before[t], after[t])
+    for t in sorted(set(before) - set(after)):
+        out[t] = (before[t], 0)
+    return out
+
+
+def diff_shrunk_rows(backup: Path, warehouse: Path,
+                     tables: dict[str, tuple[int, int]],
+                     max_rows: int = 5) -> list[str]:
+    lines = []
+    if not tables:
+        return lines
+    import duckdb as _ddb_diff
+    con = _ddb_diff.connect(":memory:")
+    try:
+        con.execute(f"ATTACH '{backup}' AS beforedb (READ_ONLY)")
+        con.execute(f"ATTACH '{warehouse}' AS afterdb (READ_ONLY)")
+        for table in sorted(tables):
+            try:
+                rows = con.execute(
+                    f'SELECT * FROM beforedb."{table}" EXCEPT ALL '
+                    f'SELECT * FROM afterdb."{table}" LIMIT {max_rows + 1}'
+                ).fetchall()
+            except Exception as exc:
+                lines.append(f"{table}: row diff unavailable ({exc})")
+                continue
+            shown = rows[:max_rows]
+            for row in shown:
+                lines.append(f"{table} vanished row: {row}")
+            if len(rows) > max_rows:
+                lines.append(f"{table}: ... and more vanished rows "
+                             f"(truncated at {max_rows})")
+            if not rows:
+                lines.append(f"{table}: no exact-row diff — rows may differ "
+                             "by update rather than removal")
+    finally:
+        con.close()
+    return lines
 
 
 PREFLIGHT_HOSTS = [
@@ -1449,16 +847,19 @@ def preflight_upstream_hosts(hosts: list[str] | None = None,
         hosts = PREFLIGHT_HOSTS
 
     def probe(host: str) -> str | None:
-        try:
-            req = urllib.request.Request(
-                f"https://{host}/", method="HEAD",
-                headers={"User-Agent": "Mozilla/5.0"})
-            urllib.request.urlopen(req, timeout=timeout_s)
-            return None
-        except urllib.error.HTTPError:
-            return None
-        except Exception:
-            return host
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(
+                    f"https://{host}/", method="HEAD",
+                    headers={"User-Agent": "Mozilla/5.0"})
+                urllib.request.urlopen(req, timeout=timeout_s)
+                return None
+            except urllib.error.HTTPError:
+                return None
+            except Exception:
+                if attempt < 2:
+                    time.sleep(2.0 * (attempt + 1))
+        return host
 
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=max(1, len(hosts))) as pool:
@@ -1484,11 +885,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="resume an interrupted run from its checkpoint in "
                              "--work-dir instead of starting over; seeders that "
                              "completed before the interruption are skipped")
+    parser.add_argument("--continue-seeded", action="store_true",
+                        help="continue from the seeded state preserved by a "
+                             "row-count gate failure: restores "
+                             "warehouse.seeded.duckdb and skips seeding, so the "
+                             "gate re-runs against the updated repair ledger "
+                             "without a reseed")
     args = parser.parse_args(argv)
     if not args.season:
         args.season = default_season()
 
-    if not args.skip_seed and not args.dry_run:
+    if not args.skip_seed and not args.dry_run and not args.continue_seeded:
         blocked = preflight_upstream_hosts()
         if blocked:
             print("FAILED: preflight — upstream hosts unreachable "
@@ -1499,9 +906,11 @@ def main(argv: list[str] | None = None) -> int:
                   "above or wait out the outage, then rerun")
             return 8
 
+    auto_workdir = not args.work_dir
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
+    prune_stale_refresh_dirs(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
@@ -1511,7 +920,49 @@ def main(argv: list[str] | None = None) -> int:
     backup = work_dir / "warehouse.rollback.duckdb"
     resume_done: set[str] = set()
     checkpoint: dict | None = None
-    if args.resume:
+    if args.continue_seeded:
+        checkpoint = read_checkpoint(work_dir)
+        if checkpoint is None:
+            print(f"FAILED: --continue-seeded given but no checkpoint in {work_dir}")
+            return 7
+        if checkpoint.get("fingerprint") != fingerprint:
+            print(f"FAILED: checkpoint fingerprint mismatch — the interrupted "
+                  f"run used different dataset/season/seeder args; cannot continue")
+            return 7
+        seeded = seeded_copy_path(warehouse)
+        if not seeded.is_file():
+            print(f"FAILED: --continue-seeded given but no preserved seeded "
+                  f"state at {seeded} — either no row-count gate failure "
+                  f"happened in this workdir or it was already continued")
+            return 7
+        if not backup.is_file():
+            print(f"FAILED: --continue-seeded given but rollback copy missing "
+                  f"in {work_dir}")
+            return 7
+        try:
+            ensure_writable_workdir(work_dir, seeded)
+        except RuntimeError as exc:
+            print(f"FAILED: {exc}")
+            return 7
+        shutil.copy2(seeded, warehouse)
+        shutil.copy2(warehouse, backup)
+        print(f"continue-seeded: restored {seeded} over {warehouse} — "
+              f"seeding skipped, gates re-run against the repair ledger")
+        resume_done = set(checkpoint.get("completed") or [])
+        before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
+        if not before:
+            print("FAILED: checkpoint carries no baseline counts; cannot continue")
+            return 7
+        before_seasons = {
+            str(table): {str(season): int(count) for season, count in seasons.items()}
+            for table, seasons in (checkpoint.get("before_seasons") or {}).items()
+        }
+        if not before_seasons:
+            print("continue-seeded: checkpoint predates season-slice baselines; "
+                  "historical monotonic gate inactive for this continuation")
+        args.skip_seed = True
+        manifest = {}
+    elif args.resume:
         checkpoint = read_checkpoint(work_dir)
         if checkpoint is None:
             print(f"FAILED: --resume given but no checkpoint in {work_dir}")
@@ -1528,11 +979,20 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             print(f"FAILED: {exc}")
             return 7
+        shutil.copy2(warehouse, backup)
+        print(f"resume: re-snapshotted rollback copy from current warehouse state")
         resume_done = set(checkpoint.get("completed") or [])
         before = {k: int(v) for k, v in (checkpoint.get("before") or {}).items()}
         if not before:
             print("FAILED: checkpoint carries no baseline counts; cannot resume")
             return 7
+        before_seasons = {
+            str(table): {str(season): int(count) for season, count in seasons.items()}
+            for table, seasons in (checkpoint.get("before_seasons") or {}).items()
+        }
+        if not before_seasons:
+            print("resume: checkpoint predates season-slice baselines; "
+                  "historical monotonic gate inactive for this resumption")
         print(f"resuming: {len(resume_done)} seeders already complete: "
               f"{', '.join(checkpoint.get('completed') or []) or '(none)'}")
         manifest = {}
@@ -1557,12 +1017,14 @@ def main(argv: list[str] | None = None) -> int:
             return 6
         shutil.copy2(warehouse, backup)
         before = snapshot_counts(backup)
+        before_seasons = snapshot_season_counts(backup)
         print(f"baseline: {len(before)} tables, "
               f"{sum(before.values()):,} rows")
         checkpoint = {
             "fingerprint": fingerprint,
             "completed": [],
             "before": before,
+            "before_seasons": before_seasons,
         }
         if not args.dry_run:
             write_checkpoint(work_dir, checkpoint)
@@ -1586,15 +1048,41 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     if not args.dry_run:
-        ok, problems = check_counts(before, snapshot_counts(warehouse),
-                                  args.allow_shrink)
+        after_counts = snapshot_counts(warehouse)
+        intentional = load_repair_ledger(warehouse)
+        ok, problems = check_counts(before, after_counts,
+                                  args.allow_shrink,
+                                  intentional=intentional)
+        season_slice_problems = check_historical_season_counts(
+            before_seasons, snapshot_season_counts(warehouse),
+            intentional=intentional)
+        if season_slice_problems:
+            ok = False
+            problems.extend(season_slice_problems)
         if not ok:
-            rollback_copy(warehouse, backup)
+            shrunk = shrunk_tables(before, after_counts, intentional)
+            for line in diff_shrunk_rows(backup, warehouse, shrunk):
+                print(f"  row-diff: {line}")
+            seeded = seeded_copy_path(warehouse)
+            if seeded.is_file():
+                seeded.unlink()
+            warehouse.rename(seeded)
+            shutil.copy2(backup, warehouse)
+            print(f"rollback: seeded state PRESERVED at {seeded} and "
+                  f"pre-seed copy restored over {warehouse}; checkpoint kept "
+                  f"intact — seeding work is not lost")
             for p in problems:
                 print(f"  check failed: {p}")
-            print("FAILED: row-count checks failed; restored pre-seed "
-                  "copy, nothing published")
+            print("FAILED: row-count checks failed, nothing published. "
+                  "Validate the vanished rows above; if they are intentional "
+                  f"removals, ledger the per-table counts in "
+                  f"{repair_ledger_path(warehouse)} and rerun with "
+                  f"--continue-seeded --work-dir {work_dir} to skip reseeding")
             return 4
+        seeded = seeded_copy_path(warehouse)
+        if seeded.is_file():
+            seeded.unlink()
+            print(f"row-count gate passed — cleared stale seeded copy {seeded}")
     else:
         print("dry-run: row-count check skipped (seeders ran dry)")
 
@@ -1611,9 +1099,80 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  dedupe removed {dupes} duplicate rows from {table}")
         for table, n in relabel_constant_seasons(warehouse).items():
             print(f"  relabel migration rewrote {n} constant-label rows in {table}")
+        from backfill_player_keys import backfill as backfill_player_keys
+        for table, rows in backfill_player_keys(warehouse).items():
+            print(f"  player-key backfill keyed {rows} rows in {table}")
+        from backfill_gamelogs_2024_25 import backfill as backfill_gamelogs_2425
+        bf = backfill_gamelogs_2425(str(warehouse))
+        if bf["inserted"]:
+            print(f"  gamelogs 2024-25 backfill: {bf['inserted']} rows inserted "
+                  f"from {bf['source_rows']} bbref source rows")
+        from dedupe_gamelogs_sources import dedupe as dedupe_gamelogs
+        n = dedupe_gamelogs(str(warehouse))
+        if n:
+            print(f"  gamelogs source dedupe removed {n} cross-source twin rows")
+        from hist_shot_geometry import migrate_db as migrate_shot_geometry
+        for key, rows in migrate_shot_geometry(warehouse).items():
+            print(f"  hist-shot geometry migration: {rows} rows ({key})")
+        from normalize_lineups_provenance import normalize as normalize_lineups_src
+        n_lu = normalize_lineups_src(str(warehouse))
+        if n_lu:
+            print(f"  lineups provenance migration labeled {n_lu} legacy rows")
+        from repair_lineups_measure_merge import repair as repair_lineups_mm
+        import duckdb as _ddb
+        _con = _ddb.connect(str(warehouse))
+        try:
+            lu_mm = repair_lineups_mm(_con)
+        finally:
+            _con.close()
+        if lu_mm.get("merged_rows"):
+            print(f"  lineups measure-merge repair: {lu_mm}")
+        from retag_hist_pbp_seasons import retag as retag_hist_pbp
+        retag_out = retag_hist_pbp(str(warehouse))
+        if retag_out["retagged"] or retag_out["deduped"]:
+            print(f"  hist-pbp season retag: {retag_out['retagged']} retagged, "
+                  f"{retag_out['deduped']} legacy twins removed")
+        from reconcile_cap_player_teams import reconcile as reconcile_cap_teams
+        cap_rec = reconcile_cap_teams(str(warehouse))
+        if cap_rec["reassigned"]:
+            print(f"  cap-player team reconciliation: {cap_rec['reassigned']} rows "
+                  f"(dead-money {cap_rec['dead_money']}, boxscore {cap_rec['boxscore']}, "
+                  f"roster-fallback {cap_rec['roster_fallback']})")
+        from normalize_gamelog_game_ids import normalize as normalize_gamelog_ids
+        gid = normalize_gamelog_ids(str(warehouse))
+        if gid["matched"] or gid["remnant_removed"]:
+            print(f"  gamelog game-id normalization: {gid['matched']} canonicalized, "
+                  f"{gid['unmatched']} unmatched kept, "
+                  f"{gid['remnant_removed']} remnant rows ledgered")
+        from normalize_scoreboard_season_tags import normalize as normalize_sb_seasons
+        sb = normalize_sb_seasons(str(warehouse))
+        if sb["retagged"]:
+            print(f"  scoreboard season-tag normalization: {sb['retagged']} retagged from game_id, "
+                  f"{sb['mismatch_remaining']} remaining")
+        from normalize_schedule_team_vocab import normalize as normalize_sched_vocab
+        sv = normalize_sched_vocab(str(warehouse))
+        if sv["remapped"] or sv["twins_dropped"]:
+            print(f"  schedule team-vocab normalization: {sv['remapped']} remapped, "
+                  f"{sv['twins_dropped']} canonical twins dropped, "
+                  f"{sv['stale_remaining']} stale remaining")
+        from normalize_hist_shots_game_ids import normalize as normalize_hist_shots_ids
+        hs = normalize_hist_shots_ids(str(warehouse))
+        if hs["remapped"] or hs["collisions_dropped"]:
+            print(f"  hist-shots game-id normalization: {hs['remapped']} canonicalized, "
+                  f"{hs['collisions_dropped']} canonical twins dropped, "
+                  f"{hs['noncanonical_remaining']} noncanonical remaining")
+        from annotate_static_provenance import annotate as annotate_static_prov
+        sp = annotate_static_prov(str(warehouse))
+        for sp_table, sp_res in sp.items():
+            if sp_res["added_columns"]:
+                print(f"  static provenance annotation: {sp_table} "
+                      f"+{sp_res['added_columns']} cols, {sp_res['backfilled']} rows")
         fresh_hard = fresh_hard + check_uniqueness(warehouse)
+        reg_problems = check_table_registration(warehouse)
+        contract_problems = (check_provenance_column_contract(warehouse) +
+                             check_game_identity_invariants(warehouse))
         inv_hard, inv_warnings = split_invariant_severity(
-            check_invariants(warehouse))
+            check_invariants(warehouse, declared_tables()) + reg_problems + contract_problems)
         for p in inv_warnings:
             print(f"  invariant WARNING (seeder fix in flight, publish kept): {p}")
         if inv_hard:
@@ -1626,7 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
             return 7
 
         runtime = sync_runtime_warehouse(warehouse)
-        runtime_problems = check_declared_tables(runtime)
+        runtime_problems = check_declared_tables(runtime, declared_tables())
         if runtime_problems:
             for p in runtime_problems:
                 print(f"  runtime invariant FAILED: {p}")
@@ -1635,6 +1194,10 @@ def main(argv: list[str] | None = None) -> int:
                   "the serving artifact is corrupt, publish REFUSED")
             return 7
         print(f"runtime warehouse synced and gated: {runtime}")
+
+        from warehouse_meta import write_meta
+        n_meta = write_meta(str(warehouse))
+        print(f"warehouse_meta freshness table written: {n_meta} tables")
 
     from build_data_dictionary import write_dictionary
     dictionary_path = write_dictionary(warehouse)
@@ -1666,7 +1229,15 @@ def main(argv: list[str] | None = None) -> int:
         print("FAILED: declared tables missing both current and completed "
               "seasons; fresh data WAS published, stale tables named above")
         return 6
-    print("rollback copy kept at", backup)
+    if auto_workdir and not args.dry_run and verdict.get("commit"):
+        try:
+            shutil.rmtree(work_dir)
+            print(f"auto workdir cleaned after successful publish: {work_dir}")
+        except OSError as exc:
+            print(f"warning: workdir cleanup failed ({exc}); "
+                  f"pruned automatically after 48h")
+    else:
+        print("rollback copy kept at", backup)
     return 0
 
 

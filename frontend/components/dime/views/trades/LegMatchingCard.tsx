@@ -1,0 +1,69 @@
+import type { Dispatch, SetStateAction } from "react";
+import type { LegTeamRows, TpeRow } from "./trade-types";
+import { money } from "./trade-utils";
+
+type LegMatchingCardProps = {
+  abbr: string;
+  leg: LegTeamRows;
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+};
+
+export function LegMatchingCard({
+  abbr,
+  leg,
+  setInventory,
+}: LegMatchingCardProps) {
+  return (
+    <div className="rounded-card border border-line bg-surface px-3 py-1.5 text-meta shadow-hairline">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <span className=" text-meta tracking-wider text-ink-3">
+          matching
+        </span>
+        {leg.outgoing != null && (
+          <span className="text-ink-3">out {money(leg.outgoing / 1_000_000)}</span>
+        )}
+        {leg.incoming != null && (
+          <span className="text-ink-3">in {money(leg.incoming / 1_000_000)}</span>
+        )}
+        <span
+          className={`ml-auto text-meta font-semibold ${leg.matching_ok === false ? "text-red" : leg.matching_ok === true ? "text-green" : "text-ink-3"}`}
+        >
+          {leg.matching_ok === false
+            ? "fails"
+            : leg.matching_ok === true
+              ? "passes"
+              : "unknown"}
+        </span>
+      </div>
+      {leg.match_rule && (
+        <div className="mt-0.5 text-meta text-ink-2">
+          {leg.match_rule}
+        </div>
+      )}
+      {leg.tpe_creation && (
+        <div className="mt-1 rounded-md border border-line bg-field px-2 py-1 text-meta leading-snug text-ink-2">
+          <span className=" text-meta tracking-wider text-ink-3">
+            trade exception
+          </span>{" "}
+          {leg.tpe_creation.copy}{" "}
+          <button
+            className=" text-meta text-accent underline underline-offset-2 hover:text-ink"
+            onClick={() =>
+              setInventory((rows) => [
+                ...rows,
+                {
+                  team: abbr,
+                  amount: leg.tpe_creation!.amount,
+                  kind: "ordinary",
+                  exactness: "scenario_derived",
+                },
+              ])
+            }
+          >
+            Add to exception inventory
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

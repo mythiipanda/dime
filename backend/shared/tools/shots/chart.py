@@ -11,16 +11,16 @@ def _pkg():
     return sys.modules[__package__]
 
 
-_REGION_SQL = "SHOT_ZONE_BASIC || '|' || SHOT_ZONE_AREA"
+_REGION_SQL = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
 
 _COLUMNS = ["zone", "label", "x", "y", "att", "makes", "pct", "league_pct", "delta_pp"]
 
 
 def _region_clause(region: str) -> str:
     basic, _, area = region.partition("|")
-    if area.startswith("Left"):
+    if area == "L" or area.startswith("Left"):
         return "L"
-    if area.startswith("Right"):
+    if area == "R" or area.startswith("Right"):
         return "R"
     return "C"
 
@@ -34,8 +34,9 @@ def _static_teams() -> list:
             from nba_api.stats.static import teams as _st
             for t in _st.get_teams():
                 _TEAM_STATIC[int(t["id"])] = (str(t["abbreviation"]), str(t["full_name"]))
-        except Exception:
-            pass
+        except ImportError:
+            _TEAM_STATIC["loaded"] = True
+            return []
         _TEAM_STATIC["loaded"] = True
     return [k for k in _TEAM_STATIC if isinstance(k, int)]
 
@@ -86,17 +87,17 @@ def _zones_for(con: Any, where: str, params: list[object]) -> dict[str, dict[str
                    COUNT(*) AS att,
                    SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
             FROM {_pkg().TABLE}
-            WHERE {where} AND {_REGION_SQL} IS NOT NULL
+            WHERE {where} AND {_REGION_SQL} IS NOT NULL AND {zone_case} IS NOT NULL
             GROUP BY 1, 2""",
         params,
     )
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rows:
         att = int(r["att"] or 0)
         if att <= 0:
             continue
         makes = int(r["makes"] or 0)
-        out[r["region"]] = {
+        out[r["region"] + "\x1f" + str(r["zone"])] = {
             "zone": r["zone"],
             "x": round(float(r["cx"] or 0), 1),
             "y": round(float(r["cy"] or 0), 1),
@@ -211,16 +212,10 @@ def get_shot_chart(
         zones = _zones_for(con, where, params)
         league_clauses = ["_season = ?", "substr(GAME_ID, 1, 3) = ?"]
         league_params: list[object] = [season, "004" if playoffs else "002"]
-        if opponent.strip():
-            opp_abbrs2 = sorted({pkg._team_abbr(t) for t in opp_ids if pkg._team_abbr(t)})
-            ph = ", ".join("?" for _ in opp_abbrs2)
-            league_clauses.append(f"(HTM IN ({ph}) OR VTM IN ({ph}))")
-            league_params.extend(opp_abbrs2)
-            league_params.extend(opp_abbrs2)
         league_where = " AND ".join(league_clauses)
         league = _zones_for(con, league_where, league_params)
         if not zones:
-            empty_meta: dict[str, Any] = {"source": f"warehouse {_pkg().TABLE}", "season": season}
+            empty_meta: dict[str, Any] = {"source": f"warehouse {_pkg().TABLE}", "season": season, **pkg._store.warehouse_identity()}
             season_shots0 = sum(z["att"] for z in league.values())
             disc0 = in_progress_shots_meta(con, season, season_shots0, shot_seasons)
             empty_note = "no shots matched the filters"
@@ -239,9 +234,18 @@ def get_shot_chart(
                 "meta": empty_meta,
                 "note": empty_note,
             }
+        league_by_region: dict[str, dict[str, Any]] = {}
+        for lkey, lz in league.items():
+            lregion = lkey.split("\x1f")[0]
+            agg = league_by_region.setdefault(lregion, {"att": 0, "makes": 0})
+            agg["att"] += lz["att"]
+            agg["makes"] += lz["makes"]
+        for agg in league_by_region.values():
+            agg["pct"] = round(100.0 * agg["makes"] / agg["att"], 1) if agg["att"] else 0.0
         out = []
-        for region, z in sorted(zones.items(), key=lambda kv: -kv[1]["att"]):
-            lg = league.get(region)
+        for zkey, z in sorted(zones.items(), key=lambda kv: (-kv[1]["att"], kv[0])):
+            region = zkey.split("\x1f")[0]
+            lg = league_by_region.get(region)
             league_pct = round(lg["pct"], 1) if lg else None
             out.append({
                 **z,
@@ -255,6 +259,7 @@ def get_shot_chart(
         scanned = sum(z["att"] for z in zones.values())
         meta = {
             "source": f"warehouse {_pkg().TABLE}", "season": season,
+            **pkg._store.warehouse_identity(),
             "as_of": str(max_fetched) if max_fetched else None,
             "shots_scanned": scanned,
             "sql": (
@@ -278,7 +283,4 @@ def get_shot_chart(
             "meta": meta,
         }
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()

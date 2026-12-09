@@ -1,9 +1,5 @@
-import sys
-from pathlib import Path
-
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
 from shared.tools.shots import get_shot_chart
@@ -41,6 +37,8 @@ def test_player_chart_zone_consistency():
     assert out["season"] == season
     zones = out["zones"]
     assert zones, "expected nonempty zone list"
+    labels = [z["label"] for z in zones]
+    assert len(labels) == len(set(labels))
     total_att = 0
     for z in zones:
         assert set(z) >= {"x", "y", "att", "makes", "pct", "league_pct", "delta_pp", "zone", "label"}
@@ -77,6 +75,9 @@ def test_team_chart_and_opponent_filter():
     att_full = sum(z["att"] for z in full["zones"])
     att_vs = sum(z["att"] for z in vs["zones"])
     assert 0 < att_vs <= att_full
+    full_baselines = {zone["label"]: zone["league_pct"] for zone in full["zones"]}
+    for zone in vs["zones"]:
+        assert zone["league_pct"] == full_baselines[zone["label"]]
     direct = con.execute(
         "SELECT COUNT(*) FROM silver_shots WHERE _season = ? AND TEAM_ID = ? "
         "AND substr(GAME_ID, 1, 3) = '002' AND (HTM = ? OR VTM = ?)",

@@ -69,6 +69,13 @@ async def get_preview(
     season = pkg.resolve_season(season)
     from ..league import get_standings, get_win_prob
 
+    for who in (a, b):
+        try:
+            pkg.coerce_team_id(who)
+        except Exception as exc:
+            return {"tool": "get_preview", "ok": False,
+                    "error": str(exc)}
+
     async def one(who: str) -> dict[str, Any]:
         tid = pkg.coerce_team_id(who)
         hub = await pkg.get_team_hub.ainvoke({"team_id": tid, "season": season})
@@ -301,20 +308,6 @@ def get_games_on_date(game_date: str, season: str | None = None) -> dict[str, An
         if gid:
             r["LINKS"] = pkg.game_links(str(gid))
     return {"tool": "get_games_on_date", "ok": True, "rows": rows, "meta": meta}
-
-
-@tool(description='Traditional boxscore player stats for one game id.')
-def get_boxscore(game_id: str, season: str | None = None) -> dict[str, Any]:
-    pkg = _pkg()
-    season = pkg.resolve_season(season)
-    rows, meta = pkg._warehouse_or_live(
-        "silver_boxscores", "_season = ? AND _entity = ?",
-        [season, f"game:{game_id}"],
-        lambda: pkg.nba_stats.boxscore_traditional(game_id, season), season,
-        entity=f"game:{game_id}", ttl_s=pkg.TTL_BOX,
-    )
-    return {"tool": "get_boxscore", "ok": True, "rows": rows,
-            "meta": {**meta, "links": pkg.game_links(game_id)}}
 
 
 @tool(description='Post-game recap data: boxscore top five plus team totals.')

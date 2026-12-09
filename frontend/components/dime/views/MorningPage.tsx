@@ -6,11 +6,12 @@ import { apiPath } from "@/lib/api";
 import { humanDate } from "@/lib/provenance";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
+import { moneyMillions } from "@/lib/money";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 
-const money = (v: number) => `$${(v / 1_000_000).toFixed(1)}M`;
+const money = moneyMillions;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const TEAM_KEY = "dime_morning_team_v1";
 
@@ -45,9 +46,9 @@ const table = (title: string, rows: (string | number)[][], provenance?: Provenan
 
 function Card({ title, cite, artifact, children }: { title: string; cite?: Provenance; artifact: DimeArtifact; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col rounded-xl border border-line bg-surface p-5">
+    <section className="flex flex-col border-t border-line-soft pt-4">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="font-mono text-[10px] uppercase tracking-wider text-ink-3">{title}</h3>
+        <h3 className="text-meta font-medium text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
       <div className="min-h-12 flex-1">{children}</div>
@@ -57,7 +58,27 @@ function Card({ title, cite, artifact, children }: { title: string; cite?: Prove
 }
 
 function BlockError({ block, empty }: { block: { ok?: boolean; error?: string }; empty: string }) {
-  return <p className="py-2 text-[12px] text-ink-3">{block.error ?? empty}</p>;
+  return <p className="py-2 text-meta text-ink-3">{block.error ?? empty}</p>;
+}
+
+function flattenInjuryRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return rows.flatMap(row => {
+    if (!Array.isArray(row.injuries)) return [row];
+    return row.injuries.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry));
+  });
+}
+
+function injuryPlayer(row: Record<string, unknown>): string {
+  const athlete = row.athlete && typeof row.athlete === "object" && !Array.isArray(row.athlete) ? row.athlete as Record<string, unknown> : null;
+  return String(athlete?.displayName ?? row.player ?? row.PLAYER ?? row.name ?? "player");
+}
+
+function injuryStatus(row: Record<string, unknown>): string {
+  return String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed");
+}
+
+function injuryDetail(row: Record<string, unknown>): string {
+  return String(row.shortComment ?? row.longComment ?? row.detail ?? "");
 }
 
 function staleness(dateText: string | undefined): string | null {
@@ -97,7 +118,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           setData(value);
         }
       })
-      .catch(() => { if (active) setError("Could not reach the backend"); })
+      .catch(() => { if (active) setError("Could not load the morning page"); })
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };
@@ -109,7 +130,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     const game = blocks?.last_result.game;
     if (!game) return [["status", "no completed game found"]];
     return [
-      ["result", `${game.result} ${game.away_pts}–${game.home_pts}`],
+      ["result", `${game.result} ${game.away_pts}-${game.home_pts}`],
       ["line", `${game.away} @ ${game.home}`],
       ["date", humanDate(String(game.date))],
     ];
@@ -121,10 +142,10 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     if (opp) rows.push(["opponent form", `${opp.wins}-${opp.losses} · ${opp.conference} ${opp.playoff_rank} · L10 ${opp.l10}`]);
     return rows;
   };
+  const injuries = flattenInjuryRows(blocks?.injuries.rows ?? []);
   const injuryRows = (): (string | number)[][] => {
-    const rows = blocks?.injuries.rows ?? [];
-    if (!rows.length) return [["status", "no listed injury rows at source vintage"]];
-    return rows.slice(0, 8).map(row => [String(row.player ?? row.PLAYER ?? row.name ?? "player"), String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed")]);
+    if (!injuries.length) return [["status", "no listed injury rows at source vintage"]];
+    return injuries.slice(0, 8).map(row => [injuryPlayer(row), injuryStatus(row)]);
   };
   const newsRows = (): (string | number)[][] => {
     const rows = blocks?.news.rows ?? [];
@@ -162,13 +183,13 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
     <section className="mb-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-medium">Morning page</h2>
-          <p className="mt-0.5 text-[12px] text-ink-3">One team's overnight read: last result, next opponent, health, standings and the cap sheet.{data?.season ? ` · ${data.season}` : ""}</p>
+          <h2 className="text-meta font-medium text-ink-3">Morning page</h2>
+          <p className="mt-0.5 text-meta text-ink-3">One team's overnight read: last result, next opponent, health, standings and the cap sheet.{data?.season ? ` · ${data.season}` : ""}</p>
           {staleness(blocks?.last_result.game?.date) && (
-            <p className="mt-0.5 text-[12px] text-orange">{staleness(blocks?.last_result.game?.date)}</p>
+            <p className="mt-0.5 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         {onAsk && data && (
           <Button
             size="sm"
@@ -185,7 +206,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
                   next_game: blocks?.next_game.game ?? null,
                   opponent_form: blocks?.opponent.row ?? null,
                   standings: { row: blocks?.standings.row ?? null, projection: blocks?.standings.projection ?? null },
-                  injuries: (blocks?.injuries.rows ?? []).slice(0, 8),
+                  injuries: injuries.slice(0, 8).map(row => ({ player: injuryPlayer(row), status: injuryStatus(row), detail: injuryDetail(row) })),
                   cap: blocks?.cap.row ?? null,
                 },
               },
@@ -198,54 +219,54 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           aria-label="Morning page team"
           value={team}
           onChange={event => setTeam(event.target.value)}
-          className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[12px] text-ink"
+          className="h-8 max-w-full rounded-lg border border-line bg-surface px-2.5 text-meta text-ink"
         >
           {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
         </select>
         </div>
       </div>
-      {loading && <p role="status" className="py-8 text-[13px] text-ink-3">Loading the morning page…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-[13px] text-red">{error}. No sample data is substituted.</p></div>}
+      {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the morning page…</p>}
+      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
       {!loading && !error && blocks && (
-        <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
-              ? <><p className="text-[17px] font-medium"><span className={blocks.last_result.game.result === "W" ? "text-green" : "text-red"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-[12px] text-ink-3">{blocks.last_result.game.date}</p></>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
               : <BlockError block={blocks.last_result} empty="No completed game found for this team." />}
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>
             {blocks.next_game.game
-              ? <><p className="text-[15px] font-medium leading-snug">{blocks.next_game.game.name}</p><p className="mt-1 text-[12px] text-ink-3">{String(blocks.next_game.game.date).slice(0, 16).replace("T", " ")} · {blocks.next_game.game.season_type}</p>
-                  {blocks.opponent.row && <p className="mt-2 text-[12px] text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
-                  {blocks.opponent.error && <p className="mt-2 text-[12px] text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
+              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{String(blocks.next_game.game.date).slice(0, 16).replace("T", " ")} · {blocks.next_game.game.season_type}</p>
+                  {blocks.opponent.row && <p className="mt-2 text-meta text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
+                  {blocks.opponent.error && <p className="mt-2 text-meta text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
               : <BlockError block={blocks.next_game} empty="No scheduled game found after the last result." />}
           </Card>
           <Card title="Injuries" cite={blocks.injuries.provenance} artifact={table(`${team} injuries`, injuryRows(), blocks.injuries.provenance)}>
             {blocks.injuries.error
               ? <BlockError block={blocks.injuries} empty="" />
-              : blocks.injuries.rows.length
-                ? <ul className="space-y-1.5">{blocks.injuries.rows.slice(0, 6).map((row, index) => <li key={index} className="text-[12px]"><span className="text-ink">{String(row.player ?? row.PLAYER ?? row.name ?? "player")}</span><span className="ml-2 text-ink-3">{String(row.status ?? row.STATUS ?? row.injury ?? row.detail ?? "listed")}</span></li>)}</ul>
-                : <p className="py-2 text-[12px] text-ink-3">No listed injury rows at source vintage; availability unknown.</p>}
+              : injuries.length
+                ? <ul className="space-y-1.5">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
+                : <p className="py-2 text-meta text-ink-3">No listed injury rows at source vintage; availability unknown.</p>}
           </Card>
           <Card title="News" cite={blocks.news.provenance} artifact={table(`${team} news`, newsRows(), blocks.news.provenance)}>
             {blocks.news.error
               ? <BlockError block={blocks.news} empty="" />
               : blocks.news.rows.length
-                ? <ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-[12px] leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="ml-2 text-[11px] text-ink-2">{String(row.source ?? row.date)}</span>}</li>)}</ul>
-                : <p className="py-2 text-[12px] text-ink-3">No news items matched this team.</p>}
+                ? <ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="ml-2 text-meta text-ink-2">{String(row.source ?? row.date)}</span>}</li>)}</ul>
+                : <p className="py-2 text-meta text-ink-3">No news items matched this team.</p>}
           </Card>
           <Card title="Standings vs expectation" cite={blocks.standings.provenance} artifact={table(`${team} standings`, standingsRows(), blocks.standings.provenance)}>
             {blocks.standings.row
-              ? <><p className="text-[17px] font-medium">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-[12px] font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
                   {blocks.standings.pace_wins != null && blocks.standings.projection
-                    ? <p className="mt-1.5 text-[12px] text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? ` · ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
-                    : <p className="mt-1.5 text-[12px] text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
+                    ? <p className="mt-1.5 text-meta text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? ` · ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
+                    : <p className="mt-1.5 text-meta text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
               : <BlockError block={blocks.standings} empty="No standings row for this team." />}
           </Card>
           <Card title="Cap sheet" cite={blocks.cap.provenance} artifact={table(`${team} cap sheet`, capRows(), blocks.cap.provenance)}>
             {blocks.cap.row
-              ? <><p className="text-[17px] font-medium">{money(blocks.cap.row.payroll)} <span className="text-[12px] font-normal text-ink-3">payroll</span></p>
-                  <p className="mt-1.5 text-[12px] text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? " · over the tax line" : ""}</p></>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
+                  <p className="mt-1.5 text-meta text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? " · over the tax line" : ""}</p></>
               : <BlockError block={blocks.cap} empty="Cap ledger unavailable." />}
           </Card>
         </div>

@@ -1,14 +1,11 @@
 import asyncio
-import sys
-from pathlib import Path
 
 import duckdb
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from shared import store
-from shared.tools.league import _validate_readonly_sql, rerun_sql
+from shared.tools.league import _validate_readonly_sql, rerun_sql, rerun_sql_page
 
 
 @pytest.fixture()
@@ -74,15 +71,18 @@ DISALLOWED_TABLES = [
 ]
 
 NON_SELECT = [
-    "-- hi\nSELECT WINS FROM silver_standings",
-    "/*x*/SELECT WINS FROM silver_standings",
     "SEL/**/ECT WINS FROM silver_standings",
     "\u200bSELECT WINS FROM silver_standings",
     "",
     "   ",
+    "-- hi\nDROP TABLE silver_standings",
 ]
 
 LEGIT = [
+    "-- hi\nSELECT WINS FROM silver_standings",
+    "/*x*/SELECT WINS FROM silver_standings",
+    "-- Query: team splits\n-- second line\nSELECT WINS FROM silver_standings",
+    "/* multi\nline */ WITH a AS (SELECT 1) SELECT * FROM silver_standings",
     "SELECT WINS FROM silver_standings",
     "SeLeCt WINS FrOm silver_standings",
     "SELECT WINS FROM silver_standings WHERE TEAM='Oct''s team'",
@@ -287,3 +287,49 @@ def test_rerun_sql_uncapped_result_total_rows_matches(memory_warehouse):
     assert out["ok"] is True
     assert out["capped"] is False
     assert out["total_rows"] == 1
+
+
+def test_rerun_sql_page_reports_total_rows_and_pages_ordered_results(warehouse):
+    con = store.connect()
+    try:
+        con.execute("INSERT INTO silver_standings VALUES ('BOS', 61, '2025-26'), ('DEN', 57, '2025-26')")
+    finally:
+        con.close()
+
+    first = asyncio.run(rerun_sql_page(
+        "SELECT TEAM, WINS FROM silver_standings ORDER BY WINS DESC", 0, 2))
+    assert first["ok"] is True
+    assert first["total_rows"] == 3
+    assert first["offset"] == 0
+    assert first["limit"] == 2
+    assert first["returned_rows"] == 2
+    assert first["capped"] is True
+    assert [row["TEAM"] for row in first["rows"]] == ["OKC", "BOS"]
+
+    second = asyncio.run(rerun_sql_page(
+        "SELECT TEAM, WINS FROM silver_standings ORDER BY WINS DESC", 2, 2))
+    assert second["ok"] is True
+    assert second["total_rows"] == 3
+    assert second["returned_rows"] == 1
+    assert [row["TEAM"] for row in second["rows"]] == ["DEN"]
+
+
+def test_rerun_sql_page_rejects_mutation_before_execution(warehouse):
+    before = _count()
+    result = asyncio.run(rerun_sql_page("DELETE FROM silver_standings", 0, 10))
+    assert result["ok"] is False
+    assert result["error_kind"] == "read_only"
+    assert result["error_type"] == "SqlReadonlyError"
+    assert result["error"] in {"write operations are not allowed", "only SELECT/WITH queries are allowed"}
+    assert _count() == before
+
+
+def test_rerun_sql_page_preserves_engine_error_details(warehouse):
+    result = asyncio.run(rerun_sql_page("SELECT missing_column FROM silver_standings", 0, 10))
+    assert result["ok"] is False
+    assert result["error_kind"] == "execution"
+    assert result["error_type"]
+    assert "missing_column" in result["error"]
+    assert "LINE 1:" in result["error"]
+    assert result["error_line"] == 1
+    assert result["error_column"] >= 1

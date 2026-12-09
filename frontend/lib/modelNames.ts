@@ -15,20 +15,12 @@ const OVERRIDES: Record<string, string> = {
   "nvidia/nemotron-3-super-120b-a12b": "Nemotron 3 Super 120B",
   "nvidia/nemotron-3-ultra-550b-a55b": "Nemotron 3 Ultra 550B",
   "deepseek-ai/deepseek-r1": "DeepSeek R1",
-  "openrouter/free": "Auto",
+  "openrouter/free": "OpenRouter Auto",
   "ministral-8b-2512": "Ministral 8B",
   "openai/gpt-oss-20b": "GPT-OSS 20B",
   "mercury-2.5": "Mercury 2.5",
 };
 
-const PROVIDERS: Record<string, string> = {
-  gemini: "Gemini",
-  nvidia: "NVIDIA",
-  openrouter: "OpenRouter",
-  mistral: "Mistral",
-  groq: "Groq",
-  inception: "Inception",
-};
 
 
 
@@ -58,6 +50,3 @@ export function modelDisplayName(id: string): string {
     })
     .join(" ");
 }
-
-
-

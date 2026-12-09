@@ -1,7 +1,6 @@
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +13,7 @@ def _sandbox(tmp_path: Path) -> tuple[Path, Path]:
     (backend / "scripts").mkdir(parents=True)
     shutil.copy(SCRIPT, backend / "scripts" / "ensure_venv.sh")
     (backend / "requirements.txt").write_text("")
+    (backend / "requirements-test.txt").write_text("")
     home = tmp_path / "venv-home"
     return backend, home
 
@@ -26,7 +26,7 @@ def _run(backend: Path, home: Path) -> subprocess.CompletedProcess:
 
 
 @pytest.mark.skipif(shutil.which("python3") is None, reason="python3 required")
-def test_creates_out_of_tree_venv_and_symlink(tmp_path):
+def test_venv_lifecycle_and_foreign_symlink_handling(tmp_path):
     backend, home = _sandbox(tmp_path)
     result = _run(backend, home)
     assert result.returncode == 0, result.stderr
@@ -35,35 +35,25 @@ def test_creates_out_of_tree_venv_and_symlink(tmp_path):
     assert os.readlink(link) == str(home)
     assert (home / "bin" / "python").exists()
 
-
-def test_idempotent_on_correct_symlink(tmp_path):
-    backend, home = _sandbox(tmp_path)
-    assert _run(backend, home).returncode == 0
-    marker = home / "bin" / "python"
-    assert marker.exists()
     result = _run(backend, home)
     assert result.returncode == 0, result.stderr
 
-
-def test_heals_broken_symlink(tmp_path):
-    backend, home = _sandbox(tmp_path)
-    assert _run(backend, home).returncode == 0
-    (backend / ".venv").unlink()
-    (backend / ".venv").symlink_to("/nonexistent-venv-target")
+    link.unlink()
+    link.symlink_to("/nonexistent-venv-target")
     result = _run(backend, home)
     assert result.returncode == 0, result.stderr
-    assert os.readlink(backend / ".venv") == str(home)
-    assert (backend / ".venv" / "bin" / "python").exists()
+    assert os.readlink(link) == str(home)
+    assert (link / "bin" / "python").exists()
 
-
-def test_foreign_symlink_not_followed_or_copied(tmp_path):
-    backend, home = _sandbox(tmp_path)
     foreign = tmp_path / "foreign-venv"
-    subprocess.run([sys.executable, "-m", "venv", str(foreign)],
-                   check=True, capture_output=True, timeout=300)
-    (backend / ".venv").symlink_to(foreign)
+    (foreign / "bin").mkdir(parents=True)
+    foreign_python = foreign / "bin" / "python"
+    foreign_python.write_text("#!/bin/sh\nexit 0\n")
+    foreign_python.chmod(0o755)
+    link.unlink()
+    link.symlink_to(foreign)
     result = _run(backend, home)
     assert result.returncode == 0, result.stderr
-    assert os.readlink(backend / ".venv") == str(home)
+    assert os.readlink(link) == str(home)
     assert (home / "bin" / "python").exists()
     assert foreign.exists()

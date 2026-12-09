@@ -23,6 +23,14 @@ az acr login -n "$ACR" -o none
 docker tag dime-backend:rewrite "$ACR.azurecr.io/$APP:latest"
 docker push "$ACR.azurecr.io/$APP:latest"
 
+DIGEST=$(az acr repository show-manifests -n "$ACR" --repository "$APP" \
+  --query "[?tags[?contains(@, 'latest')]].digest | [0]" -o tsv)
+case "$DIGEST" in
+  sha256:*) ;;
+  *) echo "failed to resolve an immutable digest for the pushed image" >&2; exit 1 ;;
+esac
+IMAGE="$ACR.azurecr.io/$APP@$DIGEST"
+
 WS_EXISTS=$(az monitor log-analytics workspace show -g "$RG" -n "$LAW" \
   --query name -o tsv 2>/dev/null || true)
 if [ -z "$WS_EXISTS" ]; then
@@ -46,10 +54,12 @@ ACR_PASS=$(az acr credential show -g "$RG" -n "$ACR" --query "passwords[0].value
 
 APP_EXISTS=$(az containerapp show -g "$RG" -n "$APP" \
   --query name -o tsv 2>/dev/null || true)
+PREVIOUS_IMAGE=$(az containerapp show -g "$RG" -n "$APP" \
+  --query properties.template.containers[0].image -o tsv 2>/dev/null || true)
 if [ -z "$APP_EXISTS" ]; then
   az containerapp create -g "$RG" -n "$APP" \
     --environment "$ENV_NAME" \
-    --image "$ACR.azurecr.io/$APP:latest" \
+    --image "$IMAGE" \
     --registry-server "$ACR.azurecr.io" \
     --registry-username "$ACR" --registry-password "$ACR_PASS" \
     --target-port 8000 --ingress external \
@@ -61,12 +71,16 @@ if [ -z "$APP_EXISTS" ]; then
       OPENROUTER_API_KEY=secretref:openrouter-key \
       MISTRAL_MODEL=ministral-8b-2512 \
       OPENROUTER_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free \
-      CORS_ALLOWED_ORIGINS="http://localhost:3000,https://dime-fawn.vercel.app,http://127.0.0.1:3000" \
+      CORS_ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000" \
     -o none
 else
   az containerapp update -g "$RG" -n "$APP" \
-    --image "$ACR.azurecr.io/$APP:latest" -o none
+    --image "$IMAGE" -o none
 fi
 
+echo "deployed immutable image: $IMAGE"
+if [ -n "$PREVIOUS_IMAGE" ] && [ "$PREVIOUS_IMAGE" != "$IMAGE" ]; then
+  echo "rollback: az containerapp update -g $RG -n $APP --image '$PREVIOUS_IMAGE'"
+fi
 echo "URL: $(az containerapp show -g "$RG" -n "$APP" \
   --query properties.configuration.ingress.fqdn -o tsv)"

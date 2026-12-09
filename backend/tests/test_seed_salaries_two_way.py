@@ -1,8 +1,3 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
 import polars as pl
 
 from seed_salaries import annotate_row_kinds
@@ -172,3 +167,60 @@ def test_rows_without_resurrection_history_flag_false():
     row = out.to_dicts()[0]
     assert row["ROW_KIND"] == "dead_money"
     assert row["RESURRECTED"] is False
+
+
+WISEMAN_TXNS = [
+    ("james-wiseman", "Signing", "warriors", "2020-11-26", "Golden State Warriors re-signed center James Wiseman to a Rookie Scale Contract."),
+    ("james-wiseman", "Trade", "pistons", "2023-02-09", "Detroit Pistons received center James Wiseman from Golden State Warriors."),
+    ("james-wiseman", "Signing", "pacers", "2024-07-05", "Indiana Pacers signed center James Wiseman to a Contract."),
+    ("james-wiseman", "Trade", "raptors", "2025-02-06", "Toronto Raptors received center James Wiseman from Indiana Pacers."),
+    ("james-wiseman", "Waive", "raptors", "2025-02-07", "Toronto Raptors waived center James Wiseman."),
+    ("james-wiseman", "Signing", "pacers", "2025-07-07", "Indiana Pacers signed center James Wiseman to a Contract."),
+    ("james-wiseman", "Waive", "pacers", "2025-10-28", "Indiana Pacers waived center James Wiseman."),
+    ("james-wiseman", "Signing", "pacers", "2025-12-20", "Indiana Pacers signed center James Wiseman to a 10-Day Contract."),
+]
+
+
+def test_never_on_team_row_annotated_unknown_not_roster():
+    rows = kinds([{"PLAYER_NAME": "James Wiseman", "TEAM": "NYK"}], WISEMAN_TXNS)
+    assert rows["James Wiseman|NYK"] == "unknown"
+
+
+def test_current_team_row_stays_roster_when_contradicted_row_present():
+    rows = kinds(
+        [{"PLAYER_NAME": "James Wiseman", "TEAM": "NYK"},
+         {"PLAYER_NAME": "James Wiseman", "TEAM": "IND"}],
+        WISEMAN_TXNS)
+    assert rows["James Wiseman|NYK"] == "unknown"
+    assert rows["James Wiseman|IND"] == "roster"
+
+
+def test_traded_to_team_counts_as_presence_evidence():
+    rows = kinds([{"PLAYER_NAME": "James Wiseman", "TEAM": "DET"}], WISEMAN_TXNS)
+    assert rows["James Wiseman|DET"] != "unknown"
+
+
+def test_no_evidence_player_row_untouched():
+    rows = kinds([{"PLAYER_NAME": "Ghost Player", "TEAM": "NYK"}], WISEMAN_TXNS)
+    assert rows["Ghost Player|NYK"] == "roster"
+
+
+def test_same_day_trade_then_waive_is_dead_money():
+    txns = [
+        ("konchar-like", "Signing", "grizzlies", "2024-07-01", "Memphis Grizzlies signed guard Konchar Like."),
+        ("konchar-like", "Trade", "timberwolves", "2026-08-29", "Minnesota Timberwolves received guard Konchar Like from Utah Jazz."),
+        ("konchar-like", "Waive", "timberwolves", "2026-08-29", "Minnesota Timberwolves waived guard Konchar Like."),
+    ]
+    rows = kinds([{"PLAYER_NAME": "Konchar Like", "TEAM": "MIN"}], txns)
+    assert rows["Konchar Like|MIN"] == "dead_money"
+
+
+def test_trade_after_waive_resurrects_roster():
+    txns = [
+        ("micic-like", "Signing", "hornets", "2024-07-01", "Charlotte Hornets signed Micic Like."),
+        ("micic-like", "Waive", "hornets", "2025-06-01", "Charlotte Hornets waived Micic Like."),
+        ("micic-like", "Signing", "suns", "2025-07-01", "Phoenix Suns signed Micic Like."),
+        ("micic-like", "Trade", "bucks", "2026-01-15", "Milwaukee Bucks received guard Micic Like from Phoenix Suns."),
+    ]
+    rows = kinds([{"PLAYER_NAME": "Micic Like", "TEAM": "MIL"}], txns)
+    assert rows["Micic Like|MIL"] == "roster"

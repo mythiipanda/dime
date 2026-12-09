@@ -1,10 +1,10 @@
 import asyncio
 import copy
+import json
 import sys
 
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, "backend")
 import backend.shared.tools.sql_exec  # noqa: F401
 sql_exec_mod = sys.modules["backend.shared.tools.sql_exec"]
 sql_exec = sql_exec_mod.sql_exec
@@ -101,6 +101,21 @@ def test_shaping_is_deterministic(rows, capped):
     out1 = _run(SQL_OK, None, rows, capped)
     out2 = _run(SQL_OK, None, rows, capped)
     assert out1 == out2
+
+
+@given(rows=rows_arb, capped=st.booleans())
+@settings(**EX)
+def test_scope_digest_shape_is_bounded_and_row_independent(rows, capped):
+    out = _run(SQL_OK, None, rows, capped)
+    if out.get("ok") is not True:
+        return
+    scope = out["meta"]["scope"]
+    assert scope == {
+        "status": "ok",
+        "basis": "executed_sql_syntax",
+        "note": "Syntactic echo of executed SQL, not proof the scope matches the ask.",
+    }
+    assert len(json.dumps(scope)) < 800
 
 
 @given(sql=st.sampled_from(["", "   ", "x" * 32001, "\n\t"]))

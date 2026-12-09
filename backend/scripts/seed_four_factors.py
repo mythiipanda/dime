@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,7 +78,7 @@ def parse_four_factor_frame(frame, season: str, fetched_at: str, entity: str):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--season", default="2026-27")
-    ap.add_argument("--warehouse", default=str(Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb"))
+    ap.add_argument("--warehouse", default=os.environ.get("DIME_WAREHOUSE") or str(Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb"))
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
@@ -116,8 +117,8 @@ def main(argv=None) -> int:
             if args.force or ts is None or (now - ts).total_seconds() > WEEK_SECONDS:
                 continue
             have.add(entity)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"freshness scan failed for {TABLE}; fetching all pairs: {exc}")
     todo = [(int(p), int(t)) for p, t in pairs if f"player:{int(p)}" not in have]
     if args.limit:
         todo = todo[:args.limit]

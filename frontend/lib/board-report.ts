@@ -1,12 +1,11 @@
-import type { DimeArtifact } from "./dime-stream";
-import { artifactBlocks, day, exportDocumentHtml, exportDocumentMarkdown, num, provenanceLines, type ExportBlock, type ExportDocument } from "./export-document";
+import { artifactBlocks, day, exportDocumentHtml, exportDocumentMarkdown, provenanceLines, type ExportBlock, type ExportDocument } from "./export-document";
 import { applyPinRerun, cardRequeries, updatePin, type Board, type BoardCell, type BoardMetric, type PinRequery } from "./boards";
 
 export type { ExportBlock as ReportBlock, ExportDocument as BoardReport } from "./export-document";
 
 function cellText(cell: BoardCell | undefined): string {
-  if (!cell) return "—";
-  return cell.value == null ? "—" : String(cell.value);
+  if (!cell) return "-";
+  return cell.value == null ? "-" : String(cell.value);
 }
 
 function citationLines(board: Board, metrics: BoardMetric[]): string[] {
@@ -28,7 +27,7 @@ export function buildBoardReport(board: Board, metrics: BoardMetric[]): ExportDo
       heading: "Players",
       table: {
         columns: ["Player", "Team", ...board.columns.map(column => metrics.find(metric => metric.id === column.metric_id)?.label ?? column.metric_id)],
-        rows: board.rows.map(row => [row.name, row.team || "—", ...board.columns.map(column => cellText(board.cells[row.player_id]?.[column.metric_id]))]),
+        rows: board.rows.map(row => [row.name, row.team || "-", ...board.columns.map(column => cellText(board.cells[row.player_id]?.[column.metric_id]))]),
       },
       lines: citationLines(board, metrics),
     });
@@ -38,7 +37,7 @@ export function buildBoardReport(board: Board, metrics: BoardMetric[]): ExportDo
     const sections = artifactBlocks(pin.artifact);
     const [first, ...rest] = sections;
     blocks.push({ heading: pin.artifact.title, meta, table: first?.table, lines: [...(first?.heading === pin.artifact.title ? (first.lines ?? []) : first?.heading ? [first.heading, ...(first.lines ?? [])] : (first?.lines ?? [])), ...provenanceLines(pin.artifact.provenance)] });
-    for (const extra of rest) blocks.push({ heading: `${pin.artifact.title} — ${extra.heading}`, table: extra.table, lines: extra.lines });
+    for (const extra of rest) blocks.push({ heading: `${pin.artifact.title} · ${extra.heading}`, table: extra.table, lines: extra.lines });
   }
   return { title: board.title, subtitle: `Player board · ${board.season}`, generated: new Date().toISOString(), blocks };
 }

@@ -12,10 +12,6 @@ def _stub_shared(monkeypatch, store_stub=None, **module_stubs):
         monkeypatch.setitem(sys.modules, f"shared.{name}", mod)
     return shared
 
-def _stub_store(**fns):
-    import types
-
-    return types.SimpleNamespace(**fns)
 
 def test_v2_datasets_freshness_ttl_cache(monkeypatch):
     from analyst import dataset_engine as routes

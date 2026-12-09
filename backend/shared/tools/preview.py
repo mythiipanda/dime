@@ -4,7 +4,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from ._core import clamp_season, coerce_team_id, is_past_game_date, resolve_season, team_error_message
+from ._core import canonical_gamelog_sql, clamp_season, coerce_team_id, is_past_game_date, resolve_season, team_error_message
 
 def _abbrev(who: str) -> str:
     try:
@@ -79,10 +79,7 @@ def _scoreboard_warehouse(season: str, dates: list[str]) -> list[dict[str, Any]]
     except Exception:
         return []
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
 
 def _match_pair(row: dict[str, Any], ida: int, idb: int) -> bool:
     home, away = _row_team_ids(row)
@@ -170,10 +167,7 @@ def _form_card(team_id: int, season: str) -> tuple[dict[str, Any], str | None]:
         except Exception:
             return []
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
 
     rows = _read()
     if not rows:
@@ -237,10 +231,7 @@ def _leaders_card(abbr: str, team_id: int, season: str) -> list[dict[str, Any]]:
             except Exception:
                 rows = []
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
     out = []
     for name, pid, pts, ast, reb, gp, _min in rows:
         try:
@@ -324,16 +315,14 @@ def _xfactor_card(leaders: list[dict[str, Any]], season: str) -> dict[str, Any]:
             try:
                 grows = con.execute(
                     "SELECT GAME_DATE, PTS FROM silver_player_gamelogs"
-                    " WHERE _season = ? AND _entity = ?",
-                    [season, f"player:{lead['player_id']}"],
+                    " WHERE _season = ? AND Player_ID = ? AND "
+                    + canonical_gamelog_sql(),
+                    [season, lead['player_id']],
                 ).fetchall()
             except Exception:
                 grows = []
         finally:
-            try:
-                con.close()
-            except Exception:
-                pass
+            con.close()
         dated = []
         for game_date, pts in grows:
             d = _parse_gamelog_date(game_date)

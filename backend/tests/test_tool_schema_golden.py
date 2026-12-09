@@ -1,14 +1,11 @@
 import json
 import re
-import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
 GOLDEN = Path(__file__).resolve().parent / "tool_schema_golden.json"
 TS_SOURCE = BACKEND / "analyst" / "python-tools.ts"
 SHARED_TOOL_NAMES = ("get_tracking_profile", "get_defensive_matchups", "get_transactions")
-sys.path.insert(0, str(BACKEND))
-sys.path.insert(0, str(BACKEND / "analyst"))
 
 
 def _capture(tools):
@@ -107,3 +104,75 @@ def test_catalogue_descriptions_come_from_decorators():
     catalogue = python_tools.catalogue()
     empty = [name for name, tool in catalogue.items() if not (tool.description or "").strip()]
     assert not empty, f"tools missing decorator descriptions: {empty}"
+
+
+CAP_TRADE_SCENARIO_SURFACES = (
+    "get_cap_ledger", "get_cap_table", "get_cap_scenario", "get_trade_check", "get_trade_legality")
+CORPUS = Path(__file__).resolve().parent / "fixtures" / "contract_corpus_cap_trade_scenario.json"
+
+
+def _schema_type(schema, prop):
+    spec = (schema or {}).get("properties", {}).get(prop)
+    if spec is None:
+        return None
+    if "type" in spec:
+        return spec["type"]
+    for variant in spec.get("anyOf", []):
+        if variant.get("type") and variant["type"] != "null":
+            return variant["type"]
+    return None
+
+
+def test_golden_cap_trade_scenario_surfaces_present():
+    golden = _golden()["catalogue"]
+    for name in CAP_TRADE_SCENARIO_SURFACES:
+        assert name in golden, f"{name} missing from golden catalogue"
+        assert golden[name]["args_schema"], f"{name} carries no args schema"
+
+
+def test_semantic_date_and_season_args_are_consistently_typed():
+    golden = _golden()["catalogue"]
+    for name in CAP_TRADE_SCENARIO_SURFACES:
+        schema = golden[name]["args_schema"]
+        for prop in ("evaluation_date", "waiver_date", "trade_deadline_date"):
+            if prop in schema.get("properties", {}):
+                assert _schema_type(schema, prop) == "string", f"{name}.{prop} must stay a string ISO date"
+        if "season" in schema.get("properties", {}):
+            assert _schema_type(schema, "season") == "string", f"{name}.season must stay a string season label"
+        for prop, spec in schema.get("properties", {}).items():
+            if prop.startswith("players") or prop.endswith("_players") or prop in ("signings", "legs"):
+                assert _schema_type(schema, prop) == "string", (
+                    f"{name}.{prop} must stay a string — player inputs are comma-separated text, not arrays")
+
+
+def test_semantic_boolean_args_keep_boolean_type():
+    schema = _golden()["catalogue"]["get_cap_scenario"]["args_schema"]
+    assert _schema_type(schema, "stretch") == "boolean", "stretch must stay boolean — a stringly-typed flag breaks MCP callers"
+
+
+def test_corpus_invalid_inputs_only_use_declared_schema_args():
+    corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
+    golden = _golden()["catalogue"]
+    for example in corpus["invalid_inputs"]:
+        surface = example["surface"]
+        schema = golden.get(surface, {}).get("args_schema") or {}
+        declared = set(schema.get("properties", {}))
+        for arg in list(example["args"]) + list(example.get("bridge_args", {})):
+            assert arg in declared, (
+                f"corpus example {example['name']} passes undeclared arg {arg} to {surface} — "
+                "either the schema drifted or the corpus example is wrong")
+
+
+def test_corpus_surfaces_match_catalogue_contract():
+    corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
+    golden = _golden()["catalogue"]
+    for surface in corpus["surfaces"]:
+        assert surface in golden, f"corpus surface {surface} absent from live catalogue golden"
+        assert surface in _snapshot()["catalogue"], f"corpus surface {surface} absent from live catalogue"
+
+
+def test_trade_verdict_evaluation_tools_keep_verdict_shape_in_descriptions():
+    golden = _golden()["catalogue"]
+    for name in ("get_trade_check", "get_trade_legality"):
+        description = golden[name]["description"]
+        assert "matching" in description.lower(), f"{name} description must keep the matching semantics the verdict depends on"

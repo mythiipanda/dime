@@ -1,95 +1,81 @@
-# Dime
+<div align="center">
 
-Ask NBA questions in plain English. Dime plans the query, runs it
-against its own data warehouse, and shows its work.
+<h1>Dime</h1>
 
-Website: [mythiipanda.github.io/dime-site](https://mythiipanda.github.io/dime-site/)
+<p><strong>The open-source AI analyst and front-office workspace for the NBA.</strong></p>
 
-Live demo: [dime-fawn.vercel.app](https://dime-fawn.vercel.app)
+<p>
+  <a href="https://github.com/mythiipanda/dime/actions/workflows/repo-quality.yml"><img src="https://github.com/mythiipanda/dime/actions/workflows/repo-quality.yml/badge.svg?branch=dev" alt="repo-quality"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
+</p>
 
-<video src="assets/readme/dime-motion-demo.mp4" controls muted loop playsinline width="100%"></video>
+<p>
+  <a href="https://dime-fawn.vercel.app">Live demo</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="AGENTS.md">Contributing</a>
+</p>
 
-Ask → streamed answer with sources:
+<img src="assets/readme/hero.webp" alt="Dime answering an NBA scoring question with a source-backed table" width="100%">
 
-<video src="assets/readme/dime-ask-demo.mp4" controls muted loop playsinline width="100%"></video>
+</div>
 
-Trade check → salary resolution, apron rules, pin to board:
+Dime answers basketball questions in plain English from a local DuckDB warehouse. The evidence stays inspectable in the same workspace as source rows, tables, charts, boards, notebooks, cap sheets, trades, and scenario plans. The current dataset and workspace are set in the 2026-27 NBA season.
 
-<video src="assets/readme/dime-trade-demo.mp4" controls muted loop playsinline width="100%"></video>
+Dime is self-hosted and in beta. Chat is bring-your-own-key; the trade, cap, draft, notebook, and data views run without a model provider.
 
-![Dime chat in the dark theme](assets/readme/chat-dark.png)
+## Features
 
-![Dime data explorer](assets/readme/explore.png)
+### Ask
 
-![Dime tracing an answer back to the data](assets/readme/analyst-answer.png)
+Ask questions in plain English and get streamed answers grounded in warehouse rows, with citations and inline tables, charts, player cards, and shot maps when they help answer the question.
 
-## What it does
+### Trade
 
-- Answers with numbers, not vibes. Every stat comes out of the
-  warehouse and the reply shows the tables, charts, and shot maps
-  behind it.
-- Current season (2026-27): scoring, efficiency, true shooting,
-  four factors, on/off splits, clutch numbers, shot zones,
-  lineups, rest advantage, game predictions, head-to-heads.
-  Trade checks against the 2026-27 cap ledger, award races,
-  and draft history back to 1947.
-- History: player and team seasons back to 1946-47, game
-  logs, shots, possessions, lineups, and standings for
-  2009-10 through 2025-26, play-by-play for 2020-21
-  through 2024-25, and RAPTOR back to 1976-77. Injuries,
-  salaries back to 1984-85, cap and apron history,
-  draft-combine measurements, Synergy play types, hustle
-  stats, coach staffs, officials, G League seasons, and
-  player bios.
-- Fixed answers come from code, not recall. Records, four
-  factors, Finals results, and rankings are computed from
-  warehouse rows. Outside the coverage window, the answer
-  says so instead of guessing.
-- Read-only SQL and warehouse schema over a local DuckDB
-  warehouse. Chat runs on configured providers behind one
-  interface.
-- Streams tokens and live tool activity over SSE, in dark
-  and light themes.
+Build trades directly from team rosters and check salary matching, apron status, hard-cap consequences, payroll changes, and outgoing salary limits; the verdict names the rules outside the evaluation.
 
-![Dime in the light theme](assets/readme/chat-light.png)
+<img src="assets/readme/trade-machine.webp" alt="Dime trade machine evaluating a legal Mavericks and Knicks trade" width="100%">
 
-## How it works
+### Cap
 
-```
-frontend/   Next.js 16, React 19, Tailwind 4, Recharts.
-            Streams tokens and live tool activity over SSE; dark and light themes.
-backend/    TypeScript host with a Python data engine over a local
-            DuckDB warehouse.
-infra/      Azure Container Apps, scale-to-zero.
-```
+Inspect multi-year cap sheets by team, including payroll, cap room, apron room, tax status, contract options, dead money, and signing scenarios.
 
-You type a question. The analyst picks from a 118-tool manifest —
-named tools for the common asks, `sql_exec` and `run_python` for the
-rest — runs them against the warehouse, and streams back the answer
-with the source data attached. Tool arguments are canonicalized at
-the boundary; a miss returns the closest real names instead of a
-bare error.
+<img src="assets/readme/cap-sheet.webp" alt="Dime cap sheet showing Boston payroll and cap room by season" width="100%">
 
-The chat route is the Pi analyst path. `DIME_RUNTIME_V2` accepts
-`on`, `action_loop`, `shadow` and `off`; unset means `on`. Only `on`
-and `action_loop` enable the chat, project, branch and run-source
-endpoints. Workspaces mount separately and are not behind this flag.
+### Draft
 
-See the [current architecture](ARCHITECTURE.md),
-[domain glossary](GLOSSARY.md), and
-[analyst module](backend/analyst/README.md).
+Work through a prospect big board with college or international statistics, physical measurements, missing-data flags, fit-team context, comparisons, and ranked-board creation.
+
+<img src="assets/readme/draft-board.webp" alt="Dime draft board ranking 2027 prospects with statistics and missing-data flags" width="100%">
+
+### Matchup prep
+
+Review game cards with team ratings, pace, shooting splits, recent form, injury context, and a direct handoff into chat for deeper preparation.
+
+<img src="assets/readme/matchup-prep.webp" alt="Dime matchup preparation card comparing Boston and Detroit" width="100%">
+
+### Plan
+
+Chain trades, signings, extensions, and waivers in the scenario simulator, then inspect the resulting payroll breakdown and cap position before saving or sharing the sequence.
+
+## Data coverage
+
+The warehouse covers the 2026-27 season, player and team seasons back to 1946-47, draft history back to 1947, salaries back to 1984-85, game logs, shots, possessions, lineups and standings for 2009-10 through 2025-26, and play-by-play for 2020-21 through 2024-25. Answers state coverage gaps instead of filling them from model memory.
 
 ## Quickstart
 
-Backend (Node 22.19+ and Python 3.12):
+Prerequisites: Node 22.19+, Python 3.11+, and [uv](https://docs.astral.sh/uv/).
+
+The warehouse is distributed as the private Hugging Face dataset `mythiix/dime-warehouse`. Beta access is invite-only; export the read token supplied with the invite as `HF_TOKEN` before running the fetch script.
 
 ```bash
-# warehouse: fetch the Hugging Face dataset (verifies checksum, writes backend/data/warehouse.duckdb)
+git clone --branch dev https://github.com/mythiipanda/dime.git
+cd dime
+export HF_TOKEN=hf_your_read_token
 ./scripts/fetch-data.sh
 cd backend
-uv venv --python 3.12
+uv venv --python 3.11
 uv pip install -r requirements.txt
-cp .env.example .env   # add your LLM keys for chat; the server boots without them
+cp .env.example .env
 cd analyst
 npm ci --ignore-scripts
 npm run build
@@ -99,94 +85,37 @@ DIME_EXPECTED_ASSET_MANIFEST=$PWD/manifest/expected_asset_manifest.json \
   PORT=8010 node --env-file=.env analyst/dist/host.js
 ```
 
-The manifest step is required. Without
-`DIME_EXPECTED_ASSET_MANIFEST`, the server exits at startup
-with a startup configuration failure.
+Add at least one chat provider key to `backend/.env` before asking questions. `.env.example` lists the supported providers and OpenAI-compatible endpoint configuration.
 
-Frontend:
+In a second terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8010 npm run dev
 ```
 
-Open http://localhost:3000 and ask: "What are the Thunder's
-four factors this season?"
+Open http://localhost:3000 and ask: “Which teams have the most cap space this summer?”
 
-Frontend contributors: read the [Dime design system](frontend/DESIGN_SYSTEM.md).
-The live component reference is available at `/design-system`.
+The warehouse download is about 1.5 GB and is checksum-verified. Budget roughly 4 GB of disk for the warehouse, dependencies, and Python environment. The backend requires the generated asset manifest at startup; the commands above create it before launching the server.
 
-## Data
+## Architecture
 
-The warehouse is a DuckDB file hosted as the private Hugging Face
-dataset `mythiix/dime-warehouse`. On backend changes, CI downloads
-`warehouse.duckdb` from that dataset, verifies its checksum, and
-builds derived tables at image time before pushing
-`ghcr.io/mythiipanda/dime-backend:latest`. For local dev,
-`./scripts/fetch-data.sh` fetches the current dataset file
-(checksum-verified) and exits 1 on failure. Publish an updated
-warehouse with `backend/scripts/publish_warehouse.py` after ingest.
-The warehouse is the primary source at answer time; on misses, some datasets fall back to live sources (nba_stats, ESPN) where configured, and that fallback can fail or time out.
+- `frontend/` — Next.js 16, React 19, Tailwind 4, and Recharts; consumes streaming answers over SSE.
+- `backend/analyst/` — Node 22 TypeScript host embedding the Pi agent runtime, owning HTTP, model policy, conversation state, workspaces, and source artifacts.
+- `backend/analyst/tools/` and `backend/shared/` — Python domain tools and compute engine over a read-only DuckDB warehouse.
+- `infra/` — Azure Container Apps deployment configuration.
 
-The current dataset holds 74 tables. A fresh backfill covers
-2015-16 through 2024-25 with 330,485 boxscore rows and 40,000
-lineup rows. The dataset also carries the historical tables:
-RAPTOR, RAPM, shots, advanced stats, on/off splits, clutch
-splits, leaders, salaries, zone splits, transactions, and
-the `hist_*` tables — player seasons, team seasons and drafts
-back to 1946-47, game logs to 1996-97, and shots to 2009-10,
-all through 2025-26 where the source reaches. Derived tables
-(four factors, draft capital, injury entries, team season
-summaries) are rebuilt by `backend/scripts/refresh_warehouse.py`
-and published with `backend/scripts/publish_warehouse.py`.
+The analyst can use 121 curated NBA tools plus read-only SQL and isolated Python execution. [ARCHITECTURE.md](ARCHITECTURE.md) documents the request path and ownership boundaries.
 
-Free-agent planning rows are planning-grade estimates rather than
-official future numbers. `backend/scripts/seed_free_agents.py` uses the
-official 2026-27 cap and exception amounts as its base and projects the
-2027-28 cap season by multiplying each amount by a fixed 1.10 (10%)
-growth assumption, then truncating to whole dollars. Those rows carry
-`ESTIMATED` and name the target `CAP_SEASON`. Signing validation treats
-2026-27 published exception amounts as the fixed values for that season.
-For a projected season it prefers the matching warehouse exception
-estimates exactly; when they are unavailable it derives an exact rational
-cap-growth estimate without nearest-thousand rounding and labels the
-result as a non-official projection. Future minimum-salary projections chain
-year over year from the published 2023-24 scale through actual caps where
-known; intermediate projected caps use the seeded 2027-28 cap and 7% annual
-growth thereafter. Each scale entry is rounded half-up to whole dollars before
-the next season's adjustment. Half-up rounding is a disclosed projection
-convention because the CBA text does not specify half-dollar tie rounding.
+## Evaluation
 
-## Evals and tests
-
-The benchmark pack lives in the private dime-internal repo
-at `evals/benchmark-pack/`. It runs 35 scenarios against a
-live backend with expected-answer assertions. From a
-dime-internal checkout:
-
-```bash
-python evals/benchmark-pack/runner.py --url http://127.0.0.1:8010 --out reports/run.json
-```
-
-The pytest suite (`backend/tests/`, 218 test files) covers
-routing, the pinned lanes, warehouse contracts, and
-streaming:
-
-```bash
-cd backend
-pytest tests/ -q
-```
+Answer-quality evaluation uses the DAB harness in the private `dime-internal` repository, which drives a live backend and archives deterministic paired runs.
 
 ## Contributing
 
-Push backend changes on `dev` and CI builds the backend
-image with the warehouse baked in. Run `pytest tests/ -q`
-from `backend/` before you open a PR. Deployments go
-through `infra/deploy.sh`, which needs `az login` and the
-LLM keys in `backend/.env` (pushed as Container App
-secrets, never committed).
+Read [AGENTS.md](AGENTS.md) before changing the repository. UI work starts with [DESIGN.md](DESIGN.md) and the running app's `/design-system` reference. Pull requests target `dev`.
 
 ## License
 
-No license file ships with the repo yet.
+[MIT](LICENSE)

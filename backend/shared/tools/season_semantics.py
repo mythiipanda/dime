@@ -150,6 +150,10 @@ _GRAIN: dict[str, str] = {
 }
 
 
+def table_has_declared_season_columns(table: str) -> bool:
+    return str(table or "").lower() in _TABLE_COLUMNS
+
+
 def _column_encoding(table: str, column: str) -> str | None:
     name = str(column or "").lower()
     if name == "_season":

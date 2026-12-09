@@ -64,6 +64,7 @@ export const TOOL_NAMES = [
     "get_risers",
     "get_team_four_factors",
     "get_streaks",
+    "get_rarity_events",
     "get_playtype_profile",
     "get_defensive_matchups",
     "get_head_to_head",
@@ -103,7 +104,6 @@ export const TOOL_NAMES = [
     "get_matchup_brief",
     "get_watchlist",
     "get_games_on_date",
-    "get_boxscore",
     "get_award_race",
     "get_last_x",
     "get_player_report",
@@ -195,6 +195,7 @@ export const TOOL_NAMESPACES = {
     "get_risers": "team",
     "get_team_four_factors": "team",
     "get_streaks": "league",
+    "get_rarity_events": "league",
     "get_playtype_profile": "spatial",
     "get_defensive_matchups": "matchup",
     "get_head_to_head": "matchup",
@@ -233,7 +234,6 @@ export const TOOL_NAMESPACES = {
     "get_matchup_brief": "matchup",
     "get_watchlist": "league",
     "get_games_on_date": "matchup",
-    "get_boxscore": "matchup",
     "get_award_race": "league",
     "get_last_x": "player",
     "get_player_report": "player",
@@ -297,6 +297,9 @@ export const TOOL_PROMPT_GUIDELINES: Partial<Record<string, string[]>> = {
     ],
     "get_playoff_sim": [
         "Use for simulated title and finals odds from power ratings and Monte Carlo brackets. Do not interpret as deterministic outcomes or single-game predictions; outputs are probabilistic season-level estimates.",
+    ],
+    "get_rarity_events": [
+        "Use for rarity, record, every-instance, since-year, threshold-combination, or season-average enumeration asks. Never answer those from a capped leaderboard or silently truncate; this tool either returns every matching row or errors above max_events. Do not use for exact-age or youngest-player claims because birthdates are absent from this warehouse.",
     ],
     "get_playtype_profile": [
         "Use for one player's or team's Synergy play-type frequency, PPP, and percentile. Do not confuse PPP with team efficiency or ignore possession share; rows are subject-playtype-season offense/defense units.",

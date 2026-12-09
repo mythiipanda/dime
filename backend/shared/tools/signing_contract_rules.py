@@ -304,9 +304,19 @@ def evaluate_option_dependency(move: dict[str, Any]) -> dict[str, Any]:
     decision = move.get("option_decision")
     state = "not_declared"
     failure = ""
+    missing_input = ""
     if dependency in ("none", "not_required"):
         state = "satisfied"
-    elif dependency in ("player_option", "team_option", "early_termination_option"):
+    elif dependency == "early_termination_option":
+        if decision == "exercised":
+            state = "satisfied"
+        elif decision == "declined":
+            state = "failed"
+            failure = "signing is incoherent because the early termination option was declined; the player remains under contract"
+        else:
+            state = "unknown"
+            missing_input = "option_decision"
+    elif dependency in ("player_option", "team_option"):
         if decision == "declined":
             state = "satisfied"
         elif decision == "exercised":
@@ -314,17 +324,18 @@ def evaluate_option_dependency(move: dict[str, Any]) -> dict[str, Any]:
             failure = f"signing is incoherent because the {dependency.replace('_', ' ')} was exercised; the player remains under contract"
         else:
             state = "unknown"
-    elif decision == "declined":
-        state = "satisfied"
-    elif decision == "exercised":
-        state = "failed"
-        failure = "signing is incoherent because the prior option was exercised; the player remains under contract"
+            missing_input = "option_decision"
+    elif decision in ("declined", "exercised"):
+        state = "unknown"
+        missing_input = "option_dependency"
     elif decision in ("pending", "unknown") or dependency == "unknown":
         state = "unknown"
+        missing_input = "option_decision"
     return {
         "state": state, "failure": failure,
         "option_dependency": dependency or "not_declared",
         "option_decision": decision or "not_declared",
+        "missing_input": missing_input,
     }
 
 
@@ -342,7 +353,7 @@ def minimum_reimbursement_fields(move: dict[str, Any],
         applies = applicable == amount and two_yos is not None
     reimbursement = 0
     if applies:
-        hit = int(two_yos)
+        hit = int(two_yos or 0)
         reimbursement = amount - hit
     return {
         "applies": applies,
@@ -391,7 +402,7 @@ def _first_excess(rows: list[dict[str, int]], limit: Fraction) -> dict[str, int]
 
 def evaluate_annual_salary_shape(move: dict[str, Any], mechanism: str) -> dict[str, Any]:
     schedule = list(move.get("salary_schedule") or [])
-    details = {
+    details: dict[str, Any] = {
         "state": "not_applicable", "failure": "", "basis": "not_applicable",
         "basis_evidence": "not_applicable", "transitions": [],
         "five_percent_limit": None, "eight_percent_limit": None,
@@ -439,6 +450,61 @@ def evaluate_annual_salary_shape(move: dict[str, Any], mechanism: str) -> dict[s
     else:
         details["state"] = "unknown"
     return details
+
+
+def _append_decisive_unknown(rows: list[dict[str, str]], dependency: str,
+                             key: str) -> None:
+    if not any(row["dependency"] == dependency and row["key"] == key for row in rows):
+        rows.append({"dependency": dependency, "key": key, "state": "unknown"})
+
+
+def merge_unresolved_dependencies(move: dict[str, Any], rows: list[dict[str, str]]) -> None:
+    existing = move.setdefault("unresolved_dependencies", [])
+    for row in rows:
+        if not any(item.get("dependency") == row["dependency"] and item.get("key") == row["key"]
+                   for item in existing):
+            existing.append(dict(row))
+
+
+def _missing_schedule_is_decisive(move: dict[str, Any]) -> bool:
+    if int(move.get("years") or 0) <= 1 or move.get("salary_schedule"):
+        return False
+    return True
+
+
+def decisive_unknown_states(
+        move: dict[str, Any], mechanism: str | None = None) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    effective_mechanism = mechanism or str(move.get("mechanism") or "auto")
+    annual = dict(move.get("annual_salary_change_validation") or {})
+    if annual.get("state") == "unknown":
+        _append_decisive_unknown(rows, "annual_salary_change_basis", "raise_basis")
+    if _missing_schedule_is_decisive(move):
+        dependency = ("minimum_later_year_schedule" if effective_mechanism == "minimum"
+                      else "annual_salary_change_schedule")
+        _append_decisive_unknown(rows, dependency, "salary_schedule")
+    option = dict(move.get("option_dependency_validation") or {})
+    if option.get("state") == "unknown":
+        option_key = str(option.get("missing_input") or "option_decision")
+        option_dependency = ("prior_option_type" if option_key == "option_dependency"
+                             else "prior_option_decision")
+        _append_decisive_unknown(rows, option_dependency, option_key)
+    offer = dict(move.get("offer_sheet_validation") or {})
+    if offer.get("state") == "unknown":
+        _append_decisive_unknown(rows, "offer_sheet_minimum_term", "maximum_qualifying_offer_received")
+    maximum = dict(move.get("maximum_salary_validation") or {})
+    maximum_missing = list(maximum.get("missing_inputs") or [])
+    for key in maximum_missing:
+        if key != "years_of_service":
+            _append_decisive_unknown(rows, "higher_max_evidence", key)
+    return rows
+
+
+def legal_outcome_with_decisive_unknowns(
+        move: dict[str, Any], mechanism: str) -> str:
+    rows = decisive_unknown_states(move, mechanism=mechanism)
+    merge_unresolved_dependencies(move, rows)
+    return "unknown" if rows else "legal_approximation"
 
 
 def _max_fractions(move: dict[str, Any], lines: dict[str, Any]) -> tuple[Fraction, Fraction]:

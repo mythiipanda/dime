@@ -51,9 +51,37 @@ const UVARC_STALL_MS = (() => {
     return Number.isFinite(n) && n >= 5000 ? n : 75000;
 })();
 
+export function uvarcStallCbThreshold() {
+    const n = Number(process.env.UVARC_STALL_CB_THRESHOLD ?? 3);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 3;
+}
+export function uvarcStallCbCooldownMs() {
+    const n = Number(process.env.UVARC_STALL_CB_COOLDOWN_MS ?? 120000);
+    return Number.isFinite(n) && n >= 1000 ? n : 120000;
+}
+const uvarcLaneCircuit = {
+    consecutiveStalls: 0,
+    openUntil: 0,
+};
+export function uvarcLaneCircuitState() {
+    return { ...uvarcLaneCircuit };
+}
+export function recordUvarcStall(now: number) {
+    uvarcLaneCircuit.consecutiveStalls += 1;
+    if (uvarcLaneCircuit.consecutiveStalls >= uvarcStallCbThreshold())
+        uvarcLaneCircuit.openUntil = now + uvarcStallCbCooldownMs();
+}
+export function recordUvarcSuccess() {
+    uvarcLaneCircuit.consecutiveStalls = 0;
+    uvarcLaneCircuit.openUntil = 0;
+}
+export function uvarcCircuitOpen(now: number): boolean {
+    return uvarcLaneCircuit.openUntil > now;
+}
+
 function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`${lane} stream stall: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new Error(`${lane} stream stall timeout: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -91,6 +119,8 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
             }
             catch (error) {
                 console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
+                if (lane === "uvarc")
+                    recordUvarcStall(Date.now());
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
@@ -105,7 +135,7 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
 const UVARC_ELIDE_KEEP_RECENT = Math.max(2, Number(process.env.UVARC_ELIDE_KEEP_RECENT ?? 8) || 8);
 const UVARC_ELIDE_MIN_BYTES = Math.max(200, Number(process.env.UVARC_ELIDE_MIN_BYTES ?? 500) || 500);
 
-function elideOldToolResults(messages: unknown[]): { messages: unknown[]; dirty: boolean } {
+export function elideOldToolResults(messages: unknown[]): { messages: unknown[]; dirty: boolean } {
     const toolIdx: number[] = [];
     messages.forEach((message, i) => {
         if (message && typeof message === "object" && (message as Record<string, unknown>).role === "tool")
@@ -175,6 +205,11 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
         if (!url.startsWith(baseUrl))
             return realFetch(input, init);
         init = sanitizeUvarcMessages(init);
+        if (uvarcCircuitOpen(Date.now())) {
+            console.error(`[uvarc-stall-watchdog] lane circuit open — failing fast instead of burning generation budget (consecutive stalls: ${uvarcLaneCircuitState().consecutiveStalls})`);
+            return new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: ${uvarcLaneCircuitState().consecutiveStalls} consecutive stream stalls — failing fast until cooldown expires` } }),
+                { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
+        }
         await uvarcLimiter.acquire();
         try {
             const retryWindowMs = uvarcRetryWindowMs();
@@ -190,14 +225,14 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                             { status: res.status, statusText: res.statusText, headers: { "content-type": "application/json" } });
                     if (body.includes("'messages'")) {
                         if (Date.now() < retryDeadline) {
-                            await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                            await sleep(retryBackoffMs(attempt));
                             continue;
                         }
                         return infraExhausted(body);
                     }
                 }
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    await sleep(retryBackoffMs(attempt));
                     continue;
                 }
                 if (res.status === 429 || res.status === 503)
@@ -205,12 +240,20 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                 if (!res.ok || !res.body)
                     return res;
                 try {
-                    return await openWatchedStream(res, UVARC_STALL_MS);
+                    const watched = await openWatchedStream(res, UVARC_STALL_MS);
+                    recordUvarcSuccess();
+                    return watched;
                 }
                 catch (error) {
+                    recordUvarcStall(Date.now());
+                    if (uvarcCircuitOpen(Date.now())) {
+                        console.error(`[uvarc-stall-watchdog] lane circuit opened after ${uvarcLaneCircuitState().consecutiveStalls} consecutive stalls — remaining retries fail fast`);
+                        return new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: stream stalled ${uvarcLaneCircuitState().consecutiveStalls} consecutive times — generation aborted fast instead of burning retry budget` } }),
+                            { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
+                    }
                     if (attempt < UVARC_RETRY_ATTEMPTS - 1) {
                         console.error(`[uvarc-stall-watchdog] first-byte stall: zero bytes for ${UVARC_STALL_MS}ms — aborting generation and retrying (attempt ${attempt + 2}/${UVARC_RETRY_ATTEMPTS})`);
-                        await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                        await sleep(retryBackoffMs(attempt));
                         continue;
                     }
                     throw error;
@@ -225,6 +268,24 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
 function nimRetryWindowMs() {
     const n = Number(process.env.NIM_RETRY_WINDOW_MS ?? 120000);
     return Number.isFinite(n) && n >= 1000 ? n : 120000;
+}
+
+function retryBackoffMs(attempt: number) {
+    const n = Number(process.env.RETRY_BACKOFF_BASE_MS ?? 1500);
+    const base = Number.isFinite(n) && n > 0 ? n : 1500;
+    const scale = base / 1500;
+    return Math.min(base * 2 ** attempt, 20000) + Math.random() * 750 * scale;
+}
+
+function nimStallMs() {
+    const n = Number(process.env.NIM_STALL_MS ?? 90000);
+    return Number.isFinite(n) && n >= 100 ? n : 90000;
+}
+
+async function nimWatchedResponse(res: Response, stallMs: number): Promise<Response> {
+    if (!res.ok || !res.body)
+        return res;
+    return openWatchedStream(res, stallMs, "nvidia nim");
 }
 
 export const nimLaneGate = laneGateFromEnv("NIM_LANE_GATE", message => console.error(`[nim-lane-gate] ${message}`));
@@ -269,7 +330,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
             for (let attempt = 0; ; attempt++) {
                 const res = await realFetch(input, init);
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
-                    await sleep(Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750);
+                    await sleep(retryBackoffMs(attempt));
                     continue;
                 }
                 if (res.status === 429 || res.status === 503) {
@@ -277,7 +338,17 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
                         { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
                 }
-                return res;
+                try {
+                    return await nimWatchedResponse(res, nimStallMs());
+                }
+                catch (error) {
+                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                        console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
+                        await sleep(Math.min(retryBackoffMs(attempt), Math.max(250, retryDeadline - Date.now())));
+                        continue;
+                    }
+                    throw error;
+                }
             }
         }
         const stormScale = 1 + Math.min(3, Math.floor(nimLaneGate.throttleFraction * 6));
@@ -293,7 +364,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     const retryAfter = Number(res.headers.get("retry-after"));
                     const computedBackoffMs = Number.isFinite(retryAfter) && retryAfter > 0
                         ? retryAfter * 1000 + Math.random() * 500
-                        : Math.min(1500 * 2 ** attempt, 20000) + Math.random() * 750;
+                        : retryBackoffMs(attempt);
                     const backoffMs = Math.min(computedBackoffMs, Math.max(250, retryDeadline - Date.now()));
                     nimLaneGate.release();
                     held = false;
@@ -307,7 +378,21 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return new Response(JSON.stringify({ error: { message: `nvidia nim saturated lane: infra retries exhausted over ${Math.round(scaledWindowMs / 1000)}s, 429 rate_limit window (nvidia nim: ${detail.slice(0, 300)})` } }),
                         { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
                 }
-                return res;
+                try {
+                    return await nimWatchedResponse(res, nimStallMs());
+                }
+                catch (error) {
+                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                        console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
+                        nimLaneGate.release();
+                        held = false;
+                        await sleep(Math.min(retryBackoffMs(attempt), Math.max(250, retryDeadline - Date.now())));
+                        await nimLaneGate.acquire();
+                        held = true;
+                        continue;
+                    }
+                    throw error;
+                }
             }
         }
         finally {
@@ -350,15 +435,17 @@ export async function resolvedRuntime(input: unknown) {
     return { runtime, model };
 }
 
-export function priorSourceTool(records: SourceRecord[]) {
-    const catalogue = new Map(records.map(record => [record.ref, record]));
+export function priorSourceTool(records: SourceRecord[] | (() => readonly SourceRecord[])) {
+    const catalogue = Array.isArray(records) ? new Map(records.map(record => [record.ref, record])) : undefined;
     return defineTool({
         name: "read_source", label: "Read prior source",
-        description: "Read a prior source by ref from this conversation. Returns {ref, tool, result, evidence, isError}. evidence is a compact source card; result keeps full rows. Filter result before returning from codemode; retain ref.",
+        description: "Read a source by ref — any prior-conversation or current-run result, including rows elided from compacted transcript entries. Returns {ref, tool, result, evidence, isError}. evidence is a compact source card; result keeps full rows. Filter result before returning from codemode; retain ref.",
         outputSchema: sourceOutputSchema,
         parameters: Type.Object({ ref: Type.String() }, { additionalProperties: false }),
         async execute(_callId, { ref }) {
-            const record = catalogue.get(ref);
+            const record = catalogue
+                ? catalogue.get(ref)
+                : (records as () => readonly SourceRecord[])().find(entry => entry.ref === ref);
             if (!record)
                 throw new Error("Unknown conversation source ref");
             return sourceResult(record);

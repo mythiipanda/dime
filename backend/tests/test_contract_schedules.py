@@ -237,6 +237,7 @@ def test_cap_table_all_teams_ranked(warehouse):
     assert result['units'] == {
         'payroll': 'usd_dollars',
         'cap_room': 'usd_dollars',
+        'room_under_apron1': 'usd_dollars',
         'room_under_apron2': 'usd_dollars',
     }
     for key in ('cap', 'tax', 'apron1', 'apron2'):
@@ -468,3 +469,88 @@ def test_match_record_ambiguous_variant_hits_stay_separate():
         {'PLAYER_NAME': 'Santi Aldama Jr', 'TEAM': 'DAL', 'salary': 17007043},
     ]
     assert match_record(records, 'Santiago Aldama', None, 'DAL', salary=17007043) is None
+
+
+def test_cap_ledger_apron_room_semantics_match_payroll_and_lines(warehouse):
+    _new_warehouse(warehouse)
+    result = league.get_cap_ledger.invoke({'team': 'BOS'})
+    assert result['ok']
+    rows = result['rows']
+    assert rows['amount_unknown'] is False
+    assert rows['room_under_apron1'] == result['meta']['apron1'] - rows['payroll']
+    assert rows['room_under_apron2'] == result['meta']['apron2'] - rows['payroll']
+    assert rows['over_apron2'] is (rows['payroll'] > result['meta']['apron2'])
+    assert rows['over_tax'] is (rows['payroll'] > result['meta']['tax'])
+    for key in ('payroll', 'room_under_apron1', 'room_under_apron2'):
+        assert isinstance(rows[key], int) and 0 <= rows[key] < 500_000_000_000
+
+
+def test_cap_table_row_threshold_flags_are_semantically_consistent(warehouse):
+    _new_warehouse(warehouse)
+    result = league.get_cap_table.invoke({})
+    assert result['ok']
+    meta = result['meta']
+    for row in result['rows']:
+        if row['amount_unknown']:
+            continue
+        assert row['room_under_apron1'] == meta['apron1'] - row['payroll'], row['team']
+        assert row['cap_room'] == meta['cap'] - row['payroll'], row['team']
+        assert row['over_apron1'] is (row['payroll'] > meta['apron1'])
+        assert row['over_apron2'] is (row['payroll'] > meta['apron2'])
+        if row['over_apron2']:
+            assert row['over_apron1'], f"{row['team']}: apron2 implies apron1 crossing"
+        if row['over_apron1']:
+            assert row['over_tax'], f"{row['team']}: apron1 implies tax crossing"
+        if row['over_tax'] is not True:
+            assert row['payroll'] <= meta['tax']
+
+
+def test_contract_schedule_semantics_years_remaining_counts_positive_seasons(warehouse):
+    _new_warehouse(warehouse)
+    result = league.get_cap_ledger.invoke({'team': 'BOS'})
+    player = next(p for p in result['rows']['players'] if p['player'] == 'Different Salary Name')
+    positive = sum(1 for value in (player['salary_by_season'] or {}).values() if value and value > 0)
+    assert player['years_remaining'] == positive
+    assert player['contract_schedule_available'] is True
+    future = player['future_salaries']
+    assert set(future) < set(player['salary_by_season'])
+    assert len(future) == len(player['salary_by_season']) - 1
+    for season_label, amount in future.items():
+        assert isinstance(amount, int) and amount > 0, season_label
+    for season_label, option in (player['option_years'] or {}).items():
+        assert season_label in player['salary_by_season']
+        assert option in ('player', 'team', 'early-termination')
+
+
+def test_contract_schedule_unavailable_nulls_every_schedule_field():
+    from shared.contracts import contract_details
+    bare = {'PLAYER_NAME': 'Legacy Example', 'TEAM': 'BOS', 'SALARY': 100, '_season': '2026-27'}
+    details = contract_details(bare)
+    if details['contract_schedule_available'] is False:
+        assert details['years_remaining'] is None
+        assert details['future_salaries'] is None
+        assert details['option_years'] is None
+        assert details['salary_by_season'] is None
+    scheduled = {'PLAYER_NAME': 'Schedule Example', 'TEAM': 'BOS', 'SALARY': 100,
+                 'SALARY_2026_27': 100, 'SALARY_2027_28': 0, 'SALARY_2028_29': 130, '_season': '2026-27'}
+    details = contract_details(scheduled)
+    assert details['contract_schedule_available'] is True
+    positive = sum(1 for value in details['salary_by_season'].values() if value and value > 0)
+    assert details['years_remaining'] == positive == 2
+    assert set(details['future_salaries']) == {'2027-28', '2028-29'}
+    assert '2026-27' not in details['future_salaries']
+    for season_label in details['future_salaries']:
+        assert season_label > '2026-27'
+
+
+def test_trade_value_salary_units_and_magnitudes(warehouse):
+    _new_warehouse(warehouse)
+    result = league.get_trade_value.invoke({'team_a': 'BOS', 'players_a': 'Different Salary Name', 'team_b': 'NYK', 'players_b': 'Fallback Example Jr.'})
+    assert result['ok'], result
+    for side in ('team_a', 'team_b'):
+        for player in result['rows'][side]['players']:
+            assert isinstance(player['salary_26_27'], int)
+            assert 0 < player['salary_26_27'] < 500_000_000_000
+            if player['future_salaries']:
+                for season_label, amount in player['future_salaries'].items():
+                    assert isinstance(amount, int) and amount > 0, season_label

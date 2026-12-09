@@ -1,8 +1,9 @@
 from contextlib import contextmanager
 import sys
+from typing import Any
 
 
-def _pkg():
+def _pkg() -> Any:
     return sys.modules[__package__]
 
 
@@ -36,10 +37,7 @@ def _owned_connection(con: object, *, read_only: bool = True):
     try:
         yield own
     finally:
-        try:
-            own.close()
-        except Exception:
-            pass
+        own.close()
 
 
 def declare_units(result: dict, mapping: dict) -> dict:

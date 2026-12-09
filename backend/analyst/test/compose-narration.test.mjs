@@ -49,3 +49,45 @@ test("total composition stays within the length cap", () => {
     const blocks = composeNarrationBlocks([big, big, big]);
     assert.ok(blocks.join("").length <= 8000);
 });
+
+test("machinery-dominated narration with embedded figures never composes — the demo dry-run failure shape", () => {
+    const machinery = "Let me start by understanding the warehouse structure. I'll query the cap tables first. Now let me check the salary rows — the values 103247282 and 219763627 appear in the output. I need to verify these figures against the ledger. Let me continue examining the cap sheet data. I will run one more check on the totals.";
+    const out = composeNarrationBlocks([machinery]);
+    assert.deepEqual(out, [], "pure machinery narration renders nothing — honest failure beats a broken-looking answer");
+});
+
+test("declarative analysis with figures still composes when it dominates the text", () => {
+    const answer = "Oklahoma City leads the league at 11.5 net rating across 3200 possessions. Denver follows at 9.1 over 2800 possessions. The gap widens in clutch minutes where the Thunder hold a 14.2 edge. Boston rounds out the top three at 8.7. These figures cover the full season-to-date window.";
+    const out = composeNarrationBlocks([answer]);
+    assert.equal(out.length, 1, "declarative answer-shaped narration survives");
+});
+
+test("d345 meta-submission narration never composes even when its recap carries figures", () => {
+    const meta = "The answer was already submitted successfully in the previous turn. The analysis covered: 42 fixture rows, 3 rotation anchors, and 2 coverage counters, with the pick-and-roll breakdown summarized there.";
+    assert.deepEqual(composeNarrationBlocks([meta]), []);
+});
+
+test("composition keeps the substantive evidence after removing retrospective submission framing", () => {
+    const text = "The answer was already submitted successfully in the previous turn. The analysis covered: pick-and-roll coverages and rotation anchors. Golden State held opponents to 42 points in the audited fixture window, with 3 rotation anchors preserving that margin across 12 fixture possessions.";
+    const out = composeNarrationBlocks([text]);
+    assert.equal(out.length, 1);
+    assert.match(out[0], /42 points/);
+    assert.doesNotMatch(out[0], /already submitted|analysis covered/i);
+});
+
+test("d347-shaped intent-only narration composes no shippable answer", () => {
+    const newestFirst = [
+        "I'll walk through the Warriors' exact apron situation and trade constraints for 2026-27. Let me load the relevant cap and trade skills, then pull their current ledger.",
+    ];
+    assert.deepEqual(composeNarrationBlocks(newestFirst), []);
+});
+
+test("mixed intent preamble and evidence composes the evidence only", () => {
+    const newestFirst = [
+        "Let me pull the ledger first. The Warriors hold $178.5M in committed salary for 2026-27, sitting $7.2M below the first apron, and they can absorb up to $12M in a trade without hard-cap violations.",
+    ];
+    const blocks = composeNarrationBlocks(newestFirst);
+    assert.equal(blocks.length, 1);
+    assert.match(blocks[0], /\$178\.5M/);
+    assert.doesNotMatch(blocks[0], /let me pull/i);
+});

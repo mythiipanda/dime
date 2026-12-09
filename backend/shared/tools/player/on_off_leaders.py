@@ -39,19 +39,17 @@ def _board(con, season: str, team: str | None,
     rows = con.execute(
         f"""
         WITH {_TS_CTE},
-        roster AS (
-            SELECT DISTINCT team, pid FROM (
-                SELECT team, p1 pid FROM ts UNION SELECT team, p2 FROM ts
-                UNION SELECT team, p3 FROM ts UNION SELECT team, p4 FROM ts
-                UNION SELECT team, p5 FROM ts
-            ) WHERE pid IS NOT NULL {roster_where}
+        exploded AS (
+            SELECT team, unnest(list_distinct([p1, p2, p3, p4, p5])) AS pid,
+                   poss, tpts, opts FROM ts
         ),
         onagg AS (
-            SELECT r.team, r.pid,
-                   SUM(CASE WHEN r.pid IN (t.p1,t.p2,t.p3,t.p4,t.p5) THEN t.poss ELSE 0 END) AS on_poss,
-                   SUM(CASE WHEN r.pid IN (t.p1,t.p2,t.p3,t.p4,t.p5) THEN t.tpts ELSE 0 END) AS on_tpts,
-                   SUM(CASE WHEN r.pid IN (t.p1,t.p2,t.p3,t.p4,t.p5) THEN t.opts ELSE 0 END) AS on_opts
-            FROM roster r JOIN ts t ON t.team = r.team
+            SELECT team, pid,
+                   SUM(poss) AS on_poss,
+                   SUM(tpts) AS on_tpts,
+                   SUM(opts) AS on_opts
+            FROM exploded
+            WHERE pid IS NOT NULL {roster_where}
             GROUP BY 1, 2
         ),
         tot AS (
@@ -273,9 +271,9 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
                     "meta": {**meta, "note": "floors ignored for a named player"}}
         rows = [_row(r, names) for r in board]
         if raw_team:
-            rows.sort(key=lambda r: r["on_poss"], reverse=True)
+            rows.sort(key=lambda r: (-r["on_poss"], r["player_id"]))
         else:
-            rows.sort(key=lambda r: (r["net_delta"] is None, -(r["net_delta"] or 0)))
+            rows.sort(key=lambda r: (r["net_delta"] is None, -(r["net_delta"] or 0), r["player_id"]))
         rows_out, cap_meta = pkg.apply_row_cap(rows, limit, {}, table_hint="silver_stints or silver_boxscores")
         return {"tool": "get_on_off_leaders", "ok": True, "rows": rows_out,
                 "row_count": len(rows_out),
@@ -283,7 +281,4 @@ def get_on_off_leaders(player: str = "", team: str = "", pair: str = "",
                          "floors": {"on_possessions": min_on_possessions,
                                     "off_possessions": min_off_possessions}}}
     finally:
-        try:
-            con.close()
-        except Exception:
-            pass
+        con.close()
