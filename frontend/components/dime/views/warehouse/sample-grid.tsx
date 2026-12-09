@@ -60,8 +60,7 @@ function compactUnit(unit: string | null | undefined): string {
 }
 
 function unitText(column: WarehouseColumn): string {
-  const unit = compactUnit(column.unit);
-  return unit ? `(${unit})` : "";
+  return compactUnit(column.unit);
 }
 
 function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: SampleShape, precision: number | null): number {
@@ -71,7 +70,7 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
     if (value != null) cellLength = Math.max(cellLength, fmtCell(value, precision).length);
   });
   const unit = unitText(column);
-  const headerLength = columnLabel(column).length * 7.4 + (unit ? unit.length * 6.4 + 4 : 0);
+  const headerLength = Math.max(columnLabel(column).length * 7.4, unit ? unit.length * 6.4 : 0);
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.1);
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
@@ -156,13 +155,13 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
         const unit = unitText(column);
-        return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-top font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
-          <span className={`flex min-w-0 items-baseline gap-1 ${numeric ? "justify-end" : "justify-start"}`}>
+        return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} className={`border-b border-line-strong px-2 py-2 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+          <span className={`flex min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
             <span className={`${useFitted ? "min-w-0 break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            {unit ? <span className="shrink-0 font-ui font-normal normal-case tracking-normal text-ink-3">{unit}</span> : null}
+            {unit ? <span className="shrink-0 font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
-      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong bg-gradient-to-r from-transparent to-inset px-1 py-2 align-top">
+      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong bg-gradient-to-r from-transparent to-inset px-1 py-2 align-bottom">
         <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-end gap-0.5 whitespace-nowrap font-ui text-meta font-semibold tabular-nums text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
       </th> : null}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {

@@ -17,15 +17,15 @@ export type DetailState =
 
 function ProvenanceItem({ label, value }: { label: string; value: string }) {
   return <div className="flex min-w-0 items-baseline gap-1.5">
-    <dt className="shrink-0 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{label}</dt>
-    <dd className="truncate text-meta font-medium text-ink-2">{value}</dd>
+    <dt className="shrink-0 text-meta text-ink-3">{label}</dt>
+    <dd className="truncate text-meta font-medium tabular-nums text-ink-2">{value}</dd>
   </div>;
 }
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
   const source = detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
   const dataThrough = detail.freshness.data_through || detail.coverage.data_through;
-  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-1">
+  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-7 gap-y-1">
     {detail.freshness.last_fetch ? <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} /> : null}
     {dataThrough ? <ProvenanceItem label="Data through" value={dataThrough} /> : null}
     <ProvenanceItem label="Coverage" value={coverageText(detail)} />
@@ -82,7 +82,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="border-b border-line px-4 py-1.5 lg:px-5">
+    <div className="border-b border-line px-4 py-2.5 lg:px-5">
       <h3 className="sr-only">{selectedSummary.name}</h3>
       {detail ? <ProvenanceStrip detail={detail} /> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
