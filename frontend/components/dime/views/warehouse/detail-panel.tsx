@@ -17,8 +17,8 @@ export type DetailState =
 
 function ProvenanceItem({ label, value }: { label: string; value: string }) {
   return <div className="flex min-w-0 items-baseline gap-1.5">
-    <dt className="shrink-0 text-meta text-ink-3">{label}</dt>
-    <dd className="truncate text-meta font-medium tabular-nums text-ink-2">{value}</dd>
+    <dt className="shrink-0 text-ui text-ink-3">{label}</dt>
+    <dd className="truncate text-ui font-medium tabular-nums text-ink">{value}</dd>
   </div>;
 }
 
