@@ -716,12 +716,7 @@ export default function ScenarioSimulatorView() {
         </Panel>
         </div>
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
-              </div>
-      <div className="min-w-0 space-y-3">
-        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
-        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
-        {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {!moves.length && (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown">
+        {(rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title="Payroll breakdown">
           {rosterPlayers.length ? <div>
             <PayrollHeader max={rosterMax} />
             {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}
@@ -734,6 +729,11 @@ export default function ScenarioSimulatorView() {
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
           </div> : null}
         </Panel> : null}
+              </div>
+      <div className="min-w-0 space-y-3">
+        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
+        {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
