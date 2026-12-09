@@ -8,8 +8,8 @@ import { apiPath } from "@/lib/api";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
-import { QuietDetails } from "@/components/ds/QuietDetails";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BACKEND } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
@@ -217,50 +217,52 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeComparisonTable({ a, b, winner }: { a: EdgeSide; b: EdgeSide; winner?: string }) {
-  const headCell = "pb-1.5 text-right text-meta font-bold text-ink-2";
-  const numCell = "py-0.5 text-right align-baseline tabular-nums text-ui text-ink-2";
+function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
+  const headCell = "pb-2 text-right text-meta font-bold text-ink-2";
+  const numCell = "py-2 text-right align-baseline tabular-nums text-ui text-ink-2";
   return (
-    <table className="w-full table-fixed border-collapse tabular-nums">
-      <thead>
-        <tr>
-          <th scope="col" className="w-14 pb-1 text-left"><span className="sr-only">Team</span></th>
-          <th scope="col" className={cn(headCell, "text-ink-2")}>Net</th>
-          <th scope="col" className={headCell}>Record</th>
-          <th scope="col" className={headCell}>Off</th>
-          <th scope="col" className={headCell}>Def</th>
-        </tr>
-      </thead>
-      <tbody>
-        {[a, b].map((side) => {
-          const isWinner = winner != null && side.abbrev === winner;
-          const tint = isWinner ? teamColor(side.abbrev) : null;
-          return (
-            <tr
-              key={side.abbrev}
-              className="border-t border-line"
-              style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)` } : undefined}
-            >
-              <th scope="row" className="py-1.5 text-left">
-                <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
-                  <TeamColorDot abbrev={side.abbrev} />
-                  {side.abbrev}
-                </span>
-              </th>
-              <td className="py-1.5 text-right align-baseline tabular-nums text-ui font-bold text-ink">
-                <span className="inline-flex items-baseline justify-end">
-                  <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
-                  <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
-                </span>
-              </td>
-              <td className={cn(numCell, "py-1.5")}>{side.record ?? "-"}</td>
-              <td className={cn(numCell, "py-1.5")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
-              <td className={cn(numCell, "py-1.5")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Team comparison" tabIndex={0}>
+      <table className="w-full table-fixed border-collapse tabular-nums">
+        <colgroup>
+          <col className="w-24" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="pb-2 text-left"><span className="sr-only">Team</span></th>
+            <th scope="col" className={cn(headCell, "text-ink-2")}>Net</th>
+            <th scope="col" className={headCell}>Record</th>
+            <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Off</th>
+            <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Def</th>
+            <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Top unit +/-</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[a, b].map((side) => {
+            const topUnit = side.top_lineups?.[0]?.PLUS_MINUS;
+            return (
+              <tr key={side.abbrev} className="border-t border-line">
+                <th scope="row" className="whitespace-nowrap py-2 pr-3 text-left">
+                  <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
+                    <TeamColorDot abbrev={side.abbrev} />
+                    {side.abbrev}
+                  </span>
+                </th>
+                <td className="py-2 text-right align-baseline tabular-nums text-ui font-bold text-ink">
+                  <span className="inline-flex items-baseline justify-end">
+                    <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
+                    <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
+                  </span>
+                </td>
+                <td className={numCell}>{side.record ?? "-"}</td>
+                <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
+                <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
+                <td className={cn(numCell, "hidden sm:table-cell")}>{typeof topUnit === "number" ? formatSigned(topUnit) : "-"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -642,50 +644,51 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           {data.edge && (
             <section className="mt-2 border-y border-line bg-surface py-3.5">
               {edgeTeams ? (
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                  {(() => {
-                    const tied = Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating);
-                    const winnerSide = tied ? null : Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a : edgeTeams.b;
-                    const winnerColor = winnerSide ? teamColor(winnerSide.abbrev) : null;
-                    return (
-                      <>
-                        <div className="tabular-nums">
+                (() => {
+                  const tied = Number(edgeTeams.a.net_rating) === Number(edgeTeams.b.net_rating);
+                  const winnerSide = tied ? null : Number(edgeTeams.a.net_rating) >= Number(edgeTeams.b.net_rating) ? edgeTeams.a : edgeTeams.b;
+                  const winnerColor = winnerSide ? teamColor(winnerSide.abbrev) : null;
+                  return (
+                    <div className="grid lg:grid-cols-[minmax(0,1fr)_16rem]">
+                      <div className="min-w-0 lg:pr-6">
+                        <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} />
+                      </div>
+                      <aside className="mt-3 border-t border-line pt-3 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+                        <div className="flex h-full flex-col justify-center tabular-nums">
                           <div
                             className="font-head text-title font-bold leading-none tracking-tight text-ink"
                             style={winnerColor ? { color: winnerColor } : undefined}
                           >
                             {formatSigned(Math.abs(Number(edgeTeams.a.net_rating) - Number(edgeTeams.b.net_rating)))}
                           </div>
-                          <div className="mt-1 flex items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
+                          <div className="mt-1.5 flex items-center gap-1.5 text-ui font-bold leading-none text-ink-2">
                             {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
                             {tied ? "Net-rating edge" : `${winnerSide?.abbrev} net-rating edge`}
                           </div>
+                          {edgeTeams.thin.length > 0 ? (
+                            <div className="mt-2 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</div>
+                          ) : null}
+                          {data.provenance ? (
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button size="sm" variant="quiet" className="mt-2 self-start whitespace-nowrap lg:-ml-3">Inspect exact sources</Button>
+                              </PopoverTrigger>
+                              <PopoverContent align="end" aria-label="Exact sources for opponent prep" className="w-96 bg-surface text-ink">
+                                <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+                                  {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
+                                  {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
+                                    <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
+                                    <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
+                                  </div>)}
+                                </dl>
+                              </PopoverContent>
+                            </Popover>
+                          ) : null}
                         </div>
-                        <div className="min-w-0 w-full max-w-xl flex-1 sm:min-w-96">
-                          <EdgeComparisonTable a={edgeTeams.a} b={edgeTeams.b} winner={winnerSide?.abbrev} />
-                        </div>
-                      </>
-                    );
-                  })()}
-                  {edgeTeams.thin.length > 0 || data.provenance ? (
-                    <div className="ml-auto flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1">
-                      {edgeTeams.thin.length > 0 ? (
-                        <span className="text-meta tabular-nums text-ink-3">Lineup sample: {edgeTeams.thin.join(" and ")} 50–100 min</span>
-                      ) : null}
-                      {data.provenance ? (
-                        <QuietDetails className="text-meta text-ink-3 underline decoration-line underline-offset-4 transition-colors duration-150 hover:text-ink-2" label={<>Inspect exact sources</>}>
-                          <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
-                            {data.provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{data.provenance.warehouse_id}</dd></> : null}
-                            {(data.provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
-                              <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
-                              <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
-                            </div>)}
-                          </dl>
-                        </QuietDetails>
-                      ) : null}
+                      </aside>
                     </div>
-                  ) : null}
-                </div>
+                  );
+                })()
               ) : (
                 <div>
                   <h2 className="font-head text-body font-bold text-ink">Edge</h2>
