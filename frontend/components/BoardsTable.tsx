@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
 import { Button } from "./ds/Button";
 import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
@@ -27,14 +27,9 @@ function PlayerHeadshot({ id, name }: { id: number; name: string }) {
   const sources = primary ? [primary, playerHeadshotFallbackUrl(id)] : [];
   const [sourceIndex, setSourceIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    if (loaded || sourceIndex >= sources.length) return;
-    const timeout = window.setTimeout(() => setSourceIndex(index => index + 1), 3000);
-    return () => window.clearTimeout(timeout);
-  }, [loaded, sourceIndex, sources.length]);
   const failed = sourceIndex >= sources.length;
-  return <span aria-hidden="true" className="flex h-7 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-inset text-meta font-semibold text-ink-3">
-    {failed ? playerInitials(name) : <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={36} height={28} className="h-full w-full object-cover object-top" onLoad={() => setLoaded(true)} onError={() => setSourceIndex(index => index + 1)} />}
+  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"` } as CSSProperties} className="relative flex h-7 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-inset text-meta font-semibold text-ink-3 before:content-(--headshot-initials)">
+    {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={36} height={28} className={"absolute inset-0 h-full w-full object-cover object-top" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => setSourceIndex(index => index + 1)} />}
   </span>;
 }
 
