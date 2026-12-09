@@ -19,7 +19,8 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
-import { DataBar, DataBarScale } from "./ds/DataBar";
+import { Chip } from "./ds/Chip";
+import { DataBar } from "./ds/DataBar";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { SyncStatus } from "./ds/SyncStatus";
@@ -78,9 +79,9 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
     if (!template.seed || templatePreviewCache.has(template.id)) return;
     const metricId = template.seed.metric_id;
     const ctrl = new AbortController();
-    seedBoardRows("2025-26", { ...template.seed, n: 6 }, ctrl.signal)
+    seedBoardRows("2025-26", { ...template.seed, n: 3 }, ctrl.signal)
       .then(result => {
-        const rows = result.player_ids.slice(0, 6).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null }));
+        const rows = result.player_ids.slice(0, 3).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null }));
         templatePreviewCache.set(template.id, rows);
         setPreview(rows);
       })
@@ -92,42 +93,42 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
 
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
   const preview = useTemplatePreview(template);
-  return <article className="flex min-h-40 flex-col rounded-2xl border border-line-soft bg-surface px-4 py-4">
-    <h3 className="text-body font-semibold text-ink">{template.title}</h3>
-    <p className="mt-1 truncate text-meta text-ink-3">{[template.tag, ...templatePoolParts(template, metrics)].join(" · ")}</p>
-    {preview?.length ? (() => {
-      const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
-      const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
-      const values = preview.map(row => row.value).filter((value): value is number => value != null);
-      const hi = values.length ? Math.max(...values) : 0;
-      const lo = values.length ? Math.min(...values) : 0;
-      const spread = hi - lo;
-      const discriminates = spread > 0;
-      const domain: readonly [number, number] = [Math.min(0, lo), hi];
-      const scaleFormat = (value: number) => formatBoardValue(value, presentation);
-      return <div className="mt-3 grid grid-cols-[1rem_auto_minmax(0,max-content)_auto_minmax(3rem,1fr)_auto] items-center gap-x-2 border-t border-line-soft">{preview.map((row, index) => {
+  const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
+  const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
+  const values = (preview ?? []).map(row => row.value).filter((value): value is number => value != null);
+  const hi = values.length ? Math.max(...values) : 0;
+  const lo = values.length ? Math.min(...values) : 0;
+  const discriminates = hi - lo > 0;
+  const domain: readonly [number, number] = [Math.min(0, lo), hi];
+  const scaleFormat = (value: number) => formatBoardValue(value, presentation);
+  return <button type="button" aria-label={`Use ${template.title} template`} onClick={onCreate} className="group flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+    <span className="block font-head text-lg font-semibold tracking-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
+    <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
+    <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <Chip tone="accent">{template.tag}</Chip>
+      {templatePoolParts(template, metrics).map(part => <Chip key={part}>{part}</Chip>)}
+    </span>
+    {preview?.length ? <span className="mt-4 block border-t border-line-soft">
+      {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <div key={row.id} className="col-span-6 grid grid-cols-subgrid items-center border-b border-line-soft py-1.5 last:border-b-0">
-          <span className="text-meta tabular-nums text-ink-3">{index + 1}</span>
-          <span className="h-[19px] w-[26px] overflow-hidden rounded">{shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
-          <span className="min-w-0 truncate text-meta font-medium leading-snug text-ink">{row.name}</span>
-          <span className="flex items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
-          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="min-w-0" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : <span />}
-          <span className="whitespace-nowrap text-right text-meta font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
-        </div>;
+        return <span key={row.id} className="flex items-center gap-2.5 border-b border-line-soft py-2 last:border-b-0">
+          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+          <span className="h-6 w-8 shrink-0 overflow-hidden rounded">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="truncate text-ui font-medium text-ink">{row.name}</span>
+            <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
+          </span>
+          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="w-20 shrink-0" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
+          <span className="whitespace-nowrap text-right text-ui font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
+        </span>;
       })}
-        {discriminates ? <div aria-hidden="true" className="col-span-6 grid grid-cols-subgrid items-end">
-          <span className="col-span-4 min-w-0 truncate pr-2 text-right text-meta leading-none text-ink-3">{seedMetric ? `${seedMetric.label}${seedMetric.unit === "per_game" ? " per game" : ""}` : ""}</span>
-          <DataBarScale domain={domain} format={scaleFormat} className="min-w-0 pb-0.5" />
-          <span />
-        </div> : null}
-      </div>;
-    })() : null}
-    <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-meta">
+      {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
+    </span> : null}
+    <span className="mt-auto flex items-center justify-between gap-3 pt-3 text-meta">
       <span className="tabular-nums text-ink-3">{template.columns.length} metrics</span>
-      <Button size="sm" variant="secondary" aria-label={`Use ${template.title} template`} onClick={onCreate}>Use template<ArrowRight size={14} aria-hidden="true" /></Button>
-    </div>
-  </article>;
+      <span className="flex items-center gap-1 font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={14} aria-hidden="true" /></span>
+    </span>
+  </button>;
 }
 
 function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) => void }) {
