@@ -221,6 +221,7 @@ export default function CapSheetView({
   const [signingOpen, setSigningOpen] = useState(false);
   const gridContinuation = useScrollContinuation();
   const gridScrollNode = useRef<HTMLDivElement | null>(null);
+  const gridLegendNode = useRef<HTMLDivElement | null>(null);
   const setGridScrollRef = useCallback(
     (node: HTMLDivElement | null) => {
       gridScrollNode.current = node;
@@ -232,16 +233,24 @@ export default function CapSheetView({
     const fitGridToViewport = () => {
       const node = gridScrollNode.current;
       if (!node) return;
-      const available = window.innerHeight - node.getBoundingClientRect().top - 12;
+      const legend = gridLegendNode.current;
+      const legendHeight = legend ? legend.offsetHeight + 8 : 0;
+      const available =
+        window.innerHeight - node.getBoundingClientRect().top - legendHeight - 16;
       const next = `${Math.max(288, Math.floor(available))}px`;
       if (node.style.maxHeight !== next) node.style.maxHeight = next;
     };
     fitGridToViewport();
     window.addEventListener("resize", fitGridToViewport);
-    window.addEventListener("scroll", fitGridToViewport, { passive: true, capture: true });
+    const legend = gridLegendNode.current;
+    const observer =
+      typeof ResizeObserver === "undefined" || !legend
+        ? null
+        : new ResizeObserver(fitGridToViewport);
+    if (legend) observer?.observe(legend);
     return () => {
       window.removeEventListener("resize", fitGridToViewport);
-      window.removeEventListener("scroll", fitGridToViewport, { capture: true });
+      observer?.disconnect();
     };
   });
   const fixture = useFixture();
@@ -966,7 +975,7 @@ export default function CapSheetView({
               <ArrowRight aria-hidden="true" className="size-4 text-ink" />
             </div>
             <div className="relative">
-            <div ref={setGridScrollRef} className="mt-1 max-h-[max(18rem,calc(100dvh-19rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+            <div ref={setGridScrollRef} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
@@ -1232,7 +1241,7 @@ export default function CapSheetView({
             </div>
             <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
             </div>
-            <div className="mt-1 text-meta leading-4 text-ink-3">
+            <div ref={gridLegendNode} className="mt-1 text-meta leading-4 text-ink-3">
               {hasOptionYears && (
                 <p className="mb-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                   <span className="inline-flex items-baseline gap-1">
