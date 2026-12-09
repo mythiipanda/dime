@@ -133,28 +133,29 @@ export function ExtensionPanel({ target, team, playerIds, onAdd, onCancel }: { t
 
 export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
   return (
-    <div className="mt-4 overflow-hidden rounded-control bg-surface shadow-hairline">
+    <div className="mt-4 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline">
       <div
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
         className="overflow-x-auto rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="w-full min-w-[820px] table-fixed border-collapse text-ui">
+        <table className="w-auto min-w-[640px] table-fixed border-collapse text-ui">
           <thead>
             <tr className=" text-left">
               <th className="sticky top-0 z-10 w-[220px] border-b border-line/70 bg-surface px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
               {seasons.map((block) => (
-                <th key={block.season} className="sticky top-0 z-10 border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                <th key={block.season} className="sticky top-0 z-10 w-[120px] border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                   {block.season}
                 </th>
               ))}
+              <th className="sticky top-0 z-10 w-[110px] border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">Total</th>
               {editing && <th className="sticky top-0 z-10 w-10 border-b border-line/70 bg-surface px-2 py-2" aria-label="Row actions" />}
             </tr>
           </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.player} className="group border-b border-line/60 transition-colors last:border-0 hover:bg-surface-2/50">
+            <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
               <td className="px-4 py-1.5 font-bold text-ink">
                 <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
               </td>
@@ -166,6 +167,9 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
                   </span>
                 </td>
               ))}
+              <td className="px-3 py-1.5 text-right tabular-nums text-ink-2">
+                {formatMoney(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
+              </td>
               {editing && (
                 <td className="px-2 py-1 text-right">
                   <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
@@ -200,6 +204,9 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
                 {formatMoney(block.pay_after)}
               </td>
             ))}
+            <td className="px-3 py-2 text-right font-bold tabular-nums text-ink">
+              {formatMoney(seasons.reduce((sum, block) => sum + block.pay_after, 0))}
+            </td>
             {editing && <td />}
           </tr>
         </tfoot>
