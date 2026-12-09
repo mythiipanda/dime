@@ -15,7 +15,7 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
   onAddPick: (player: ResolvePlayer) => void;
 }) {
   return (
-    <div className="mb-2 max-w-full overflow-x-auto border-y border-line/70">
+    <div className="mb-2 max-w-full overflow-x-auto border-b border-line">
       <div className="flex min-w-max items-stretch divide-x divide-line/40">
         {players.map((player, index) => {
           const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
