@@ -137,25 +137,71 @@ function failureAuthorityFor(type: string): FailureAuthority | null {
   return null;
 }
 
-
-const STREAM_MARKER = /\[\s*\[?\s*\{\s*"text"\s*:|\{\s*"blocks"\s*:/;
-const MARKER_SKELETONS = ['[[{"text":', '[{"text":', '{"blocks":'];
+const BLOCKS_MARKER = /\{\s*\\?["']blocks\\?["']\s*\\?:/;
+const TEXT_BLOCK_MARKER = /\[\s*\[?\s*\\?["']?\s*\{\s*\\?["']text\\?["']\s*\\?:/;
+const ARRAY_STRING_MARKER = /\[\s*\\?["']/;
+const ARTIFACT_KIND_MARKER = /\{\s*\\?["']kind\\?["']\s*\\?:/i;
+const SUBMISSION_NOISE_PATTERNS = [
+  /\b(?:tools\.)?submit_answer\b/i,
+  /\b(?:submission|answer|artifact|chart)\s+payload\b/i,
+  /\bsubmitted\s+answer\b/i,
+  /\bsubmit\s+(?:the\s+)?answer\b/i,
+  /\banswer\s*\([^)]*submission[^)]*\)/i,
+  /\bready\s+for\s+submission\b/i,
+  /`[\w-]+`\s+artifact(?:\s*\(json\))?/i,
+  /\bartifact\s*:\s*[\w-]+\b/i,
+];
+const MARKER_SKELETONS = ['[[{"text":', '[{"text":', '["{"text":', '{"blocks":', '{"kind":', '["'];
 const MARKER_SCAN_WINDOW = 24;
+
+function compactFragment(raw: string): string {
+  return raw.replace(/\\(["'])/g, "$1").replace(/\\$/, "").replace(/'/g, '"').replace(/\s+/g, "").toLowerCase();
+}
 
 function markerPrefixStart(raw: string): number {
   const windowStart = Math.max(0, raw.length - MARKER_SCAN_WINDOW);
   for (let i = windowStart; i < raw.length; i++) {
     if (raw[i] !== "[" && raw[i] !== "{") continue;
-    const candidate = raw.slice(i).replace(/\s+/g, "");
-    if (candidate.length > 0 && MARKER_SKELETONS.some(skeleton => skeleton.startsWith(candidate))) return i;
+    const candidate = compactFragment(raw.slice(i));
+    if (candidate.length > 0 && MARKER_SKELETONS.some(skeleton => skeleton.startsWith(candidate))) {
+      return raw[i] === "{" && i > 0 && (raw[i - 1] === "\"" || raw[i - 1] === "'") ? i - 1 : i;
+    }
   }
   return -1;
 }
 
-export function visibleStreamText(raw: string, endOfStream: boolean): string {
-  const marker = raw.search(STREAM_MARKER);
+function submissionNoiseStart(raw: string): number {
+  const indexes = SUBMISSION_NOISE_PATTERNS
+    .map(pattern => pattern.exec(raw)?.index ?? -1)
+    .filter(index => index !== -1);
+  if (!indexes.length) return -1;
+  return raw.slice(0, Math.min(...indexes)).lastIndexOf("\n") + 1;
+}
+
+function payloadStartWithWrapper(raw: string, index: number): number {
+  const prefixStart = Math.max(0, index - 160);
+  const fence = /```[^\n]*\s*$/.exec(raw.slice(prefixStart, index));
+  if (fence) return prefixStart + fence.index;
+  return index > 0 && (raw[index - 1] === "\"" || raw[index - 1] === "'") ? index - 1 : index;
+}
+
+function streamPayloadStart(raw: string): number {
+  const noise = submissionNoiseStart(raw);
+  const structural = [
+    BLOCKS_MARKER.exec(raw)?.index ?? -1,
+    TEXT_BLOCK_MARKER.exec(raw)?.index ?? -1,
+    ARTIFACT_KIND_MARKER.exec(raw)?.index ?? -1,
+    ARRAY_STRING_MARKER.exec(raw)?.index ?? -1,
+  ]
+    .filter(index => index !== -1)
+    .map(index => payloadStartWithWrapper(raw, index));
+  const starts = [noise, ...structural].filter(index => index !== -1);
+  return starts.length ? Math.min(...starts) : -1;
+}
+
+export function visibleStreamText(raw: string): string {
+  const marker = streamPayloadStart(raw);
   if (marker !== -1) return raw.slice(0, marker);
-  if (endOfStream) return raw.replace(/\[\s*\[?\s*\{?\s*"?[a-z]{0,5}$/, "");
   const holdback = markerPrefixStart(raw);
   return holdback === -1 ? raw : raw.slice(0, holdback);
 }
@@ -195,7 +241,7 @@ export class DimeStream {
   }
 
   finish(): void {
-    if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, true);
+    if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText);
     this.snap.done = true;
   }
 
@@ -265,7 +311,7 @@ export class DimeStream {
     switch (event.type) {
       case "text_delta":
         this.rawText += event.text;
-        if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText, false);
+        if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText);
         break;
       case "thinking": {
         const last = this.snap.thinking[this.snap.thinking.length - 1];

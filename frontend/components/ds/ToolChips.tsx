@@ -23,18 +23,32 @@ function useElapsedSeconds(startedAt: number | undefined, busy: boolean): number
 }
 
 function isSqlLine(line: string): boolean {
+  const key = line.match(/^(\w+)\s*[:=]/)?.[1]?.toLowerCase();
+  if (key === "sql") return true;
   const text = line.replace(/^\w+[:=]\s*/, "").trim().toLowerCase();
-  return (text.startsWith("select") || text.startsWith("with")) && text.includes("from");
+  return /^select\b/.test(text) || /^with\b/.test(text);
 }
 
-function isCodeLine(toolName: string, line: string): boolean {
-  if (isSqlLine(line)) return true;
+function isPythonLine(toolName: string, line: string): boolean {
   if (!/python|codemode/i.test(toolName)) return false;
   return /^code[:=]\s*/i.test(line) || /^python[:=]\s*/i.test(line);
 }
 
-function stripSqlPrefix(line: string): string {
+function isCodeLine(toolName: string, line: string): boolean {
+  return isSqlLine(line) || isPythonLine(toolName, line);
+}
+
+function stripCodePrefix(line: string): string {
   return line.replace(/^\w+[:=]\s*/, "");
+}
+
+function chromeArgumentLines(tool: ToolState): string[] {
+  return (tool.args ?? []).filter(line => !isCodeLine(tool.name, line));
+}
+
+function chromeDetail(tool: ToolState): string {
+  const rows = tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null;
+  return [...chromeArgumentLines(tool), rows].filter(Boolean).join(" · ");
 }
 
 const GUARD_LABELS: Record<string, string> = {
@@ -72,9 +86,9 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
   if (!busy && tools.length === 0) return null;
   const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
-  const activeArgs = active?.args?.length ? `, ${active.args[0]}` : "";
+  const activeArgs = active ? chromeArgumentLines(active)[0] : undefined;
   const summary = active
-    ? `Querying ${active.label ?? active.name}${activeArgs}`
+    ? `Querying ${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
     : busy
       ? "Thinking"
       : errors > 0
@@ -112,9 +126,9 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
                 <span className="tool-chip-icon"><StatusIcon status={tool.status} guard={tool.guard} /></span>
                 <span className="tool-chip-copy">
                   <span className="tool-chip-name">{tool.label ?? tool.name}</span>
-                  {(tool.args?.length || tool.rows != null || tool.error) && <span className="tool-chip-args">{[...(tool.args ?? []).filter(line => !isCodeLine(tool.name, line)), tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null, tool.error].filter(Boolean).join(" · ")}</span>}
-                  {(tool.args ?? []).filter(line => isCodeLine(tool.name, line)).map((line, sqlIndex) => (
-                    <code key={`${tool.key}-sql-${sqlIndex}`} className="tool-chip-sql">{stripSqlPrefix(line)}</code>
+                  {chromeDetail(tool) && <span className="tool-chip-args">{chromeDetail(tool)}</span>}
+                  {(tool.args ?? []).filter(line => isPythonLine(tool.name, line)).map((line, codeIndex) => (
+                    <code key={`${tool.key}-code-${codeIndex}`} className="tool-chip-sql">{stripCodePrefix(line)}</code>
                   ))}
                 </span>
                 <span className="tool-chip-status">
