@@ -248,7 +248,7 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
         if (submissionKey === state.lastAuditRejectionKey) {
             if (state.submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS) {
                 const gaps = state.lastAuditGaps ?? { identical_resubmission: ["the submission is unchanged after the audit rejection cap"] };
-                if (fatalAuditGapKeys(gaps).length === 0) {
+                if (fatalAuditGapKeys(gaps).length === 0 && gaps.uncovered_asks === undefined) {
                     appendAuditGapDisclosure(submission, gaps, "audit repair budget exhausted by an unchanged resubmission");
                     params.emit({ type: "tool_call", name: "submit_answer_audit" });
                     params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: "audit repair budget exhausted on an unchanged resubmission — accepting with disclosure rather than burning another regeneration" });
@@ -256,7 +256,10 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
                 }
                 params.emit({ type: "tool_call", name: "submit_answer_audit" });
                 params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
-                return `Not submitted — this submission is unchanged and still carries fatal correctness gaps (${fatalAuditGapKeys(gaps).join(", ")}). Fatal audit gaps are never accepted through repair-budget exhaustion, late-budget leniency, salvage, or richness restoration; correct the figures against tool evidence or remove only the unsupported claims, then submit the revised answer.`;
+                const blockingClass = fatalAuditGapKeys(gaps).length > 0
+                    ? `fatal correctness gaps (${fatalAuditGapKeys(gaps).join(", ")})`
+                    : "substantive uncovered asked sub-questions";
+                return `Not submitted — this submission is unchanged and still carries ${blockingClass}. Fatal audit gaps and uncovered asked sub-questions are never accepted through repair-budget exhaustion, late-budget leniency, salvage, or richness restoration; cover every asked sub-question or explicitly acknowledge the uncovered part in omitted, correct the figures against tool evidence, then submit the revised answer.`;
             }
             state.submitAuditRejections += 1;
             params.emit({ type: "tool_call", name: "submit_answer_audit" });
@@ -307,6 +310,8 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
         const gapSignature = auditGapSignature(gaps);
         const fatalKeys = fatalAuditGapKeys(gaps);
         const fatalCorrectnessGap = fatalKeys.length > 0;
+        const uncoveredAskGap = flags.uncoveredAsks.length > 0;
+        const leniencyBlockingGap = fatalCorrectnessGap || uncoveredAskGap;
         const capReached = state.submitAuditRejections >= SUBMIT_AUDIT_MAX_REJECTIONS;
         const stalledRepair = state.submitAuditRejections > 0 && gapSignature !== "" && gapSignature === state.lastAuditSignature;
         const presentationOnlyRepair = state.submitAuditRejections > 0 && packagingOnlyAuditGaps(gaps);
@@ -316,13 +321,13 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: detail });
             return null;
         };
-        if (capReached && !fatalCorrectnessGap)
+        if (capReached && !leniencyBlockingGap)
             return acceptDespiteGaps("audit repair budget exhausted", "audit repair budget exhausted — accepting with disclosure rather than burning another regeneration");
-        if (!zeroEvidenceOnSubmit && !fatalCorrectnessGap && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION)
+        if (!zeroEvidenceOnSubmit && !leniencyBlockingGap && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION)
             return acceptDespiteGaps("late-budget leniency", `late-budget leniency at ${Math.round(budgetFraction * 100)}% of the run budget — gaps disclosed and the submission stands, since a rejection here leaves no room to correct and resubmit`);
-        if (!zeroEvidenceOnSubmit && !fatalCorrectnessGap && stalledRepair)
+        if (!zeroEvidenceOnSubmit && !leniencyBlockingGap && stalledRepair)
             return acceptDespiteGaps("same audit gaps survived one repair", "same audit gaps survived a repair attempt — accepting with disclosure rather than burning another regeneration on a stalled loop");
-        if (!zeroEvidenceOnSubmit && !fatalCorrectnessGap && presentationOnlyRepair)
+        if (!zeroEvidenceOnSubmit && !leniencyBlockingGap && presentationOnlyRepair)
             return acceptDespiteGaps("artifact packaging gaps survived one repair", "artifact packaging gaps survived a repair attempt — accepting with disclosure rather than burning another regeneration on presentation-only churn");
 
         state.submitAuditRejections += 1;
@@ -339,7 +344,9 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
         params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify(gaps) });
         const postCapNote = fatalCorrectnessGap
             ? `The flagged classes are fatal correctness gaps (${fatalKeys.join(", ")}); they are never accepted through repair-budget exhaustion, late-budget leniency, salvage, or richness restoration. Correct them against tool evidence or remove only the unsupported claims.`
-            : `After ${SUBMIT_AUDIT_MAX_REJECTIONS} rejections the next submission is accepted with the remaining gaps disclosed.`;
+            : uncoveredAskGap
+                ? "Uncovered asked sub-questions are substantive completeness gaps, not presentation; they are never accepted through repair-budget exhaustion, late-budget leniency, salvage, or richness restoration. Cover each asked sub-question or explicitly acknowledge the uncovered part in omitted."
+                : `After ${SUBMIT_AUDIT_MAX_REJECTIONS} rejections the next submission is accepted with the remaining gaps disclosed.`;
         return `Not submitted — the honesty audit still finds unacknowledged gaps (rejection ${state.submitAuditRejections}/${SUBMIT_AUDIT_MAX_REJECTIONS}): ${JSON.stringify(gaps)}. Repair narrowly in one pass: produce the requested artifact kinds, move prose-stated figures into artifact payloads, cover every flagged ask, query every table named in missing_required_tables, state every required metric value in prose or a payload, and correct each unsupported figure against tool output. Nonfatal presentation/completeness gaps may be recorded specifically in omitted, but lexical omissions never clear fatal correctness gaps. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; drop an unsupported figure only when it is not needed to answer the ask. A submission whose blocks only announce or confirm the analysis ("Submitted.", "Done", "see above") is never acceptable — copy the computed figures and tables into the blocks themselves even when gaps remain; when an artifact kind genuinely cannot be produced, deliver that content as a markdown table inside a block and name it in omitted. ${postCapNote}`;
     };
 }

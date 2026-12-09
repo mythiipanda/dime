@@ -693,6 +693,12 @@ export function createSubmitAnswerTool(
             const validated = validateAnswerSubmission(args, ref => sourceMap.get(ref), [...sourceMap.keys()], warnings);
             const substantiveBlocks = substantiveSubmissionBlocks(validated);
             const accepted = substantiveBlocks.length > 0 ? { ...validated, blocks: substantiveBlocks } : validated;
+            if (substantiveBlocks.length === 0) {
+                return {
+                    content: [{ type: "text", text: substantiveAccepted ? "Narration-only resubmission ignored; the substantive answer already submitted remains canonical." : "Not submitted — the blocks only narrate the submission or analysis instead of carrying the answer; put the substantive answer text in blocks." }],
+                    details: undefined
+                };
+            }
             if (onPreAudit) {
                 const rejection = onPreAudit(accepted);
                 if (rejection)
@@ -700,12 +706,6 @@ export function createSubmitAnswerTool(
                         content: [{ type: "text", text: rejection }],
                         details: undefined
                     };
-            }
-            if (substantiveBlocks.length === 0) {
-                return {
-                    content: [{ type: "text", text: substantiveAccepted ? "Narration-only resubmission ignored; the substantive answer already submitted remains canonical." : "Not submitted — the blocks only narrate the submission or analysis instead of carrying the answer; put the substantive answer text in blocks." }],
-                    details: undefined
-                };
             }
             onAccept(accepted);
             substantiveAccepted = true;

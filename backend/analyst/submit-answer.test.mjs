@@ -939,7 +939,7 @@ test("createPiExecution rejects a zero-evidence submit_answer on a data ask", as
       execRequests++;
       let msg;
       if (execRequests === 1) {
-        const code = `await tools.submit_answer({ blocks: [{ text: "The answer has been submitted via tools.submit_answer." }], omitted: ["who leads"] }); return { done: true };`;
+        const code = `await tools.submit_answer({ blocks: [{ text: "Giannis leads restricted-area frequency at 41.2% among top guards." }], omitted: ["who leads"] }); return { done: true };`;
         msg = { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "toolCall", id: "call-sub", name: "codemode", arguments: { code } }], stopReason: "toolUse", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
       } else if (execRequests === 2) {
         const code = `await tools.sql_exec({ sql: "select player, ts_pct from silver_leaders where season='2024-25' and pos='guard' order by ts_pct desc limit 10", intent: "rank top guards by ts% in 2024-25" }); await tools.submit_answer({ blocks: [{ text: ${JSON.stringify(canonical)}, anchors: [{ ref: "fake-ev-1", row: 0, columns: ["ts_pct"] }] }] }); return { done: true };`;
@@ -1676,6 +1676,35 @@ test("fatal audit gaps reject lexical omission and late-budget leniency and neve
   assert.ok(rejection);
   assert.match(rejection, /fatal correctness gaps/);
   assert.equal(rescued.length, 0, "fatal drafts must not enter the richness/salvage channel");
+  assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
+});
+
+test("uncovered asked sub-questions reject late-budget leniency as substantive gaps", () => {
+  const source = makeSourceRecord("apron-evidence", { rows: [{ team: "GSW", payroll: 219763627 }] });
+  const events = [];
+  const rescued = [];
+  const question = "Can Golden State make this trade? Walk me through their exact apron situation.";
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: question, history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: submission => rescued.push(submission),
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({ blocks: [{ text: "Golden State can make this trade under salary matching." }] });
+  assert.ok(rejection);
+  assert.match(rejection, /uncovered_asks/);
+  assert.match(rejection, /substantive completeness gaps/);
+  assert.equal(rescued.length, 1, "the rejected draft may enter deterministic salvage, where the fatal gate re-audits coverage");
   assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false);
 });
 
@@ -3343,9 +3372,11 @@ test("byte-identical resubmission short-circuits with a slim rejection", async (
   assert.ok(failures.length >= 2, `expected at least 2 audit rejections, saw ${failures.length}`);
   assert.equal(String(failures[0].error).includes("identical_resubmission"), false,
     "the first rejection runs the full audit with the gap list");
-  assert.ok(failures.slice(1).every((e) => String(e.error).includes("identical_resubmission")),
+  const resubmissionFailures = failures.slice(1).filter((e) => !String(e.error).includes("fatal_terminal_gaps"));
+  assert.ok(resubmissionFailures.length >= 1, `expected at least one byte-identical resubmission rejection, saw ${JSON.stringify(failures.map(e => e.error))}`);
+  assert.ok(resubmissionFailures.every((e) => String(e.error).includes("identical_resubmission")),
     "every byte-identical resubmission after the first rejection must short-circuit slim instead of re-injecting the full gap payload");
-  assert.ok(!failures.slice(1).some((e) => String(e.error).includes("unsupported_claims")),
+  assert.ok(!resubmissionFailures.some((e) => String(e.error).includes("unsupported_claims")),
     "the slim path must not re-inject the full gaps payload already in context");
 
   await rm(cwd, { recursive: true, force: true });

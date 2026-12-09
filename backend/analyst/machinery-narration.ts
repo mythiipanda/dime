@@ -104,6 +104,32 @@ function trailingClauseCarriesSubstance(text: string): boolean {
     return clauseCarriesSubstance(text) && !EMBEDDED_MACHINERY_RE.test(text);
 }
 
+const SECTION_LABEL_NOUN_RE = /(?:position|tiers?|options?|consequences?|verdict|breakdown|summary|analysis|situation|impacts?|implications?|outlook|context|constraints?|framework|landscape|mechanics|overview|scenarios?|packages?|targets?)\s*$/i;
+
+function topicLabelBulletLine(line: string): boolean {
+    const match = /^\s*(?:[-*+]|\d+[.)])\s+(.+?)\s*$/.exec(line);
+    if (!match)
+        return false;
+    const body = match[1].replace(/^\[[ xX]\]\s+/, "").replace(/[*_`]/g, "").trim();
+    if (!body || /[.!?]["'”’\)\]\}]*$/.test(body))
+        return false;
+    if (SUBSTANTIVE_CLAUSE_VERB_RE.test(body))
+        return false;
+    const label = body.replace(/\s*\([^()]*\)\s*$/, "").trim();
+    return SECTION_LABEL_NOUN_RE.test(label);
+}
+
+function stripTopicLabelBullets(text: string): string {
+    let removed = false;
+    const kept = text.split("\n").filter(line => {
+        if (!topicLabelBulletLine(line))
+            return true;
+        removed = true;
+        return false;
+    });
+    return removed ? kept.join("\n").replace(/\n{3,}/g, "\n\n").trim() : text;
+}
+
 function substantiveRemainder(text: string): boolean {
     const cleaned = text.replace(/[\s,.;:!?()\[\]{}"'”’—–-]+/g, " ").trim();
     return cleaned.length > 0 && clauseCarriesSubstance(cleaned) && !EMBEDDED_MACHINERY_RE.test(cleaned);
@@ -203,6 +229,11 @@ function stripMachineryAt(text: string, index: number, frameEnd?: number): [numb
 }
 
 const META_NARRATION_TRIGGERS = [
+    /\brun_status\s+confirms\b/gi,
+    /\bsubmitted\s*:\s*true\b/gi,
+    /\b\d+\s+tool\s+calls?\s+made\b/gi,
+    /\b\d+\s+sources?\s+referenced\b/gi,
+    /\b\d+\s+seconds?\s+remaining\s+on\s+budget\b/gi,
     /\bsubmit_answer\b/g,
     /`(?:omitted|artifacts|blocks)`/g,
     /(?:^|\s)(?:no|all)\s+(?:remaining\s+)?sub-questions?\s+(?:remain|are)\s+uncovered/gi,
@@ -296,7 +327,8 @@ function coherentStrippedText(text: string): boolean {
 }
 
 export function stripMachineryNarrationText(text: string): string {
-    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit(?:ted)?\b|\bfinali[sz]e\b|\bwrap\s+up\b|\bdelivered\b|\bcompleted\b|\bfinished\b|\bi'll\b|\bi\s+will\b|\bi\s+(?:need|want|have)\s+to\b|\bi\s+(?:should|must|can)\s+(?=\w)|\bi(?:'m|\s+am)\s+going\s+to\b|\blet\s+me\b|\b(?:answer|response|submission|analysis|breakdown|review|workup|evaluation)\b)/i.test(text))
+    text = stripTopicLabelBullets(text);
+    if (!/(uncovered[ \t]+sub-?questions?|omitted|submit_answer|`(?:artifacts|blocks)`|\bsubmit(?:ted)?\b|\bfinali[sz]e\b|\bwrap\s+up\b|\bdelivered\b|\bcompleted\b|\bfinished\b|\bi'll\b|\bi\s+will\b|\bi\s+(?:need|want|have)\s+to\b|\bi\s+(?:should|must|can)\s+(?=\w)|\bi(?:'m|\s+am)\s+going\s+to\b|\blet\s+me\b|\brun_status\b|\btool\s+calls?\s+made\b|\bsources?\s+referenced\b|\bseconds?\s+remaining\s+on\s+budget\b|\b(?:answer|response|submission|analysis|breakdown|review|workup|evaluation)\b)/i.test(text))
         return text;
     const cuts: Array<[number, number]> = scaffoldRanges(text);
     for (const trigger of META_NARRATION_TRIGGERS) {
