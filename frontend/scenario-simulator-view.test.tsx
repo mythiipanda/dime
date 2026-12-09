@@ -64,6 +64,21 @@ async function chooseMoveType(host: Element, label: string) {
   });
 }
 
+function selectTrigger(host: Element, label: string) {
+  return [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === label)!;
+}
+
+async function chooseSelect(host: Element, label: string, value: string) {
+  await act(async () => {
+    selectTrigger(host, label).click();
+    await new Promise(resolve => setTimeout(resolve, 40));
+  });
+  await act(async () => {
+    [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent === value)!.click();
+    await new Promise(resolve => setTimeout(resolve, 40));
+  });
+}
+
 function mountHost(path: string) {
   const dom = testDom;
   dom.window.history.replaceState({}, "", path);
@@ -79,12 +94,8 @@ test("scenario simulator keeps partner state aligned when the base team changes"
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
-    const selects = host.querySelectorAll("select");
-    await act(async () => {
-      selects[0].value = "DEN";
-      selects[0].dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise(resolve => setTimeout(resolve, 30));
-    });
+    assert.equal(host.querySelectorAll("select").length, 0);
+    await chooseSelect(host, "Team", "DEN");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     const outgoingBefore = host.querySelector("#scenario-outgoing-search");
@@ -92,7 +103,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
-    assert.equal(host.querySelectorAll("select")[1].value, "ATL");
+    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
     assert.notEqual(host.querySelector("#scenario-outgoing-search"), outgoingBefore);
     assert.notEqual(host.querySelector("#scenario-incoming-search"), incomingBefore);
     assert.equal((host.querySelector("#scenario-outgoing-search") as HTMLInputElement).value, "");
@@ -109,10 +120,18 @@ test("scenario simulator initializes partner away from the team URL parameter", 
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
-    const selects = host.querySelectorAll("select");
-    assert.equal(selects[0].value, "DEN");
-    assert.equal(selects[1].value, "ATL");
-    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
+    assert.equal(selectTrigger(host, "Team").textContent, "DEN");
+    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
+    await act(async () => {
+      selectTrigger(host, "Partner").click();
+      await new Promise(resolve => setTimeout(resolve, 40));
+    });
+    const partnerOptions = [...document.querySelectorAll("button")].filter(button => button.getAttribute("role") === "option").map(button => button.textContent);
+    assert.equal(partnerOptions.includes("DEN"), false);
+    await act(async () => {
+      [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent === "ATL")!.click();
+      await new Promise(resolve => setTimeout(resolve, 40));
+    });
   } finally {
     await act(async () => root.unmount());
     dom.window.document.body.innerHTML = "";
@@ -129,10 +148,8 @@ test("scenario simulator realigns partner after hydrating an object team", async
       root.render(<ScenarioSimulatorView />);
       await new Promise(resolve => setTimeout(resolve, 80));
     });
-    const selects = host.querySelectorAll("select");
-    assert.equal(selects[0].value, "DEN");
-    assert.equal(selects[1].value, "ATL");
-    assert.equal([...selects[1].options].some(option => option.value === "DEN"), false);
+    assert.equal(selectTrigger(host, "Team").textContent, "DEN");
+    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
