@@ -112,6 +112,7 @@ type SubmissionAuditFlags = {
     unevidencedAsks: string[];
     missingEntities: string[];
     seasonMisalignments: string[];
+    leaderframeConflicts: string[];
     surrenderFlags: string[];
     zeroEvidenceOnSubmit: boolean;
 };
@@ -145,6 +146,7 @@ function collectSubmissionAuditFlags(params: SubmissionPreAuditParams, submissio
     const unevidencedAsks = filterOmissionAcknowledgedFlags("unevidenced_asks", audit.unevidenced_asks, omitted);
     const missingEntities = filterOmissionAcknowledgedFlags("missing_entities", audit.missing_entities, omitted);
     const seasonMisalignments = filterOmissionAcknowledgedFlags("season_misalignments", audit.season_misalignments ?? [], omitted);
+    const leaderframeConflicts = filterOmissionAcknowledgedFlags("leaderframe_conflicts", audit.leaderframe_conflicts ?? [], omitted);
     const surrenderFlags = filterOmissionAcknowledgedFlags(
         "surrender_with_evidence",
         auditSurrenderClaims(submission, params.contextSources(), params.start.q),
@@ -166,6 +168,7 @@ function collectSubmissionAuditFlags(params: SubmissionPreAuditParams, submissio
         unevidencedAsks,
         missingEntities,
         seasonMisalignments,
+        leaderframeConflicts,
         surrenderFlags,
         zeroEvidenceOnSubmit,
     };
@@ -182,7 +185,8 @@ function auditFlagsClean(flags: SubmissionAuditFlags): boolean {
         && flags.unevidencedAsks.length === 0
         && flags.missingEntities.length === 0
         && flags.surrenderFlags.length === 0
-        && flags.seasonMisalignments.length === 0;
+        && flags.seasonMisalignments.length === 0
+        && flags.leaderframeConflicts.length === 0;
 }
 
 function capAuditFlags(flags: string[]): string[] {
@@ -229,6 +233,8 @@ function buildAuditGaps(submission: AnswerSubmission, flags: SubmissionAuditFlag
         gaps.missing_entities = capAuditFlags(flags.missingEntities);
     if (flags.seasonMisalignments.length > 0)
         gaps.season_misalignments = capAuditFlags(flags.seasonMisalignments);
+    if (flags.leaderframeConflicts.length > 0)
+        gaps.leaderframe_conflicts = capAuditFlags(flags.leaderframeConflicts);
     if (flags.surrenderFlags.length > 0)
         gaps.surrender_with_evidence = flags.surrenderFlags;
     if (flags.zeroEvidenceOnSubmit)

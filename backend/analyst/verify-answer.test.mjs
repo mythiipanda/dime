@@ -1061,3 +1061,96 @@ test("unknown nested season output blocks canonical-label fallback instead of fa
   assert.equal(flags.length, 1);
   assert.match(flags[0], /64/);
 });
+
+function makeLeaderframeSource(rows, sql = "SELECT PLAYER, TEAM, GP, PPG, _season FROM silver_player_season WHERE TEAM = 'LAL' ORDER BY PPG DESC") {
+  const result = { rows };
+  return {
+    ref: "leaderframe-src",
+    callId: "call-leaderframe-src",
+    tool: "sql_exec",
+    args: { sql },
+    response: {
+      content: [{ type: "text", text: JSON.stringify(result) }],
+      structuredContent: result,
+      isError: false,
+    },
+  };
+}
+
+const D385_ROWS = [
+  { PLAYER: "Luka Doncic", TEAM: "LAL", GP: 17, PPG: 36.3, _season: "2026-27" },
+  { PLAYER: "Austin Reaves", TEAM: "LAL", GP: 13, PPG: 24.4, _season: "2026-27" },
+  { PLAYER: "Walker Kessler", TEAM: "LAL", GP: 18, PPG: 13.8, _season: "2026-27" },
+];
+
+function leaderframeAudit(question, text, rows = D385_ROWS, sources = [makeLeaderframeSource(rows)]) {
+  return auditAnswerNumbers({ blocks: [{ text }], artifacts: [] }, sources, question).leaderframe_conflicts;
+}
+
+test("leaderframe audit rejects an invented load-bearing games qualifier and names the unqualified leader", () => {
+  const flags = leaderframeAudit(
+    "Who leads the Lakers in scoring this season and what is their exact points per game?",
+    "**Walker Kessler** leads the Los Angeles Lakers in scoring for the 2026-27 season, averaging **13.4 points per game** — qualified on at least 20 games played."
+  );
+  assert.equal(flags.length, 1);
+  assert.match(flags[0], /load-bearing qualifier/i);
+  assert.match(flags[0], /Luka Doncic/);
+  assert.match(flags[0], /36\.3/);
+  assert.match(flags[0], /18 games played/);
+});
+
+test("leaderframe audit accepts the same scope when the question itself carries the qualifier", () => {
+  const rows = D385_ROWS.map(row => row.PLAYER === "Walker Kessler" ? { ...row, GP: 22 } : row);
+  const text = "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played.";
+  const control = leaderframeAudit("Who leads the Lakers in scoring this season?", text, rows);
+  assert.equal(control.length, 1);
+  const flags = leaderframeAudit("Who leads the Lakers in scoring this season among players with 20+ games?", text, rows);
+  assert.deepEqual(flags, []);
+});
+
+test("leaderframe audit accepts an unqualified correct leader answer", () => {
+  const flags = leaderframeAudit(
+    "Who leads the Lakers in scoring this season and what is their exact points per game?",
+    "Luka Doncic leads the Lakers in scoring at 36.3 points per game."
+  );
+  assert.deepEqual(flags, []);
+});
+
+test("leaderframe audit passes silently without relevant evidence rows", () => {
+  const flags = leaderframeAudit(
+    "Who leads the Lakers in scoring this season?",
+    "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played.",
+    D385_ROWS,
+    []
+  );
+  assert.deepEqual(flags, []);
+});
+
+test("leaderframe audit flags the claimed leader row failing its own stated threshold", () => {
+  const flags = leaderframeAudit(
+    "Who leads the Lakers in scoring this season among players with 20+ games?",
+    "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played."
+  );
+  assert.equal(flags.length, 1);
+  assert.match(flags[0], /own evidence row has 18 games played/);
+});
+
+test("leaderframe audit does not recompute across a position-scoped ask", () => {
+  const rows = D385_ROWS.map(row => row.PLAYER === "Walker Kessler" ? { ...row, GP: 22 } : row);
+  const flags = leaderframeAudit(
+    "Which Lakers guard leads the team in scoring this season?",
+    "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played.",
+    rows
+  );
+  assert.deepEqual(flags, []);
+});
+
+test("leaderframe audit stays silent when rows lack silver_player_season provenance", () => {
+  const flags = leaderframeAudit(
+    "Who leads the Lakers in scoring this season?",
+    "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played.",
+    D385_ROWS,
+    [makeSourceRecord("unprovenanced", { rows: D385_ROWS })]
+  );
+  assert.deepEqual(flags, []);
+});
