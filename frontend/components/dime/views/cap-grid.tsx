@@ -1,13 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
 import { moneyMillions } from "@/lib/money";
 import { playerHeadshotUrl } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import { contractLabel } from "@/lib/contract-labels";
-import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { humanDate, humanizeMachineIdentifier, humanizeSourceName } from "@/lib/provenance";
 import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Button } from "@/components/ds/Button";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
 import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
 
@@ -296,27 +304,14 @@ function PayrollTotalCell({
   const lines = sheet.lines[season];
   const over =
     row === "payroll" && value != null && lines && value > lines.apron2;
-  const partial =
-    row === "payroll" ? payrollPartial(totals) : committedPartial(totals);
   const amount = (
     <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
       <span>{moneyMillions(value)}</span>
-      <span
-        aria-hidden={partial ? undefined : true}
-        className="ml-1 w-2.5 shrink-0 text-center text-meta font-bold text-ink-3"
-      >
-        {partial ? "∗" : ""}
-      </span>
     </span>
   );
   return (
     <td
       className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
-      title={
-        partial
-          ? "uses the declared salary ledger; incomplete or unknown components make this a partial known sum, not exact apron team salary"
-          : undefined
-      }
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -348,25 +343,45 @@ function PayrollTotalsRows({
 }) {
   return (
     <>
-      {(["committed", "payroll"] as const).map((row) => (
-        <tr key={row}>
-          <td
-            className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
-          >
-            {row === "payroll" ? "Payroll estimate" : "Committed salary"}
-          </td>
-          {seasons.map((season) => (
-            <PayrollTotalCell
-              key={season}
-              row={row}
-              season={season}
-              sheet={sheet}
-              yearTotals={yearTotals}
-              includePending={includePending}
-            />
-          ))}
-        </tr>
-      ))}
+      {(["committed", "payroll"] as const).map((row) => {
+        const partial = seasons.some((season) => {
+          const totals = yearTotals(season);
+          return row === "payroll"
+            ? payrollPartial(totals)
+            : committedPartial(totals);
+        });
+        return (
+          <tr key={row}>
+            <td
+              className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+              title={
+                partial
+                  ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
+                  : undefined
+              }
+            >
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <span>{row === "payroll" ? "Payroll estimate" : "Committed salary"}</span>
+                {partial && (
+                  <span className="text-meta font-normal leading-3 text-ink-3">
+                    ∗ partial
+                  </span>
+                )}
+              </span>
+            </td>
+            {seasons.map((season) => (
+              <PayrollTotalCell
+                key={season}
+                row={row}
+                season={season}
+                sheet={sheet}
+                yearTotals={yearTotals}
+                includePending={includePending}
+              />
+            ))}
+          </tr>
+        );
+      })}
     </>
   );
 }
@@ -409,7 +424,6 @@ function ThresholdRows({
               >
                 <span className="flex items-baseline justify-end whitespace-nowrap">
                   <span>{moneyMillions(threshold)}</span>
-                  <span aria-hidden="true" className="ml-1 w-2.5 shrink-0" />
                 </span>
               </td>
             );
@@ -451,6 +465,146 @@ function TotalsFooter({
   );
 }
 
+function displaySource(raw: string): string {
+  return humanizeSourceName(raw).replace(/\bbasketball reference\b/i, "Basketball Reference");
+}
+
+function salaryDate(raw: string): string {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!dateOnly) return humanDate(raw);
+  const date = new Date(
+    Number(dateOnly[1]),
+    Number(dateOnly[2]) - 1,
+    Number(dateOnly[3]),
+  );
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function provenanceSummary(
+  sheet: CapSheetResponse,
+  unavailableTypeCount: number,
+): string {
+  const parts = [displaySource(sheet.meta.source)];
+  const updated = salaryDate(sheet.meta.salary_date);
+  if (updated) parts.push(`updated ${updated}`);
+  if (sheet.meta.salary_basis || sheet.meta.ats_exact === false)
+    parts.push("payroll estimated");
+  if (unavailableTypeCount > 0)
+    parts.push(
+      `${unavailableTypeCount} contract ${unavailableTypeCount === 1 ? "type" : "types"} unavailable`,
+    );
+  return parts.join(" · ");
+}
+
+function missingInputLabel(input: string): string {
+  const label = humanizeMachineIdentifier(input);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function ProvenanceDetail({
+  sheet,
+  partialData,
+  unavailableTypeCount,
+}: {
+  sheet: CapSheetResponse;
+  partialData: boolean;
+  unavailableTypeCount: number;
+}) {
+  const missingInputs = sheet.meta.ats_missing_inputs ?? [];
+  return (
+    <>
+      <PopoverTitle>Methodology and provenance</PopoverTitle>
+      <PopoverDescription className="text-meta leading-5">
+        Payroll combines declared roster salaries, dead money, cap holds and
+        minimum-roster charges. It is a screening estimate, not exact apron
+        team salary.
+      </PopoverDescription>
+      <div className="space-y-2 text-meta leading-5 text-ink-2">
+        <p>
+          <span className="font-bold text-ink">Source:</span>{" "}
+          {displaySource(sheet.meta.source)}; salary data{" "}
+          {salaryDate(sheet.meta.salary_date) || sheet.meta.salary_date}.
+        </p>
+        {partialData && (
+          <p>
+            Rows marked partial use the declared salary ledger; incomplete or
+            unknown components make those totals a floor rather than exact
+            apron team salary.
+          </p>
+        )}
+        {sheet.meta.payroll_proxy_disclosure && (
+          <p>{sheet.meta.payroll_proxy_disclosure}</p>
+        )}
+        {missingInputs.length > 0 && (
+          <div>
+            <p className="font-bold text-ink">
+              Missing inputs for exact apron team salary
+            </p>
+            <ul className="mt-1 list-disc pl-4">
+              {missingInputs.map((input) => (
+                <li key={input}>{missingInputLabel(input)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {unavailableTypeCount > 0 && (
+          <p>
+            Contract type unavailable for {unavailableTypeCount}{" "}
+            {unavailableTypeCount === 1 ? "player" : "players"}.
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ProvenanceLine({
+  sheet,
+  partialData,
+  unavailableTypeCount,
+}: {
+  sheet: CapSheetResponse;
+  partialData: boolean;
+  unavailableTypeCount: number;
+}) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <span className="min-w-0">
+        {provenanceSummary(sheet, unavailableTypeCount)}
+      </span>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            size="xs"
+            variant="quiet"
+            aria-label="Cap sheet methodology and provenance"
+            className="-my-1 px-1 text-ink-3"
+          >
+            <Info aria-hidden="true" className="size-3" />
+            Details
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          align="start"
+          className="w-80 text-meta"
+          aria-label="Cap sheet methodology and provenance"
+        >
+          <ProvenanceDetail
+            sheet={sheet}
+            partialData={partialData}
+            unavailableTypeCount={unavailableTypeCount}
+          />
+        </PopoverContent>
+      </Popover>
+    </span>
+  );
+}
+
 function GridLegend({
   sheet,
   seasons,
@@ -464,37 +618,33 @@ function GridLegend({
   yearTotals: (season: string) => YearTotals | null;
   unavailableTypeCount: number;
 }) {
+  const partialData = seasons.some((season) => {
+    const totals = yearTotals(season);
+    return payrollPartial(totals) || committedPartial(totals);
+  });
   return (
-    <>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {hasOptionYears && (
-        <p className="mb-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className="inline-flex items-baseline gap-1">
-            <span className={optionMarkerClass}>P</span>
-            <span>player option</span>
+        <>
+          <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="inline-flex items-baseline gap-1">
+              <span className={optionMarkerClass}>P</span>
+              <span>player option</span>
+            </span>
+            <span className="inline-flex items-baseline gap-1">
+              <span className={optionMarkerClass}>T</span>
+              <span>team option</span>
+            </span>
           </span>
-          <span className="inline-flex items-baseline gap-1">
-            <span className={optionMarkerClass}>T</span>
-            <span>team option</span>
-          </span>
-        </p>
+          <span aria-hidden="true" className="hidden h-3 w-px bg-line-strong sm:block" />
+        </>
       )}
-      {seasons.some((season) => {
-        const totals = yearTotals(season);
-        return payrollPartial(totals) || committedPartial(totals);
-      }) && (
-        <p className="mb-0.5">
-          ∗ partial known sum; incomplete or unknown salary components
-          make these totals a floor, not exact apron team salary
-        </p>
-      )}
-      <EvidenceFootnote text={`Source: ${sheet.meta.source} · salaries as of ${sheet.meta.salary_date}`} className="break-words text-meta leading-4 text-ink-3" />
-      {unavailableTypeCount > 0 && (
-        <p className="mt-0.5">
-          Contract type unavailable for {unavailableTypeCount}{" "}
-          {unavailableTypeCount === 1 ? "player" : "players"}.
-        </p>
-      )}
-    </>
+      <ProvenanceLine
+        sheet={sheet}
+        partialData={partialData}
+        unavailableTypeCount={unavailableTypeCount}
+      />
+    </div>
   );
 }
 

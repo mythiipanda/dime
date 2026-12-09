@@ -910,3 +910,51 @@ test("signing form labels the inputs and the primary action ignores an empty sub
     await mounted.cleanup();
   }
 });
+
+test("team-option inclusion lives behind the view-options control", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const trigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "View options",
+    );
+    assert.ok(trigger, "view-options trigger renders");
+    await click(trigger);
+    const checkbox = mounted.host.ownerDocument.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement | null;
+    assert.ok(checkbox, "team-option checkbox renders inside the popover");
+    assert.match(
+      mounted.host.ownerDocument.body.textContent ?? "",
+      /Count team-option salary/,
+    );
+    await click(checkbox);
+    assert.match(mounted.host.textContent ?? "", /\$213\.5M/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("methodology detail stays behind the provenance popover", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    assert.match(mounted.host.textContent ?? "", /updated Nov 20, 2026/);
+    assert.doesNotMatch(
+      mounted.host.ownerDocument.body.textContent ?? "",
+      /Missing exactness inputs/,
+    );
+    const trigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) =>
+        button.getAttribute("aria-label") ===
+        "Cap sheet methodology and provenance",
+    );
+    assert.ok(trigger, "provenance popover trigger renders");
+    await click(trigger);
+    const text = mounted.host.ownerDocument.body.textContent ?? "";
+    assert.match(text, /Methodology and provenance/);
+    assert.match(text, /Missing inputs for exact apron team salary/);
+    assert.match(text, /Performance bonus amounts and likelihood/);
+    assert.doesNotMatch(text, /performance_bonus_amounts_and_likelihood/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
