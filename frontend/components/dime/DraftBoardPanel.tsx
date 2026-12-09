@@ -70,7 +70,9 @@ function coverageText(prospect: CompareProspect) {
 
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   board_order: "w-16",
-  position: "w-16",
+  name: "w-48",
+  position: "w-44",
+  school: "w-32",
   age: "w-14",
   gp: "w-12",
   pts: "w-14",
@@ -446,7 +448,7 @@ export function DraftBoardPanel({
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
-                const label = column.key === "board_order" ? orderLabel : column.label;
+                const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos · size" : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 bg-inset py-1 font-semibold ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
@@ -484,7 +486,9 @@ export function DraftBoardPanel({
                         </EvidenceTd>
                       );
                     }
-                    const value = formatDraftValue(row, column.key);
+                    const value = column.key === "position"
+                      ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "-"
+                      : formatDraftValue(row, column.key);
                     return (
                       <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                         {column.numeric ? (
