@@ -1125,7 +1125,7 @@ export default function CapSheetView({
                   ))}
                 </tbody>
               </table>
-              <div className="sticky bottom-0 z-20 bg-page">
+              <div className="sticky bottom-0 z-20 bg-page shadow-[0_-8px_16px_-10px_var(--line-strong)]"><div aria-hidden="true" className="pointer-events-none absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-page/75 via-page/35 to-transparent" />
               <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
                 <colgroup>
                   <col className={moves.length === 0 ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]"} />
