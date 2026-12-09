@@ -257,7 +257,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           <thead>
             <tr>
               {["season", "team", "gp", "min", "pts", "reb", "ast", "fg%", "3p%", "raptor"].map((h, index) => (
-                <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] bg-surface px-2 py-1 text-meta tracking-wide shadow-[inset_0_-1px_0_0_var(--line)] ${index > 0 ? "border-l border-line/25" : ""} ${h === "pts" || h === "raptor" || h === "season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
+                <EvidenceTh numeric={h !== "season" && h !== "team"} key={h} className={`sticky top-0 z-[5] border-b border-line bg-surface px-2 py-1 text-meta tracking-wide ${index > 0 ? "border-l border-line/25" : ""} ${h === "pts" || h === "raptor" || h === "season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
               ))}
             </tr>
           </thead>
