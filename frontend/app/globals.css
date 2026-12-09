@@ -227,6 +227,13 @@ body {
   line-height: 1.5;
 }
 
+button,
+input,
+textarea,
+select {
+  word-spacing: inherit;
+}
+
 ::selection {
   background: var(--accent-tint);
   color: var(--ink);
