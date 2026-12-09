@@ -42,7 +42,7 @@ export function PlayerIdentity({ name, team, playerIds }: { name: string; team: 
         style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
         aria-hidden="true"
       >
-        <span className="text-[9px] font-bold tracking-[0.02em] text-ink-2">{playerInitials(name)}</span>
+        <span className="font-bold tracking-[0.02em] text-ink-2" style={{ fontSize: "9px" }}>{playerInitials(name)}</span>
         {headshot ? (
           <img
             src={headshot}
