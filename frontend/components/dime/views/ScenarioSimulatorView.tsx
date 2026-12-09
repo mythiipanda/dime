@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ds/Button";
+import { DateField } from "@/components/ds/DateField";
 import { PageHeader, Panel } from "@/components/ds/Panel";
+import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import PlayerSearch from "@/components/dime/PlayerSearch";
@@ -254,11 +256,6 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
-  const draftReady = canAdd && (moveType === "trade"
-    ? outgoing.length > 0 && incoming.length > 0
-    : moveType === "waive"
-      ? Boolean(player)
-      : Boolean(player) && Number(amount) > 0);
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -290,14 +287,14 @@ export default function ScenarioSimulatorView() {
         <Panel title="Build the sequence">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><select className={scenarioFieldClass} value={team} onChange={event => changeTeam(event.target.value)}>{NBA_TEAM_ABBRS.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
-              <label className="block"><FieldLabel>Evaluation date</FieldLabel><TextField className={scenarioFieldClass} type="date" value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
+              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(code => ({ value: code, label: code }))} /></label>
+              <label className="block"><FieldLabel>Evaluation date</FieldLabel><DateField className={scenarioFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="flex items-center gap-3"><span className="flex shrink-0 items-center gap-1.5 text-ui font-semibold text-ink"><TeamDot team={partner} />Partner</span><select className={`${scenarioFieldClass} flex-1`} value={partner} onChange={event => setPartner(event.target.value)}>{NBA_TEAM_ABBRS.filter(code => code !== team).map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+            {moveType === "trade" && <label className="flex items-center gap-3"><span className="flex shrink-0 items-center gap-1.5 text-ui font-semibold text-ink"><TeamDot team={partner} />Partner</span><Select aria-label="Partner" className={`${scenarioFieldClass} flex-1`} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
@@ -318,17 +315,17 @@ export default function ScenarioSimulatorView() {
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
                 <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className={scenarioFieldClass} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
-                <label className="block"><FieldLabel>Years</FieldLabel><select className={scenarioFieldClass} value={years} onChange={event => setYears(event.target.value)}>{[1, 2, 3, 4, 5].map(year => <option key={year} value={year}>{year}</option>)}</select></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><Select aria-label="Years" className={scenarioFieldClass} value={years} onValueChange={setYears} options={[1, 2, 3, 4, 5].map(year => ({ value: String(year), label: String(year) }))} /></label>
               </div>}
               {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
-                <label className="block"><FieldLabel>Mechanism</FieldLabel><select className={scenarioFieldClass} value={exception} onChange={event => setException(event.target.value)}>{EXCEPTIONS.map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+                <label className="block"><FieldLabel>Mechanism</FieldLabel><Select aria-label="Mechanism" className={scenarioFieldClass} value={exception} onValueChange={setException} options={EXCEPTIONS.map(value => ({ value, label: value.replace(/_/g, " ") }))} /></label>
                 <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className={scenarioFieldClass} inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <div className={draftReady ? "border-t border-line-soft pt-2.5" : "pt-1"}>
-              <Button variant={draftReady ? "accent" : "secondary"} size="md" className="w-full rounded-control font-semibold disabled:opacity-45" style={{ wordSpacing: "0.16em" }} onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+            <div className="border-t border-line-soft pt-2.5">
+              <Button variant="accent" size="md" className="w-full rounded-control font-semibold disabled:opacity-45" style={{ wordSpacing: "0.16em" }} onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
             </div>
           </div>
         </Panel>
