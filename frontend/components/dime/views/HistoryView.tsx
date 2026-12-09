@@ -587,17 +587,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 if (coverages[0].first === coverages[1].first && coverages[0].last === coverages[1].last) return null;
                 const span = arc.length - 1;
                 const pos = (i: number) => (i / span) * 100;
-                const labeledPositions = new Set<number>();
-                const coverageRows = coverages.map((entry) => ({
-                  ...entry,
-                  ends: [{ idx: entry.first, season: entry.firstSeason }, { idx: entry.last, season: entry.lastSeason }]
-                    .filter((end, i) => i === 0 || end.idx !== entry.first)
-                    .map((end) => {
-                      const firstAtPosition = !labeledPositions.has(end.idx);
-                      labeledPositions.add(end.idx);
-                      return { ...end, showLabel: firstAtPosition };
-                    }),
-                }));
+                const coverageRows = coverages;
                 return (
                   <div className="px-3 pb-1.5 lg:col-span-2" data-testid="domain-comparison">
                     <div className="space-y-0.5">
@@ -610,16 +600,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                             {Array.from(new Set([entry.first, entry.last])).map((idx) => (
                               <div key={`cap-${idx}`} aria-hidden="true" className="absolute top-0.5 h-1.5 w-px bg-ink-2" style={{ left: `${pos(idx)}%` }} />
                             ))}
-                            {entry.ends.map((end) => {
-                              if (!end.showLabel) return null;
-                              const p = pos(end.idx);
-                              const anchor = p <= 6 ? "" : p >= 94 ? "-translate-x-full" : "-translate-x-1/2";
-                              return (
-                                <span key={`label-${end.idx}`} className={`absolute top-2 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3 ${anchor}`} style={{ left: `${p}%` }}>
-                                  {compactSeasonLabel(end.season)}
-                                </span>
-                              );
-                            })}
+
                           </div>
                         </div>
                       ))}
