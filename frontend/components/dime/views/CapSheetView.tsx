@@ -18,16 +18,91 @@ import {
 } from "@/lib/capsheet-fixture";
 import { type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
-import { CapOrientation } from "./cap-panels";
+import { CapOrientation, type ApronState } from "./cap-panels";
 import { ScenarioAside, SigningForm } from "./cap-scenario";
-import { useCapScenario } from "./use-cap-scenario";
+import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 
 const TEAMS = NBA_TEAM_ABBRS;
 
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
-const fieldClass =
-  "h-8 rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface px-3 text-ui text-ink transition-colors placeholder:text-ink-3 hover:border-ink-3 max-md:min-h-11 max-md:text-base";
+function TeamIdentitySelect({
+  team,
+  onSelect,
+}: {
+  team: string;
+  onSelect: (team: string) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-full border border-line-soft bg-surface py-1 pl-2 pr-1 shadow-btn">
+      {teamColor(team) ? (
+        <span
+          className="inline-block size-4 shrink-0 rounded-sm border border-line"
+          style={{ backgroundColor: teamColor(team) ?? undefined }}
+          aria-hidden="true"
+        />
+      ) : null}
+      <label className="sr-only" htmlFor="cap-team">
+        Team
+      </label>
+      <select
+        id="cap-team"
+        value={team}
+        onChange={(e) => onSelect(e.target.value)}
+        className="h-7 cursor-pointer rounded-[var(--radius-control)] bg-transparent pr-1 font-head text-body font-bold text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink max-md:min-h-11 max-md:text-base"
+      >
+        {TEAMS.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ViewOptionsControl({
+  includePending,
+  setIncludePending,
+}: {
+  includePending: boolean;
+  setIncludePending: (include: boolean) => void;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          size="sm"
+          variant="quiet"
+          className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
+        >
+          View options
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64" aria-label="Cap sheet view options">
+        <PopoverTitle className="text-ui">View options</PopoverTitle>
+        <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
+          <input
+            type="checkbox"
+            checked={includePending}
+            onChange={(e) => setIncludePending(e.target.checked)}
+            className="peer sr-only"
+          />
+          <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-[color:var(--control-edge)] text-transparent transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+            <Check className="size-3" strokeWidth={3} />
+          </span>
+          Count team-option salary
+        </label>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function initialCapTeam(): string {
   const explicit = initialTeamParam();
@@ -49,25 +124,11 @@ function useFixture(): boolean {
   );
 }
 
-export default function CapSheetView({
-  onAsk,
-  seed,
-}: {
-  onAsk?: (
-    text: string,
-    context?: import("@/lib/view-context").ViewContext,
-  ) => void;
-  seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
-}) {
-  const [team, setTeam] = useState(initialCapTeam);
+function useCapSheetData(team: string, fixture: boolean) {
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const [includePending, setIncludePending] = useState(false);
-  const fixture = useFixture();
-  const vm = useCapScenario({ team, setTeam, sheet, seed, fixture });
-  const { moves } = vm;
 
   useEffect(() => {
     let cancelled = false;
@@ -108,83 +169,324 @@ export default function CapSheetView({
     };
   }, [team, fixture, attempt]);
 
-  const seasons = useMemo(() => {
-    if (!sheet?.players?.length) return [] as string[];
-    const all = sheet.players[0].years.map((y) => y.season);
-    const current = sheet.season ?? all[0];
-    return all.filter((season) => season >= current);
-  }, [sheet]);
+  return {
+    sheet,
+    error,
+    loading,
+    retry: () => setAttempt((current) => current + 1),
+  };
+}
+
+function seasonsFor(sheet: CapSheetResponse | null): string[] {
+  if (!sheet?.players?.length) return [];
+  const all = sheet.players[0].years.map((year) => year.season);
+  const current = sheet.season ?? all[0];
+  return all.filter((season) => season >= current);
+}
+
+function toggleOptionMove(
+  current: ScenarioMove[],
+  player: CapPlayer,
+  season: string,
+): ScenarioMove[] {
+  const existing = current.findIndex(
+    (move) =>
+      move.kind === "option_decision" &&
+      move.player === player.player &&
+      move.season === season,
+  );
+  if (existing >= 0) return current.filter((_, index) => index !== existing);
+  return [
+    ...current,
+    {
+      kind: "option_decision",
+      player: player.player,
+      season,
+      exercise: false,
+    },
+  ];
+}
+
+function findOptionDecision(
+  moves: ScenarioMove[],
+  player: CapPlayer,
+  season: string,
+): ScenarioMove | undefined {
+  return moves.find(
+    (move) =>
+      move.kind === "option_decision" &&
+      move.player === player.player &&
+      move.season === season,
+  );
+}
+
+function removalSeason(
+  moves: ScenarioMove[],
+  player: CapPlayer,
+  fallbackSeason: string | undefined,
+): string | null {
+  const removal = moves
+    .filter(
+      (move) =>
+        (move.kind === "waive" || move.kind === "trade_out") &&
+        move.player === player.player,
+    )
+    .map((move) => move.season ?? fallbackSeason)
+    .filter((season): season is string => typeof season === "string")
+    .sort()[0];
+  return removal ?? null;
+}
+
+function computeYearTotals(
+  sheet: CapSheetResponse | null,
+  moves: ScenarioMove[],
+  includePending: boolean,
+  season: string,
+): YearTotals | null {
+  if (!sheet) return null;
+  const base = sheet.totals[season];
+  if (!base) return null;
+  let rosterPayroll = base.roster_payroll;
+  let pending = base.pending_option ?? 0;
+  for (const move of moves) {
+    if (
+      move.kind === "option_decision" &&
+      move.season === season &&
+      move.exercise === false
+    ) {
+      const player = sheet.players.find((entry) => entry.player === move.player);
+      const year = player?.years.find((entry) => entry.season === season);
+      if (year?.counts_as_standard === false) continue;
+      if (year?.salary && year.option === "player")
+        rosterPayroll -= year.salary;
+      if (year?.salary && year.option === "team") pending -= year.salary;
+    }
+  }
+  const committed = rosterPayroll + base.dead_money;
+  const payroll =
+    committed +
+    (includePending ? Math.max(0, pending) : 0) +
+    base.cap_holds +
+    base.incomplete_roster_charges;
+  return { committed, rosterPayroll, pending, payroll, base };
+}
+
+type AskHandler = (
+  text: string,
+  context?: import("@/lib/view-context").ViewContext,
+) => void;
+
+function UpdateStatus({
+  team,
+  loading,
+  error,
+  retry,
+}: {
+  team: string;
+  loading: boolean;
+  error: string | null;
+  retry: () => void;
+}) {
+  return (
+    <div aria-live="polite" className="mt-3 text-meta">
+      {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+      {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={retry}>Try again</button></span>}
+    </div>
+  );
+}
+
+function LoadingSkeleton() {
+  return (
+    <div
+      className="mt-4 flex flex-col gap-3 lg:flex-row"
+      role="status"
+      aria-label="Loading the cap sheet"
+    >
+      <div className="min-w-0 flex-1 border-t border-line-strong pt-4">
+        <Skeleton className="h-4 w-52" />
+        <div className="mt-4 divide-y divide-line border-y border-line">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <Skeleton key={i} className="h-[34px] rounded-none" />
+          ))}
+        </div>
+      </div>
+      <div className="w-full shrink-0 space-y-5 lg:w-[300px]">
+        <Skeleton className="h-[120px] rounded-2xl" />
+        <Skeleton className="h-[96px] rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+function LoadError({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="mt-4 border-y border-line py-10 text-center"
+    >
+      <DataState
+        tone="error"
+        label={error}
+        detail="No substitute data is shown."
+      />
+      <Button size="sm" variant="accent" className="mt-4 rounded-full" onClick={retry}>Try again</Button>
+    </div>
+  );
+}
+
+function CapSheetWorkspace({
+  onAsk,
+  sheet,
+  team,
+  seasons,
+  vm,
+  includePending,
+  setIncludePending,
+  loading,
+  error,
+  state,
+  yearTotals,
+  optionDecision,
+  optionToggled,
+  removedFromSeason,
+}: {
+  onAsk?: AskHandler;
+  sheet: CapSheetResponse;
+  team: string;
+  seasons: string[];
+  vm: CapScenarioView;
+  includePending: boolean;
+  setIncludePending: (include: boolean) => void;
+  loading: boolean;
+  error: string | null;
+  state: ApronState | null | undefined;
+  yearTotals: (season: string) => YearTotals | null;
+  optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
+  optionToggled: (player: CapPlayer, season: string) => void;
+  removedFromSeason: (player: CapPlayer) => string | null;
+}) {
+  const { moves } = vm;
+  return (
+    <div
+      key={sheet.team ?? team}
+      className="mt-2 flex flex-col gap-8 lg:flex-row"
+      inert={loading || error ? true : undefined}
+      aria-busy={loading}
+    >
+      <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
+        <div className="border-b border-line-strong pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <TeamIdentitySelect team={team} onSelect={vm.selectTeam} />
+              <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
+                <span className="sr-only">{sheet.team} </span>
+                payroll estimate by season
+                <span className="ml-2 text-meta font-normal text-ink-3">
+                  {sheet.players.length} players
+                </span>
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
+              {moves.length === 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="accent"
+                    className="max-md:min-h-11"
+                    aria-expanded={vm.signingOpen}
+                    onClick={() => vm.setSigningOpen((open) => !open)}
+                  >
+                    <Plus aria-hidden="true" className="size-3.5" />
+                    Add signing
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="max-md:min-h-11"
+                    onClick={vm.loadFromBoard}
+                  >
+                    Load saved scenario
+                  </Button>
+                </>
+              )}
+              <ViewOptionsControl
+                includePending={includePending}
+                setIncludePending={setIncludePending}
+              />
+            </div>
+          </div>
+          {moves.length === 0 && vm.signingOpen && (
+            <div className="mt-3 max-w-xs"><SigningForm vm={vm} bordered={false} /></div>
+          )}
+          {moves.length === 0 && vm.saveState && (
+            <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
+          )}
+          <CapOrientation
+            sheet={sheet}
+            totals={yearTotals(sheet.season)}
+            lines={sheet.lines[sheet.season]}
+            state={state}
+            showStatus={moves.length === 0}
+          />
+        </div>
+        <CapGrid
+          sheet={sheet}
+          seasons={seasons}
+          movesEmpty={moves.length === 0}
+          includePending={includePending}
+          yearTotals={yearTotals}
+          optionDecision={optionDecision}
+          optionToggled={optionToggled}
+          removedFromSeason={removedFromSeason}
+        />
+      </section>
+
+      {moves.length > 0 && (
+        <ScenarioAside
+          vm={vm}
+          sheet={sheet}
+          team={team}
+          state={state}
+          yearTotals={yearTotals}
+          onAsk={onAsk}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function CapSheetView({
+  onAsk,
+  seed,
+}: {
+  onAsk?: (
+    text: string,
+    context?: import("@/lib/view-context").ViewContext,
+  ) => void;
+  seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
+}) {
+  const [team, setTeam] = useState(initialCapTeam);
+  const [includePending, setIncludePending] = useState(false);
+  const fixture = useFixture();
+  const { sheet, error, loading, retry } = useCapSheetData(team, fixture);
+  const vm = useCapScenario({ team, setTeam, sheet, seed, fixture });
+  const { moves } = vm;
+  const seasons = useMemo(() => seasonsFor(sheet), [sheet]);
 
   function optionToggled(player: CapPlayer, season: string) {
-    vm.setMoves((current) => {
-      const existing = current.findIndex(
-        (m) =>
-          m.kind === "option_decision" &&
-          m.player === player.player &&
-          m.season === season,
-      );
-      if (existing >= 0) return current.filter((_, i) => i !== existing);
-      return [
-        ...current,
-        {
-          kind: "option_decision",
-          player: player.player,
-          season,
-          exercise: false,
-        },
-      ];
-    });
+    vm.setMoves((current) => toggleOptionMove(current, player, season));
   }
 
   function optionDecision(player: CapPlayer, season: string): ScenarioMove | undefined {
-    return moves.find(
-      (m) =>
-        m.kind === "option_decision" &&
-        m.player === player.player &&
-        m.season === season,
-    );
+    return findOptionDecision(moves, player, season);
   }
 
   function removedFromSeason(player: CapPlayer): string | null {
-    const removal = moves
-      .filter(
-        (m) =>
-          (m.kind === "waive" || m.kind === "trade_out") &&
-          m.player === player.player,
-      )
-      .map((m) => m.season ?? seasons[0])
-      .filter((s): s is string => typeof s === "string")
-      .sort()[0];
-    return removal ?? null;
+    return removalSeason(moves, player, seasons[0]);
   }
 
   function yearTotals(season: string): YearTotals | null {
-    if (!sheet) return null;
-    const base = sheet.totals[season];
-    if (!base) return null;
-    let rosterPayroll = base.roster_payroll;
-    let pending = base.pending_option ?? 0;
-    for (const move of moves) {
-      if (
-        move.kind === "option_decision" &&
-        move.season === season &&
-        move.exercise === false
-      ) {
-        const player = sheet.players.find((p) => p.player === move.player);
-        const year = player?.years.find((y) => y.season === season);
-        if (year?.counts_as_standard === false) continue;
-        if (year?.salary && year.option === "player")
-          rosterPayroll -= year.salary;
-        if (year?.salary && year.option === "team") pending -= year.salary;
-      }
-    }
-    const committed = rosterPayroll + base.dead_money;
-    const payroll =
-      committed +
-      (includePending ? Math.max(0, pending) : 0) +
-      base.cap_holds +
-      base.incomplete_roster_charges;
-    return { committed, rosterPayroll, pending, payroll, base };
+    return computeYearTotals(sheet, moves, includePending, season);
   }
 
   const state = vm.scenario?.state ?? sheet?.state;
@@ -205,163 +507,30 @@ export default function CapSheetView({
       </header>
 
       {sheet && (loading || error) && (
-        <div aria-live="polite" className="mt-3 text-meta">
-          {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-          {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt((current) => current + 1)}>Try again</button></span>}
-        </div>
+        <UpdateStatus team={team} loading={loading} error={error} retry={retry} />
       )}
 
-      {loading && !sheet && (
-        <div
-          className="mt-4 flex flex-col gap-3 lg:flex-row"
-          role="status"
-          aria-label="Loading the cap sheet"
-        >
-          <div className="min-w-0 flex-1 border-t border-line-strong pt-4">
-            <Skeleton className="h-4 w-52" />
-            <div className="mt-4 divide-y divide-line border-y border-line">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <Skeleton key={i} className="h-[34px] rounded-none" />
-              ))}
-            </div>
-          </div>
-          <div className="w-full shrink-0 space-y-5 lg:w-[300px]">
-            <Skeleton className="h-[120px] rounded-2xl" />
-            <Skeleton className="h-[96px] rounded-2xl" />
-          </div>
-        </div>
-      )}
+      {loading && !sheet && <LoadingSkeleton />}
 
-      {!loading && error && !sheet && (
-        <div
-          role="alert"
-          className="mt-4 border-y border-line py-10 text-center"
-        >
-          <DataState
-            tone="error"
-            label={error}
-            detail="No substitute data is shown."
-          />
-          <Button size="sm" variant="accent" className="mt-4 rounded-full" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
-        </div>
-      )}
+      {!loading && error && !sheet && <LoadError error={error} retry={retry} />}
 
       {sheet && (
-        <div
-          key={sheet.team ?? team}
-          className="mt-2 flex flex-col gap-8 lg:flex-row"
-          inert={loading || error ? true : undefined}
-          aria-busy={loading}
-        >
-          <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
-            <div className="border-b border-line-strong pb-2">
-              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-                <div>
-                  <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
-                    <span className="mr-1">{sheet.team}</span> payroll estimate by season
-                    <span className="ml-2 text-meta font-normal text-ink-3">
-                      {sheet.players.length} players
-                    </span>
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2" role="group" aria-label="Cap sheet controls">
-                <div className="flex items-center gap-2 text-ui">
-                  <label className="text-meta text-ink-3" htmlFor="cap-team">
-                    Team
-                  </label>
-                  {teamColor(team) ? (
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: teamColor(team) ?? undefined }}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <select
-                    id="cap-team"
-                    value={team}
-                    onChange={(e) => vm.selectTeam(e.target.value)}
-                    className={fieldClass}
-                  >
-                    {TEAMS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {moves.length === 0 && (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      className="font-medium text-ink-2 hover:text-ink"
-                      aria-expanded={vm.signingOpen}
-                      onClick={() => vm.setSigningOpen((open) => !open)}
-                    >
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      Add signing
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      className="font-medium text-ink-2 hover:text-ink"
-                      onClick={vm.loadFromBoard}
-                    >
-                      Load saved scenario
-                    </Button>
-                  </div>
-                )}
-                <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
-                <input
-                  type="checkbox"
-                  checked={includePending}
-                  onChange={(e) => setIncludePending(e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-[color:var(--control-edge)] text-transparent transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
-                  <Check className="size-3" strokeWidth={3} />
-                </span>
-                Count team-option salary
-              </label>
-              </div>
-              </div>
-              {moves.length === 0 && vm.signingOpen && (
-                <div className="mt-3 max-w-xs"><SigningForm vm={vm} bordered={false} /></div>
-              )}
-              {moves.length === 0 && vm.saveState && (
-                <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
-              )}
-              <CapOrientation
-                sheet={sheet}
-                totals={yearTotals(sheet.season)}
-                lines={sheet.lines[sheet.season]}
-                state={state}
-                showStatus={moves.length === 0}
-              />
-            </div>
-            <CapGrid
-              sheet={sheet}
-              seasons={seasons}
-              movesEmpty={moves.length === 0}
-              includePending={includePending}
-              yearTotals={yearTotals}
-              optionDecision={optionDecision}
-              optionToggled={optionToggled}
-              removedFromSeason={removedFromSeason}
-            />
-          </section>
-
-          {moves.length > 0 && (
-            <ScenarioAside
-              vm={vm}
-              sheet={sheet}
-              team={team}
-              state={state}
-              yearTotals={yearTotals}
-              onAsk={onAsk}
-            />
-          )}
-        </div>
+        <CapSheetWorkspace
+          onAsk={onAsk}
+          sheet={sheet}
+          team={team}
+          seasons={seasons}
+          vm={vm}
+          includePending={includePending}
+          setIncludePending={setIncludePending}
+          loading={loading}
+          error={error}
+          state={state}
+          yearTotals={yearTotals}
+          optionDecision={optionDecision}
+          optionToggled={optionToggled}
+          removedFromSeason={removedFromSeason}
+        />
       )}
     </div>
   );
