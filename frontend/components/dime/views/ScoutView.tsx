@@ -230,6 +230,7 @@ function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
           <tr>
             <th scope="col" className="pb-2 text-left"><span className="sr-only">Team</span></th>
             <th scope="col" className={cn(headCell, "text-ink-2")}>Net</th>
+            <th scope="col" className={cn(headCell, "font-normal text-ink-3")}>Rk</th>
             <th scope="col" className={headCell}>Record</th>
             <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Off</th>
             <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Def</th>
@@ -248,10 +249,10 @@ function EdgeComparisonTable({ a, b }: { a: EdgeSide; b: EdgeSide }) {
                   </span>
                 </th>
                 <td className="py-2 text-right align-baseline tabular-nums text-ui font-bold text-ink">
-                  <span className="inline-flex items-baseline justify-end">
-                    <span className="inline-block min-w-[4ch] text-right">{typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}</span>
-                    <span className="inline-block w-[3ch] pl-1 text-left text-meta font-normal text-ink-3">{side.net_rank != null ? `#${side.net_rank}` : ""}</span>
-                  </span>
+                  {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
+                </td>
+                <td className="py-2 text-right align-baseline tabular-nums text-meta text-ink-3">
+                  {side.net_rank != null ? `#${side.net_rank}` : "-"}
                 </td>
                 <td className={numCell}>{side.record ?? "-"}</td>
                 <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
@@ -564,7 +565,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-8 sm:py-4">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="font-head text-lg font-semibold tracking-tight text-ink">Opponent prep · {shownOpponent}</h1>
+          <h1 className="font-head text-xl font-semibold tracking-tight text-ink">Opponent prep · {shownOpponent}</h1>
           {onAsk && data && (
             <button
               type="button"
