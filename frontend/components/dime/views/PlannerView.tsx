@@ -220,6 +220,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
             {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
           </h2>
         </div>
+        <p className="mt-1 text-meta font-semibold tracking-wide text-ink-3">Payroll</p>
         <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-head text-title font-bold tracking-tight tabular-nums text-ink">
           {formatMoney(block.pay_after)}
           <span className={`whitespace-nowrap text-ui font-semibold tracking-normal ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
