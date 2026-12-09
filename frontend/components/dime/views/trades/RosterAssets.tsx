@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
@@ -72,6 +72,63 @@ function countHiddenAssets(scrollEl: HTMLElement) {
   return { players, picks };
 }
 
+function useRosterContinuationCounts(
+  scrollWrapRef: RefObject<HTMLDivElement | null>,
+  cardRef: RefObject<HTMLDivElement | null>,
+  abbr: string,
+  playerCount: number,
+  pickCount: number,
+  sharedMaxSalary: number,
+) {
+  const [moreCount, setMoreCount] = useState(0);
+  const [morePickCount, setMorePickCount] = useState(0);
+  useEffect(() => {
+  const wrap = scrollWrapRef.current;
+  if (!wrap || playerCount === 0) return;
+  const footer = cardRef.current?.nextElementSibling;
+  const footerHeight = footer instanceof HTMLElement ? footer.getBoundingClientRect().height : 0;
+  const updateCounts = (scrollEl: HTMLElement) => {
+    const hidden = countHiddenAssets(scrollEl);
+    setMoreCount(hidden.players);
+    setMorePickCount(hidden.picks);
+  };
+  const apply = () => {
+    const currentFooter = cardRef.current?.nextElementSibling;
+    const currentFooterHeight = currentFooter instanceof HTMLElement ? currentFooter.getBoundingClientRect().height : footerHeight;
+    snapRosterPeek(wrap, currentFooterHeight);
+    const scrollEl = rosterScrollEl(wrap);
+    if (scrollEl) updateCounts(scrollEl);
+  };
+  let frame = 0;
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(apply);
+  };
+  schedule();
+  window.addEventListener("resize", schedule);
+  const onScroll = (event: Event) => {
+    const target = event.target as HTMLElement;
+    if (target.getAttribute("aria-label")?.includes("salaries")) {
+      updateCounts(target);
+    }
+  };
+  wrap.addEventListener("scroll", onScroll, true);
+  const mutations = new MutationObserver(schedule);
+  mutations.observe(wrap, { childList: true, subtree: true });
+  const footerResize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+  if (footer instanceof HTMLElement) footerResize?.observe(footer);
+  return () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("resize", schedule);
+    wrap.removeEventListener("scroll", onScroll, true);
+    mutations.disconnect();
+    footerResize?.disconnect();
+  };
+
+  }, [abbr, playerCount, pickCount, sharedMaxSalary]);
+  return { moreCount, morePickCount };
+}
+
 export function RosterAssets({
   side,
   abbr,
@@ -87,53 +144,9 @@ export function RosterAssets({
 }: RosterAssetsProps) {
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const [moreCount, setMoreCount] = useState(0);
-  const [morePickCount, setMorePickCount] = useState(0);
   const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
-  useEffect(() => {
-    const wrap = scrollWrapRef.current;
-    if (!wrap || playerCount === 0) return;
-    const footer = cardRef.current?.nextElementSibling;
-    const footerHeight = footer instanceof HTMLElement ? footer.getBoundingClientRect().height : 0;
-    const updateCounts = (scrollEl: HTMLElement) => {
-      const hidden = countHiddenAssets(scrollEl);
-      setMoreCount(hidden.players);
-      setMorePickCount(hidden.picks);
-    };
-    const apply = () => {
-      const currentFooter = cardRef.current?.nextElementSibling;
-      const currentFooterHeight = currentFooter instanceof HTMLElement ? currentFooter.getBoundingClientRect().height : footerHeight;
-      snapRosterPeek(wrap, currentFooterHeight);
-      const scrollEl = rosterScrollEl(wrap);
-      if (scrollEl) updateCounts(scrollEl);
-    };
-    let frame = 0;
-    const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(apply);
-    };
-    schedule();
-    window.addEventListener("resize", schedule);
-    const onScroll = (event: Event) => {
-      const target = event.target as HTMLElement;
-      if (target.getAttribute("aria-label")?.includes("salaries")) {
-        updateCounts(target);
-      }
-    };
-    wrap.addEventListener("scroll", onScroll, true);
-    const mutations = new MutationObserver(schedule);
-    mutations.observe(wrap, { childList: true, subtree: true });
-    const footerResize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
-    if (footer instanceof HTMLElement) footerResize?.observe(footer);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", schedule);
-      wrap.removeEventListener("scroll", onScroll, true);
-      mutations.disconnect();
-      footerResize?.disconnect();
-    };
-  }, [abbr, playerCount, pickCount, sharedMaxSalary]);
+  const { moreCount, morePickCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount, sharedMaxSalary);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
