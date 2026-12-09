@@ -110,11 +110,11 @@ function identityRow(label: string, render: (prospect: CompareProspect) => strin
 
 function CompareProductionTable({ prospects }: { prospects: CompareProspect[] }) {
   return (
-    <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-      <table aria-label="Selected prospect production comparison" className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-meta">
+    <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="w-fit max-w-full overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <table aria-label="Selected prospect production comparison" className="max-w-full border-separate border-spacing-0 text-left text-meta">
         <thead className="bg-inset text-ink-3">
           <tr>
-            <EvidenceTh scope="col" className="w-28 px-3 py-2 font-normal sm:w-36">Metric</EvidenceTh>
+            <EvidenceTh scope="col" className="whitespace-nowrap px-3 py-2 pr-6 font-normal">Metric</EvidenceTh>
             {prospects.map(prospect => (
               <EvidenceTh numeric key={prospect.requested_name} scope="col" className="px-3 py-2 font-semibold text-ink">{prospect.player ?? prospect.requested_name}</EvidenceTh>
             ))}
@@ -140,7 +140,7 @@ function CompareProductionTable({ prospects }: { prospects: CompareProspect[] })
               <tr key={metric.key} className="transition-colors duration-150 hover:bg-inset/60">
                 <th scope="row" className="border-t border-line px-3 py-1.5 text-left font-normal text-ink-3">{metric.label}</th>
                 {prospects.map((prospect, index) => (
-                  <td key={prospect.requested_name} className={`border-t border-line px-3 py-1.5 text-right tabular-nums ${index === leader ? "font-semibold text-ink" : "text-ink-2"}`}>
+                  <td key={prospect.requested_name} className={`border-t border-line whitespace-nowrap px-3 py-1.5 text-right tabular-nums ${index === leader ? "font-semibold text-ink" : "text-ink-2"}`}>
                     {statValue(prospect, metric.key, metric.percent)}
                   </td>
                 ))}
