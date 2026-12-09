@@ -96,7 +96,7 @@ function parseCaseAgainst(text: string): CaseFragment | null {
   const average = text.match(/^no clear weakness - closest to the pool average in (.+?) \((.+)\)$/);
   if (average) return { stat: average[1], value: average[2], qualifier: "nearest pool average" };
   const weakest = text.match(/^weakest edge is (.+?) \((.+?) vs pool avg (.+)\)$/);
-  if (weakest) return { stat: weakest[1], value: weakest[2], qualifier: "weakest edge", detail: `pool avg ${weakest[3]}` };
+  if (weakest) return { stat: weakest[1], value: weakest[2], qualifier: "weakest edge", detail: weakest[3] };
   return null;
 }
 
@@ -235,8 +235,8 @@ function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFra
   return (
     <span className={`flex min-w-0 items-baseline whitespace-nowrap ${role === "against" ? "xl:border-l xl:border-line xl:pl-3" : ""}`}>
       <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap" style={{ wordSpacing: "0.14em" }}>
-        <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>{" "}
-        <span className={role === "for" ? "text-ink-2" : "text-ink-3"}>{fragment.qualifier}{fragment.detail ? ` · ${fragment.detail}` : ""}</span>
+        <span className="font-bold tabular-nums text-ink">{fragment.stat}{!dedupeValue && fragment.value ? ` ${fragment.value}` : ""}</span>
+        {fragment.detail ? <span className="text-ink-3">{" · "}pool avg {fragment.detail}</span> : null}
       </span>
     </span>
   );
@@ -253,14 +253,13 @@ function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const evidenceStats = evidencedColumnStats(candidate, columns);
-  const fragments = [
-    candidate.case_for ? parseCaseFor(candidate.case_for) : null,
-    candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null,
-  ];
-  const [forFragment, againstFragment] = fragments;
+  const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
+  const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
+  const forFragment = parsedFor;
+  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" ? null : parsedAgainst;
   const fallback = [
-    forFragment || !candidate.case_for ? "" : candidate.case_for,
-    againstFragment || !candidate.case_against || repeatAverage ? "" : candidate.case_against,
+    parsedFor || !candidate.case_for ? "" : candidate.case_for,
+    parsedAgainst || !candidate.case_against || repeatAverage ? "" : candidate.case_against,
   ].filter(Boolean);
   if (!forFragment && !againstFragment && fallback.length === 0) return null;
   return (
@@ -431,7 +430,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               ))}
             </span>
             <span className="min-w-0 self-end text-right text-meta font-bold text-ink-2 xl:col-start-8 xl:row-start-1">Projection</span>
-            <span className="hidden min-w-0 truncate self-end text-meta font-bold text-ink-2 xl:col-start-7 xl:row-start-1 xl:block xl:pl-3">Case</span>
+            <span className="hidden min-w-0 truncate self-end text-meta font-bold text-ink-2 xl:col-start-7 xl:row-start-1 xl:block xl:pl-3">Case vs pool</span>
           </div>
           <LadderRow
             candidate={leader}
