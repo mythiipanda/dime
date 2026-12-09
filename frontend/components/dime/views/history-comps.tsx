@@ -1,0 +1,303 @@
+"use client";
+
+import { X } from "lucide-react";
+import { Skeleton } from "@/components/ds/Skeleton";
+import { DataState } from "@/components/ds/DataState";
+import { QuietDetails } from "@/components/ds/QuietDetails";
+import { TeamDot } from "../TeamDot";
+import { fmtDriver, ShapeChart } from "./history-shape-chart";
+import { Headshot, SEASONS } from "./history-shared";
+import type { AskFn, CompRow, CompsResponse } from "./history-shared";
+
+type Pin = { player: string; season: string };
+
+type CompsSurfaceProps = {
+  player: string;
+  season: string;
+  comps: CompsResponse | null;
+  compsLoading: boolean;
+  compsError: string | null;
+  pin: Pin | null;
+  pinDiffers: boolean;
+  pinZ: Record<string, number> | null;
+  pinId: number | null;
+  selectedComp: number;
+  onSelectComp: (index: number) => void;
+  onPinChange: (pin: Pin | null) => void;
+  walkTo: (name: string, season: string) => void;
+  onSelectSeason: (season: string) => void;
+  winStart: string;
+  winEnd: string;
+  onWinStartChange: (value: string) => void;
+  onWinEndChange: (value: string) => void;
+  onAsk?: AskFn;
+};
+
+function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChange }:
+  Pick<CompsSurfaceProps, "player" | "season" | "pin" | "pinDiffers" | "pinId" | "comps" | "onPinChange">) {
+  if (pin == null) {
+    return (
+      <button
+        type="button"
+        data-testid="pin-season"
+        className="ml-auto text-meta text-accent underline-offset-2 hover:underline"
+        onClick={() => onPinChange({ player, season })}
+      >
+        pin
+      </button>
+    );
+  }
+  return (
+    <span className="ml-auto flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-meta text-ink-2">
+      pinned: {pin.player} {pin.season}
+      {pinId != null && pinDiffers && (comps?.player as { id?: number } | undefined)?.id != null && (
+        <button
+          type="button"
+          data-testid="compare-pair"
+          className="text-accent underline-offset-2 hover:underline"
+          onClick={() => {
+            const targetId = (comps?.player as { id?: number } | undefined)?.id;
+            if (targetId == null || pinId == null || !pin) return;
+            try {
+              window.localStorage.setItem("dime_compare_v1", JSON.stringify([
+                { id: targetId, name: player, season },
+                { id: pinId, name: pin.player, season: pin.season },
+              ]));
+            } catch {}
+            window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab: "compare" } }));
+          }}
+        >
+          compare
+        </button>
+      )}
+      <button
+        type="button"
+        data-testid="unpin"
+        aria-label="unpin"
+        className="text-ink-3 hover:text-ink"
+        onClick={() => onPinChange(null)}
+      >
+        <X size={12} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}
+
+function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
+  Pick<CompsSurfaceProps, "player" | "season" | "onSelectSeason"> & { comps: CompsResponse }) {
+  if (!comps.qualification) return null;
+  return (
+    <div className="mt-2 border-y border-line/60 py-3 text-ui text-ink-2">
+      <p>
+        {`${player}'s ${season} does not meet the era comps qualification minimum (${comps.qualification.rule}; this season: ${comps.qualification.gp} gp, ${comps.qualification.total_min != null ? `${Math.round(comps.qualification.total_min)} total minutes` : "minutes unavailable"}).`}
+      </p>
+      {comps.qualifying_seasons && comps.qualifying_seasons.length > 0 && (
+        <p className="mt-1.5">
+          qualifying seasons:{" "}
+          {comps.qualifying_seasons.map((qualifyingSeason, i) => (
+            <span key={qualifyingSeason}>
+              {i > 0 && " · "}
+              <button
+                type="button"
+                className=" text-meta text-accent underline-offset-2 hover:underline"
+                onClick={() => onSelectSeason(qualifyingSeason)}
+              >
+                {qualifyingSeason}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MatchShape({ comps, player, season, pin, pinDiffers, pinZ, selectedComp, onAsk }:
+  Pick<CompsSurfaceProps, "player" | "season" | "pin" | "pinDiffers" | "pinZ" | "selectedComp" | "onAsk"> & { comps: CompsResponse }) {
+  const features = comps.meta?.features ?? [];
+  const labels = comps.meta?.feature_labels ?? {};
+  const tz = comps.player?.z;
+  const rows = comps.rows ?? [];
+  const active = rows[Math.min(selectedComp, rows.length - 1)];
+  return (
+    <>
+      {(() => {
+        if (!tz || features.length === 0) return null;
+        if (pin && pinDiffers && pinZ) {
+          return <ShapeChart target={tz} comp={pinZ} features={features} labels={labels} compName={`pinned ${pin.player} ${pin.season}`} targetName={`${player} ${season}`} mode="pin" />;
+        }
+        if (!active?.z) return null;
+        return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} targetName={`${player} ${season}`} />;
+      })()}
+      {onAsk && (
+        <div className="mt-1.5">
+          <button
+            type="button"
+            data-testid="ask-match"
+            className=" text-meta text-accent underline-offset-2 hover:underline"
+            onClick={() => {
+              if (!active) return;
+              const pair = pin && pinDiffers
+                ? { comp: `${pin.player} ${pin.season}`, compPlayer: pin.player, compSeason: pin.season }
+                : { comp: `${active.PLAYER} ${active.season}`, compPlayer: active.PLAYER, compSeason: active.season };
+              onAsk(
+                `Why do ${player} ${season} and ${pair.comp} match statistically: break down the shared shape, which features drive the similarity, and where they diverge.`,
+                {
+                  kind: "era_comps",
+                  summary: `era match: ${player} ${season} vs ${pair.comp}`,
+                  entities: {
+                    player,
+                    season,
+                    comp: pair.comp,
+                    compPlayer: pair.compPlayer,
+                    compSeason: pair.compSeason,
+                    similarity: active.similarity,
+                    drivers: (active.drivers ?? []).map((d) => ({ stat: d.stat, target: d.target, comp: d.comp })),
+                  },
+                },
+              );
+            }}
+          >
+            ask why they match
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
+  Pick<CompsSurfaceProps, "selectedComp" | "onSelectComp" | "walkTo"> & { comp: CompRow; index: number }) {
+  return (
+    <div
+      className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-md px-2 -mx-2`}
+    >
+      <div className="flex items-center justify-between gap-2 text-ui">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ink"
+          onClick={() => onSelectComp(i)}
+          aria-pressed={i === selectedComp}
+        >
+          <Headshot id={comp.PLAYER_ID} size={26} />
+          <span className="min-w-0 truncate">
+            {comp.PLAYER}
+            <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
+              <TeamDot team={comp.TEAM} />
+              {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+            </span>
+          </span>
+          {comp.shared_archetype && comp.archetype && (
+            <span className="ml-1.5 rounded-md border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
+          )}
+        </button>
+        <span className="w-12 shrink-0 text-right tabular-nums font-medium text-ink">
+          {comp.similarity?.toFixed(1)}
+        </span>
+        <button
+          type="button"
+          data-testid={i === 0 ? "walk-comp" : undefined}
+          className=" text-meta text-accent underline-offset-2 hover:underline"
+          onClick={() => walkTo(comp.PLAYER, comp.season)}
+        >
+          open
+        </button>
+      </div>
+      {i === selectedComp && comp.drivers && comp.drivers.length > 0 && (
+        <div className="mt-1 space-y-0.5 pl-8">
+          {comp.drivers.map((driver) => (
+            <div key={driver.stat} className="flex items-baseline justify-between gap-2 text-meta">
+              <span className="text-ink-3">{driver.stat}</span>
+              <span className=" tabular-nums text-ink-2">
+                {fmtDriver(driver.stat, driver.target)}
+                <span className="mx-1 text-ink-3">vs</span>
+                {fmtDriver(driver.stat, driver.comp)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange }:
+  Pick<CompsSurfaceProps, "winStart" | "winEnd" | "onWinStartChange" | "onWinEndChange">) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
+      <span className=" text-meta">pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
+      <select
+        value={winStart}
+        data-testid="window-start"
+        aria-label="pool window start season"
+        onChange={(e) => onWinStartChange(e.target.value)}
+        className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
+      >
+        <option value="">from 1996-97</option>
+        {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
+      </select>
+      <select
+        value={winEnd}
+        data-testid="window-end"
+        aria-label="pool window end season"
+        onChange={(e) => onWinEndChange(e.target.value)}
+        className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
+      >
+        <option value="">to present</option>
+        {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
+      </select>
+      {(winStart || winEnd) && (
+        <button
+          type="button"
+          data-testid="window-clear"
+          className=" text-meta text-accent underline-offset-2 hover:underline"
+          onClick={() => { onWinStartChange(""); onWinEndChange(""); }}
+        >
+          clear
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, onAsk }: CompsSurfaceProps) {
+  return (
+    <section className="mt-3 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-ui font-bold text-ink">
+          Era-relative neighbors · {player} {season}
+        </h3>
+        <PinControls player={player} season={season} pin={pin} pinDiffers={pinDiffers} pinId={pinId} comps={comps} onPinChange={onPinChange} />
+      </div>
+      {compsLoading && (
+        <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-lg" />)}
+        </div>
+      )}
+      {compsError && !compsLoading && (
+        <DataState tone="error" label={compsError} detail="No substitute data is shown." className="mt-2" />
+      )}
+      {!compsLoading && !compsError && comps?.qualified === false && comps.qualification && (
+        <UnqualifiedNotice player={player} season={season} comps={comps} onSelectSeason={onSelectSeason} />
+      )}
+      {!compsLoading && !compsError && comps?.qualified !== false && comps?.rows && comps.rows.length > 0 && (
+        <div key={`${player}-${season}-${winStart}-${winEnd}`} className="view-fade mt-2">
+          <MatchShape comps={comps} player={player} season={season} pin={pin} pinDiffers={pinDiffers} pinZ={pinZ} selectedComp={selectedComp} onAsk={onAsk} />
+          <div className="mt-1.5">
+            {comps.rows.map((comp, i) => (
+              <CompCard key={`${comp.PLAYER_ID}-${comp.season}-${i}`} comp={comp} index={i} selectedComp={selectedComp} onSelectComp={onSelectComp} walkTo={walkTo} />
+            ))}
+          </div>
+        </div>
+      )}
+      <PoolWindowControls winStart={winStart} winEnd={winEnd} onWinStartChange={onWinStartChange} onWinEndChange={onWinEndChange} />
+      <div className="mt-2 text-meta text-ink-3">
+        <QuietDetails label={<>similarity method</>}>
+          <p className="text-meta leading-[1.6] text-ink-2">
+            similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
+          </p>
+        </QuietDetails>
+      </div>
+    </section>
+  );
+}
