@@ -187,14 +187,14 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-2"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                  className="absolute top-1/2 h-1 -translate-y-1/2"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leaderAbbr ? surfaceTeamColor(leaderAbbr) ?? "var(--ink-2)" : "var(--ink-2)" }}
                 />
               )}
               {marker(awayPos, `${aName} ${r.label}`, r.away, "above", aName)}
               {marker(homePos, `${bName} ${r.label}`, r.home, "below", bName)}
             </div>
-            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
+            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
               <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
               {r.signed && (
                 <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
