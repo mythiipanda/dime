@@ -50,6 +50,7 @@ EXEMPT_FILES = {
     "backend/scripts/prose_lint.py",
     "backend/tests/test_prose_lint.py",
     "backend/analyst/skills/prose-craft/SKILL.md",
+    "backend/analyst/verify-ask-coverage.ts",
 }
 MARKDOWN_SUFFIXES = {".md", ".mdx"}
 CODE_SUFFIXES = {".ts", ".tsx"}

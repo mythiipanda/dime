@@ -8,6 +8,8 @@ import { auditDroppedRetrievedFigures } from "./verify-demand.js";
 import { canonicalSeasonLabel, currentSeason, currentSeasonReferenceRegex, seasonFromEndYear, seasonFromStartYear, seasonStartYear, seasonsNear, seasonTextRegex, SEASON_START_DAY, SEASON_START_MONTH } from "./season-grammar.js";
 import { auditCapFrameSeasonCitations } from "./verify-cap-frame.js";
 import { STATS_VOCABULARY, STAT_TERM_BOUNDARY, TEAM_ENTITIES } from "./verify-vocabulary.js";
+import { auditAskCoverage, auditEvidenceCoverage, askClauses, hasNonStopwordEvidenceAnchor } from "./verify-ask-coverage.js";
+export { auditAskCoverage, askClauses } from "./verify-ask-coverage.js";
 export { auditSurrenderClaims } from "./verify-capitulation.js";
 
 export type NumericClaim = {
@@ -297,23 +299,6 @@ function derivedArtifactValues(columns: Map<string, number[]>, rowCounts: number
     return out;
 }
 
-const ASK_ANCHOR_RE = /\b[A-Z][A-Z0-9]{1,}\b|\b[a-z]+[A-Z][\w%]*|\b\d+(?:[.,]\d+)*%?\b|\b[A-Z][a-z]{2,}\b/g;
-const ASK_STOPWORDS = new Set([
-    "the", "and", "for", "with", "which", "what", "each", "both", "using", "across",
-    "compare", "show", "include", "provide", "compute", "analyze", "analyse", "summarize",
-    "report", "build", "create", "give", "list", "make", "then", "also", "use",
-    "submit", "hang", "answer",
-    "who", "when", "where", "why", "how", "did", "does", "do", "is", "are",
-    "was", "were", "has", "have", "had", "many", "much", "most", "least",
-    "best", "worst", "first", "last", "all", "any", "every", "from", "into",
-    "over", "under", "between", "against", "versus", "vs", "per", "during"
-]);
-const ASK_SKIP_RE = /\b(?:cite|source|verify_answer|submit_answer|footnote|provenance)\b/i;
-const ASK_TIEBREAK_RE = /\bties\s+(?:go|goes|by|to|in|are\s+broken)|\btie-?breaks?\b|\btied\b[^.?!]*\branks?\s+ahead|\bascending\s+ties|\bties\s+(?:person_id|player_id|alphabetically)|\bties\s+on\s+\w+\s+go\b|\blexicographic\s+ties\b/i;
-const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
-const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
-const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
-const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const ARTIFACT_ASK_RE = /\b(?:tables?|compare|comparison|charts?|graphs?|scatters?|timelines?|shot_?charts?|memos?|cards?|visualizations?|visualisations?|deliverables?|dashboards?|payloads?|artifacts?|artefacts?|specs?)\b/gi;
 const ARTIFACT_KIND_TOKENS: Record<string, string> = { table: "table", tables: "table", compare: "compare", comparison: "compare", chart: "chart", charts: "chart", graph: "chart", graphs: "chart", scatter: "scatter", scatters: "scatter", timeline: "timeline", timelines: "timeline", shot_chart: "shot_chart", shotchart: "shot_chart", memo: "memo", memos: "memo", card: "card", cards: "card" };
 
@@ -553,7 +538,7 @@ export function isDataAsk(question: string | undefined): boolean {
     const stripped = stripQuotedSpans(question);
     if ((stripped.match(WAREHOUSE_TABLE_RE) ?? []).length > 0)
         return true;
-    if ((stripped.match(EVIDENCE_ANCHOR_RE) ?? []).some(token => !ASK_STOPWORDS.has(token.toLowerCase()) && token.toLowerCase() !== "nba"))
+    if (hasNonStopwordEvidenceAnchor(stripped))
         return true;
     let weakMatch = false;
     for (const term of Object.values(STATS_VOCABULARY)) {
@@ -613,54 +598,6 @@ function collectEvidenceText(sources: readonly SourceRecord[]): string {
     return parts.join(" ").toLowerCase();
 }
 
-export function askClauses(question: string): string[] {
-    return question
-        .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
-        .map(clause => clause.trim())
-        .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause) && !ASK_TIEBREAK_RE.test(clause) && !ASK_CONSTRAINT_RE.test(clause) && !ASK_STIPULATION_RE.test(clause)
-            && !(clause.length <= ASK_FORMAT_DIRECTIVE_MAX_CHARS && ASK_FORMAT_DIRECTIVE_RE.test(clause)));
-}
-
-function askAnchors(clause: string): Set<string> {
-    return new Set(
-        (clause.match(ASK_ANCHOR_RE) ?? [])
-            .map(token => token.toLowerCase())
-            .filter(token => !ASK_STOPWORDS.has(token))
-    );
-}
-
-const EVIDENCE_ANCHOR_RE = /\b[A-Z][A-Z0-9]{1,}\b|\b\d+(?:[.,]\d+)*%?\b/g;
-
-function evidenceAnchors(clause: string): Set<string> {
-    return new Set(
-        (clause.match(EVIDENCE_ANCHOR_RE) ?? [])
-            .map(token => token.toLowerCase())
-            .filter(token => !ASK_STOPWORDS.has(token))
-    );
-}
-
-function auditEvidenceCoverage(
-    question: string,
-    input: Pick<AnswerSubmission, "blocks" | "artifacts">,
-    evidenceText: string
-): string[] {
-    const haystack = (
-        input.blocks.map(block => block.text).join(" ") + " " +
-        JSON.stringify(input.artifacts ?? [])
-    ).toLowerCase();
-    const unevidenced: string[] = [];
-    for (const clause of askClauses(question)) {
-        const anchors = evidenceAnchors(clause);
-        if (anchors.size === 0)
-            continue;
-        if (![...anchors].some(token => haystack.includes(token)))
-            continue;
-        if (![...anchors].some(token => evidenceText.includes(token)))
-            unevidenced.push(clause);
-    }
-    return unevidenced;
-}
-
 export function auditEntityRecall(
     question: string,
     input: Pick<AnswerSubmission, "blocks" | "artifacts">
@@ -678,26 +615,6 @@ export function auditEntityRecall(
             missing.push(code);
     }
     return missing;
-}
-
-export function auditAskCoverage(
-    question: string,
-    input: Pick<AnswerSubmission, "blocks" | "artifacts">
-): string[] {
-    const haystack = (
-        input.blocks.map(block => block.text).join(" ") + " " +
-        JSON.stringify(input.artifacts ?? [])
-    ).toLowerCase();
-    const uncovered: string[] = [];
-    for (const clause of askClauses(question)) {
-        const anchors = askAnchors(clause);
-        if (anchors.size === 0)
-            continue;
-        const covered = [...anchors].some(token => haystack.includes(token));
-        if (!covered)
-            uncovered.push(clause);
-    }
-    return uncovered;
 }
 
 export type MirrorResult = { mirrored: number; flagged: number; artifacts: AnswerSubmission["artifacts"] };
