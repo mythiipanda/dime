@@ -149,7 +149,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
 function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
   const linedBlocks = blocks.filter((block): block is ProjectionSeason & { lines: NonNullable<ProjectionSeason["lines"]> } => block.lines != null);
   return (
-    <div className="min-w-0 text-meta leading-none">
+    <div className="min-w-0 text-meta leading-tight">
       <table className="w-fit border-collapse">
         <thead>
           <tr>
@@ -157,7 +157,7 @@ function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
               cap lines
             </th>
             {linedBlocks.map((block) => (
-              <th key={block.season} scope="col" className="px-2 text-right font-semibold text-ink-3">
+              <th key={block.season} scope="col" className="px-3 pb-1 text-right font-semibold text-ink-3">
                 {block.season}
               </th>
             ))}
@@ -166,14 +166,14 @@ function PayrollThresholdLegend({ blocks }: { blocks: ProjectionSeason[] }) {
         <tbody>
           {LINE_TICKS.map((tick) => (
             <tr key={tick.key}>
-              <th scope="row" className="pr-4 pt-1 text-left font-semibold text-ink-2">
+              <th scope="row" className="pr-4 pt-1.5 text-left font-semibold text-ink-2">
                 <span className="flex items-center gap-1.5">
                   <span className="h-3 w-[2px] shrink-0" style={{ backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
                   {tick.name}
                 </span>
               </th>
               {linedBlocks.map((block) => (
-                <td key={block.season} className="px-2 pt-1 text-right font-semibold tabular-nums text-ink">
+                <td key={block.season} className="px-3 pt-1.5 text-right font-semibold tabular-nums text-ink">
                   {formatMoney(block.lines[tick.key])}
                 </td>
               ))}
