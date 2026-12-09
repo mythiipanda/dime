@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { Button } from "@/components/ds/Button";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ManualEntry, TpeRow } from "./trade-types";
 import { money } from "./trade-utils";
@@ -103,19 +104,18 @@ export function TradeColumnFooter({
                   aria-describedby={entry.error ? `trade-exception-error-${side}` : undefined}
                 />
                 <span className="text-meta text-ink-3">$M</span>
-                <button
-                  type="submit"
-                  className=" text-meta text-accent underline underline-offset-2"
-                >
-                  add
-                </button>
-                <button
+                <Button type="submit" size="xs" variant="quiet" className="text-accent-ink">
+                  Add
+                </Button>
+                <Button
                   type="button"
-                  className=" text-meta text-ink-3"
+                  size="xs"
+                  variant="quiet"
+                  className="text-ink-3"
                   onClick={() => setManualEntry(null)}
                 >
-                  cancel
-                </button>
+                  Cancel
+                </Button>
                 {entry.error && (
                   <div id={`trade-exception-error-${side}`} role="alert" className="w-full text-meta leading-[1.35] text-red">
                     {entry.error}
@@ -123,24 +123,31 @@ export function TradeColumnFooter({
                 )}
               </form>
             ) : (
-              <button
-                className=" text-meta text-ink-3 underline underline-offset-2 hover:text-accent"
+              <Button
+                size="xs"
+                variant="quiet"
+                className="text-ink-2"
                 onClick={() => setManualEntry({ side, amount: "" })}
               >
-                Add exception manually
-              </button>
+                Add exception
+              </Button>
             )}
           </div>
         </div>
       )}
       {!inventory.some((row) => row.team === abbr) && !entry && (
-        <button
-          className="w-full text-left text-meta text-ink-3 underline underline-offset-2 hover:text-accent px-1"
-          onClick={() => setManualEntry({ side, amount: "" })}
-          title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
-        >
-          No exceptions on file · Add exception manually
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <span className="text-meta text-ink-3">No exceptions on file</span>
+          <Button
+            size="xs"
+            variant="quiet"
+            className="text-ink-2"
+            onClick={() => setManualEntry({ side, amount: "" })}
+            title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
+          >
+            Add exception
+          </Button>
+        </div>
       )}
       {showCapHandoff && (
         <button

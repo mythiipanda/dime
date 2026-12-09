@@ -3,6 +3,9 @@ import { mintGroupId } from "@/lib/move-groups";
 import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
+import { FolderOpen, Plus } from "lucide-react";
+import { Button } from "@/components/ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
 import type {
@@ -13,8 +16,6 @@ import type {
 } from "./trades/trade-types";
 import {
   emptyPackage,
-  primaryActionButton,
-  quietActionButton,
   TRADE_SEASON,
 } from "./trades/trade-utils";
 import { parsePickId, pickIdLabel, pickKey } from "./trades/pick-utils";
@@ -210,50 +211,48 @@ export default function TradesView({
             {TRADE_SEASON}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
           {hasWork && <SyncStatus state={draftSyncState} className="px-1" />}
-          <div className="flex items-center gap-0.5">
-            {teams.length < 4 && (
-              <button
-                className={quietActionButton}
-                onClick={addTeam}
-              >
-                Add team
-              </button>
-            )}
-            <button
-              className={quietActionButton}
-              onClick={loadScenario}
-            >
-              Load saved
-            </button>
-            {hasWork && (
-              <>
-                <span title="Pin trade table">
-                  <PinButton artifact={buildPinArtifact(teams, pkgs, assets, check, multi)} />
-                </span>
-                <span title="Pin re-loadable scenario">
-                  <PinButton artifact={buildScenarioArtifact(teams, pkgs, check)} />
-                </span>
-              </>
-            )}
-          </div>
           {exampleReady && (
-            <button
-              className={quietActionButton}
+            <Button
+              size="xs"
+              variant="secondary"
               onClick={loadExample}
             >
               Try an example trade
-            </button>
+            </Button>
           )}
+          {hasWork && (
+            <div className="flex items-center gap-0.5">
+              <span title="Pin trade table">
+                <PinButton artifact={buildPinArtifact(teams, pkgs, assets, check, multi)} />
+              </span>
+              <span title="Pin re-loadable scenario">
+                <PinButton artifact={buildScenarioArtifact(teams, pkgs, check)} />
+              </span>
+            </div>
+          )}
+          <OverflowMenu label="Trade builder actions">
+            {teams.length < 4 && (
+              <OverflowMenuItem onSelect={addTeam}>
+                <Plus size={13} aria-hidden="true" />
+                Add team
+              </OverflowMenuItem>
+            )}
+            <OverflowMenuItem onSelect={loadScenario}>
+              <FolderOpen size={13} aria-hidden="true" />
+              Load saved
+            </OverflowMenuItem>
+          </OverflowMenu>
           {onAsk && (
-            <button
-              className={primaryActionButton}
+            <Button
+              size="xs"
+              variant="accent"
               disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(teams, pkgs, check), buildTradeContext(teams, pkgs, check))}
             >
               Ask Dime about this trade
-            </button>
+            </Button>
           )}
         </div>
       </div>
