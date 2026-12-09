@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import { apiPath } from "@/lib/api";
+import { BACKEND } from "@/lib/chat";
+import { initialTeamParam } from "@/lib/open-in-view";
+
+export type Section = { source?: string; error?: string | null; rows?: unknown; note?: string; as_of?: string };
+export type PackTeam = {
+  abbrev?: string; record?: string; net_rating?: number | null; net_rank?: number | null;
+  off_rating?: number | null; def_rating?: number | null;
+  top_lineups?: { PLUS_MINUS?: number | null; SAMPLE_TIER?: string | null }[];
+};
+export type Dossier = {
+  edge?: string | null; error?: string;
+  pack?: { team?: PackTeam; opponent?: PackTeam };
+  sections?: Record<string, Section>;
+  provenance?: { warehouse_id?: string; sources?: { section?: string; table?: string; as_of?: string; note?: string }[] };
+};
+export type FormGame = { date: string; matchup: string; wl: string; pts: number | null; opp_pts: number | null };
+export type ShotZone = { zone: string; fga: number; share: number; fg_pct: number };
+export type LineupRow = { group: string; min: number; plus_minus: number; w: number; l: number; sample: string | null };
+export type RotationPlayer = { PLAYER?: unknown; PLAYER_ID?: unknown; MPG?: unknown; PPG?: unknown; DIFF?: unknown };
+type FactorRows = { offense: Record<string, number | null>; defense: Record<string, number | null> };
+type FormRows = { last10_record?: string; games?: FormGame[]; avg_pts?: number; avg_opp_pts?: number };
+type H2HRows = { record?: string; games?: FormGame[] };
+type RotationRows = { tiers?: { core?: RotationPlayer[]; bench?: RotationPlayer[]; fringe?: RotationPlayer[] } };
+
+export function readScoutModel(data: Dossier) {
+  const sections = data.sections ?? {};
+  const rotation = sections.rotation?.rows as RotationRows | undefined;
+  const tiers = rotation?.tiers;
+  return {
+    data,
+    sections,
+    form: sections.recent_form?.rows as FormRows | undefined,
+    factors: sections.four_factors?.rows as FactorRows | undefined,
+    zones: (sections.shot_profile?.rows as ShotZone[] | undefined) ?? [],
+    lineups: (sections.top_lineups?.rows as LineupRow[] | undefined) ?? [],
+    rotationPlayers: [...(tiers?.core ?? []), ...(tiers?.bench ?? []), ...(tiers?.fringe ?? [])],
+    injuries: (sections.injuries?.rows as Record<string, unknown>[] | undefined) ?? [],
+    h2h: sections.head_to_head?.rows as H2HRows | undefined,
+  };
+}
+
+export type ScoutModel = ReturnType<typeof readScoutModel>;
+
+export function useScoutDossier() {
+  const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
+  const [opponent, setOpponent] = useState(() => initialTeamParam() === "NYK" ? "BOS" : "NYK");
+  const [completed, setCompleted] = useState<{ data: Dossier; team: string; opponent: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("team", team);
+    window.history.replaceState(null, "", url);
+  }, [team]);
+
+  useEffect(() => {
+    if (!team || !opponent || team === opponent) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    async function load() {
+      try {
+        const response = await fetch(`${BACKEND}${apiPath(`/scout-dossier?team=${encodeURIComponent(team)}&opponent=${encodeURIComponent(opponent)}`)}`);
+        const value = await response.json().catch(() => null) as Dossier | null;
+        if (!response.ok) throw new Error(value?.error || "the opponent report could not be loaded");
+        if (cancelled) return;
+        if (value) setCompleted({ data: value, team, opponent });
+        else setError("the opponent report is unavailable");
+      } catch (err) {
+        if (cancelled) return;
+        setError(err instanceof TypeError ? "the opponent report could not be loaded" : err instanceof Error ? err.message : "the opponent report is unavailable");
+      }
+      if (!cancelled) setLoading(false);
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [team, opponent, attempt]);
+
+  function changeTeam(nextTeam: string) {
+    setTeam(nextTeam);
+    if (nextTeam === opponent) setOpponent(team);
+  }
+
+  function changeOpponent(nextOpponent: string) {
+    setOpponent(nextOpponent);
+    if (nextOpponent === team) setTeam(opponent);
+  }
+
+  return {
+    team,
+    opponent,
+    data: completed?.data ?? null,
+    shownTeam: completed?.team ?? team,
+    shownOpponent: completed?.opponent ?? opponent,
+    error,
+    loading,
+    changeTeam,
+    changeOpponent,
+    retry: () => setAttempt((current) => current + 1),
+  };
+}
