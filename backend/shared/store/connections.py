@@ -1,5 +1,6 @@
 import logging
 import os
+import random
 import shutil
 import sys
 import tempfile
@@ -247,7 +248,18 @@ def state_connect() -> duckdb.DuckDBPyConnection:
     state_path.parent.mkdir(parents=True, exist_ok=True)
     if state_path.resolve() == pkg.CANONICAL_DB_PATH:
         raise PermissionError("operational state cannot target canonical warehouse")
-    return pkg.duckdb.connect(str(state_path))
+    deadline = time.monotonic() + _STATE_CONNECT_BUDGET_S
+    attempt = 0
+    while True:
+        try:
+            return pkg.duckdb.connect(str(state_path))
+        except _STATE_RETRYABLE_ERRORS as exc:
+            if isinstance(exc, duckdb.BinderException) and "already attached" not in str(exc):
+                raise
+            if time.monotonic() >= deadline:
+                raise exc
+            time.sleep(random.uniform(0.01, 0.05) * (1.3 ** min(attempt, 8)))
+            attempt += 1
 
 
 @contextmanager
@@ -272,3 +284,5 @@ def state_write_guard(timeout_s: float = 60.0):
 
 _CONNECT_RETRIES = 6
 _CONNECT_BACKOFF_S = 0.2
+_STATE_CONNECT_BUDGET_S = 8.0
+_STATE_RETRYABLE_ERRORS = _LOCK_ERRORS + (duckdb.BinderException,)
