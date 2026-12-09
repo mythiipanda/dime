@@ -44,7 +44,7 @@ export const boardTemplates: readonly BoardTemplate[] = [
   { id: "scoring-guards", title: "Scoring guards", summary: "Compare scoring volume, shot efficiency, creation and salary for high-minute guards. The starting pool uses points per game, not a position tag.", tag: "Scoring & creation", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
   { id: "rim-protectors", title: "Rim protectors", summary: "Compare shot blocking, rebounding share, defensive impact and salary.", tag: "Defense", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
   { id: "playmakers", title: "Playmakers", summary: "Compare assist volume, usage and ball security for high-minute creators.", tag: "Player evaluation", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
-  { id: "value-contracts", title: "Value contracts", summary: "Weigh salary against on-court impact and opportunity in an affordable starting pool.", tag: "Roster planning", seed: { metric_id: "salary_2026_27", n: 10 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
+  { id: "value-contracts", title: "Value contracts", summary: "Weigh salary against on-court impact and opportunity. The starting pool uses player impact estimate, so cost jumps out against production.", tag: "Roster planning", seed: { metric_id: "pie", n: 10, min_mpg: 15 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
   { id: "blank", title: "Blank board", summary: "Choose the players and metrics that answer your roster question.", tag: "Start from scratch", columns: [] },
 ];
 
