@@ -233,6 +233,51 @@
       "find": "cushion = 0 if over_apron1 or not active else _TPE_CUSHION",
       "replace": "cushion = 0 if over_apron1 else _TPE_CUSHION",
       "rationale": "removing the active-status condition grants the TPE cushion to expired exceptions"
+    },
+    {
+      "id": "vc-cond-empty-rows-not-success",
+      "lane": "verify-capitulation",
+      "file": "backend/analyst/verify-capitulation.ts",
+      "kind": "comparator-inversion",
+      "find": "return rows.some(row => meaningfulPayload(row));",
+      "replace": "return true;",
+      "rationale": "accepting zero-row payloads as successful evidence fabricates contradictions for legitimate empty findings"
+    },
+    {
+      "id": "vc-cond-team-bearing-scope",
+      "lane": "verify-capitulation",
+      "file": "backend/analyst/verify-capitulation.ts",
+      "kind": "condition-removal",
+      "find": "if (scope.teams.size > 0 && intersection(scope.teams, evidence.teams).length === 0)\n        return false;",
+      "replace": "if (false)\n        return false;",
+      "rationale": "dropping the team bearing constraint lets another team's rows contradict a team-scoped capitulation claim"
+    },
+    {
+      "id": "vc-cond-partial-claim-facets",
+      "lane": "verify-capitulation",
+      "file": "backend/analyst/verify-capitulation.ts",
+      "kind": "condition-removal",
+      "find": "unionInto(facets, claimFacets.size > 0 ? claimFacets : questionFacets);",
+      "replace": "unionInto(facets, questionFacets);\n    unionInto(facets, claimFacets);",
+      "rationale": "unioning the whole question into every partial claim lets evidence for the available part contradict the missing part"
+    },
+    {
+      "id": "vc-cond-season-bearing-scope",
+      "lane": "verify-capitulation",
+      "file": "backend/analyst/verify-capitulation.ts",
+      "kind": "condition-removal",
+      "find": "if (scope.seasons.size > 0 && intersection(scope.seasons, evidence.seasons).length === 0)\n        return false;",
+      "replace": "if (false)\n        return false;",
+      "rationale": "dropping the season bearing constraint lets wrong-season rows contradict an explicitly season-scoped capitulation claim"
+    },
+    {
+      "id": "vc-cond-entity-bearing-scope",
+      "lane": "verify-capitulation",
+      "file": "backend/analyst/verify-capitulation.ts",
+      "kind": "condition-removal",
+      "find": "if (scope.entityTokens.size > 0 && intersection(scope.entityTokens, evidence.tokens).length === 0)\n        return false;",
+      "replace": "if (false)\n        return false;",
+      "rationale": "dropping the entity bearing constraint lets another player's rows contradict a player-scoped capitulation claim"
     }
   ]
 }

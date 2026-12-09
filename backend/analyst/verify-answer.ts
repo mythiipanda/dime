@@ -7,6 +7,8 @@ import { claimSupportedByEntries, collectSourceEvidenceEntries, numbersClose, nu
 import { auditDroppedRetrievedFigures } from "./verify-demand.js";
 import { canonicalSeasonLabel, currentSeason, currentSeasonReferenceRegex, seasonFromEndYear, seasonFromStartYear, seasonStartYear, seasonsNear, seasonTextRegex, SEASON_START_DAY, SEASON_START_MONTH } from "./season-grammar.js";
 import { auditCapFrameSeasonCitations } from "./verify-cap-frame.js";
+import { STATS_VOCABULARY, STAT_TERM_BOUNDARY, TEAM_ENTITIES } from "./verify-vocabulary.js";
+export { auditSurrenderClaims } from "./verify-capitulation.js";
 
 export type NumericClaim = {
     values: number[];
@@ -496,68 +498,6 @@ export function limitationChallengeAdvisory(challenge: LimitationChallenge): str
 }
 
 
-const SURRENDER_RES: RegExp[] = [
-    /\bunable\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
-    /\bcould\s+not\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
-    /\bwas\s+not\s+able\s+to\s+(?:retrieve|fetch|pull|access|obtain)\b/i,
-    /\bcannot\s+be\s+(?:fetched|retrieved|pulled|accessed|obtained)\b/i,
-    /\bdata\s+cannot\s+be\s+fetched\b/i,
-    /\bwarehouse\s+appears\s+to\s+have\s+limited\s+coverage\b/i,
-    /\bremain\s+uncovered\b/i,
-];
-
-export function auditSurrenderClaims(
-    input: Pick<AnswerSubmission, "blocks">,
-    sources: readonly SourceRecord[]
-): string[] {
-    const text = input.blocks.map(block => block.text).join("\n");
-    const sentences = splitSentences(text);
-    const hits = sentences.filter(sentence =>
-        SURRENDER_RES.some(pattern => pattern.test(sentence))
-        && !LIMITATION_SUFFICIENCY_RE.test(sentence)
-        && !LIMITATION_PROXY_RE.test(sentence)
-        && !META_CONTEXT_RE.test(sentence)
-    );
-    if (hits.length === 0)
-        return [];
-    const evidenceNumbers: number[] = [];
-    const evidence: string[] = [];
-    const seenRefs = new Set<string>();
-    for (const record of sources) {
-        if (seenRefs.has(record.ref))
-            continue;
-        seenRefs.add(record.ref);
-        try {
-            const result = sourceResult(record);
-            if (result.isError)
-                continue;
-            const values: number[] = [];
-            walkEvidence(result.structuredContent.result, values);
-            if (values.length > 0) {
-                evidence.push(`${record.tool} ref ${record.ref}`);
-                evidenceNumbers.push(...values);
-            }
-        }
-        catch {
-        }
-    }
-    if (evidence.length === 0)
-        return [];
-    const stripped = text.replace(SEASON_RE, " ");
-    const proseFigures = (stripped.match(NUMBER_RE) ?? [])
-        .map(raw => Number(raw.replace(/,/g, "")))
-        .filter(value => Number.isFinite(value));
-    const substantive = proseFigures.filter(value =>
-        Math.abs(value) >= 10 || !Number.isInteger(value));
-    const bound = substantive.filter(value =>
-        evidenceNumbers.some(ev => numbersClose(value, ev) || numbersCloseScaled(value, ev)));
-    if (bound.length >= 3)
-        return [];
-    const cited = hits.slice(0, 2).map(sentence => sentence.replace(/\s+/g, " ").slice(0, 110));
-    return [
-        `the submission surrenders on data access ("${cited.join('" / "')}") but this run already holds non-empty tool results: ${evidence.slice(0, 4).join(", ")}${evidence.length > 4 ? ` and ${evidence.length - 4} more` : ""}. Compose the answer from the evidence in hand — re-read those results before claiming retrieval failed. If a specific sub-question's data is genuinely absent, say so for that sub-question only and record it in omitted; a blanket surrender over evidence is a fabricated limitation.`
-    ];
-}
 
 export function missingRequiredTables(question: string | undefined, consulted: ReadonlySet<string>): string[] {
     if (!question)
@@ -565,52 +505,6 @@ export function missingRequiredTables(question: string | undefined, consulted: R
     const required = new Set((question.match(WAREHOUSE_TABLE_RE) ?? []).map(token => token.toLowerCase()));
     return [...required].filter(table => !consulted.has(table)).sort();
 }
-
-type StatTerm = { ask: string[]; present: string[] };
-
-const STATS_VOCABULARY: Record<string, StatTerm> = {
-    pts: { ask: ["points", "ppg", "pts", "scoring"], present: ["points", "pts", "ppg"] },
-    reb: { ask: ["rebounds", "rebounding", "rpg", "reb"], present: ["rebounds", "reb", "oreb", "dreb"] },
-    ast: { ask: ["assists", "apg", "ast"], present: ["assists", "ast", "apg"] },
-    stl: { ask: ["steals", "spg", "stl"], present: ["steals", "stl", "spg"] },
-    blk: { ask: ["blocks", "bpg", "blk"], present: ["blocks", "blk", "bpg"] },
-    tov: { ask: ["turnovers", "tov"], present: ["turnovers", "tov"] },
-    min: { ask: ["minutes", "mpg", "min per game", "minutes per game"], present: ["minutes", "min", "mpg"] },
-    gp: { ask: ["games played", "games"], present: ["games", "gp"] },
-    fgm: { ask: ["field goals made", "fgm"], present: ["fgm", "field goals made"] },
-    fga: { ask: ["field goals attempted", "field goal attempts", "fga"], present: ["fga", "field goal attempts", "field goals attempted"] },
-    fg_pct: { ask: ["field goal percentage", "field goal pct", "fg%", "fg pct", "shooting percentage", "shooting"], present: ["fg%", "fg pct", "fg_pct", "field goal percentage", "field goal pct"] },
-    fg3a: { ask: ["threes attempted", "three pointers attempted", "3pa", "three point attempts"], present: ["3pa", "fg3a", "three point attempts"] },
-    fg3_pct: { ask: ["three point percentage", "three point pct", "3p%", "3pt%", "3p pct", "three-point shooting"], present: ["3p%", "3p pct", "fg3_pct", "three point percentage", "three point pct"] },
-    ft_pct: { ask: ["free throw percentage", "free throw pct", "ft%", "ft pct"], present: ["ft%", "ft pct", "ft_pct", "free throw percentage"] },
-    efg_pct: { ask: ["effective field goal", "efg%", "efg"], present: ["efg%", "efg", "efg_pct", "effective field goal"] },
-    ts_pct: { ask: ["true shooting", "ts%", "ts pct"], present: ["ts%", "ts pct", "ts_pct", "true shooting"] },
-    usg_pct: { ask: ["usage rate", "usage", "usg%", "usg"], present: ["usg%", "usg", "usage", "usg_pct"] },
-    tov_pct: { ask: ["turnover percentage", "turnover rate", "tov%"], present: ["tov%", "tov_pct", "turnover percentage", "turnover rate"] },
-    orb_pct: { ask: ["offensive rebound percentage", "orb%", "oreb%"], present: ["orb%", "orb_pct", "oreb%", "offensive rebound"] },
-    drb_pct: { ask: ["defensive rebound percentage", "drb%", "dreb%"], present: ["drb%", "drb_pct", "dreb%", "defensive rebound"] },
-    off_rating: { ask: ["offensive rating", "ortg", "offensive rtg"], present: ["offensive rating", "ortg", "off_rating", "off rtg"] },
-    def_rating: { ask: ["defensive rating", "drtg", "defensive rtg"], present: ["defensive rating", "drtg", "def_rating", "def rtg"] },
-    net_rating: { ask: ["net rating", "net rtg", "netrtg"], present: ["net rating", "net rtg", "net_rating", "netrtg"] },
-    pw_net: { ask: ["pythagorean", "pw_net", "pyth net", "pythagorean net"], present: ["pw_net", "pythagorean"] },
-    pace: { ask: ["pace"], present: ["pace"] },
-    pie: { ask: ["pie"], present: ["pie"] },
-    per: { ask: ["player efficiency rating", "per rating"], present: ["per", "player efficiency rating"] },
-    ws: { ask: ["win shares", "ws"], present: ["win shares", "ws"] },
-    bpm: { ask: ["box plus minus", "bpm"], present: ["bpm", "box plus minus"] },
-    vorp: { ask: ["vorp"], present: ["vorp"] },
-    wins: { ask: ["wins", "win total"], present: ["wins", "win"] },
-    win_pct: { ask: ["win percentage", "win pct", "win%", "winning percentage"], present: ["win%", "win pct", "win_pct", "winning percentage", "win percentage"] },
-    plus_minus: { ask: ["plus minus", "plus-minus", "+/-", "on off", "on-off"], present: ["plus minus", "plus-minus", "+/-", "plus_minus", "on off", "on-off"] },
-    salary: { ask: ["salary", "salaries", "cap hit", "contract value"], present: ["salary", "salaries", "cap hit", "contract"] },
-    cap_hold: { ask: ["cap hold", "cap holds"], present: ["cap hold", "cap_hold"] },
-    roster_names: { ask: ["roster", "roster names", "players on", "rotation", "lineup", "depth chart", "roster strength"], present: ["roster", "player", "players", "player_name", "lineup", "rotation"] },
-    cap_state: { ask: ["cap situation", "cap picture", "cap position", "cap room", "cap space", "cap sheet", "cap flexibility", "team card"], present: ["cap", "payroll", "salary"] },
-    draft_picks: { ask: ["draft picks", "draft capital", "first round pick", "second round pick"], present: ["pick", "draft", "round"] },
-};
-
-const STAT_TERM_BOUNDARY = (term: string) =>
-    new RegExp(`(?<![\\w%+/-])${term.replace(/[.*+?^${}()|[\]\\%]/g, "\\$&")}(?![\\w%+/-])`, "i");
 
 const CAP_ASK_VOCABULARY: string[] = [
     "salary cap", "cap space", "cap room", "cap sheet", "cap hold", "cap table",
@@ -766,20 +660,6 @@ function auditEvidenceCoverage(
     }
     return unevidenced;
 }
-
-const TEAM_ENTITIES: Record<string, string[]> = {
-    ATL: ["atl", "atlanta", "hawks"], BOS: ["bos", "boston", "celtics"], BKN: ["bkn", "brooklyn", "nets"],
-    CHA: ["cha", "charlotte", "hornets"], CHI: ["chi", "chicago", "bulls"], CLE: ["cle", "cleveland", "cavaliers", "cavs"],
-    DAL: ["dal", "dallas", "mavericks", "mavs"], DEN: ["den", "denver", "nuggets"], DET: ["det", "detroit", "pistons"],
-    GSW: ["gsw", "golden state", "warriors"], HOU: ["hou", "houston", "rockets"], IND: ["ind", "indiana", "pacers"],
-    LAC: ["lac", "la clippers", "los angeles clippers", "clippers"], LAL: ["lal", "la lakers", "los angeles lakers", "lakers"],
-    MEM: ["mem", "memphis", "grizzlies"], MIA: ["mia", "miami", "heat"], MIL: ["mil", "milwaukee", "bucks"],
-    MIN: ["min", "minnesota", "timberwolves", "wolves"], NOP: ["nop", "new orleans", "pelicans"], NYK: ["nyk", "new york", "knicks"],
-    OKC: ["okc", "oklahoma city", "thunder"], ORL: ["orl", "orlando", "magic"], PHI: ["phi", "philadelphia", "76ers", "sixers"],
-    PHX: ["phx", "phoenix", "suns"], POR: ["por", "portland", "trail blazers", "blazers"], SAC: ["sac", "sacramento", "kings"],
-    SAS: ["sas", "san antonio", "spurs"], TOR: ["tor", "toronto", "raptors"], UTA: ["uta", "utah", "jazz"],
-    WAS: ["was", "washington", "wizards"],
-};
 
 export function auditEntityRecall(
     question: string,

@@ -147,7 +147,7 @@ function collectSubmissionAuditFlags(params: SubmissionPreAuditParams, submissio
     const seasonMisalignments = filterOmissionAcknowledgedFlags("season_misalignments", audit.season_misalignments ?? [], omitted);
     const surrenderFlags = filterOmissionAcknowledgedFlags(
         "surrender_with_evidence",
-        auditSurrenderClaims(submission, params.contextSources()),
+        auditSurrenderClaims(submission, params.contextSources(), params.start.q),
         omitted
     );
     const zeroEvidenceOnSubmit = params.dataToolCalls() === 0
