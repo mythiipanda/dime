@@ -64,17 +64,17 @@ function stripSentenceAt(text: string, index: number): [number, number] {
     let start = index;
     while (start > 0 && !sentenceBoundaryChar(text, start - 1))
         start -= 1;
-    while (start < index && /\s/.test(text[start]))
+    while (start < index && /\s/.test(text.charAt(start)))
         start += 1;
     let end = index;
     while (end < text.length && !sentenceBoundaryChar(text, end))
         end += 1;
-    if (end < text.length && ".!?".includes(text[end])) {
+    if (end < text.length && ".!?".includes(text.charAt(end))) {
         end += 1;
         const closersStart = end;
         while (end < text.length && sentenceClosingChar(text[end]))
             end += 1;
-        if (end > closersStart && end < text.length && ".!?".includes(text[end])) {
+        if (end > closersStart && end < text.length && ".!?".includes(text.charAt(end))) {
             end += 1;
             while (end < text.length && sentenceClosingChar(text[end]))
                 end += 1;
@@ -147,16 +147,16 @@ function parentheticalClauseCut(text: string, index: number, start: number, end:
     let cutStart = open;
     let cutEnd = close + 1;
     if (!before.trim()) {
-        while (cutEnd < end && /\s/.test(text[cutEnd]))
+        while (cutEnd < end && /\s/.test(text.charAt(cutEnd)))
             cutEnd += 1;
-        if (cutEnd < end && /[,.;:!?]/.test(text[cutEnd])) {
+        if (cutEnd < end && /[,.;:!?]/.test(text.charAt(cutEnd))) {
             cutEnd += 1;
-            while (cutEnd < end && /\s/.test(text[cutEnd]))
+            while (cutEnd < end && /\s/.test(text.charAt(cutEnd)))
                 cutEnd += 1;
         }
     }
     else if (!after.replace(/[\s.!?\)\]\}"'”’]+/g, "")) {
-        while (cutStart > start && /\s/.test(text[cutStart - 1]))
+        while (cutStart > start && /\s/.test(text.charAt(cutStart - 1)))
             cutStart -= 1;
     }
     return [cutStart, cutEnd];
@@ -227,9 +227,10 @@ function delimitersBalanced(text: string): boolean {
     let smartOpen = 0;
     let smartClose = 0;
     for (let index = 0; index < text.length; index++) {
-        const char = text[index];
-        if (pairs[char]) {
-            stack.push(pairs[char]);
+        const char = text.charAt(index);
+        const pair = pairs[char];
+        if (pair) {
+            stack.push(pair);
             continue;
         }
         if (closers.has(char)) {
