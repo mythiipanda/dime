@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { DataBar } from "../../ds/DataBar";
 import type { ComparePlayer, SeasonLine } from "./compare-types";
-import { playerBarClassName, playerBarTone, PlayerSlotDot } from "./compare-slots";
+import { playerBarClassName, playerBarTone, PlayerSlotDot, shortPlayerName } from "./compare-slots";
 
 export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -93,12 +93,16 @@ function PairedMetricBars({
   const numericValues = metricNumericValues(entries);
   const signed = domain[0] < 0;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5rem)_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-1.5">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const playerName = playerNames[index] ?? `Player ${index + 1}`;
         return (
           <Fragment key={index}>
+            <span className="flex min-w-0 items-center gap-1 whitespace-nowrap leading-none" title={playerName}>
+              <PlayerSlotDot index={index} />
+              <span className={`truncate text-meta ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{shortPlayerName(playerName)}</span>
+            </span>
             <DataBar
               value={numericValues[index]}
               domain={domain}
@@ -146,10 +150,6 @@ export const METRICS: MetricDef[] = [
   { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
 ];
 
-const PREVIEW_METRIC_KEYS: (keyof SeasonLine)[] = ["ppg", "rpg", "apg", "spg", "bpg", "ts_pct", "usg_pct", "net_rating"];
-
-export const PREVIEW_METRICS: MetricDef[] = PREVIEW_METRIC_KEYS.map(key => METRICS.find(metric => metric.key === key)).filter((metric): metric is MetricDef => metric != null);
-
 export function formatSeasonMetric(player: ComparePlayer | undefined, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) {
   const value = player?.season_line.row?.[metric.key];
   return value == null ? "-" : metric.fmt(Number(value));
@@ -170,14 +170,6 @@ export function MetricCompareRows({
 }) {
   return (
     <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pb-2 text-meta leading-none sm:col-span-2">
-        {playerNames.map((name, index) => (
-          <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1.5">
-            <PlayerSlotDot index={index} />
-            <span className="max-w-40 truncate font-bold text-ink-2">{name}</span>
-          </span>
-        ))}
-      </div>
       {metricDefs.map((metric, metricIndex) => {
         const values = valuesFor(metric);
         const entries = entriesFor(metric);
@@ -193,7 +185,7 @@ export function MetricCompareRows({
                 <span className={`block pt-2 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
               </div>
             )}
-            <div className="min-w-0 border-b border-line/70 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
+            <div className="min-w-0 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
               <div className="mb-1.5 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                 <span className="text-meta tabular-nums leading-none text-ink-3">{scaleLabel}</span>
