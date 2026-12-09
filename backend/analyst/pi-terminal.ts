@@ -76,6 +76,7 @@ export function submissionAuditContentKey(submission: { blocks: unknown; artifac
 }
 
 const FATAL_AUDIT_GAP_KEYS = new Set([
+    "leaderframe_conflicts",
     "limitation_challenges",
     "no_evidence_on_data_ask",
     "season_misalignments",

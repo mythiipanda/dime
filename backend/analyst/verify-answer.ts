@@ -9,6 +9,7 @@ import { canonicalSeasonLabel, currentSeason, currentSeasonReferenceRegex, seaso
 import { auditCapFrameSeasonCitations } from "./verify-cap-frame.js";
 import { STATS_VOCABULARY, STAT_TERM_BOUNDARY, TEAM_ENTITIES } from "./verify-vocabulary.js";
 import { auditAskCoverage, auditEvidenceCoverage, askClauses, hasNonStopwordEvidenceAnchor } from "./verify-ask-coverage.js";
+import { auditLeaderframeQualifiers } from "./verify-leaderframe.js";
 export { auditAskCoverage, askClauses } from "./verify-ask-coverage.js";
 export { auditSurrenderClaims } from "./verify-capitulation.js";
 
@@ -33,6 +34,7 @@ export type NumericAudit = {
     missing_entities: string[];
     season_misalignments: string[];
     dropped_retrieved_figures: string[];
+    leaderframe_conflicts: string[];
 };
 
 function mergedUnsupportedClaims(dropped: readonly string[], unsupported: readonly string[]): string[] {
@@ -1419,7 +1421,8 @@ export function auditAnswerNumbers(
     season_misalignments.push(...auditImpossibleTeamRecord(question, numericEvidenceSources), ...auditCapFrameSeasonCitations(input, numericEvidenceSources, question));
     season_misalignments.push(...directional_inversions);
     const dropped_retrieved_figures = question ? auditDroppedRetrievedFigures(question, input, numericEvidenceSources) : [];
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims), unevidenced_asks, missing_entities, season_misalignments, dropped_retrieved_figures };
+    const leaderframe_conflicts = question ? auditLeaderframeQualifiers(question, input, numericEvidenceSources) : [];
+    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims), unevidenced_asks, missing_entities, season_misalignments, dropped_retrieved_figures, leaderframe_conflicts };
 }
 
 export function unauditedGapDisclosures(

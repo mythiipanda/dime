@@ -3545,3 +3545,36 @@ test("createPiExecution never exhausts the repair budget into unsupported-figure
     assert.ok(!answer.text.includes("47.3%"), "unsupported figures never ship after the audit cap");
   }
 });
+
+test("leaderframe conflicts reject as fatal correctness gaps even under late-budget leniency", () => {
+  const rows = [
+    { PLAYER: "Luka Doncic", TEAM: "LAL", GP: 17, PPG: 36.3 },
+    { PLAYER: "Walker Kessler", TEAM: "LAL", GP: 18, PPG: 13.8 },
+  ];
+  const source = makeSourceRecord("leaderframe-evidence", { rows });
+  source.args = { sql: "SELECT PLAYER, TEAM, GP, PPG FROM silver_player_season WHERE TEAM = 'LAL'" };
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: () => {},
+    start: { q: "Who leads the Lakers in scoring this season and what is their exact points per game?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 1000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: () => {},
+    fastPathFacts: () => undefined,
+  });
+  const rejection = preAudit({
+    blocks: [{ text: "Walker Kessler leads the Lakers in scoring at 13.8 points per game, qualified on at least 20 games played." }],
+    artifacts: [],
+  });
+  assert.ok(rejection);
+  assert.match(rejection, /leaderframe_conflicts/);
+  assert.match(rejection, /Luka Doncic/);
+  assert.match(rejection, /fatal correctness gaps/);
+});
