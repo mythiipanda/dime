@@ -638,7 +638,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
                 role="region"
                 aria-label={`${player} career season table`}
                 tabIndex={0}
-                className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-3)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-2)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ink-3 [&::-webkit-scrollbar-thumb:hover]:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                 style={{ maxHeight: seasonLogMaxH ?? 288 }}
               >
               <table className="w-full min-w-[560px] border-separate border-spacing-0 text-meta">
