@@ -457,6 +457,7 @@ export default function ScenarioSimulatorView() {
   const [exception, setException] = useState<string>("cap_room");
   const [service, setService] = useState("4");
   const [stretch, setStretch] = useState(false);
+  const [formOpen, setFormOpen] = useState(true);
   const [tradeDraftReset, setTradeDraftReset] = useState(0);
   const [writer] = useState(() => new ScenarioWorkspaceWriter());
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
@@ -488,6 +489,7 @@ export default function ScenarioSimulatorView() {
       setTeam(payload.team);
       setPartner(current => realignPartnerForTeam(current, payload.team));
       setMoves(payload.moves);
+      if (payload.moves.length) setFormOpen(false);
       setGroups(payload.groups ?? {});
       setEvaluationDate(payload.evaluation_date ?? "");
       setHydrated(true);
@@ -588,6 +590,7 @@ export default function ScenarioSimulatorView() {
       ];
       const nextGroups = { ...groups, [group]: { partner } };
       applyMoves([...moves, ...tradeMoves], nextGroups);
+      setFormOpen(false);
       setOutgoing([]);
       setIncoming([]);
       setTradeDraftReset(current => current + 1);
@@ -600,6 +603,7 @@ export default function ScenarioSimulatorView() {
     }
     if (moveType === "waive") {
       applyMoves([...moves, { kind: "waive", player: name, stretch }]);
+      setFormOpen(false);
       setPlayer("");
       return;
     }
@@ -616,6 +620,7 @@ export default function ScenarioSimulatorView() {
     }
     if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]);
     else applyMoves([...moves, { kind: "extend", player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" }]);
+    setFormOpen(false);
     setPlayer("");
     setAmount("");
   }
@@ -646,6 +651,7 @@ export default function ScenarioSimulatorView() {
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
+  const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
@@ -653,6 +659,16 @@ export default function ScenarioSimulatorView() {
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
+        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
+        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-4 py-2.5">
+          <TeamDot team={team} />
+          <span className="text-ui font-semibold text-ink">{team}</span>
+          <span className="text-meta text-ink-3">{BASE_SEASON}</span>
+          {canAdd ? <Button variant="secondary" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move {unitCount + 1} of 3</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
+        </div> : null}
+        <div hidden={formCollapsed}>
         <Panel title="Build the sequence">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -698,9 +714,7 @@ export default function ScenarioSimulatorView() {
             </div>
           </div>
         </Panel>
-        {moves.length ? <Panel title="Ordered moves" description={`${unitCount} of 3 transactions`}>
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
-        </Panel> : null}
+        </div>
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span><span className="ml-auto text-meta text-ink-3">Sequence <span className="font-semibold tabular-nums text-ink-2">{unitCount}/3</span></span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
               </div>
       <div className="min-w-0 space-y-3">
