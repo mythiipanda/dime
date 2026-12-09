@@ -108,13 +108,17 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /team win%[\s\S]{0,16}78\.0/);
-    assert.match(text, /ts%[\s\S]{0,24}62\.0/);
-    assert.doesNotMatch(text, /best in pool/, "the case column states the pool comparison class once in its header, not per row");
+    assert.match(text, /Team win rate[\s\S]{0,8}78\.0%/);
+    assert.match(text, /TS%[\s\S]{0,8}62\.0%/);
+    assert.doesNotMatch(text, /best in pool/, "raw backend pool phrasing does not leak into each row");
     assert.doesNotMatch(text, /nearest pool average/, "a non-weakness renders no case-against fragment at all");
-    assert.doesNotMatch(text, /weakest edge/, "the case column drops repeated qualifier phrasing");
-    assert.match(text, /Case vs pool/, "the column header carries the comparison class once");
-    assert.match(text, /RPG 10\.0 · pool avg 8\.0/);
+    assert.doesNotMatch(text, /weakest edge/, "raw weakest-edge shorthand does not leak into the case narrative");
+    assert.match(text, /Player & case/, "the identity column owns the case narrative");
+    assert.match(text, /Pool scale \+1\.0σ is one standard deviation above the qualified pool/, "the pool-relative scale is explained once");
+    assert.match(text, /\+1\.4σ/, "pool-relative evidence uses normalized sigma notation");
+    assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
+    assert.match(text, /RPG[\s\S]{0,8}10\.0 · pool average 8\.0/);
+    assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
     assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
@@ -141,9 +145,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("1.42"), "the leader row states its exact projection");
-    assert.ok(leaderRow.textContent?.includes("+0.31"), "the leader row states its exact margin over the chase pack");
+    assert.ok(leaderRow.textContent?.includes("leads by 0.31"), "the leader row labels its margin over the chase pack");
     assert.ok(chasePack?.textContent?.includes("1.11"), "each chase row states its exact projection");
-    assert.ok(chasePack?.textContent?.includes("−0.31"), "each chase row states its exact gap to the leader");
+    assert.ok(chasePack?.textContent?.includes("trails by 0.31"), "each chase row labels its exact gap to the leader");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -152,7 +156,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const raceIndex = host.querySelector('[aria-label="Other award races"]');
     assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
-    assert.ok(raceIndex?.textContent?.includes("+0.18"), "the cross-award index states the leader margin exactly");
+    assert.ok(raceIndex?.textContent?.includes("leads by 0.18"), "the cross-award index labels the leader margin exactly");
+    assert.ok(raceIndex?.textContent?.includes("trails by 0.18"), "the cross-award index labels the runner-up gap exactly");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
