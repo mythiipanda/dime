@@ -298,7 +298,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,5.25rem)_minmax(18rem,1fr)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 lg:grid-cols-[1.25rem_2.5rem_minmax(10rem,1fr)_minmax(12rem,16rem)_4.5rem] lg:gap-x-4 xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_repeat(3,5.25rem)_minmax(10rem,14rem)_4.5rem] xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -420,7 +420,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
-          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,14rem)_minmax(14rem,1fr)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,11rem)_repeat(3,5.25rem)_minmax(18rem,1fr)_4.5rem] xl:gap-x-3">
+          <div className="hidden grid-cols-[1.25rem_2.5rem_minmax(10rem,1fr)_minmax(12rem,16rem)_4.5rem] items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:grid-cols-[1.25rem_2.5rem_minmax(9rem,1fr)_repeat(3,5.25rem)_minmax(10rem,14rem)_4.5rem] xl:gap-x-3">
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player</span>
