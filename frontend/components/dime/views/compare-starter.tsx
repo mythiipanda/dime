@@ -1,17 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { apiPath } from "@/lib/api";
-import { BACKEND } from "@/lib/chat";
-import { moneyMillions } from "@/lib/money";
-import { SourceLine } from "@/components/ds/SourceLine";
-import { ArrowRight } from "lucide-react";
+import { X } from "lucide-react";
 import { Button } from "../../ds/Button";
-import { Skeleton } from "../../ds/Skeleton";
-import { DEFAULT_SEASON, type ComparePlayer, type ExampleMatchup } from "./compare-types";
+import PlayerSearch from "../PlayerSearch";
+import type { ExampleMatchup, Pick, ResolvePlayer } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { PlayerSlotDot } from "./compare-slots";
-import { formatSeasonMetric, MetricCompareRows, PREVIEW_METRICS } from "./compare-metrics";
-
-const money = moneyMillions;
 
 const EXAMPLES: ExampleMatchup[] = [
   {
@@ -43,35 +35,6 @@ const EXAMPLES: ExampleMatchup[] = [
   },
 ];
 
-const FEATURED_EXAMPLE = EXAMPLES[0];
-
-export function useExampleData(picksLength: number, hydrated: boolean) {
-  const [exampleData, setExampleData] = useState<Record<string, ComparePlayer[]>>({});
-  const [previewReady, setPreviewReady] = useState(false);
-
-  useEffect(() => {
-    if (!hydrated || picksLength >= 2) return;
-    let active = true;
-    void Promise.all(EXAMPLES.map(async example => {
-      const playersParam = example.players.map(player => `${player.id}:${DEFAULT_SEASON}`).join(",");
-      try {
-        const response = await fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`);
-        const value = await response.json();
-        return [example.key, value?.ok && Array.isArray(value.players) ? value.players : []] as const;
-      } catch {
-        return [example.key, []] as const;
-      }
-    })).then(entries => {
-      if (!active) return;
-      setExampleData(Object.fromEntries(entries) as Record<string, ComparePlayer[]>);
-      setPreviewReady(true);
-    });
-    return () => { active = false; };
-  }, [picksLength, hydrated]);
-
-  return { exampleData, previewReady };
-}
-
 function ExampleCardHeadshots({ example }: { example: ExampleMatchup }) {
   return (
     <span className="relative h-9 w-[58px] shrink-0" aria-hidden="true">
@@ -89,130 +52,77 @@ function ExampleCardHeadshots({ example }: { example: ExampleMatchup }) {
   );
 }
 
-function FeaturedPreview({ exampleData, previewReady, starterLoading, onLoadExample }: {
-  exampleData: Record<string, ComparePlayer[]>;
-  previewReady: boolean;
-  starterLoading: string | null;
-  onLoadExample: (key: string, names: string[]) => void;
-}) {
-  const featuredExample = FEATURED_EXAMPLE;
-  const previewPlayers = exampleData[featuredExample.key] ?? [];
-  const previewPlayersById = useMemo(() => new Map(previewPlayers.map(player => [player.player_id, player])), [previewPlayers]);
-  const previewCite = previewPlayers.find(player => player.season_line.ok)?.season_line.provenance ?? previewPlayers[0]?.season_line.provenance;
+function ComposerSlot({ pick, index, onRemovePick }: { pick: Pick | undefined; index: number; onRemovePick: (id: number) => void }) {
+  if (!pick) {
+    return (
+      <span className="flex min-h-9 min-w-28 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 text-meta text-ink-3">
+        <PlayerSlotDot index={index} className="opacity-40" />
+        Player {index + 1}
+      </span>
+    );
+  }
   return (
-    <div className="mt-4 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-head text-body font-semibold text-ink" style={{ wordSpacing: "0.12em" }}>{featuredExample.label}</h2>
-        <Button size="sm" variant="secondary" loading={starterLoading === featuredExample.key} onClick={() => onLoadExample(featuredExample.key, featuredExample.names)}>Run comparison</Button>
-      </div>
-      <div className="mt-4 grid gap-4 border-y border-line py-4 sm:grid-cols-2">
-        {featuredExample.players.map((examplePlayer, exampleIndex) => {
-          const player = previewPlayersById.get(examplePlayer.id);
-          const team = player?.season_line.row?.team ?? examplePlayer.team;
-          return (
-            <div key={examplePlayer.id} className="flex min-w-0 items-center gap-3">
-              <CompareHeadshot id={examplePlayer.id} name={examplePlayer.name} team={team} slotIndex={exampleIndex} className="h-[52px] w-[72px]" />
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 truncate text-ui font-bold text-ink"><PlayerSlotDot index={exampleIndex} />{examplePlayer.name}</p>
-                <p className="mt-1 flex items-center gap-1.5 text-meta text-ink-3">
-                  {team}{player?.season_line.row ? ` · age ${player.season_line.row.age}` : ""}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {!previewReady ? (
-        <div className="mt-4 space-y-3" role="status" aria-label="Loading comparison preview">
-          {PREVIEW_METRICS.map(metric => <Skeleton key={metric.key} className="h-5 w-full" />)}
-        </div>
-      ) : (
-        <>
-          <div className="mt-4 min-w-0 text-meta">
-            <MetricCompareRows
-              metricDefs={PREVIEW_METRICS}
-              playerNames={featuredExample.players.map(player => player.name)}
-              valuesFor={metric => featuredExample.players.map(player => previewPlayersById.get(player.id)?.season_line.row?.[metric.key])}
-              entriesFor={metric => featuredExample.players.map(player => ({
-                value: previewPlayersById.get(player.id)?.season_line.row?.[metric.key],
-                formatted: formatSeasonMetric(previewPlayersById.get(player.id), metric),
-                team: previewPlayersById.get(player.id)?.season_line.row?.team ?? player.team,
-              }))}
-              showGroups={false}
-            />
-          </div>
-          {previewPlayers.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-meta">
-              {featuredExample.players.map((examplePlayer, exampleIndex) => {
-                const player = previewPlayersById.get(examplePlayer.id);
-                const contract = player?.contract.row;
-                return (
-                  <div key={examplePlayer.id} className="flex items-baseline gap-2">
-                    <PlayerSlotDot index={exampleIndex} className="self-center" />
-                    <span className="font-bold text-ink-2">{examplePlayer.name.split(" ").at(-1)}</span>
-                    <span className="text-ink-3">salary</span>
-                    <span className="tabular-nums font-bold text-ink">{contract ? money(contract.salary) : "-"}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {previewCite && <SourceLine table={previewCite.table} asOf={previewCite.as_of ? String(previewCite.as_of) : null} className="mt-4 border-t border-line/70" />}
-        </>
-      )}
-    </div>
+    <span className="flex min-h-9 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
+      <PlayerSlotDot index={index} className="mr-1" />
+      {pick.name}
+      <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => onRemovePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+    </span>
   );
 }
 
-export function CompareEmptyState({ exampleData, previewReady, starterLoading, starterError, onLoadExample }: {
-  exampleData: Record<string, ComparePlayer[]>;
-  previewReady: boolean;
+export function CompareEmptyState({ picks, starterLoading, starterError, onAddPick, onRemovePick, onCompare, onLoadExample }: {
+  picks: Pick[];
   starterLoading: string | null;
   starterError: boolean;
+  onAddPick: (player: ResolvePlayer) => void;
+  onRemovePick: (id: number) => void;
+  onCompare: () => void;
   onLoadExample: (key: string, names: string[]) => void;
 }) {
+  const canCompare = picks.length >= 2;
+  const slotCount = Math.min(Math.max(2, picks.length), 4);
   return (
-    <div className="border-y border-line py-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
-        <span className="text-meta text-ink-3">2025-26 season</span>
+    <div className="mx-auto max-w-2xl py-12">
+      <div className="rounded-2xl border border-line bg-surface px-6 py-7 sm:px-8">
+        <h2 className="font-head text-title font-bold text-ink" style={{ wordSpacing: "0.1em" }}>Compare players</h2>
+        <p className="mt-1.5 text-ui text-ink-3">Season lines, impact, contracts, and shooting zones — side by side.</p>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {Array.from({ length: slotCount }, (_, index) => (
+            <ComposerSlot key={picks[index]?.id ?? `empty-${index}`} pick={picks[index]} index={index} onRemovePick={onRemovePick} />
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="min-w-52 flex-1">
+            <PlayerSearch id="compare-player-search" wide onPick={onAddPick} disabled={picks.length >= 4} placeholder={picks.length === 0 ? "Search for the first player…" : picks.length === 1 ? "Search for the second player…" : "Add player…"} />
+          </div>
+          <Button variant="primary" disabled={!canCompare} onClick={onCompare}>Compare</Button>
+        </div>
+        {!canCompare && <p className="mt-2.5 text-meta text-ink-3">{picks.length === 1 ? "Add one more player to run the comparison." : "Pick two players to run the comparison."}</p>}
       </div>
-      <FeaturedPreview exampleData={exampleData} previewReady={previewReady} starterLoading={starterLoading} onLoadExample={onLoadExample} />
-      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-        {EXAMPLES.filter(example => example.key !== FEATURED_EXAMPLE.key).map(example => (
-          <button
-            key={example.key}
-            type="button"
-            aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
-            disabled={starterLoading != null}
-            onClick={() => onLoadExample(example.key, example.names)}
-            className="group flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
-          >
-            <ExampleCardHeadshots example={example} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-meta font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
-              <span className="mt-0.5 block truncate text-meta tabular-nums text-ink-3">
-                {example.players.map((player, index) => {
-                  const line = exampleData[example.key]?.find(candidate => candidate.player_id === player.id)?.season_line.row;
-                  const team = line?.team ?? player.team;
-                  return (
-                    <span key={player.id}>
-                      {index > 0 && " · "}
-                      {team}{line ? ` ${line.ppg.toFixed(1)} PTS` : ""}
-                    </span>
-                  );
-                })}
-              </span>
-            </span>
-            {starterLoading === example.key ? (
-              <span className="shrink-0 text-meta text-ink-3">Loading…</span>
-            ) : (
-              <ArrowRight size={13} aria-hidden="true" className="shrink-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
-            )}
-          </button>
-        ))}
+
+      <div className="mt-8">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
+          <span className="text-meta text-ink-3">2025-26 season</span>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          {EXAMPLES.map(example => (
+            <button
+              key={example.key}
+              type="button"
+              aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
+              disabled={starterLoading != null}
+              onClick={() => onLoadExample(example.key, example.names)}
+              className="group flex items-center gap-2.5 rounded-full border border-line bg-surface py-1.5 pl-2 pr-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+            >
+              <ExampleCardHeadshots example={example} />
+              <span className="truncate text-meta font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+              {starterLoading === example.key && <span className="shrink-0 text-meta text-ink-3">Loading…</span>}
+            </button>
+          ))}
+        </div>
+        {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
       </div>
-      {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
     </div>
   );
 }

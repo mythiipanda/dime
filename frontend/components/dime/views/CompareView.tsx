@@ -17,7 +17,7 @@ import { DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type
 import { playerColumnClass, PlayerSlotDot, shortPlayerName } from "./compare-slots";
 import { formatSeasonMetric, METRICS, metricComparison, metricCountNoun, MetricCompareRows } from "./compare-metrics";
 import { buildCompareReport, comparePinArtifact } from "./compare-report";
-import { CompareEmptyState, useExampleData } from "./compare-starter";
+import { CompareEmptyState } from "./compare-starter";
 import { ComparePlayerStrip } from "./compare-player-strip";
 import { CompareZonesPanel } from "./compare-zones-panel";
 import { CompareArcPanel } from "./compare-arc-panel";
@@ -31,7 +31,7 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
         {artifact && <PinButton artifact={artifact} />}
       </div>
       {children}
-      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="border-t border-line/70" />
+      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
     </section>
   );
 }
@@ -48,7 +48,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const [savingBoard, setSavingBoard] = useState(false);
   const [starterLoading, setStarterLoading] = useState<string | null>(null);
   const [starterError, setStarterError] = useState(false);
-  const { exampleData, previewReady } = useExampleData(picks.length, hydrated);
+  const [started, setStarted] = useState(() => (initialPicks?.length ?? 0) >= 2);
 
   useEffect(() => {
     if (!initialPicks) {
@@ -63,7 +63,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   useEffect(() => {
     if (!hydrated) return;
     try { window.localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
-    if (picks.length < 2) { setData(null); setError(null); return; }
+    if (picks.length < 2 || !started) { setData(null); setError(null); return; }
     let active = true;
     setLoading(true);
     setError(null);
@@ -78,7 +78,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       .catch(() => { if (active) setError("Could not load the comparison"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [picks, hydrated, attempt]);
+  }, [picks, hydrated, attempt, started]);
 
   const addPick = (player: ResolvePlayer) => {
     if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
@@ -96,6 +96,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const loadExample = async (key: string, names: string[]) => {
     if (starterLoading) return;
     setStarterLoading(key);
+    setStarted(true);
     setStarterError(false);
     const resolved = await Promise.all(names.map(resolvePlayer));
     const players = resolved.filter((player): player is ResolvePlayer => player != null);
@@ -196,8 +197,8 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         )}
       </div>
 
-      {!data && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2">
+      {!data && started && picks.length >= 2 && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               {pick.name}
@@ -210,12 +211,14 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         </div>
       )}
 
-      {picks.length < 2 && (
+      {!data && !loading && (picks.length < 2 || !started) && (
         <CompareEmptyState
-          exampleData={exampleData}
-          previewReady={previewReady}
+          picks={picks}
           starterLoading={starterLoading}
           starterError={starterError}
+          onAddPick={addPick}
+          onRemovePick={removePick}
+          onCompare={() => setStarted(true)}
           onLoadExample={(key, names) => void loadExample(key, names)}
         />
       )}

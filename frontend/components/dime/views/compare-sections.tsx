@@ -9,7 +9,7 @@ export function CompareImpactRows({ players }: { players: ComparePlayer[] }) {
   return (
     <div>
       {players.map((player, playerIndex) => (
-        <div key={player.player_id} className="grid gap-1 border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
+        <div key={player.player_id} className="grid gap-1 py-3 text-meta first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
           <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={playerIndex} />{player.name}</span>
           {player.impact.ok && player.impact.raptor_total != null
             ? <span className="tabular-nums text-ink-2 sm:text-right">RAPTOR {Number(player.impact.raptor_total).toFixed(1)} · #{player.impact.rank} of {player.impact.of} · WAR {Number(player.impact.war_total).toFixed(1)}</span>
@@ -27,7 +27,7 @@ export function CompareContractRows({ players, hasAnyImpact }: { players: Compar
         const contract = player.contract.row;
         const terms = contract ? [contract.guaranteed ? "guaranteed" : "not guaranteed", contract.player_option ? "player option" : null, contract.team_option ? "team option" : null].filter(Boolean) : [];
         return (
-          <div key={player.player_id} className={`border-t border-line/70 py-3 text-meta first:border-t-0 first:pt-0${!hasAnyImpact && playerIndex === 1 ? " sm:border-t-0" : ""}`}>
+          <div key={player.player_id} className="py-3 text-meta first:pt-0">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
               <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="truncate">{player.name}</span></span>
               {player.contract.ok && contract ? (
