@@ -172,11 +172,6 @@ export function RosterAssets({
       : "";
   return (
     <div ref={cardRef} className="rounded-card border border-line-soft bg-surface">
-      <div className="flex items-center gap-1.5 border-b border-line-soft px-3 py-1.5 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
-        {color ? <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
-        {abbr} roster{" "}
-        {roster?.state === "ready" ? `· ${roster.season}` : ""}
-      </div>
       <div role="region" aria-label={`${abbr} roster`}>
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {roster?.state === "ready" && roster.players.length > 0 && (
@@ -369,7 +364,7 @@ function PickChips({
     .sort((a, b) => a.year - b.year || a.round - b.round || a.orig.localeCompare(b.orig));
   return (
     <div data-draft-picks className="border-t border-line-soft px-3 py-2">
-      <div className="pb-1 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">
+      <div className="pb-1 text-meta text-ink-3">
         Draft picks (no salary value)
       </div>
       <div className="flex flex-wrap gap-1">

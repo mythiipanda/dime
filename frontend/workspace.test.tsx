@@ -201,7 +201,7 @@ test("Trades keeps invalid manual exception input visible with honest validation
         input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
       });
     };
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add exception manually"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Add exception")!.click());
     await typeAmount("abc");
     await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
     assert.ok(inputFor(), "invalid input keeps the manual-entry form open");
