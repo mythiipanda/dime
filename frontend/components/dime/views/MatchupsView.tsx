@@ -244,7 +244,7 @@ function splitInjuryNote(note: string): { player: string | null; rest: string } 
     return { player: `${paren[1].trim()} (${paren[2].trim()})`, rest: paren[3] };
   }
   const lead = note.match(/^([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)\s+(?=[a-z])/);
-  if (lead && lead[1].split(/\s+/).length <= 3 && lead[1].length <= 32) {
+  if (lead && !/^The\s/.test(lead[1]) && lead[1].split(/\s+/).length <= 3 && lead[1].length <= 32) {
     return { player: lead[1], rest: note.slice(lead[1].length).trim() };
   }
   return { player: null, rest: note };
@@ -292,21 +292,30 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
                 <span className="font-bold text-ink">{s.team.abbr}</span>
                 <span className="text-ink-3">injury report</span>
               </div>
-              <ul className="mt-1.5 space-y-1.5">
+              <ul className="mt-1.5 space-y-2.5">
                 {(s.entries ?? []).map((note, i) => {
                   const status = injuryStatus(note);
                   const { player, rest } = splitInjuryNote(note);
+                  const pill = status ? (
+                    <StatusPill tone={status.tone} dot={false} className="h-5 shrink-0 whitespace-nowrap px-1.5 text-meta">
+                      {status.label}
+                    </StatusPill>
+                  ) : null;
+                  if (player) {
+                    return (
+                      <li key={i} className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          {pill}
+                          <span className="truncate text-ui font-bold leading-snug text-ink">{player}</span>
+                        </div>
+                        <div className="mt-0.5 text-meta leading-snug text-ink-2">{rest}</div>
+                      </li>
+                    );
+                  }
                   return (
-                    <li key={i} className={status ? "grid grid-cols-[72px_minmax(0,1fr)] items-start gap-2 text-ui leading-snug" : "text-ui leading-snug"}>
-                      {status && (
-                        <StatusPill tone={status.tone} dot={false} className="mt-px h-5 w-full justify-center whitespace-nowrap px-1 text-meta">
-                          {status.label}
-                        </StatusPill>
-                      )}
-                      <span className="min-w-0 text-ink-2">
-                        {player && <span className="font-bold text-ink">{player} </span>}
-                        {rest}
-                      </span>
+                    <li key={i} className="flex min-w-0 items-start gap-1.5">
+                      {pill}
+                      <span className="min-w-0 text-meta leading-snug text-ink-2">{note}</span>
                     </li>
                   );
                 })}
