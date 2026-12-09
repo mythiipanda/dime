@@ -184,7 +184,7 @@ export async function connectDirectData(options: PythonToolsOptions) {
         async call<N extends keyof DirectOperations>(name: N, args: DirectOperations[N], signal?: AbortSignal) {
             const result = await client.callTool(name, args, { signal });
             if (result.isError)
-                throw new Error("Data operation failed");
+                throw new Error("Data operation failed: " + result.content.flatMap(item => item.type === "text" ? [item.text] : []).join("\n").slice(0, 400));
             const text = result.content.flatMap(item => item.type === "text" ? [item.text] : []).join("\n");
             const value: unknown = result.structuredContent ?? JSON.parse(text);
             const object = objectValue(value);
