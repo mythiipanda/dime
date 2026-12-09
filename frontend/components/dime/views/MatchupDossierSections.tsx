@@ -78,7 +78,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     <SectionShell title="Four factors" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
-          <table className="w-full max-w-2xl min-w-[620px] border-collapse text-meta">
+          <table className="w-full min-w-[620px] border-collapse text-meta">
             <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
             <thead>
               <tr className="border-b border-line text-left text-ink-3">
@@ -168,7 +168,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
 function KeyPlayers({ data }: { data: MatchupDossierData }) {
   return (
     <SectionShell title="Key-player scouting">
-      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <TeamScoutingCard source={data.teamA} />
         <TeamScoutingCard source={data.teamB} />
       </div>
@@ -230,7 +230,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
 function RotationMatchups({ data }: { data: MatchupDossierData }) {
   return (
     <SectionShell title="Lineup and rotation matchup">
-      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <RotationPanel source={data.teamA} />
         <RotationPanel source={data.teamB} />
       </div>
@@ -248,7 +248,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
       {!unavailable && (
         <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
-            <table className="w-full max-w-2xl min-w-[560px] border-collapse text-meta">
+            <table className="w-full min-w-[560px] border-collapse text-meta">
               <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
               <thead>
                 <tr className="border-b border-line text-left text-ink-3">
@@ -272,7 +272,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               </tbody>
             </table>
           </div>
-          <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
               <article key={source.team}>
                 <h3 className="text-meta font-bold text-ink-2">{source.team} direct head-to-head zones</h3>
@@ -299,20 +299,25 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
 
 export function MatchupDossierSections({ payload, data }: { payload: MatchupDossierPayload; data: MatchupDossierData }) {
   return (
-    <div className="space-y-5">
-      <FourFactors data={data} payload={payload} />
-      <RotationMatchups data={data} />
-      <ShotZones data={data} payload={payload} />
-      <KeyPlayers data={data} />
-      <section className="border-t border-line pt-5">
-        <h2 className="text-body font-semibold tracking-tight text-ink">Provenance</h2>
-        <div className="mt-2 grid gap-3 text-meta leading-[1.5] text-ink-3 lg:grid-cols-2">
-          {[data.teamA, data.teamB].map(source => (
-            <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceLabel(source)}</p>
-          ))}
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-x-8">
+      <div className="min-w-0 space-y-5">
+        <FourFactors data={data} payload={payload} />
+        <RotationMatchups data={data} />
+        <ShotZones data={data} payload={payload} />
+        <KeyPlayers data={data} />
+      </div>
+      <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
+        <div className="lg:sticky lg:top-4">
+          <h2 className="text-meta font-bold text-ink-2">Provenance</h2>
+          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season · warehouse scouting rows</p>
+          <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
+            {[data.teamA, data.teamB].map(source => (
+              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceLabel(source)}</p>
+            ))}
+          </div>
+          <p className="mt-3 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">Dashes mean a warehouse source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
         </div>
-        <p className="mt-2 text-meta leading-[1.5] text-ink-3">Dashes mean a warehouse source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
-      </section>
+      </aside>
     </div>
   );
 }
