@@ -413,7 +413,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       </>
                     )}
                     {Boolean(fit?.gaps.length) && (
-                      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Roster gaps</span>
                         {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
                       </div>
@@ -421,23 +421,23 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </div>
                 )}
                 {fit?.targets.length ? (
-                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <table className="w-full text-left text-meta">
+                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-fit max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                    <table className="table-fixed text-left text-meta">
                       <thead className=" text-meta text-ink-3">
                         <tr>{[
-                          { label: "Player" },
-                          { label: "Team" },
-                          { label: "Type" },
-                          { label: "Prior", numeric: true },
-                          { label: "PPG", numeric: true },
-                          { label: "RPG", numeric: true },
-                          { label: "APG", numeric: true },
-                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
+                          { label: "Player", width: "w-44" },
+                          { label: "Team", width: "w-24" },
+                          { label: "Type", width: "w-24" },
+                          { label: "Prior", numeric: true, width: "w-24" },
+                          { label: "PPG", numeric: true, width: "w-36" },
+                          { label: "RPG", numeric: true, width: "w-16" },
+                          { label: "APG", numeric: true, width: "w-16" },
+                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${column.width}`}>{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
                           <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
-                            <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
+                            <EvidenceTd className="truncate py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
