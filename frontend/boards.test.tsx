@@ -275,7 +275,7 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
   });
 }
 
-test("column sorting and the permanent linear column-range scale are reflected in the table", async () => {
+test("column sorting is reflected in the table", async () => {
   const m = await mount();
   try {
     await click(templateButton(m.host, "Scoring guards"));
@@ -295,8 +295,8 @@ test("column sorting and the permanent linear column-range scale are reflected i
     await click(button(m.host, "Points"));
     assert.match(m.host.querySelector("tbody tr")!.textContent!, /Nikola Jokić/);
     assert.equal(m.host.querySelector('[aria-sort="descending"]')?.textContent?.includes("Points"), true);
-    assert.match(m.host.querySelector('[aria-sort="descending"]')!.textContent!, /20\.0/);
-    assert.match(m.host.querySelector('[aria-sort="descending"]')!.textContent!, /30\.0/);
+    assert.equal(m.host.querySelector('[aria-sort="descending"]')!.textContent!.includes("20.0"), false);
+    assert.match(m.host.querySelector("tbody tr")!.textContent!, /30\.0/);
   } finally { await m.cleanup(); }
 });
 
