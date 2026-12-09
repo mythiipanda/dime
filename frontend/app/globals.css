@@ -223,6 +223,7 @@ body {
   font-feature-settings: "cv11", "ss01";
   font-size: var(--type-body);
   letter-spacing: -0.01em;
+  word-spacing: 0.06em;
   line-height: 1.5;
 }
 
