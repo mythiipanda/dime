@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -189,7 +189,7 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
   const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
   return (
     <div
-      className="col-span-full flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1.5"
+      className="flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1.5"
       title={disclosures.join("\n") || undefined}
     >
       <span className="text-meta font-semibold text-ink-3">Beyond coverage</span>
@@ -209,25 +209,20 @@ function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) 
 function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
-  const leftBoundary = separator ? "border-t border-line/70 pt-2" : "";
-  const railBoundary = separator ? "pt-2 lg:border-t lg:border-line/70" : "";
   return (
-    <Fragment>
-      <div className={`min-w-0 ${leftBoundary}`}>
-        <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <h2 className="font-head text-body font-bold tracking-tight text-ink">
-            {block.season}
-            {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
-          </h2>
-        </div>
-        <p className="mt-1 text-meta font-semibold tracking-wide text-ink-3">Payroll</p>
-        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-head text-title font-bold tracking-tight tabular-nums text-ink">
-          {formatMoney(block.pay_after)}
-          <span className={`whitespace-nowrap text-ui font-semibold tracking-normal ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
-            {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
-          </span>
-        </p>
-        <div className="mt-1 flex flex-wrap gap-1">
+    <div className={`min-w-0 ${separator ? "border-t border-line/70 pt-3" : ""}`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <h2 className="font-head text-body font-bold tracking-tight text-ink">
+          {block.season}
+          {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
+        </h2>
+        <p className="font-head text-title font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</p>
+        <span className={`whitespace-nowrap text-ui font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-2"}`}>
+          {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
+        </span>
+      </div>
+      <div>
+        <div className="mt-1.5 flex flex-wrap gap-1">
           {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
           {(block.exception_usage ?? []).map((ex) => (
             <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
@@ -247,8 +242,8 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
           </p>
         ))}
       </div>
-      <PayrollThresholdBar block={block} domain={domain} className={railBoundary} />
-    </Fragment>
+      <PayrollThresholdBar block={block} domain={domain} className="mt-2" />
+    </div>
   );
 }
 
@@ -533,17 +528,17 @@ export default function PlannerView() {
           )}
 
           <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
-            <div className="grid gap-x-6 gap-y-2.5 lg:grid-cols-[minmax(150px,220px)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-3">
               {coveredSeasons.map((block, index) => (
                 <SeasonSummary key={block.season} block={block} domain={payrollScaleDomain} separator={index > 0} />
               ))}
               {coveredSeasons.length > 0 && (
-                <div className="min-w-0 lg:col-start-2">
+                <div className="min-w-0">
                   <DataBarScale domain={payrollScaleDomain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
                 </div>
               )}
               {coveredSeasons.length > 0 && (
-                <div className="min-w-0 self-end lg:col-start-2">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
                     <PayrollThresholdLegend blocks={coveredSeasons} />
                     <div className="flex items-center gap-x-4 pb-0.5 text-meta text-ink-2">
