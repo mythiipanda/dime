@@ -350,3 +350,34 @@ test("soft-wrapped lowercase continuations survive stripping adjacent narration"
     const input = "The answer was submitted. Golden State held opponents to\ntheir lowest total of the season at 42 points.";
     assert.equal(stripMachineryNarrationText(input), "Golden State held opponents to\ntheir lowest total of the season at 42 points.");
 });
+
+test("d369 run_status machinery plus topic-label outline strips to no shippable answer", () => {
+    const input = "The run_status confirms:\n- **submitted: true**\n- 29 tool calls made\n- 14 sources referenced\n- 96 seconds remaining on budget\n\n- Current cap position ($219.7M payroll, $10.7M over First Apron, $1.92M cushion)\n- Max contract tiers ($41.2M, $49.5M, $57.7M)\n- Trade matching options (Butler, Curry, or blocked aggregation)\n- Second Apron consequences and final verdict";
+    assert.equal(stripMachineryNarrationText(input), "");
+    const submission = { blocks: [{ text: input, anchors: [] }], omitted: [] };
+    assert.equal(substantiveSubmissionBlocks(submission).length, 0);
+});
+
+test("topic-label outline bullets strip while substantive answer prose survives", () => {
+    const input = "Golden State sits $1.9M below the second apron, so salary aggregation is the binding constraint.\n- Max contract tiers ($41.2M, $49.5M, $57.7M)";
+    assert.equal(stripMachineryNarrationText(input), "Golden State sits $1.9M below the second apron, so salary aggregation is the binding constraint.");
+});
+
+test("answer-shaped statistical bullets are not topic-label fragments", () => {
+    const input = "The Warriors sit $1,922,373 below the second apron.\n\n- Stephen Curry: 28.4 points per game\n- Jimmy Butler: 19.2 points per game";
+    assert.equal(stripMachineryNarrationText(input), input);
+});
+
+test("narration-only validation fails before the pre-audit can emit acceptance", async () => {
+    const input = "The run_status confirms:\n- **submitted: true**\n- 29 tool calls made\n\n- Current cap position ($219.7M payroll)\n- Max contract tiers ($41.2M)";
+    let preAudits = 0;
+    const accepted = [];
+    const tool = createSubmitAnswerTool(() => [], submission => accepted.push(submission), () => {
+        preAudits += 1;
+        return null;
+    });
+    const result = await tool.execute("call-d369", { blocks: [{ text: input }] });
+    assert.equal(preAudits, 0);
+    assert.equal(accepted.length, 0);
+    assert.match(result.content[0].text, /Not submitted/);
+});

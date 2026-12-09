@@ -194,7 +194,11 @@ test("no auto-compile without compile context or without trigger words", async (
       record,
     });
     const answerA = noContext.find((e) => e.type === "answer");
-    assert.ok(!(answerA.submission?.artifacts ?? []).some((a) => a && a.kind === "notebook_link"));
+    assert.equal(answerA, undefined, "without compile support the uncovered notebook ask cannot ship unassessed");
+    const failureA = noContext.find((e) => e.type === "failure");
+    assert.equal(failureA?.kind, "audit_fatal");
+    assert.match(failureA?.message ?? "", /notebook I can rerun/);
+    assert.ok(noContext.some((e) => e.type === "tool_result" && e.name === "submit_answer_audit" && typeof e.error === "string" && e.error.includes("fatal_terminal_gaps")), "terminal audit records the blocked accepted submission");
 
     const noTrigger = await driveStream({
       question: "Who leads scoring this season?",
