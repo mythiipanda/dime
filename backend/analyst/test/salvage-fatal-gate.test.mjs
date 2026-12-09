@@ -234,6 +234,35 @@ test("d369 rc1 reproduction: fatal uncovered-ask salvage is terminal and the mac
     assert.ok(failure.message.includes("Walk me through their exact apron situation"), failure.message);
 });
 
+test("d369 rc1 sequence: rejected detailed submission, narration-only retry, fatal salvage, then no machinery fallback ship", async () => {
+    const detailedButUncovered = "Golden State can make this trade under salary matching because the fixture ledger leaves enough flexibility for aggregation. ".repeat(8).trim();
+    const events = await runScenario({
+        async prompt({ options, session }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence-1", { sql: "select team, pts from fixture" });
+            const submit = options.tools.find(tool => tool.name === "submit_answer");
+            await submit.execute("submit-detailed", { blocks: [{ text: detailedButUncovered }] });
+            await submit.execute("submit-machinery", { blocks: [{ text: RC1_MACHINERY_OUTLINE }] });
+            session.messages.push({
+                role: "assistant",
+                content: [{ type: "text", text: RC1_MACHINERY_OUTLINE }],
+                stopReason: "stop"
+            });
+        }
+    }, { question: RC1_QUESTION });
+    assert.equal(events.filter(event => event.type === "answer").length, 0, JSON.stringify(events.filter(event => event.type === "answer")));
+    assert.equal(events.some(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok"), false, "the narration-only retry never reaches leniency");
+    const auditRejection = events.find(event => event.type === "tool_result"
+        && event.name === "submit_answer_audit"
+        && typeof event.error === "string"
+        && event.error.includes("fatal_salvage_gaps"));
+    assert.ok(auditRejection, "fatal salvage audit recorded");
+    assert.ok(auditRejection.error.includes("Walk me through their exact apron situation"), JSON.stringify(auditRejection.error));
+    const failure = events.find(event => event.type === "failure");
+    assert.equal(failure?.kind, "audit_fatal");
+    assert.ok(failure?.message.includes("Walk me through their exact apron situation"), failure?.message);
+});
+
 test("d369 rc1 invariant: an uncovered-ask rejection terminally blocks later unassessed fallback even without salvage adoption", async () => {
     const unassessedFallback = "Golden State appears able to match salary in this synthetic fixture because the outgoing aggregation fits the matching band, but this fallback narration was never submitted or audited as the answer.";
     const events = await runScenario({
