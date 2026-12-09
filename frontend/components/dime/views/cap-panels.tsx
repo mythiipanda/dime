@@ -23,6 +23,64 @@ function apronScreeningEstimate(
   );
 }
 
+type ThresholdDelta = {
+  key: "cap" | "tax" | "apron1" | "apron2";
+  label: string;
+  threshold: number;
+};
+
+function thresholdDeltas(
+  lines: CapSheetResponse["lines"][string],
+): ThresholdDelta[] {
+  return [
+    { key: "cap", label: "Salary cap", threshold: lines.cap },
+    { key: "tax", label: "Luxury tax", threshold: lines.tax },
+    { key: "apron1", label: "First apron", threshold: lines.apron1 },
+    { key: "apron2", label: "Second apron", threshold: lines.apron2 },
+  ];
+}
+
+function roomCopy(delta: number): string {
+  if (delta === 0) return "at threshold";
+  const amount = moneyMillions(Math.abs(delta));
+  return delta < 0 ? `over by ${amount}` : `under by ${amount}`;
+}
+
+function ThresholdDeltaList({
+  payroll,
+  lines,
+}: {
+  payroll: number;
+  lines: CapSheetResponse["lines"][string];
+}) {
+  return (
+    <ol aria-label="Payroll compared with cap thresholds" className="divide-y divide-line-soft">
+      {thresholdDeltas(lines).map((row) => {
+        const delta = row.threshold - payroll;
+        const breached = row.key !== "cap" && delta < 0;
+        return (
+          <li
+            key={row.key}
+            className="grid grid-cols-[minmax(6.5rem,1fr)_auto_auto] items-baseline gap-x-3 px-4 py-1.5"
+          >
+            <span className="min-w-0 text-meta font-bold text-ink-2">
+              {row.label}
+            </span>
+            <span className="text-meta tabular-nums text-ink-3">
+              {moneyMillions(row.threshold)}
+            </span>
+            <span
+              className={`text-right text-meta tabular-nums ${breached ? "font-bold text-red" : "font-medium text-ink-2"}`}
+            >
+              {roomCopy(delta)}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function CapOrientation({
   sheet,
   totals,
@@ -37,69 +95,47 @@ export function CapOrientation({
   showStatus: boolean;
 }) {
   const cur = sheet.season;
-  const fmtDelta = (v: number) => `${v >= 0 ? "+" : "−"}${moneyMillions(Math.abs(v))}`;
+  const screening = apronScreeningEstimate(sheet, totals);
+  const footnote = showStatus && (!state || screening);
   return (
-    <div className="mt-5 overflow-hidden rounded-[var(--radius-card)] border border-line-soft bg-line">
-      {totals && lines && (() => {
-        const capRoomVal = lines.cap - totals.payroll;
-        const a1 = lines.apron1 - totals.payroll;
-        const a2 = lines.apron2 - totals.payroll;
-        const stats: { label: string; value: string; delta?: number }[] = [
-          { label: `${cur} payroll`, value: moneyMillions(totals.payroll) },
-          { label: "Cap room", value: fmtDelta(capRoomVal), delta: capRoomVal },
-          { label: "1st-apron room", value: fmtDelta(a1), delta: a1 },
-          { label: "2nd-apron room", value: fmtDelta(a2), delta: a2 },
-        ];
-        return (
-          <dl aria-label={`${sheet.team} cap orientation for ${cur}`} className="grid grid-cols-2 gap-px sm:grid-cols-4">
-            {stats.map((stat) => {
-              const over = stat.delta != null && stat.delta < 0;
-              return (
-                <div
-                  key={stat.label}
-                  className={`min-w-0 px-4 py-3 ${over ? "bg-red/10" : "bg-surface"}`}
-                >
-                  <dt className={`text-meta font-bold uppercase tracking-wide ${over ? "text-red" : "text-ink-3"}`}>
-                    {stat.label}
-                  </dt>
-                  <dd className={`mt-0.5 font-head text-xl font-bold leading-none tabular-nums ${over ? "text-red" : "text-ink"}`}>
-                    {stat.value}
-                    {over && (
-                      <span className="ml-2 align-middle text-meta font-bold uppercase tracking-wide">
-                        over
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        );
-      })()}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-soft bg-surface px-4 py-2 text-meta">
-      {showStatus &&
-        (state ? (
-          <>
-            <span className="flex items-center gap-1.5">
-              <span className="text-ink-2">Tax</span>
-              <StatusPill tone={state.over_tax ? "red" : "neutral"}>
-                {state.over_tax ? "over" : "under"}
-              </StatusPill>
+    <div className="mt-5 overflow-hidden rounded-[var(--radius-card)] border border-line-soft bg-surface">
+      {totals && lines && (
+        <div
+          role="group"
+          aria-label={`${sheet.team} cap orientation for ${cur}`}
+          className="grid md:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)]"
+        >
+          <div className="border-b border-line-soft px-5 py-4 md:border-b-0 md:border-r">
+            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">
+              {cur} payroll estimate
             </span>
-            {apronScreeningEstimate(sheet, totals) && (
-              <span className="text-ink-3">
-                Screening estimate from the salary ledger; not a
-                final CBA legality determination.
-              </span>
-            )}
-          </>
-        ) : (
-          <DataState
-            tone="absent"
-            label="Apron state unavailable."
-          />
-        ))}
-      </div>
+            <strong className="mt-1 block font-head text-3xl font-bold leading-none tracking-[-0.025em] tabular-nums text-ink">
+              {moneyMillions(totals.payroll)}
+            </strong>
+            <span className="mt-1.5 block text-meta tabular-nums text-ink-3">
+              {moneyMillions(totals.committed)} committed
+            </span>
+          </div>
+          <div className="min-w-0 py-1">
+            <ThresholdDeltaList payroll={totals.payroll} lines={lines} />
+          </div>
+        </div>
+      )}
+      {footnote && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-soft px-4 py-2 text-meta">
+          {state ? (
+            <span className="text-ink-3">
+              Screening estimate from the salary ledger; not a final CBA
+              legality determination.
+            </span>
+          ) : (
+            <DataState
+              tone="absent"
+              label="Apron state unavailable."
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }
