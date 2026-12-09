@@ -15,7 +15,7 @@ function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
   return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
 }
 
-export type CapTotals = CapSheetResponse["totals"][string];
+type CapTotals = CapSheetResponse["totals"][string];
 
 export type YearTotals = {
   committed: number;
