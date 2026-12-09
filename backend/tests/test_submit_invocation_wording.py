@@ -1,7 +1,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME = (ROOT / "backend/analyst/runtime.ts").read_text()
+RUNTIME = (ROOT / "backend/analyst/routing-prompt.generated.ts").read_text()
 EXEC = (ROOT / "backend/analyst/pi-execution.ts").read_text()
 
 

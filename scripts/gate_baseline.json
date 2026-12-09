@@ -150,10 +150,7 @@
       "useTooltipPosition": 186
     }
   },
-  "markdown_long_lines": {
-    "backend/analyst/runtime.ts:217": 7052,
-    "backend/analyst/runtime.ts:220": 3240,
-    "backend/analyst/runtime.ts:222": 1523,
-    "backend/analyst/skills/tool-routing-detail/SKILL.md:10": 16639
+  "max_line_lengths": {
+    "backend/analyst/skills/tool-routing-detail/SKILL.md": 16639
   }
 }
