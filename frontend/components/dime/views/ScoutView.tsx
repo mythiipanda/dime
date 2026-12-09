@@ -101,7 +101,7 @@ function SectionShell({ title, source, asOf, error, children, className }: { tit
     <section className={cn("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
         <div className="min-w-0">
-          <h2 className="font-head text-lg font-semibold tracking-tight text-ink">{title}</h2>
+          <h2 className="font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
         </div>
         <Source name={source} asOf={asOf} omitLabel={dupesTitle} />
       </div>
