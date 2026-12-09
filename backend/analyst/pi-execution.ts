@@ -63,7 +63,8 @@ export {
 export type { CompositionGate } from "./pi-runtime-policy.js";
 import { createSubmissionAuditState, createSubmissionPreAudit } from "./pi-submit-audit.js";
 import { FALLBACK_LIMIT, TOOL_FALLBACK_TABLE, fallbackSql } from "./pi-fallback-sql.js";
-import { composeCapSheetSubmission, composeDeterministicSubmission, createCapSheetFastPath, createDeterministicCompositionFastPath } from "./fastpath.js";
+import { composeCapSheetSubmission, composeDeterministicSubmission, createCapSheetFastPath, createDeterministicCompositionFastPath, leaderFastPathRequest, leaderFastPathSql } from "./fastpath.js";
+import type { DeterministicCompositionFastPath } from "./fastpath.js";
 import { auditGapsAreFatal, closeBridgeProcess, createTerminalOutcomeGate, normalizeAuditText, recordTerminalRunClosed, submissionAuditContentKey, terminalEventOutcome, terminalOutcomeMetrics, type TerminalOutcome } from "./pi-terminal.js";
 export { auditGapsAreFatal, createTerminalOutcomeGate, submissionAuditContentKey, terminalOutcomeMetrics } from "./pi-terminal.js";
 export type { TerminalOutcome } from "./pi-terminal.js";
@@ -1257,6 +1258,70 @@ function emitFallbackTerminalOutcome(params: FallbackTerminalOutcomeParams): boo
     return true;
 }
 
+function createRunTracker(startedAt: number, runTimeoutMs: number | undefined, sourceCount: () => number): RunStatusTracker {
+    return { startedAt, budgetMs: runTimeoutMs, toolCalls: 0, sourceCount, submitted: false };
+}
+
+type LeaderFastPathContext = {
+    question: string | undefined;
+    connected: Awaited<ReturnType<typeof connectPythonTools>>;
+    emit: (event: AnalystEvent) => void;
+    tracker: RunStatusTracker;
+    deterministicFastPath: DeterministicCompositionFastPath;
+    adoptSalvageSubmission: (submission: AnswerSubmission, path: string, terminalAuthority?: boolean) => boolean;
+    emitAcceptedAnswer: () => void;
+};
+
+async function tryLeaderFastPathSubmission(ctx: LeaderFastPathContext): Promise<boolean> {
+    const leaderRequest = leaderFastPathRequest(ctx.question);
+    if (!leaderRequest)
+        return false;
+    const sqlTool = ctx.connected.tools.find(tool => tool.name === "sql_exec");
+    if (!sqlTool)
+        return false;
+    const executeSql = async (callId: string, sql: string) => {
+        const sqlArgs = { sql };
+        ctx.emit({ type: "tool_call", name: "sql_exec", args: sqlArgs });
+        ctx.tracker.toolCalls += 1;
+        try {
+            const output = await sqlTool.execute(callId, sqlArgs, undefined as never, undefined as never, undefined as never);
+            const structured = objectValue(output?.structuredContent);
+            const ref = typeof structured?.ref === "string" ? structured.ref : undefined;
+            const record = ref ? ctx.connected.results.get(ref) : undefined;
+            if (record)
+                ctx.emit({ type: "source", record });
+            const domain = objectValue(structured?.result);
+            const rows = Array.isArray(domain?.rows) ? domain.rows : [];
+            ctx.emit({ type: "tool_result", name: "sql_exec", status: structured?.isError === true ? "fail" : "ok", rows: rows.length });
+            return { args: sqlArgs, domain, rows, ref, failed: structured?.isError === true };
+        }
+        catch (error) {
+            ctx.emit({ type: "tool_result", name: "sql_exec", status: "fail", error: error instanceof Error ? error.message : String(error) });
+            return undefined;
+        }
+    };
+    const probe = await executeSql("leader_fastpath_season", "SELECT MAX(_season) AS season FROM silver_player_season");
+    const rawSeason = objectValue(probe?.rows[0])?.season;
+    const currentSeason = typeof rawSeason === "string" && /^\d{4}-\d{2}$/.test(rawSeason) ? rawSeason : undefined;
+    const effectiveSeason = leaderRequest.season ?? currentSeason;
+    const leaderSql = effectiveSeason && currentSeason ? leaderFastPathSql(leaderRequest, effectiveSeason, currentSeason) : undefined;
+    if (!leaderSql)
+        return false;
+    const result = await executeSql("leader_fastpath", leaderSql);
+    if (!result || result.failed)
+        return false;
+    ctx.deterministicFastPath.observe("sql_exec", result.args, result.domain, false, result.ref);
+    const composition = ctx.deterministicFastPath.composition();
+    if (composition?.class !== "player_leader")
+        return false;
+    const submission = composeDeterministicSubmission(composition);
+    if (!ctx.adoptSalvageSubmission(submission, "deterministic_composition", true))
+        return false;
+    ctx.emitAcceptedAnswer();
+    return true;
+}
+
+
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? acquirePythonTools;
@@ -1550,13 +1615,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     controller.signal.addEventListener("abort", () => { void closeBridge(); }, { once: true });
                     controller.signal.throwIfAborted();
                     const connected = bridge;
-                    const tracker: RunStatusTracker = {
-                        startedAt,
-                        budgetMs: start.runTimeoutMs,
-                        toolCalls: 0,
-                        sourceCount: () => (start.sources?.length ?? 0) + connected.results.size,
-                        submitted: false,
-                    };
+                    const tracker = createRunTracker(startedAt, start.runTimeoutMs, () => (start.sources?.length ?? 0) + connected.results.size);
+                    if (await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
+                        return;
                     autoCompileHook = (submission: AnswerSubmission) => {
                         if (!compileContext)
                             return;
