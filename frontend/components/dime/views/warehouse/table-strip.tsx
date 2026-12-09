@@ -5,28 +5,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
-
-const DOMAINS: { label: string; keys: string[] }[] = [
-  { label: "Player impact", keys: ["advanced", "impact", "leader", "rapm", "raptor_player", "preseason_projection", "player_dimension", "player_season", "hist_player_season"] },
-  { label: "Game logs", keys: ["boxscore", "bbref_gamelog", "clutch", "four_factors", "gamelog"] },
-  { label: "Shooting & tracking", keys: ["shot", "hustle", "tracking", "playtype", "defense", "zone_split"] },
-  { label: "Lineups & possessions", keys: ["lineup", "on_off", "onoff", "wowy", "possession", "pbp"] },
-  { label: "Cap & contracts", keys: ["cap", "contract", "free_agent", "exception", "apron", "luxury", "salar", "rookie_extension", "transaction", "stint"] },
-  { label: "Draft & prospects", keys: ["draft", "combine", "pick", "prospect"] },
-  { label: "Team & league", keys: ["team", "coach", "standing", "schedule", "game", "roster", "franchise", "league", "injur", "award", "playoff", "scoreboard", "news", "official"] },
-];
-
-function stripLayerPrefix(table: WarehouseTableSummary) {
-  const prefix = `${table.layer}_`;
-  return table.name.startsWith(prefix) ? table.name.slice(prefix.length) : table.name;
-}
-
-function domainIndex(stripped: string) {
-  for (let index = 0; index < DOMAINS.length; index += 1) {
-    if (DOMAINS[index].keys.some(key => stripped.includes(key))) return index;
-  }
-  return -1;
-}
+import { stripLayerPrefix, TABLE_DOMAINS, tableDomainIndex } from "./table-identity";
 
 type TableGroup = { label: string; tables: WarehouseTableSummary[] };
 
@@ -34,16 +13,16 @@ function groupTables(tables: WarehouseTableSummary[]): TableGroup[] {
   if (tables.length < 8) return [{ label: "", tables }];
   const buckets = new Map<number, WarehouseTableSummary[]>();
   for (const table of tables) {
-    const index = domainIndex(stripLayerPrefix(table));
+    const index = tableDomainIndex(table);
     const list = buckets.get(index) ?? [];
     list.push(table);
     buckets.set(index, list);
   }
-  const displayRank = new Map<string, number>(DOMAINS.map((domain, index) => [domain.label, index]));
+  const displayRank = new Map<string, number>(TABLE_DOMAINS.map((domain, index) => [domain.label, index]));
   const groups: TableGroup[] = [];
-  for (let index = 0; index < DOMAINS.length; index += 1) {
+  for (let index = 0; index < TABLE_DOMAINS.length; index += 1) {
     const list = buckets.get(index);
-    if (list?.length) groups.push({ label: DOMAINS[index].label, tables: list });
+    if (list?.length) groups.push({ label: TABLE_DOMAINS[index].label, tables: list });
   }
   groups.sort((a, b) => (displayRank.get(a.label) ?? 9) - (displayRank.get(b.label) ?? 9));
   const rest = buckets.get(-1);

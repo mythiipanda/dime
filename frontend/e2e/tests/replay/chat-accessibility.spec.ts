@@ -48,6 +48,32 @@ test("keyboard focus renders a visible computed focus ring", async ({ page }) =>
   expect(ring.bottom).toBeLessThanOrEqual(900);
 });
 
+test("desktop sidebar preserves chat search while the primary nav owns overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installTheme(page, "light");
+  await openStubbed(page);
+  await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const aside = document.querySelector(".dime-sidebar");
+    const nav = document.querySelector('nav[aria-label="Main navigation"]');
+    const search = document.querySelector(".sidebar-search")?.getBoundingClientRect();
+    const chats = document.querySelector(".sidebar-search")?.parentElement;
+    return {
+      searchTop: search?.top ?? -1,
+      searchBottom: search?.bottom ?? -1,
+      viewportHeight: window.innerHeight,
+      asideOverflowY: aside ? getComputedStyle(aside).overflowY : "",
+      chatMaxHeight: chats ? getComputedStyle(chats).maxHeight : "",
+      navExtraHeight: nav ? nav.scrollHeight - nav.clientHeight : 0,
+    };
+  });
+  expect(layout.searchTop).toBeGreaterThanOrEqual(0);
+  expect(layout.searchBottom).toBeLessThanOrEqual(layout.viewportHeight);
+  expect(layout.asideOverflowY).toBe("hidden");
+  expect(Number.parseFloat(layout.chatMaxHeight)).toBeLessThanOrEqual(224);
+  expect(layout.navExtraHeight).toBeGreaterThan(0);
+});
+
 test("reduced motion removes sidebar motion at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
