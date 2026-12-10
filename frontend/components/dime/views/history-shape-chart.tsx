@@ -26,7 +26,7 @@ export function ShapeChart({ target, comp, features, labels, compName, targetNam
   const width = (z: number) => `${Math.min(Math.abs(z), CLAMP) / CLAMP * 50}%`;
   return (
     <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="border-y border-line/60 py-3">
-      <p className="text-meta font-medium text-ink-2">{`shape vs ${compName}`}</p>
+      <p className="text-meta font-medium text-ink-2">{`Shape vs ${compName}`}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="inline-block h-[8px] w-4 bg-ink-3/50" />
