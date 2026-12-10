@@ -1,6 +1,5 @@
 "use client";
 
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { formatMoney } from "@/lib/planner";
 import { teamColor } from "@/lib/team-colors";
 
@@ -30,31 +29,29 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   </div>;
 }
 
-const payrollGrid = "grid grid-cols-[minmax(0,1fr)_72px] items-center gap-x-3 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_76px]";
+const payrollGrid = "grid grid-cols-[minmax(0,1fr)_84px_60px] items-baseline gap-x-3";
 
-export function PayrollHeader({ max }: { max: number }) {
-  return <>
-    <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
-      <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
-      <span className="hidden sm:block" />
-      <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
-    </div>
-    <div className="hidden grid-cols-[minmax(0,190px)_minmax(0,1fr)_76px] items-center gap-x-3 border-b border-line-soft pb-1 sm:grid" aria-hidden="true">
-      <span />
-      <DataBarScale domain={[0, max > 0 ? max : 1]} format={formatMoney} className="min-w-0" />
-      <span />
-    </div>
-  </>;
+function capShare(amount: number | null, cap: number | null): string {
+  if (amount == null || cap == null || !Number.isFinite(cap) || cap <= 0) return "–";
+  return `${((amount / cap) * 100).toFixed(1)}%`;
+}
+
+export function PayrollHeader() {
+  return <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
+    <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
+    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
+    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Cap %</span>
+  </div>;
 }
 
 export function PayrollSection({ label }: { label: string }) {
   return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</span></div>;
 }
 
-export function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
+export function PayrollRow({ name, amount, cap, note, muted = false }: { name: string; amount: number | null; cap: number | null; note?: string; muted?: boolean }) {
   return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
-    <span className="flex min-w-0 flex-col justify-center text-meta text-ink"><span className="max-w-full truncate">{name}</span>{note ? <span className="truncate text-meta leading-snug text-ink-3">{note}</span> : null}</span>
-    {amount != null ? <DataBar value={amount} domain={[0, max > 0 ? max : 1]} tone="ink" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px]" barClassName="opacity-60" ariaLabel={`${name} salary ${formatMoney(amount)}`} /> : <span className="hidden sm:block" aria-hidden="true" />}
-    <span className="text-right text-ui font-semibold tabular-nums text-ink">{amount != null ? formatMoney(amount) : "–"}</span>
+    <span className="flex min-w-0 flex-col justify-center text-meta text-ink"><span className={`max-w-full truncate ${muted ? "text-ink-2" : ""}`}>{name}</span>{note ? <span className="truncate text-meta leading-snug text-ink-3">{note}</span> : null}</span>
+    <span className={`text-right text-ui font-semibold tabular-nums ${muted ? "text-ink-2" : "text-ink"}`}>{amount != null ? formatMoney(amount) : "–"}</span>
+    <span className="text-right text-meta tabular-nums text-ink-2">{capShare(amount, cap)}</span>
   </div>;
 }

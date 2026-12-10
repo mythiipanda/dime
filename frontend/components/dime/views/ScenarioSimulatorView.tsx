@@ -270,7 +270,7 @@ export default function ScenarioSimulatorView() {
   const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1) : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).sort((a, b) => b.salary - a.salary) : [];
-  const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
+  const capLine = baseLines && Number.isFinite(baseLines.cap) ? baseLines.cap : null;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
   const rosterNames = new Set(rosterPlayers.map(entry => entry.player));
@@ -289,10 +289,10 @@ export default function ScenarioSimulatorView() {
           <TeamDot team={team} />
           <span className="text-ui font-semibold text-ink">{team}</span>
           <span className="text-meta text-ink-3">{BASE_SEASON}</span>
-          {canAdd ? <Button variant="secondary" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move {unitCount + 1} of 3</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
+          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
         </div> : null}
         <div hidden={formCollapsed}>
-        <Panel title="Build the sequence">
+        <Panel title="Build the sequence" description="Up to three moves, evaluated in order">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(code => ({ value: code, label: code }))} /></label>
@@ -333,34 +333,41 @@ export default function ScenarioSimulatorView() {
             </div>}
             {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
             <div className="flex justify-end border-t border-line-soft pt-2.5">
-              <Button variant={unitCount + 1 >= 3 ? "accent" : "secondary"} size="md" className="rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? `Add move ${unitCount + 1} of 3` : "Sequence full - 3 of 3"}</Button>
+              <Button variant="accent" size="md" className="rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? "Add move" : "Sequence full"}</Button>
             </div>
           </div>
         </Panel>
         </div>
-        {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
               </div>
       <div className="min-w-0 space-y-3">
-        {!moves.length && !simulation?.steps.length ? <p className="rounded-control bg-surface px-3 py-2 text-meta leading-relaxed text-ink-3 shadow-hairline"><span className="font-semibold text-ink-2">Scenario evaluation</span> — the step-by-step cap, tax and apron impact of each move will appear here as you build the sequence on the left.</p> : null}
+        {!moves.length && !simulation?.steps.length ? <Panel title="Starting cap position">
+          <div>
+            <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>
+            {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
+            <p className="mt-4 border-t border-line-soft pt-3 text-meta leading-relaxed text-ink-3">Each move you add is evaluated here in sequence — the cap, tax and apron impact of every step, measured against this baseline.</p>
+          </div>
+        </Panel> : null}
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
-        {(rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Current roster before any moves in this sequence">
-          <div>
-            <PayrollHeader max={rosterMax} />
-            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={optionNote(entry.option)} />)}
-            {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
+        {(rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <details className="rounded-control bg-surface px-4 py-3 shadow-hairline">
+          <summary className="cursor-pointer text-ui font-semibold text-ink">Baseline payroll · {team} {BASE_SEASON}<span className="ml-2 text-meta font-normal text-ink-3">roster, cap holds and dead money before any moves</span></summary>
+          <div className="mt-3">
+            <PayrollHeader />
+            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} cap={capLine} note={optionNote(entry.option)} />)}
+            {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} cap={capLine} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
               const known = Number.isFinite(entry.salary);
               const notes = [
                 !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
                 rosterNames.has(entry.player) ? "also on active roster" : null,
               ].filter(Boolean).join(" · ");
-              return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} max={rosterMax} team={team} note={notes || undefined} />;
+              return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
             })}</> : null}
           </div>
-        </Panel> : null}
+        </details> : null}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
