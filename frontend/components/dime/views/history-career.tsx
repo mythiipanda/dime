@@ -29,17 +29,29 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (pts != null) stats.push({ label: "PTS", value: pts.toFixed(1) });
   if (reb != null) stats.push({ label: "REB", value: reb.toFixed(1) });
   if (ast != null) stats.push({ label: "AST", value: ast.toFixed(1) });
-  if (peakRow?.pts != null) stats.push({ label: `Career high · ${compactSeasonLabel(peakRow.season)}`, value: fmt(peakRow.pts) });
-  if (!stats.length) return null;
+  if (!stats.length && peakRow?.pts == null) return null;
   return (
-    <dl className="flex flex-wrap items-start gap-x-5 gap-y-2 max-sm:gap-x-4">
-      {stats.map((stat) => (
-        <div key={stat.label} className="min-w-0">
-          <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
-          <dd className="mt-1 font-head text-lg font-bold leading-none tabular-nums text-ink">{stat.value}</dd>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 max-sm:gap-x-4">
+      {stats.length > 0 && (
+        <div className="min-w-0">
+          <p className="text-meta font-medium text-ink-3">Career averages</p>
+          <dl className="mt-1.5 flex items-start gap-x-4 max-sm:gap-x-3.5">
+            {stats.map((stat) => (
+              <div key={stat.label} className="min-w-0">
+                <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
+                <dd className="mt-0.5 font-head text-lg font-bold leading-none tabular-nums text-ink">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      ))}
-    </dl>
+      )}
+      {peakRow?.pts != null && (
+        <span className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-field px-2.5 py-1 text-meta whitespace-nowrap">
+          <span className="font-semibold tabular-nums text-ink">{fmt(peakRow.pts)} pts</span>
+          <span className="text-ink-3">career high · {compactSeasonLabel(peakRow.season)}</span>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -249,8 +261,6 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             title="Scoring trajectory"
             height={272}
             exportable={false}
-            inlineMarkLabels
-            inlineAnnotations
             hideLegend
             marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career avg ${avgPts.toFixed(1)}` }] : []}
             annotations={ptsAnnotations}
@@ -281,8 +291,6 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
               title="RAPTOR impact trajectory"
               height={132}
               exportable={false}
-              inlineMarkLabels
-              inlineAnnotations
               hideLegend
               marks={[
                 ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career avg ${avgRaptor.toFixed(1)}` }] : []),
