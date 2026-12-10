@@ -59,7 +59,7 @@ function estimateLabelHalfPercent(text: string, containerPx: number): number {
   return ((text.length * LABEL_CHAR_PX) / 2 / Math.max(containerPx, 1)) * 100;
 }
 
-export function placeThresholdLabels(
+function placeThresholdLabels(
   ticks: readonly ThresholdTick[],
   pos: (value: number) => number,
   format: (value: number) => string,
@@ -89,7 +89,7 @@ export function placeThresholdLabels(
   return placed;
 }
 
-export function thresholdLabelRowHeight(rowCount: number): number {
+function thresholdLabelRowHeight(rowCount: number): number {
   return rowCount * LABEL_ROW_HEIGHT;
 }
 
