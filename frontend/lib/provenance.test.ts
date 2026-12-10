@@ -35,3 +35,11 @@ test("composite provenance serializes grammatically instead of chaining ands", (
   assert.equal(humanizeSourceName("silver_standings+silver_preseason_projections"), "Standings and preseason projections");
   assert.doesNotMatch(humanizeSourceName("silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season"), /\band\b.*\band\b/);
 });
+
+test("machine-formatted season labels restore the established dashed season format", async () => {
+  const { restoreSeasonLabels, humanizeMachineIdentifier } = await import("./provenance");
+  assert.equal(restoreSeasonLabels("2027 28 salaries"), "2027-28 salaries");
+  assert.equal(restoreSeasonLabels("2027–28 salaries"), "2027-28 salaries");
+  assert.equal(restoreSeasonLabels("fetched 2026 11 20"), "fetched 2026 11 20");
+  assert.equal(humanizeMachineIdentifier("silver_salaries_2027-28"), "salaries 2027-28");
+});
