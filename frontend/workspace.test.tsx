@@ -454,7 +454,7 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /32\.7/);
     assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · maximum contract/);
+    assert.match(host.textContent!, /\$52M · maximum contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);
@@ -524,8 +524,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /31\.0%/);
     assert.doesNotMatch(host.textContent!, /3100\.0%/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /\$46\.0M/);
-    assert.match(host.textContent!, /\$75\.0M/);
+    assert.match(host.textContent!, /\$46M/);
+    assert.match(host.textContent!, /\$75M/);
     assert.match(host.textContent!, /2028-29 cap room/);
     assert.match(host.textContent!, /Projected room for 2028-29/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);

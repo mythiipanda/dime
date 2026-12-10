@@ -2,30 +2,20 @@
 
 import { formatMoney } from "@/lib/planner";
 import { teamColor } from "@/lib/team-colors";
+import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
-  const markers = [
-    { label: "Cap", value: lines.cap },
-    { label: "Tax", value: lines.tax },
-    { label: "Apron 1", value: lines.apron1 },
-    { label: "Apron 2", value: lines.apron2 },
-  ].filter(marker => Number.isFinite(marker.value) && marker.value > 0);
-  const scale = Math.max(payroll, ...markers.map(marker => marker.value)) * 1.04;
+  const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
+  const scale = Math.max(payroll, ...ticks.map(tick => tick.value)) * 1.04;
   if (!Number.isFinite(scale) || scale <= 0) return null;
   const fill = teamColor(team) ?? "var(--accent)";
-  const positioned = markers.map(marker => ({ ...marker, pct: (marker.value / scale) * 100 })).sort((a, b) => a.pct - b.pct);
+  const pos = (value: number) => Math.min(100, Math.max(0, (value / scale) * 100));
   return <div className="mt-4">
     <div className="relative h-2 bg-inset" role="img" aria-label={`Payroll ${formatMoney(payroll)} against the cap, tax and apron lines`}>
-      <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, (payroll / scale) * 100)}%`, backgroundColor: fill }} />
-      {positioned.map(marker => <span key={marker.label} aria-hidden="true" className="absolute top-[-4px] bottom-[-4px] w-px bg-ink-2" style={{ left: `${marker.pct}%` }} />)}
+      <div className="absolute inset-y-0 left-0" style={{ width: `${pos(payroll)}%`, backgroundColor: fill }} />
+      {ticks.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
     </div>
-    <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2">
-      {positioned.map(marker => <div key={marker.label} className="flex items-center gap-1.5 whitespace-nowrap">
-        <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-ink-3" />
-        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{marker.label}</span>
-        <span className="text-meta font-semibold tabular-nums text-ink">{formatMoney(marker.value)}</span>
-      </div>)}
-    </div>
+    <ThresholdTickLabels ticks={ticks} pos={pos} format={formatMoney} />
   </div>;
 }
 

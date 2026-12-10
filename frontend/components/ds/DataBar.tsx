@@ -99,7 +99,7 @@ export function DataBarScale({
     !zeroLabelVisible &&
     scaleFormat(midValue) !== scaleFormat(domain[0]) &&
     scaleFormat(midValue) !== scaleFormat(domain[1]);
-  const tickPositions = showMidpoint ? [0, 50, 100] : [0, 100];
+  const tickPositions = showMidpoint ? [0, 25, 50, 75, 100] : [0, 100];
   const visibleMarkers = markers
     .filter((marker) => Number.isFinite(marker.value))
     .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));
