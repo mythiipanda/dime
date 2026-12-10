@@ -9,6 +9,7 @@ type TradeColumnFooterProps = {
   abbr: string;
   inventory: TpeRow[];
   manualEntry: ManualEntry | null;
+  tradeActive: boolean;
   showCapHandoff: boolean;
   setInventory: Dispatch<SetStateAction<TpeRow[]>>;
   setManualEntry: Dispatch<SetStateAction<ManualEntry | null>>;
@@ -20,6 +21,7 @@ export function TradeColumnFooter({
   abbr,
   inventory,
   manualEntry,
+  tradeActive,
   showCapHandoff,
   setInventory,
   setManualEntry,
@@ -135,13 +137,12 @@ export function TradeColumnFooter({
           </div>
         </div>
       )}
-      {!inventory.some((row) => row.team === abbr) && !entry && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <span className="text-meta text-ink-3">No exceptions on file</span>
+      {tradeActive && !inventory.some((row) => row.team === abbr) && !entry && (
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <Button
             size="xs"
             variant="quiet"
-            className="text-ink-2"
+            className="text-ink-3"
             onClick={() => setManualEntry({ side, amount: "" })}
             title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
           >

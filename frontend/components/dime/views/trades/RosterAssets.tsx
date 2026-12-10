@@ -186,7 +186,7 @@ export function RosterAssets({
                   <DataBarScale
                     domain={[0, sharedMaxSalary]}
                     format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
-                    className="w-36"
+                    className="w-28"
                   />
                   <span className="w-14 shrink-0" aria-hidden="true" />
                   <span className="size-4 shrink-0" aria-hidden="true" />
@@ -194,15 +194,6 @@ export function RosterAssets({
               </div>
             )}
             <div className="relative">
-              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-[100px] z-10 w-36">
-                {[0, 50, 100].map((position) => (
-                  <span
-                    key={position}
-                    className="absolute inset-y-0 w-px bg-line"
-                    style={{ left: position === 100 ? "auto" : `${position}%`, right: position === 100 ? 0 : "auto" }}
-                  />
-                ))}
-              </div>
               {roster.players.map((player) => (
                 <RosterPlayerRow
                   key={player.name}
@@ -321,7 +312,7 @@ function RosterPlayerRow({
         <span className="truncate font-medium">{player.name}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-36" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
+        <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-28" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
         <span className="w-14 text-right text-meta tabular-nums text-ink-2">
           {money(player.salary)}
         </span>
@@ -333,8 +324,8 @@ function RosterPlayerRow({
             <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
           </span>
         ) : (
-          <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line text-ink-3 transition-colors group-hover:border-ink-3 group-hover:text-ink group-focus-visible:border-ink-3 group-focus-visible:text-ink">
-            <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
+          <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line-soft text-ink-3 transition-colors group-hover:border-ink-3 group-focus-visible:border-ink-3">
+            <Plus aria-hidden="true" className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" strokeWidth={2.5} />
           </span>
         )}
       </span>

@@ -4,27 +4,19 @@ import { nbaTeams } from "@/lib/dime-data-trades";
 import type {
   Assets,
   CheckState,
-  LegTeamRows,
   ManualEntry,
   Package,
-  PayrollReadout,
   TpeRow,
 } from "./trade-types";
 import { tapFeedback } from "./trade-utils";
-import { TradePackage } from "./TradePackage";
-import { PayrollCard } from "./PayrollCard";
-import { LegMatchingCard } from "./LegMatchingCard";
 import { RosterAssets } from "./RosterAssets";
 import { TradeColumnFooter } from "./TradeColumnFooter";
 
 type TradeTeamColumnProps = {
   side: number;
   abbr: string;
-  nextAbbr: string;
   pkg: Package;
   roster: Assets | undefined;
-  payroll: PayrollReadout | null;
-  leg: LegTeamRows | null;
   multi: boolean;
   teamCount: number;
   inventory: TpeRow[];
@@ -32,9 +24,6 @@ type TradeTeamColumnProps = {
   checkState: CheckState["state"];
   sharedMaxSalary: number;
   playerIds: Record<string, number>;
-  dragOver: number | null;
-  setDragOver: Dispatch<SetStateAction<number | null>>;
-  onPackageDrop: (side: number, event: DragEvent) => void;
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
   setInventory: Dispatch<SetStateAction<TpeRow[]>>;
@@ -50,11 +39,8 @@ type TradeTeamColumnProps = {
 export function TradeTeamColumn({
   side,
   abbr,
-  nextAbbr,
   pkg,
   roster,
-  payroll,
-  leg,
   multi,
   teamCount,
   inventory,
@@ -62,9 +48,6 @@ export function TradeTeamColumn({
   checkState,
   sharedMaxSalary,
   playerIds,
-  dragOver,
-  setDragOver,
-  onPackageDrop,
   setTeamAt,
   removeTeam,
   setInventory,
@@ -76,18 +59,16 @@ export function TradeTeamColumn({
   addPick,
   sendToCapSheet,
 }: TradeTeamColumnProps) {
-  const route = `${abbr} → ${nextAbbr}`;
-  const label = multi ? route : `Team ${side === 0 ? "A" : "B"} sends`;
-  const packageLabel = multi ? route : `Team ${side === 0 ? "A" : "B"}`;
+  const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
   return (
     <div className="flex-1 min-w-0 flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <label
-          className="flex shrink-0 items-center gap-1.5 font-head text-body font-semibold tracking-[-0.01em] text-ink"
+          className="flex shrink-0 items-center gap-1.5 text-meta tracking-wider text-ink-3"
           htmlFor={`trade-team-${side}`}
         >
           {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
-          {label}
+          {multi ? `${abbr} inventory` : `team ${side === 0 ? "a" : "b"} inventory`}
         </label>
         <div className="flex items-center gap-1">
           <select
@@ -114,24 +95,6 @@ export function TradeTeamColumn({
           )}
         </div>
       </div>
-      <TradePackage
-        side={side}
-        pkg={pkg}
-        abbr={abbr}
-        sideLabel={packageLabel}
-        roster={roster}
-        active={dragOver === side}
-        playerIds={playerIds}
-        removeItem={removeItem}
-        setDragOver={setDragOver}
-        onPackageDrop={onPackageDrop}
-      />
-      {payroll && (
-        <PayrollCard abbr={abbr} payroll={payroll} setInventory={setInventory} />
-      )}
-      {leg && (
-        <LegMatchingCard abbr={abbr} leg={leg} setInventory={setInventory} />
-      )}
       <RosterAssets
         side={side}
         abbr={abbr}
@@ -150,7 +113,8 @@ export function TradeTeamColumn({
         abbr={abbr}
         inventory={inventory}
         manualEntry={manualEntry}
-        showCapHandoff={Boolean(leg) || checkState === "ok"}
+        tradeActive={tradeActive}
+        showCapHandoff={tradeActive || checkState === "ok" || checkState === "ok-legs"}
         setInventory={setInventory}
         setManualEntry={setManualEntry}
         sendToCapSheet={sendToCapSheet}

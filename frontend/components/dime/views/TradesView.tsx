@@ -19,7 +19,7 @@ import {
   TRADE_SEASON,
 } from "./trades/trade-utils";
 import { parsePickId, pickIdLabel, pickKey } from "./trades/pick-utils";
-import { legalVerdict, payrollReadout } from "./trades/check-utils";
+import { legalVerdict } from "./trades/check-utils";
 import {
   useDraftRestore,
   useDraftSync,
@@ -38,6 +38,7 @@ import {
   findSavedScenario,
 } from "./trades/trade-artifacts";
 import { TradeTeamColumn } from "./trades/TradeTeamColumn";
+import { TradeComposer } from "./trades/TradeComposer";
 import { TradeFillers } from "./trades/TradeFillers";
 import { VerdictBanner } from "./trades/VerdictBanner";
 
@@ -155,11 +156,6 @@ export default function TradesView({
     currentVerdict !== null &&
     snapshot.verdict !== currentVerdict;
 
-  const legRow = (side: number): LegTeamRows | null => {
-    if (check.state !== "ok-legs") return null;
-    return check.rows.find((row) => row.team === teams[side]) ?? null;
-  };
-
   const [dragOver, setDragOver] = useState<number | null>(null);
 
   let sharedMaxSalary = 0;
@@ -216,7 +212,7 @@ export default function TradesView({
           {exampleReady && (
             <Button
               size="xs"
-              variant="secondary"
+              variant="accent"
               onClick={loadExample}
             >
               Try an example trade
@@ -244,11 +240,10 @@ export default function TradesView({
               Load saved
             </OverflowMenuItem>
           </OverflowMenu>
-          {onAsk && (
+          {onAsk && pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
             <Button
               size="xs"
               variant="accent"
-              disabled={pkgs.filter((pkg) => pkg.players.length > 0).length < 2}
               onClick={() => onAsk(buildAskText(teams, pkgs, check), buildTradeContext(teams, pkgs, check))}
             >
               Ask Dime about this trade
@@ -289,17 +284,27 @@ export default function TradesView({
         />
       </div>
 
+      <TradeComposer
+        teams={teams}
+        pkgs={pkgs}
+        assets={assets}
+        check={check}
+        playerIds={playerIds}
+        dragOver={dragOver}
+        setDragOver={setDragOver}
+        onPackageDrop={onPackageDrop}
+        removeItem={removeItem}
+        setInventory={setInventory}
+      />
+
       <div className="flex flex-col gap-3 md:flex-row">
         {teams.map((abbr, index) => (
           <TradeTeamColumn
             key={`${index}-${abbr}`}
             side={index}
             abbr={abbr}
-            nextAbbr={teams[(index + 1) % teams.length]}
             pkg={pkgs[index] ?? emptyPackage()}
             roster={assets[abbr]}
-            payroll={payrollReadout(check, index)}
-            leg={legRow(index)}
             multi={multi}
             teamCount={teams.length}
             inventory={inventory}
@@ -307,9 +312,6 @@ export default function TradesView({
             checkState={check.state}
             sharedMaxSalary={sharedMaxSalary}
             playerIds={playerIds}
-            dragOver={dragOver}
-            setDragOver={setDragOver}
-            onPackageDrop={onPackageDrop}
             setTeamAt={setTeamAt}
             removeTeam={removeTeam}
             setInventory={setInventory}
