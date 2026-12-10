@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -96,9 +96,6 @@ export default function PlayerSearch({ id, label, onPick, disabled, wide, placeh
                 canTouch && "[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
               )}
             />
-          </span>
-          <span aria-hidden className="shrink-0 text-ink-2">
-            <ChevronsUpDown className="size-4" />
           </span>
         </div>
         <ComboboxContent
