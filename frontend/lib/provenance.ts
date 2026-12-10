@@ -92,7 +92,7 @@ export function humanizeMachineIdentifier(raw: string | null | undefined): strin
   return words.join(" ") || "unknown source";
 }
 
-export function serializeItemList(items: string[]): string {
+function serializeItemList(items: string[]): string {
   const parts = items.map((item) => item.trim()).filter(Boolean);
   if (parts.length <= 1) return parts[0] ?? "";
   if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
