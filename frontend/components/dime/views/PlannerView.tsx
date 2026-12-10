@@ -7,13 +7,41 @@ import { BACKEND } from "@/lib/chat";
 import { apiPath } from "@/lib/api";
 import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
-import { NBA_TEAM_ABBRS } from "@/lib/teams";
+import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { Select } from "@/components/ds/Select";
 import { fetchProjection, type ProjectionResponse } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { BASE_SEASON, SeasonSummaries } from "./planner-panels";
 import { CapHoldsSection, EffectsSection, ExceptionsTable, ExtensionPanel, PayrollGrid, ScenarioMovesPanel, SigningForm, type ShareState } from "./planner-sections";
+
+const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
+  Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [abbr, name]),
+);
+
+function TeamChip({ abbr }: { abbr: string }) {
+  const color = teamColor(abbr);
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-5 min-w-6 shrink-0 items-center justify-center rounded px-1 text-[9px] font-bold tracking-[0.05em] text-ink shadow-hairline"
+      style={{ backgroundColor: color ? `color-mix(in srgb, ${color} 26%, var(--surface))` : "var(--surface-2)" }}
+    >
+      {abbr}
+    </span>
+  );
+}
+
+const TEAM_OPTIONS = NBA_TEAM_ABBRS.map((abbr) => ({
+  value: abbr,
+  label: (
+    <span className="flex min-w-0 items-center gap-2">
+      <TeamChip abbr={abbr} />
+      <span className="min-w-0 truncate">{TEAM_NAME_BY_ABBR[abbr] ?? abbr}</span>
+    </span>
+  ),
+}));
 
 export default function PlannerView() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
@@ -161,16 +189,14 @@ export default function PlannerView() {
     <div className="mx-auto w-full max-w-7xl px-6 py-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
-        <span className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-line bg-surface py-1 pl-2.5 pr-1.5">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(team) ?? "var(--ink-3)" }} aria-hidden="true" />
-          <select aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)} className="bg-transparent text-ui font-semibold text-ink">
-            {NBA_TEAM_ABBRS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </span>
+        <Select
+          aria-label="Team"
+          value={team}
+          onValueChange={setTeam}
+          options={TEAM_OPTIONS}
+          className="h-8 w-auto min-w-0 max-w-[230px] gap-2 px-2 text-ui font-semibold text-ink shadow-none"
+          contentClassName="w-56"
+        />
       </div>
 
       <div aria-live="polite" className="mt-2 min-h-[18px] text-meta">
