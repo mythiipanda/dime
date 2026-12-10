@@ -91,7 +91,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
           const displayName = tableDisplayName(table);
           const ambiguous = activeGroup.tables.some(other => other.name !== table.name && tableDisplayName(other) === displayName);
           return <li key={table.name}>
-            <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+            <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${layerLabel(table.layer)} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
               <span className="min-w-0 truncate text-meta font-semibold leading-snug">{displayName}</span>
               {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{layerLabel(table.layer)}</span> : null}
               {active ? <Check aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}

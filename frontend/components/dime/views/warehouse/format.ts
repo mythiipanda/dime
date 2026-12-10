@@ -71,8 +71,8 @@ export function freshnessLabel(table: WarehouseTableSummary): string {
 
 export function coverageText(detail: TableDetail): string {
   if (!detail.coverage.season_count) return "No season coverage column is recorded.";
-  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season: ${detail.coverage.season_max}`;
-  return `${detail.coverage.season_count} seasons: ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
+  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season (${detail.coverage.season_max})`;
+  return `${detail.coverage.season_count} seasons from ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
 }
 
 export const PLAYER_ID_RE = /^player_?id$/i;

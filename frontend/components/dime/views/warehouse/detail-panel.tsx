@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
 import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
+import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
+import { coverageText, fmtDate, fmtRows, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
@@ -17,29 +19,45 @@ export type DetailState =
   | { status: "error"; message: string }
   | { status: "ready"; detail: TableDetail };
 
-function ProvenanceItem({ label, value }: { label: string; value: string }) {
-  return <div className="flex min-w-0 items-baseline gap-1.5">
-    <dt className="shrink-0 text-meta text-ink-3">{label}</dt>
-    <dd className="truncate text-meta font-medium tabular-nums text-ink">{value}</dd>
-  </div>;
+function ProvenanceStrip({ detail, hiddenTechnicalCount }: { detail: TableDetail; hiddenTechnicalCount: number }) {
+  const source = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : detail.freshness.metadata_columns.source ? "no source values recorded" : "no source column recorded";
+  const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
+  const dataThrough = dataThroughValue ? fmtDate(dataThroughValue) || dataThroughValue : "";
+  const fetched = detail.freshness.last_fetch ? fmtDate(detail.freshness.last_fetch) : "";
+  const coverage = coverageText(detail);
+  const coverageJoiner = detail.coverage.season_count === 1 ? "in" : "across";
+  const sample = detail.returned ? `${detail.returned}-row sample${hiddenTechnicalCount ? `, ${hiddenTechnicalCount} technical ${hiddenTechnicalCount === 1 ? "column" : "columns"} hidden` : ""}` : `No rows in this sample${hiddenTechnicalCount ? `, ${hiddenTechnicalCount} technical ${hiddenTechnicalCount === 1 ? "column" : "columns"} hidden` : ""}`;
+  return <p aria-label="Freshness and provenance" className="max-w-full text-meta leading-5 text-ink-3">
+    {dataThrough ? `Data through ${dataThrough}` : "Data end date not recorded"}{detail.coverage.season_count ? ` ${coverageJoiner} ${coverage}` : ""}, sourced from {source}{fetched ? ` and fetched ${fetched}` : ""}. {sample}.
+  </p>;
 }
 
-function ProvenanceStrip({ detail }: { detail: TableDetail }) {
-  const source = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
-  const dataThrough = detail.freshness.data_through || detail.coverage.data_through;
-  return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-7 gap-y-1">
-    {detail.freshness.last_fetch ? <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} /> : null}
-    {dataThrough ? <ProvenanceItem label="Data through" value={dataThrough} /> : null}
-    <ProvenanceItem label="Coverage" value={coverageText(detail)} />
-    <ProvenanceItem label="Source" value={source} />
-  </dl>;
+function CopyTableName({ name }: { name: string }) {
+  const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(resetTimer.current), []);
+  const copyName = async () => {
+    try {
+      await navigator.clipboard.writeText(name);
+      setCopied(true);
+      window.clearTimeout(resetTimer.current);
+      resetTimer.current = window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={name} aria-label={`Copy table name ${name}`} className="whitespace-nowrap px-1.5 font-medium text-ink-3">
+    {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
+    {copied ? "Copied" : "Copy table name"}
+  </Button>;
 }
 
 function WarehouseObjectIdentity({ summary, tables, onSelect }: { summary: WarehouseTableSummary; tables: WarehouseTableSummary[]; onSelect: (name: string) => void }) {
   return <div className="min-w-0">
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
       <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
-      <span className="text-meta tabular-nums text-ink-3">{tableDomainLabel(summary)} · <code className="font-mono">{summary.name}</code> · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
+      <span className="text-meta tabular-nums text-ink-3">{tableDomainLabel(summary)} · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
+      <CopyTableName name={summary.name} />
     </div>
   </div>;
 }
@@ -100,7 +118,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   return <>
     <div className="border-b border-line px-4 py-2 lg:px-5">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} />
-      {detail ? <div className="mt-1.5"><ProvenanceStrip detail={detail} /></div> : null}
+      {detail ? <div className="mt-1.5"><ProvenanceStrip detail={detail} hiddenTechnicalCount={showTechnical ? 0 : detail.columns.length - sampleColumns.length} /></div> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>

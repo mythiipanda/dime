@@ -9,6 +9,7 @@ import { JSDOM } from "jsdom";
 import { HomeContent, HomeView } from "./components/shell/WorkspaceViews";
 import WarehouseView from "./components/dime/views/WarehouseView";
 import { WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
+import { tableDisplayName } from "./components/dime/views/warehouse/table-identity";
 import { PromptBar } from "./components/ds/PromptBar";
 import { ShotsExplorer } from "./components/shell/ShotsExplorer";
 import TradesView from "./components/dime/views/TradesView";
@@ -68,14 +69,17 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
-    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /2026-04-12/);
-    assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.match(host.textContent!, /silver_advanced/);
+    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
+    const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
-    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_empty ·"]')!.click());
+    const emptyOption = tableOption("Empty");
+    assert.equal(emptyOption?.title.includes("silver_empty"), false, "table picker metadata does not expose the raw slug");
+    await act(async () => emptyOption!.click());
     assert.match(host.textContent!, /No rows match this selection/); assert.match(host.textContent!, /DECIMAL/);
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
-    await act(async () => document.querySelector<HTMLElement>('button[title^="silver_broken ·"]')!.click());
+    await act(async () => tableOption("Broken")!.click());
     assert.match(host.textContent!, /Could not load this table/);
   });
 });
@@ -91,6 +95,8 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.equal(cells.at(-1)?.textContent, "value-7");
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
+    const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
+    assert.ok(tableWidth > 0 && tableWidth < 750, `unused grid width stays after the last column instead of inflating cells (got ${tableWidth})`);
   });
 });
 
@@ -106,7 +112,15 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
     assert.match(host.textContent!, /53\.7/);
     assert.doesNotMatch(host.textContent!, /0\.537/);
     assert.doesNotMatch(host.textContent!, /0–1/);
+    const numericWidth = Number.parseFloat([...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Est. Offensive Rating"))?.style.width ?? "0");
+    assert.ok(numericWidth <= 120, `numeric columns stay content-capped (got ${numericWidth})`);
   });
+});
+
+test("Warehouse table labels render as natural language rather than slugs", () => {
+  assert.equal(tableDisplayName({ name: "silver_pts_leaders", layer: "silver" }), "PTS leaders");
+  assert.equal(tableDisplayName({ name: "silver_pts_leaders_prev", layer: "silver" }), "Previous PTS leaders");
+  assert.ok(!tableDisplayName({ name: "silver_pts_leaders_prev", layer: "silver" }).includes("_"));
 });
 
 test("Ask explains supported provider keys and prevents form and keyboard sends without models", async () => {
