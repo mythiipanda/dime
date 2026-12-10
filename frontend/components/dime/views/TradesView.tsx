@@ -202,7 +202,7 @@ export default function TradesView({
     <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4 max-md:flex-none! max-md:pb-20">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
-          <h1 className="text-body font-bold text-ink">Trade builder</h1>
+          <h1 className="ds-page-title font-head">Trade builder</h1>
           <div className="text-meta text-ink-2">
             {TRADE_SEASON}
           </div>
@@ -212,7 +212,7 @@ export default function TradesView({
           {exampleReady && (
             <Button
               size="xs"
-              variant="accent"
+              variant="secondary"
               onClick={loadExample}
             >
               Try an example trade
