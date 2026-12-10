@@ -202,6 +202,14 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
 
+  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) {
+    return (
+      <p className="mt-4 border-t border-line pt-3 text-meta leading-snug text-ink-3">
+        Detailed statistics from this game are not yet available.
+      </p>
+    );
+  }
+
   return (
     <section aria-labelledby="game-evidence-heading" className="mt-4 border-t border-line pt-4">
       <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
@@ -221,7 +229,6 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
           tone="error"
           className="mt-1"
           label="Detailed statistics do not match the verified score."
-          detail="The conflicting statistics are hidden rather than presented as game evidence."
         />
       ) : null}
       {!loading && !hasEvidence && !evidence?.scoreConflict && evidence?.errors.length ? (
@@ -229,15 +236,6 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
           tone="error"
           className="mt-1"
           label="Final-game evidence could not be loaded."
-          detail="The data source could not be reached; no substitute data is shown."
-        />
-      ) : null}
-      {!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length ? (
-        <DataState
-          tone="absent"
-          className="mt-1"
-          label="Detailed statistics from this game are not available yet."
-          detail="The verified score remains available above; season-long context is kept secondary rather than substituting for this game."
         />
       ) : null}
       {!loading && hasEvidence && evidence?.errors.length ? (
@@ -245,7 +243,6 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
           tone="error"
           className="mt-1"
           label="Some final-game statistics could not be loaded."
-          detail="Available statistics are shown without substituting missing values."
         />
       ) : null}
       {!loading && hasEvidence && evidence ? (
