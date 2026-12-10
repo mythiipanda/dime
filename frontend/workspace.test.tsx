@@ -406,11 +406,43 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /2028-29 cap room/);
     assert.match(host.textContent!, /projected room for 2028-29/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
-    assert.match(host.textContent!, /Ball security · #22 of 30/);
+    assert.match(host.textContent!, /Ball security · 9th-worst of 30 team-season ratings/);
+    const fitTeam = host.querySelector<HTMLButtonElement>("button#draft-team");
+    assert.ok(fitTeam, "fit team picker uses the design-system listbox trigger");
+    assert.equal(host.querySelector("select#draft-team"), null);
+    assert.match(fitTeam.className, /\bw-fit\b/);
+    assert.match(fitTeam.className, /\bgap-1\.5\b/);
+    const ppgHeader = [...host.querySelectorAll("th")].find(column => column.textContent === "PPG");
+    assert.match(ppgHeader?.className ?? "", /\bw-20\b/);
+    assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
+    const targetRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Trae Young"));
+    const ppgCell = targetRow?.querySelectorAll("td")[4];
+    assert.match(ppgCell?.innerHTML ?? "", /gap-1/);
+    assert.match(ppgCell?.innerHTML ?? "", /w-8 flex-none/);
+    assert.match(ppgCell?.innerHTML ?? "", /bg-transparent/);
     assert.match(host.textContent!, /silver_draft_boards/);
     assert.match(host.textContent!, /silver_free_agents/);
     assert.match(host.textContent!, /silver_cap_room/);
     assert.match(host.textContent!, /silver_team_ratings/);
+  });
+});
+
+test("Draft fit team listbox changes the requested team", async () => {
+  const requestedTeams: string[] = [];
+  await mount(<DraftView initialTeam="NYK" />, async input => {
+    const url = String(input);
+    if (url.includes("/draft")) {
+      requestedTeams.push(new URL(url).searchParams.get("team") ?? "");
+      return Response.json(draftFixture);
+    }
+    return Response.json({ ok: true });
+  }, async (host, dom) => {
+    await act(async () => { host.querySelector<HTMLButtonElement>("button#draft-team")!.click(); });
+    const option = [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes("Boston Celtics"));
+    assert.ok(option, "team options render in the listbox");
+    await act(async () => { option.click(); });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+    assert.equal(requestedTeams.at(-1), "BOS");
   });
 });
 
@@ -491,7 +523,7 @@ test("Draft view degrades per block when tables are missing", async () => {
     assert.match(host.textContent!, /silver_draft_boards not in warehouse/);
     assert.match(host.textContent!, /silver_free_agents not in warehouse/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /Ball security · #22 of 30/);
+    assert.match(host.textContent!, /Ball security · 9th-worst of 30 team-season ratings/);
   });
 });
 
