@@ -305,7 +305,6 @@ export default function TradesView({
             abbr={abbr}
             pkg={pkgs[index] ?? emptyPackage()}
             roster={assets[abbr]}
-            multi={multi}
             teamCount={teams.length}
             inventory={inventory}
             manualEntry={manualEntry}

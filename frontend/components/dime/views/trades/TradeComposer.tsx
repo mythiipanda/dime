@@ -1,6 +1,6 @@
 import type { Dispatch, DragEvent, ReactNode, SetStateAction } from "react";
 import { Fragment } from "react";
-import { MoveDown, MoveRight } from "lucide-react";
+import { ArrowLeftRight, ArrowUpDown, ChevronDown, MoveRight } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
 import type {
   Assets,
@@ -72,10 +72,21 @@ function EvaluationFramework({ check }: { check: CheckState }) {
     : "cap, tax and apron lines";
   const projected = lines && check.capLinesProjected ? " · projected lines" : "";
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line-soft px-3 py-1.5 text-meta leading-snug text-ink-3">
-      <span className="font-semibold text-ink-2">Evaluation framework</span>
-      <span>Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed. Payroll context: {target}{projected}.</span>
-    </div>
+    <details className="group border-t border-line-soft">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 px-3 py-1.5 text-meta font-medium text-ink-3 transition-colors duration-100 hover:text-ink-2 [&::-webkit-details-marker]:hidden">
+        <ChevronDown
+          width={11}
+          height={11}
+          strokeWidth={2.2}
+          aria-hidden="true"
+          className="-rotate-90 transition-transform duration-150 group-open:rotate-0"
+        />
+        Evaluation framework
+      </summary>
+      <div className="px-3 pb-2 pl-[26px] text-meta leading-snug text-ink-3">
+        Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed. Payroll context: {target}{projected}.
+      </div>
+    </details>
   );
 }
 
@@ -110,8 +121,8 @@ export function TradeComposer({
                   aria-hidden="true"
                   className="flex items-center justify-center self-stretch px-1 py-1 text-ink-3 md:flex-col"
                 >
-                  <MoveRight className="size-4 max-md:hidden" strokeWidth={2} />
-                  <MoveDown className="size-4 md:hidden" strokeWidth={2} />
+                  <ArrowLeftRight className="size-4 max-md:hidden" strokeWidth={2} />
+                  <ArrowUpDown className="size-4 md:hidden" strokeWidth={2} />
                 </div>
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5">
