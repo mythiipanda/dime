@@ -77,6 +77,7 @@ export function DataBarScale({
   format,
   unit,
   markers = [],
+  showMidpoint = true,
   className,
 }: {
   domain: DataBarDomain;
@@ -84,6 +85,7 @@ export function DataBarScale({
   format?: DataBarScaleFormat;
   unit?: string;
   markers?: readonly DataBarMarker[];
+  showMidpoint?: boolean;
   className?: string;
 }) {
   if (!validDomain(domain)) return null;
@@ -92,8 +94,12 @@ export function DataBarScale({
   const zeroLabelVisible = signed && zero > 15 && zero < 85;
   const maxEndpoint = unit ? `${scaleFormat(domain[1])} ${unit}` : scaleFormat(domain[1]);
   const midValue = domain[0] + (domain[1] - domain[0]) / 2;
-  const midLabelVisible = !zeroLabelVisible && scaleFormat(midValue) !== scaleFormat(domain[0]) && scaleFormat(midValue) !== scaleFormat(domain[1]);
-  const tickPositions = [0, 50, 100];
+  const midLabelVisible =
+    showMidpoint &&
+    !zeroLabelVisible &&
+    scaleFormat(midValue) !== scaleFormat(domain[0]) &&
+    scaleFormat(midValue) !== scaleFormat(domain[1]);
+  const tickPositions = showMidpoint ? [0, 50, 100] : [0, 100];
   const visibleMarkers = markers
     .filter((marker) => Number.isFinite(marker.value))
     .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));

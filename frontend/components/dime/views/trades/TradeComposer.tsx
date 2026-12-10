@@ -40,7 +40,6 @@ function validationSlot(
   check: CheckState,
   side: number,
   abbr: string,
-  pkg: Package,
   setInventory: Dispatch<SetStateAction<TpeRow[]>>,
 ): ReactNode {
   const payroll = payrollReadout(check, side);
@@ -51,14 +50,31 @@ function validationSlot(
     const leg = check.rows.find((row) => row.team === abbr) ?? null;
     if (leg) return <LegMatchingCard abbr={abbr} leg={leg} setInventory={setInventory} />;
   }
-  const empty = pkg.players.length === 0 && pkg.picks.length === 0;
+  if (check.state === "loading") {
+    return (
+      <div className="px-0.5 pt-1 text-meta leading-snug text-ink-3">
+        Evaluating salary matching…
+      </div>
+    );
+  }
+  return null;
+}
+
+function EvaluationFramework({ check }: { check: CheckState }) {
+  const lines = check.capLines;
+  const target = lines
+    ? [
+        `cap ${money(lines.cap / 1_000_000)}`,
+        `tax ${money(lines.tax / 1_000_000)}`,
+        `apron 1 ${money(lines.apron1 / 1_000_000)}`,
+        `apron 2 ${money(lines.apron2 / 1_000_000)}`,
+      ].join(" · ")
+    : "cap, tax and apron lines";
+  const projected = lines && check.capLinesProjected ? " · projected lines" : "";
   return (
-    <div className="px-0.5 pt-1 text-meta leading-snug text-ink-3">
-      {check.state === "loading"
-        ? "Evaluating salary matching…"
-        : empty
-          ? "Salary matching evaluates here once this side has players."
-          : "Salary matching evaluates here once every side has players."}
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line-soft px-3 py-1.5 text-meta leading-snug text-ink-3">
+      <span className="font-semibold text-ink-2">Evaluation framework</span>
+      <span>Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed. Payroll context: {target}{projected}.</span>
     </div>
   );
 }
@@ -114,22 +130,17 @@ export function TradeComposer({
                       {nextAbbr}
                     </span>
                   </span>
-                  <span className="shrink-0 text-meta tabular-nums text-ink-2">
-                    {total != null ? (
-                      <>
-                        out{" "}
-                        <span className="font-semibold text-ink">{money(total)}</span>
-                      </>
-                    ) : (
-                      "out —"
-                    )}
-                  </span>
+                  {total != null && (
+                    <span className="shrink-0 text-meta tabular-nums text-ink-2">
+                      out{" "}
+                      <span className="font-semibold text-ink">{money(total)}</span>
+                    </span>
+                  )}
                 </div>
                 <TradePackage
                   side={index}
                   pkg={pkg}
                   abbr={abbr}
-                  sideLabel={teams.length > 2 ? `${abbr} → ${nextAbbr}` : `Team ${index === 0 ? "A" : "B"}`}
                   roster={roster}
                   active={dragOver === index}
                   playerIds={playerIds}
@@ -137,12 +148,13 @@ export function TradeComposer({
                   setDragOver={setDragOver}
                   onPackageDrop={onPackageDrop}
                 />
-                {validationSlot(check, index, abbr, pkg, setInventory)}
+                {validationSlot(check, index, abbr, setInventory)}
               </div>
             </Fragment>
           );
         })}
       </div>
+      <EvaluationFramework check={check} />
     </section>
   );
 }
