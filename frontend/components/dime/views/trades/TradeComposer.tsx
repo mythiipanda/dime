@@ -1,7 +1,10 @@
 import type { Dispatch, DragEvent, ReactNode, SetStateAction } from "react";
 import { Fragment } from "react";
-import { ArrowLeftRight, ArrowUpDown, ChevronDown } from "lucide-react";
+import { ArrowLeftRight, ArrowUpDown, ChevronDown, X } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
+import { nbaTeams } from "@/lib/dime-data-trades";
+import { Button } from "@/components/ds/Button";
+import { Select } from "@/components/ds/Select";
 import type {
   Assets,
   CheckState,
@@ -14,6 +17,8 @@ import { TradePackage } from "./TradePackage";
 import { PayrollCard } from "./PayrollCard";
 import { LegMatchingCard } from "./LegMatchingCard";
 
+const teamOptions = nbaTeams.map((team) => ({ value: team.abbr, label: team.name }));
+
 type TradeComposerProps = {
   teams: string[];
   pkgs: Package[];
@@ -25,6 +30,8 @@ type TradeComposerProps = {
   onPackageDrop: (side: number, event: DragEvent) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+  setTeamAt: (index: number, abbr: string) => void;
+  removeTeam: (index: number) => void;
 };
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
@@ -101,6 +108,8 @@ export function TradeComposer({
   onPackageDrop,
   removeItem,
   setInventory,
+  setTeamAt,
+  removeTeam,
 }: TradeComposerProps) {
   return (
     <section
@@ -112,6 +121,9 @@ export function TradeComposer({
           const pkg = pkgs[index] ?? emptyPackage();
           const roster = assets[abbr];
           const total = outgoingTotal(pkg, roster);
+          const rosterMeta = roster?.state === "ready"
+            ? `${roster.players.length} ${roster.players.length === 1 ? "player" : "players"} · ${roster.picks.length} ${roster.picks.length === 1 ? "pick" : "picks"}`
+            : null;
           const color = teamColor(abbr);
           const active = dragOver === index;
           return (
@@ -144,8 +156,8 @@ export function TradeComposer({
                   onPackageDrop(index, event);
                 }}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-1.5 text-body font-semibold text-ink">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5">
                     {color ? (
                       <span
                         className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
@@ -153,14 +165,30 @@ export function TradeComposer({
                         aria-hidden="true"
                       />
                     ) : null}
-                    <span className="truncate">{abbr}</span>
+                    <Select
+                      id={`trade-team-${index}`}
+                      value={abbr}
+                      onValueChange={(value) => setTeamAt(index, value)}
+                      options={teamOptions}
+                      aria-label={`Team ${index + 1}`}
+                      className="h-7 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1 py-0 text-body font-semibold text-ink shadow-none hover:bg-hover"
+                      contentClassName="w-64"
+                    />
+                    {rosterMeta ? <span className="hidden shrink-0 text-meta tabular-nums text-ink-3 min-[420px]:inline">{rosterMeta}</span> : null}
                   </span>
-                  {total != null && (
-                    <span className="shrink-0 text-meta tabular-nums text-ink-2">
-                      out{" "}
-                      <span className="font-semibold text-ink">{money(total)}</span>
-                    </span>
-                  )}
+                  <span className="flex shrink-0 items-center gap-1">
+                    {total != null && (
+                      <span className="text-meta tabular-nums text-ink-2">
+                        out{" "}
+                        <span className="font-semibold text-ink">{money(total)}</span>
+                      </span>
+                    )}
+                    {teams.length > 2 && (
+                      <Button size="icon" variant="quiet" aria-label={`Remove team ${index + 1}`} title="Remove team" onClick={() => removeTeam(index)}>
+                        <X size={13} aria-hidden="true" />
+                      </Button>
+                    )}
+                  </span>
                 </div>
                 <TradePackage
                   side={index}

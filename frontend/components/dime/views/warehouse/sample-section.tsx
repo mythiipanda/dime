@@ -54,7 +54,7 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5"><h4 id="warehouse-sample-heading" className="font-head text-body font-bold text-ink">Sample rows</h4><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{!showTechnical && sampleNoise.size ? ` · ${sampleNoise.size} technical columns hidden` : ""}</span>{schemaDisclosure}</div>
+      <div className="flex items-center gap-2.5"><span id="warehouse-sample-heading" className="text-meta font-semibold text-ink-2">Sample rows</span><span className="text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{!showTechnical && sampleNoise.size ? ` · ${sampleNoise.size} technical columns hidden` : ""}</span>{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
         {detail.seasons.length ? <select aria-label="Filter sample rows by season" className="h-8 rounded-control bg-field px-3 text-ui font-medium text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select> : null}
         {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>

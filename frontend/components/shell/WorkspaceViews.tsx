@@ -283,7 +283,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
 }
 
 export function DataView() {
-  return <div className="workspace-page lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+  return <div className="workspace-page workspace-page-compact lg:flex lg:h-full lg:min-h-0 lg:flex-col">
     <div className="lg:min-h-0 lg:flex-1"><WarehouseView /></div>
   </div>;
 }
