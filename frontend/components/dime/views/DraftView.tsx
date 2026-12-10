@@ -62,7 +62,16 @@ function ordinal(value: number) {
 }
 
 function gapRankText(gap: Gap) {
-  return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst of ${gap.of} team-season ratings`;
+  return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst in the league`;
+}
+
+function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
+  const total = coverage?.rows ?? rows.length;
+  const matched = coverage?.stats_matched ?? rows.filter(row => row.stats_available ?? [
+    row.gp, row.pts, row.reb, row.ast, row.ts_pct, row.usg,
+  ].some(value => value != null)).length;
+  const missing = coverage?.stats_missing ?? Math.max(0, total - matched);
+  return missing > 0 ? `Stats unavailable for ${missing} prospect${missing === 1 ? "" : "s"}` : undefined;
 }
 
 type Provenance = { table?: string; as_of?: string | null };
@@ -183,7 +192,7 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
   provenance: { origin: "warehouse", liveSources: [], capability: "product_draft", asOf: provenance?.as_of ?? undefined },
 });
 
-function Section({ title, cite, pin, children, wide }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
+function Section({ title, cite, pin, children, wide, sourceDetail }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean; sourceDetail?: string }) {
   return (
     <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${wide ? "sm:col-span-2" : ""}`}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -191,7 +200,7 @@ function Section({ title, cite, pin, children, wide }: { title: string; cite?: P
         {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
-      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} className="mt-3 border-t border-line/70" />
+      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-3 border-t border-line/70" />
     </section>
   );
 }
@@ -395,13 +404,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} wide>
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
             <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
               <DraftBoardPanel
                 rows={blocks.board?.rows}
                 season={blocks.board?.season ?? draftClass}
                 availableSeasons={blocks.board?.available_seasons ?? []}
-                coverage={blocks.board?.coverage}
                 boardKind={blocks.board?.board}
                 orderSemantics={blocks.board?.order_semantics}
                 error={blocks.board?.error}
@@ -425,25 +433,25 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       </>
                     )}
                     {Boolean(fit?.gaps.length) && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Roster gaps</span>
-                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · {gapRankText(gap)}</span>)}
-                      </div>
+                      <p className="min-w-0 flex-1 basis-72 text-meta leading-5">
+                        <span className="mr-1.5 font-semibold uppercase tracking-wide text-ink-3">Roster gaps:</span>{" "}
+                        <span className="text-ink-2">{fit!.gaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}</span>
+                      </p>
                     )}
                   </div>
                 )}
                 {fit?.targets.length ? (
-                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-fit max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <table className="table-fixed text-left text-meta">
+                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                    <table className="w-full min-w-[680px] table-fixed text-left text-meta">
                       <thead className=" text-meta text-ink-3">
                         <tr>{[
-                          { label: "Player", width: "w-44" },
-                          { label: "Team", width: "w-24" },
-                          { label: "Type", width: "w-24" },
-                          { label: "Prior", numeric: true, width: "w-24" },
-                          { label: "PPG", numeric: true, width: "w-20" },
-                          { label: "RPG", numeric: true, width: "w-16" },
-                          { label: "APG", numeric: true, width: "w-16" },
+                          { label: "Player", width: "w-[26%]" },
+                          { label: "Team", width: "w-[10%]" },
+                          { label: "Type", width: "w-[13%]" },
+                          { label: "Prior", numeric: true, width: "w-[15%]" },
+                          { label: "PPG", numeric: true, width: "w-[12%]" },
+                          { label: "RPG", numeric: true, width: "w-[12%]" },
+                          { label: "APG", numeric: true, width: "w-[12%]" },
                         ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${column.width}`}>{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
