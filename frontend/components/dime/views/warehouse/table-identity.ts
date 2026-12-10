@@ -41,3 +41,7 @@ export function tableDisplayName(table: TableIdentitySource) {
     return index === 0 ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word;
   }).join(" ");
 }
+
+export function layerLabel(layer: string) {
+  return layer === "gold" ? "Derived" : "Core";
+}
