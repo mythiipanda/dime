@@ -333,7 +333,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
 
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   return (
-    <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table className="w-full border-collapse text-ui">
@@ -341,7 +341,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
             <tr className=" text-left">
               <th className="py-1.5 pr-3 text-meta font-bold tracking-wide text-ink-3">Exception</th>
               {seasons.map((block) => (
-                <th key={block.season} className="px-3 py-1.5 text-right text-meta font-bold tracking-wide text-ink-3">
+                <th key={block.season} className="whitespace-nowrap px-3 py-1.5 text-right text-meta font-bold tracking-wide text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -361,11 +361,13 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
                     );
                   return (
                     <td key={block.season} className="px-3 py-2 text-right">
-                      <span className={`tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
-                      {row.used > 0 && <span className="ml-1 text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
-                      {row.hard_caps && <span className="ml-1 rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
-                      {row.exceeds != null && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
-                      {row.unavailable && <span className="ml-1 rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
+                      <span className="flex flex-col items-end gap-0.5">
+                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
+                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
+                        {row.hard_caps && <span className="whitespace-nowrap rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
+                        {row.exceeds != null && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
+                        {row.unavailable && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
+                      </span>
                     </td>
                   );
                 })}
@@ -435,7 +437,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
   const withEffects = seasons.filter((block) => (block.effects ?? []).length > 0);
   if (withEffects.length === 0) return null;
   return (
-    <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Scenario effects by season</h2>
       <div className="mt-3 space-y-3">
         {withEffects.map((block) => (

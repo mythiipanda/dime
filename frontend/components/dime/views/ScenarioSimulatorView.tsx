@@ -274,6 +274,19 @@ export default function ScenarioSimulatorView() {
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
   const rosterNames = new Set(rosterPlayers.map(entry => entry.player));
+  const payrollRows = (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <>
+    <PayrollHeader />
+    {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} cap={capLine} note={optionNote(entry.option)} />)}
+    {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} cap={capLine} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
+    {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
+      const known = Number.isFinite(entry.salary);
+      const notes = [
+        !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
+        rosterNames.has(entry.player) ? "also on active roster" : null,
+      ].filter(Boolean).join(" · ");
+      return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
+    })}</> : null}
+  </> : null;
   const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
@@ -345,29 +358,16 @@ export default function ScenarioSimulatorView() {
             <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>
             {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
-            <p className="mt-4 border-t border-line-soft pt-3 text-meta leading-relaxed text-ink-3">Each move you add is evaluated here in sequence — the cap, tax and apron impact of every step, measured against this baseline.</p>
           </div>
         </Panel> : null}
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
-        {(rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <details className="rounded-control bg-surface px-4 py-3 shadow-hairline">
+        {payrollRows ? (!moves.length ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Roster, cap holds and dead money">{payrollRows}</Panel> : <details className="rounded-control bg-surface px-4 py-3 shadow-hairline">
           <summary className="cursor-pointer text-ui font-semibold text-ink">Baseline payroll · {team} {BASE_SEASON}<span className="ml-2 text-meta font-normal text-ink-3">roster, cap holds and dead money before any moves</span></summary>
-          <div className="mt-3">
-            <PayrollHeader />
-            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} cap={capLine} note={optionNote(entry.option)} />)}
-            {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} cap={capLine} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
-            {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
-              const known = Number.isFinite(entry.salary);
-              const notes = [
-                !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
-                rosterNames.has(entry.player) ? "also on active roster" : null,
-              ].filter(Boolean).join(" · ");
-              return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
-            })}</> : null}
-          </div>
-        </details> : null}
+          <div className="mt-3">{payrollRows}</div>
+        </details>) : null}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
