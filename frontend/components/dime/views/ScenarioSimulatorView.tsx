@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button } from "@/components/ds/Button";
 import { DateField } from "@/components/ds/DateField";
 import { PageHeader, Panel } from "@/components/ds/Panel";
-import { DataState } from "@/components/ds/DataState";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -24,6 +23,7 @@ import ScenarioEvaluationCard from "./scenario-evaluation";
 import { PlayerChip } from "./scenario-players";
 import { PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
 import { thresholdWords } from "./scenario-projection";
+import { faTypeLabel } from "@/lib/contract-labels";
 
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
@@ -45,6 +45,12 @@ function FieldLabel({ children }: { children: ReactNode }) {
 
 function ScenarioFact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0"><dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</dt><dd className="mt-1 flex items-center gap-1.5 text-ui font-semibold text-ink">{children}</dd></div>;
+}
+
+function optionNote(option: string | null | undefined): string | undefined {
+  if (option === "team") return "team option";
+  if (option === "player") return "player option";
+  return undefined;
 }
 
 function describeMove(move: ScenarioMove): string {
@@ -335,7 +341,7 @@ export default function ScenarioSimulatorView() {
         {!moves.length ? <Panel title="Baseline cap position"><div><div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3"><ScenarioFact label="Roster">{baseRoster != null ? <span className="tabular-nums">{baseRoster} players</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Cap hit">{basePayroll != null ? <span className="tabular-nums">{formatMoney(basePayroll)}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Tax line">{baseTax ? <span className="tabular-nums">{baseTax.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact><ScenarioFact label="Apron room">{baseApron ? <span className={`tabular-nums ${baseApron.over ? "text-orange" : ""}`}>{baseApron.text}</span> : <span className="tabular-nums text-ink-3">–</span>}</ScenarioFact></dl>{basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}</div></Panel> : null}
               </div>
       <div className="min-w-0 space-y-3">
-        {!moves.length && !simulation?.steps.length ? <Panel title="Scenario evaluation"><DataState tone="absent" label="No moves yet" detail="Build a sequence on the left. The step-by-step evaluation of each move — cap, tax and apron impact — will appear here." /></Panel> : null}
+        {!moves.length && !simulation?.steps.length ? <p className="rounded-control bg-surface px-3 py-2 text-meta leading-relaxed text-ink-3 shadow-hairline"><span className="font-semibold text-ink-2">Scenario evaluation</span> — the step-by-step cap, tax and apron impact of each move will appear here as you build the sequence on the left.</p> : null}
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
@@ -343,8 +349,8 @@ export default function ScenarioSimulatorView() {
         {(rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Current roster before any moves in this sequence">
           <div>
             <PayrollHeader max={rosterMax} />
-            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}
-            {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</> : null}
+            {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={optionNote(entry.option)} />)}
+            {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
             {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
               const known = Number.isFinite(entry.salary);
               const notes = [
