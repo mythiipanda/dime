@@ -20,7 +20,7 @@ const side = (team: string, player: string, out: number) => ({
   over_apron2: false,
 });
 
-test("empty trades surface folds instructions into the wells, keeps the framework disclosure, and has no dead per-side placeholders", async () => {
+test("empty trades surface compresses to one slim hint and keeps the framework with the verdict", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const previous = globalThis.fetch;
@@ -29,7 +29,16 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     if (url.includes("/trade/assets")) {
       const abbr = new URL(url, "http://x").searchParams.get("team") ?? "DAL";
       const players = abbr === "NYK" ? [{ name: "Josh Hart", salary: 20.9 }] : [{ name: "Kyrie Irving", salary: 39.5 }];
-      return Response.json({ ok: true, team: abbr, season: "2026-27", players, picks: [], meta: { source: "salary_records", season: "2026-27" } });
+      const picks = abbr === "NYK"
+        ? [{ year: 2028, round: 1, orig: "NYK" }]
+        : [
+            { year: 2027, round: 1, orig: "DAL" },
+            { year: 2028, round: 1, orig: "DAL" },
+            { year: 2029, round: 1, orig: "DAL" },
+            { year: 2027, round: 2, orig: "DAL" },
+            { year: 2028, round: 2, orig: "DAL" },
+          ];
+      return Response.json({ ok: true, team: abbr, season: "2026-27", players, picks, meta: { source: "salary_records", season: "2026-27" } });
     }
     if (url.includes("/resolve") || url.includes("players")) return Response.json({ ok: true, rows: [] });
     return Response.json({ ok: false }, { status: 422 });
@@ -41,9 +50,13 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
     const text = host.textContent ?? "";
     assert.equal(text.includes("drop or select players on two sides"), false, "the separate instruction card is folded into the wells");
-    assert.match(text, /Click players or picks in the roster, or drag them here/);
-    assert.match(text, /Evaluation framework/);
-    assert.match(text, /Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed\. Payroll context: cap, tax and apron lines\./);
+    const composer = host.querySelector("section[aria-label='Trade transaction']");
+    assert.ok(composer, "the transaction composer renders");
+    const composerText = composer.textContent ?? "";
+    const hint = "Click players or picks in a roster, or drag them onto a team";
+    assert.equal(composerText.split(hint).length - 1, 1, "the empty composer carries exactly one visible hint");
+    assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
+    assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
       "Trade evaluation pending",
       "Drop players or picks here",
@@ -53,14 +66,22 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent), ["Click players or picks in the roster, or drag them here", "Click players or picks in the roster, or drag them here"], "each flattened lane carries the click-or-drag affordance");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the slim lanes do not repeat the hint");
+    assert.match(dropZones[0]?.textContent ?? "", /Dallas Mavericks/, "the first lane carries its team selector");
+    assert.match(dropZones[1]?.textContent ?? "", /New York Knicks/, "the second lane carries its team selector");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
-    for (const [side, abbr, name] of [[0, "DAL", "Dallas Mavericks"], [1, "NYK", "New York Knicks"]] as const) {
+    const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
+    assert.equal(pickStrips.length, 2, "each roster reserves the same one-line pick strip");
+    for (const strip of pickStrips) assert.match(strip.getAttribute("class") ?? "", /\bh-7\b/);
+    assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 3, "only the leading pick tokens stay visible");
+    assert.match(pickStrips[0]?.textContent ?? "", /\+2/, "remaining picks collapse behind a count");
+    assert.doesNotMatch(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bborder\b/, "pick tokens use the quiet borderless treatment");
+    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 5 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
       assert.equal(select.getAttribute("aria-label"), `Team ${side + 1}`);
       assert.match(select.textContent ?? "", new RegExp(name), "the selector speaks in the real team object name");
-      assert.equal(select.parentElement?.textContent?.includes("1 player · 0 picks"), true, "the header carries roster counts as muted metadata");
+      assert.equal(select.parentElement?.textContent?.includes(count), true, "the header carries roster counts as muted metadata");
       assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
@@ -72,6 +93,12 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft"));
     assert.match(affordance?.getAttribute("class") ?? "", /\bopacity-0\b/);
     assert.match(affordance?.getAttribute("class") ?? "", /group-hover:opacity-100/);
+    const swap = host.querySelector("button[aria-label='Swap teams']") as HTMLButtonElement | null;
+    assert.ok(swap, "the seam control is a real swap action");
+    await act(async () => swap.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+    const swapped = host.querySelector("section[aria-label='Trade transaction']")?.textContent ?? "";
+    assert.ok(swapped.indexOf("New York Knicks") < swapped.indexOf("Dallas Mavericks"), "swapping reverses the composer sides");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;

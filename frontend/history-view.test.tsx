@@ -384,39 +384,41 @@ test("compare handoff: pinned pair writes compare picks and navigates; ask envel
 });
 
 
-test("career hero groups averages under an explicit label and renders the peak as a distinct chip", async () => {
+test("career hero groups averages under an explicit label without duplicating the peak", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /Career averages/, "the three per-game averages sit under an explicit grouping label");
-    assert.match(text, /28\.2 pts/, "the scoring peak carries its units in the chip");
-    assert.match(text, /career high · 96-97/, "the peak chip carries the season in compact hierarchy");
+    assert.doesNotMatch(text, /28\.2 pts/, "the scoring peak is not repeated as a header pill");
+    assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
     await act(async () => root.unmount());
     restore();
   }
 });
 
-test("reference and annotation labels render outside the trajectory plot svgs", async () => {
+test("reference lines are labeled at the line and career peaks are anchored in the plot", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
-    assert.match(scoring.querySelector("figcaption")?.textContent ?? "", /Career avg 14\.1/, "career average reference is captioned outside the plot");
-    assert.match(scoring.textContent ?? "", /Career high 28\.2/, "career high annotation is explained below the chart");
+    assert.equal(scoring.querySelector("figcaption"), null, "the scoring chart does not carry a floating pseudo-legend");
     const scoringSvg = scoring.querySelector("svg")?.textContent ?? "";
-    assert.doesNotMatch(scoringSvg, /Career avg|Career high/, "no reference or annotation text floats inside the scoring plot");
+    assert.match(scoringSvg, /Career average 14\.1/, "career average is labeled at the reference line");
+    assert.match(scoringSvg, /Career-high 28\.2/, "career high is anchored at the chart peak");
+    assert.equal((scoring.textContent?.match(/Career-high 28\.2/g) ?? []).length, 1, "the scoring peak appears exactly once");
     const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(raptor, "impact chart renders");
-    const rcap = raptor.querySelector("figcaption")?.textContent ?? "";
-    assert.match(rcap, /League avg 0/, "league average reference is captioned outside the plot");
-    assert.match(rcap, /Career avg 5\.1/, "impact career average is captioned outside the plot");
+    assert.equal(raptor.querySelector("figcaption"), null, "the impact chart does not carry a floating pseudo-legend");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
-    assert.doesNotMatch(raptorSvg, /League avg|Career avg|Career high/, "no reference or annotation text floats inside the impact plot");
+    assert.match(raptorSvg, /League average/, "league average is labeled at the zero reference line");
+    assert.match(raptorSvg, /Career average 5\.1/, "impact career average is labeled at its reference line");
+    assert.match(raptorSvg, /Career-high 5\.1/, "impact peak is anchored in the plot");
+    assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
   } finally {
     await act(async () => root.unmount());
     restore();

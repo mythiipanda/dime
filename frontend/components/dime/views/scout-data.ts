@@ -7,6 +7,7 @@ export type Section = { source?: string; error?: string | null; rows?: unknown; 
 export type PackTeam = {
   abbrev?: string; record?: string; net_rating?: number | null; net_rank?: number | null;
   off_rating?: number | null; def_rating?: number | null;
+  injury_count?: number | null;
   top_lineups?: { PLUS_MINUS?: number | null; SAMPLE_TIER?: string | null }[];
 };
 export type Dossier = {
