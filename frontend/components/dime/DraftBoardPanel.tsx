@@ -4,14 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Check, GitCompareArrows } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
-import { mintRankedBoard } from "@/lib/ranked-board-client";
-import { draftSortColumns, formatDraftValue, formatHeightInches, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
+import { draftSortColumns, formatDraftValue, formatHeightInches, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
-import PinButton from "./PinButton";
 import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
-import type { DimeArtifact } from "@/lib/dime-stream";
 
 type CompareBoard = { ORDER?: number; POSITION?: string | null; SCHOOL?: string | null; HEIGHT?: string | null; WEIGHT_LBS?: number | null; CLASS_YEAR?: string | null; AGE?: number | null; BOARD?: string };
 type CompareProspect = {
@@ -276,7 +273,8 @@ export function DraftBoardPanel({
   orderSemantics,
   error,
   onSeasonChange,
-  pinArtifact,
+  sort,
+  onSortChange,
 }: {
   rows: DraftBoardRow[];
   season: string;
@@ -285,24 +283,21 @@ export function DraftBoardPanel({
   orderSemantics?: "rank" | "pick";
   error?: string;
   onSeasonChange: (season: string) => void;
-  pinArtifact?: DimeArtifact;
+  sort: DraftSort;
+  onSortChange: (sort: DraftSort) => void;
 }) {
-  const [sort, setSort] = useState<DraftSort>({ key: "board_order", direction: "asc" });
   const [selected, setSelected] = useState<string[]>([]);
   const [compare, setCompare] = useState<ComparePayload | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
-  const [creatingBoard, setCreatingBoard] = useState(false);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const continuation = useScrollContinuation();
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
   const [showAllRows, setShowAllRows] = useState(false);
-  const [boardError, setBoardError] = useState<string | null>(null);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
   const orderLabel = orderSemantics === "pick" ? "Pick" : "Rank";
-  const boardLabel = boardKind === "mock_draft" ? "Mock draft" : "Big board";
   const covered = availableSeasons.length ? availableSeasons.join(", ") : "none";
   const compareProspects = compare?.prospects ?? [];
   const selectionActive = selected.length > 0;
@@ -367,34 +362,14 @@ export function DraftBoardPanel({
   }, [sortedRows, season, alignedHeight]);
 
   function chooseSort(key: DraftSortKey) {
-    setSort(current => current.key === key
-      ? { key, direction: current.direction === "asc" ? "desc" : "asc" }
+    onSortChange(sort.key === key
+      ? { key, direction: sort.direction === "asc" ? "desc" : "asc" }
       : { key, direction: key === "name" || key === "position" || key === "school" || key === "board_order" ? "asc" : "desc" });
     tableScrollRef.current?.scrollTo({ top: 0 });
   }
 
   function toggleProspect(name: string) {
     setSelected(current => current.includes(name) ? current.filter(item => item !== name) : current.length >= 4 ? current : [...current, name]);
-  }
-
-  async function createRankedBoard() {
-    if (!sortedRows.length || creatingBoard) return;
-    setCreatingBoard(true);
-    setBoardError(null);
-    const activeColumn = draftSortColumns.find(column => column.key === sort.key);
-    const title = sort.key === "board_order" ? `${season} draft ${boardLabel.toLowerCase()}` : `${season} prospects by ${activeColumn?.label ?? "board order"}`;
-    const created = await mintRankedBoard(title, {
-      population: "draft",
-      season,
-      entries: rankedBoardEntries(sortedRows),
-      tiers: [{ label: "Top tier" }, { label: "Rotation tier" }, { label: "Watch tier" }],
-    });
-    setCreatingBoard(false);
-    if (!created) {
-      setBoardError("The ranked board could not be saved. Try again; no local substitute was created.");
-      return;
-    }
-    window.location.assign(`/board?id=${encodeURIComponent(created.object_id)}`);
   }
 
   if (!rows.length) {
@@ -410,26 +385,17 @@ export function DraftBoardPanel({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+      {selectionActive ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          {selectionActive ? (
-            <span className="flex items-center gap-2 text-meta">
-              <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
-              {selected.length >= 2 ? (
-                <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="text-accent underline-offset-2 hover:underline">Compare</a>
-              ) : null}
-              <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
-            </span>
-          ) : null}
+          <span className="flex items-center gap-2 text-meta">
+            <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
+            {selected.length >= 2 ? (
+              <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="text-accent underline-offset-2 hover:underline">Compare</a>
+            ) : null}
+            <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {pinArtifact ? <PinButton artifact={pinArtifact} /> : null}
-          <Button size="sm" variant={selectionActive ? "accent" : "secondary"} disabled={creatingBoard} onClick={() => void createRankedBoard()}>
-            {creatingBoard ? "Creating board…" : "Create ranked board"}
-          </Button>
-        </div>
-      </div>
-      {boardError ? <p role="alert" className="text-meta text-red">{boardError}</p> : null}
+      ) : null}
 
       <div className="relative overflow-hidden rounded-lg border border-line">
       <style>{boardScrollerStyles}</style>
