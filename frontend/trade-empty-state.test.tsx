@@ -56,12 +56,13 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     assert.deepEqual(dropZones.map((zone) => zone.textContent), ["Click players or picks in the roster, or drag them here", "Click players or picks in the roster, or drag them here"], "each flattened lane carries the click-or-drag affordance");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     for (const [side, abbr, name] of [[0, "DAL", "Dallas Mavericks"], [1, "NYK", "New York Knicks"]] as const) {
-      const select = host.querySelector(`#trade-team-${side}`) as HTMLSelectElement | null;
+      const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
-      assert.equal(select.value, abbr);
-      assert.equal(select.querySelector(`option[value="${abbr}"]`)?.textContent?.trim(), name, "the selector speaks in the real team object name");
-      assert.equal(select.parentElement?.textContent?.includes("assets"), true, "the header reads as the team's assets");
+      assert.equal(select.getAttribute("aria-label"), `Team ${side + 1}`);
+      assert.match(select.textContent ?? "", new RegExp(name), "the selector speaks in the real team object name");
+      assert.equal(select.parentElement?.textContent?.includes("1 player · 0 picks"), true, "the header carries roster counts as muted metadata");
       assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
+      assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
     const scale = host.querySelector("[data-scale-header] span.relative");
     assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
