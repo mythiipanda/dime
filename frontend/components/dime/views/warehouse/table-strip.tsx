@@ -5,7 +5,14 @@ import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
-import { stripLayerPrefix, TABLE_DOMAINS, tableDomainIndex } from "./table-identity";
+import { TABLE_DOMAINS, tableDisplayName, tableDomainIndex } from "./table-identity";
+
+function displayNameFor(name: string, tables: WarehouseTableSummary[]): string {
+  const summary = tables.find(table => table.name === name);
+  if (summary) return tableDisplayName(summary);
+  const layer = name.startsWith("gold_") ? "gold" : "silver";
+  return tableDisplayName({ name, layer });
+}
 
 type TableGroup = { label: string; tables: WarehouseTableSummary[] };
 
@@ -57,7 +64,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <button type="button" aria-label={`Warehouse table: ${selected ?? "none selected"}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <span className="min-w-0 truncate font-mono text-meta font-semibold">{selected ?? "Select table"}</span>
+        <span className="min-w-0 truncate text-ui font-medium">{selected ? displayNameFor(selected, tables) : "Select table"}</span>
         <ChevronDown aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button>
     </PopoverTrigger>
@@ -74,10 +81,13 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
       <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
         {activeGroup.tables.length ? activeGroup.tables.map(table => {
           const active = table.name === selected;
+          const displayName = tableDisplayName(table);
+          const ambiguous = activeGroup.tables.some(other => other.name !== table.name && tableDisplayName(other) === displayName);
           return <li key={table.name}>
             <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
-              <span className="min-w-0 truncate font-mono text-meta font-semibold leading-snug">{active ? table.name : stripLayerPrefix(table)}</span>
-              {active ? <Check aria-hidden="true" className="ml-auto size-3.5 shrink-0 text-accent-ink" /> : null}
+              <span className="min-w-0 truncate text-meta font-semibold leading-snug">{displayName}</span>
+              {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{table.layer === "gold" ? "Gold" : "Silver"}</span> : null}
+              {active ? <Check aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}
             </button>
           </li>;
         }) : <li className="px-2 py-6 text-meta text-ink-2 sm:col-span-2 lg:col-span-3">No tables match this search</li>}

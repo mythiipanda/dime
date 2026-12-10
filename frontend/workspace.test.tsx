@@ -79,7 +79,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   });
 });
 
-test("Warehouse sample continuation is a populated slim edge with a contained scrollbar", async () => {
+test("Warehouse sample continuation is a clean expand affordance with a contained scrollbar", async () => {
   const columns = Array.from({ length: 9 }, (_, index) => ({ name: `c${index + 1}`, type: "VARCHAR", unit: null, note: null, nullable: true }));
   const row = Object.fromEntries(columns.map((column, index) => [column.name, index === 8 ? "hidden-value" : `value-${index}`]));
   await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} hiddenColumns={2} continuationColumn={columns[8]} onExpandColumns={() => {}} />, async () => Response.json({}), async host => {
@@ -87,8 +87,9 @@ test("Warehouse sample continuation is a populated slim edge with a contained sc
     assert.equal(host.querySelector('input[aria-label*="vertical scroll"]'), null);
     assert.equal((host.querySelector('[role="region"]') as HTMLElement).style.scrollbarWidth, "thin");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
-    assert.equal(cells.at(-1)?.textContent, "hidden-value");
-    assert.match(host.textContent!, /C9/);
+    assert.equal(cells.at(-1)?.textContent, "");
+    assert.doesNotMatch(host.textContent!, /hidden-value/);
+    assert.doesNotMatch(host.textContent!, /C9/);
   });
 });
 

@@ -5,7 +5,7 @@ import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE } from "./format";
+import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
 import { tableDisplayName, tableDomainLabel } from "./table-identity";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
@@ -24,7 +24,7 @@ function ProvenanceItem({ label, value }: { label: string; value: string }) {
 }
 
 function ProvenanceStrip({ detail }: { detail: TableDetail }) {
-  const source = detail.sources.length ? detail.sources.join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
+  const source = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : detail.freshness.metadata_columns.source ? "No source values recorded" : "No source column recorded";
   const dataThrough = detail.freshness.data_through || detail.coverage.data_through;
   return <dl aria-label="Freshness and provenance" className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-7 gap-y-1">
     {detail.freshness.last_fetch ? <ProvenanceItem label="Latest fetch" value={fmtTime(detail.freshness.last_fetch)} /> : null}
@@ -36,11 +36,10 @@ function ProvenanceStrip({ detail }: { detail: TableDetail }) {
 
 function WarehouseObjectIdentity({ summary }: { summary: WarehouseTableSummary }) {
   return <div className="min-w-0">
-    <p className="text-meta font-semibold text-ink-3">Warehouse / {tableDomainLabel(summary)} / {summary.layer === "gold" ? "Gold" : "Silver"} layer</p>
+    <p className="text-meta font-semibold text-ink-3">{tableDomainLabel(summary)}</p>
     <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
       <h3 className="ds-page-title font-head">{tableDisplayName(summary)}</h3>
-      <code className="font-mono text-meta text-ink-3">{summary.name}</code>
-      <span className="text-meta tabular-nums text-ink-3">{fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
+      <span className="text-meta tabular-nums text-ink-3"><code className="font-mono">{summary.name}</code> · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
     </div>
   </div>;
 }
