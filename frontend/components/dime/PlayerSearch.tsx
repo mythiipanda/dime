@@ -29,7 +29,9 @@ export default function PlayerSearch({ id, label, onPick, disabled, wide, placeh
 }) {
   const [results, setResults] = useState<ResolvedPlayer[]>([]);
   const resultsRef = useRef<ResolvedPlayer[]>([]);
+  const requestRef = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [query, setQuery] = useState("");
   const reduce = useReducedMotion() ?? false;
   const canTouch = useTouchCapable();
   const activeLayoutId = useId();
@@ -38,32 +40,56 @@ export default function PlayerSearch({ id, label, onPick, disabled, wide, placeh
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const search = (value: string) => {
     if (timer.current) clearTimeout(timer.current);
-    if (value.trim().length < 2) { resultsRef.current = []; setResults([]); return; }
+    if (value.trim().length < 2) {
+      requestRef.current += 1;
+      resultsRef.current = [];
+      setResults([]);
+      return;
+    }
+    const request = ++requestRef.current;
     timer.current = setTimeout(() => {
       fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
         .then(response => response.json())
         .then(payload => {
+          if (request !== requestRef.current) return;
           const rows = (payload?.rows?.players ?? []).slice(0, 8) as ResolvedPlayer[];
           resultsRef.current = rows;
           setResults(rows);
         })
-        .catch(() => { resultsRef.current = []; setResults([]); });
+        .catch(() => {
+          if (request !== requestRef.current) return;
+          resultsRef.current = [];
+          setResults([]);
+        });
     }, 250);
   };
   const pick = (value: string | null) => {
     if (value === null) return;
     const player = resultsRef.current.find(candidate => String(candidate.id) === value);
-    if (player) onPick(player);
+    if (!player) return;
+    requestRef.current += 1;
+    if (timer.current) clearTimeout(timer.current);
+    resultsRef.current = [];
+    setResults([]);
+    setQuery("");
+    onPick(player);
   };
   return (
     <div className={`grid gap-1 ${wide ? "w-full" : ""}`}>
       {label ? <label htmlFor={id} className="text-meta font-bold text-ink">{label}</label> : null}
       <Combobox
         value={null}
+        query={query}
         onValueChange={pick}
-        onQueryChange={(query, details) => {
-          if (details.reason === "input-change" && !details.composing) search(query);
-          else if (!query.trim()) { resultsRef.current = []; setResults([]); }
+        onQueryChange={(nextQuery, details) => {
+          if (details.reason === "item-press") return;
+          setQuery(nextQuery);
+          if (details.reason === "input-change" && !details.composing) search(nextQuery);
+          else if (!nextQuery.trim()) {
+            requestRef.current += 1;
+            resultsRef.current = [];
+            setResults([]);
+          }
         }}
         filter={false}
         autoHighlight="always"
