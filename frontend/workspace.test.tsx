@@ -468,7 +468,8 @@ const draftFixture = {
     board: { ok: true, season: "2027-28", board: "big_board" as const, order_semantics: "rank" as const, rows: [
       { board_order: 1, pick: 1, name: "AJ Dybantsa", position: "F", school: "BYU", gp: 30, pts: 24.1, reb: 6.8, ast: 3.2, ts_pct: 0.61, usg: 31.0, stats_available: true },
       { board_order: 2, pick: 2, name: "Darryn Peterson", position: "G", school: "Kansas", gp: 28, pts: 21.4, reb: 4.0, ast: 4.8, ts_pct: 0.58, usg: 28.0, stats_available: true },
-    ], provenance: { table: "silver_draft_boards + silver_prospect_stats", as_of: "2026-09-10T04:00:00Z" } },
+      { board_order: 3, pick: 3, name: "Nikola Joksimović", position: "G", school: "Mega", gp: null, pts: null, reb: null, ast: null, ts_pct: null, usg: null, stats_available: false },
+    ], coverage: { rows: 3, stats_matched: 2, stats_missing: 1 }, provenance: { table: "silver_draft_boards + silver_prospect_stats", as_of: "2026-09-10T04:00:00Z" } },
     free_agents: { ok: true, rows: [
       { name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480 },
       { name: "Jalen Williams", team: "OKC", fa_type: "rfa", prior_salary: 6580000, cap_hold: 8554000 },
@@ -496,7 +497,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Big board · 2027-28/);
-    assert.match(host.textContent!, /2 of 2 stats matched/);
+    assert.doesNotMatch(host.textContent!, /stats matched/);
+    assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
     assert.ok(host.querySelector("button[aria-label='Sort by Rank']"));
     assert.match(host.textContent!, /AJ Dybantsa/);
     assert.match(host.textContent!, /BYU/);
@@ -509,15 +511,20 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /2028-29 cap room/);
     assert.match(host.textContent!, /projected room for 2028-29/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
-    assert.match(host.textContent!, /Ball security · 9th-worst of 30 team-season ratings/);
+    assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
+    assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const fitTeam = host.querySelector<HTMLButtonElement>("button#draft-team");
     assert.ok(fitTeam, "fit team picker uses the design-system listbox trigger");
     assert.equal(host.querySelector("select#draft-team"), null);
     assert.match(fitTeam.className, /\bw-fit\b/);
     assert.match(fitTeam.className, /\bgap-1\.5\b/);
     const ppgHeader = [...host.querySelectorAll("th")].find(column => column.textContent === "PPG");
-    assert.match(ppgHeader?.className ?? "", /\bw-20\b/);
+    assert.match(ppgHeader?.className ?? "", /w-\[12%\]/);
     assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    assert.match(fitRegion.className, /\bw-full\b/);
+    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
+    assert.match(fitRegion.querySelector("table")?.className ?? "", /min-w-\[680px\]/);
     const targetRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Trae Young"));
     const ppgCell = targetRow?.querySelectorAll("td")[4];
     assert.match(ppgCell?.innerHTML ?? "", /gap-1/);
@@ -626,7 +633,8 @@ test("Draft view degrades per block when tables are missing", async () => {
     assert.match(host.textContent!, /silver_draft_boards not in warehouse/);
     assert.match(host.textContent!, /silver_free_agents not in warehouse/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /Ball security · 9th-worst of 30 team-season ratings/);
+    assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
+    assert.doesNotMatch(host.textContent!, /team-season ratings/);
   });
 });
 
