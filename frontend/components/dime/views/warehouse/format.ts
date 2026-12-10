@@ -113,3 +113,20 @@ export function columnLabel(column: WarehouseColumn): string {
 export function columnFullLabel(column: WarehouseColumn): string {
   return column.unit ? `${column.name} (${column.unit})` : column.name;
 }
+
+const SOURCE_TOKENS: Record<string, string> = {
+  nba: "NBA",
+  api: "API",
+  bbref: "BBRef",
+  espn: "ESPN",
+  pbp: "PBP",
+  hoopshype: "HoopsHype",
+  spotrac: "Spotrac",
+  bball: "Basketball",
+};
+
+export function sourceLabel(source: string): string {
+  const tokens = source.split(/[_\s-]+/).filter(Boolean);
+  if (!tokens.length) return source;
+  return tokens.map(token => SOURCE_TOKENS[token.toLowerCase()] ?? `${token.charAt(0).toUpperCase()}${token.slice(1)}`).join(" ");
+}

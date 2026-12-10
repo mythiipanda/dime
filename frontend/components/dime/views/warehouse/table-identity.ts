@@ -14,7 +14,7 @@ const UPPERCASE_WORDS = new Set(["ast", "blk", "dreb", "fg", "ft", "pbp", "pts",
 
 type TableIdentitySource = Pick<WarehouseTableSummary, "layer" | "name">;
 
-export function stripLayerPrefix(table: TableIdentitySource) {
+function stripLayerPrefix(table: TableIdentitySource) {
   const prefix = `${table.layer}_`;
   return table.name.startsWith(prefix) ? table.name.slice(prefix.length) : table.name;
 }
