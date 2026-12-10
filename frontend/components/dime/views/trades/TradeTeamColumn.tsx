@@ -1,6 +1,7 @@
 import type { Dispatch, DragEvent, SetStateAction } from "react";
 import { teamColor } from "@/lib/team-colors";
 import { nbaTeams } from "@/lib/dime-data-trades";
+import { Select } from "@/components/ds/Select";
 import type {
   Assets,
   CheckState,
@@ -11,6 +12,8 @@ import type {
 import { tapFeedback } from "./trade-utils";
 import { RosterAssets } from "./RosterAssets";
 import { TradeColumnFooter } from "./TradeColumnFooter";
+
+const teamOptions = nbaTeams.map((team) => ({ value: team.abbr, label: team.name }));
 
 type TradeTeamColumnProps = {
   side: number;
@@ -58,25 +61,24 @@ export function TradeTeamColumn({
   sendToCapSheet,
 }: TradeTeamColumnProps) {
   const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
+  const rosterMeta = roster?.state === "ready"
+    ? `${roster.players.length} ${roster.players.length === 1 ? "player" : "players"} · ${roster.picks.length} ${roster.picks.length === 1 ? "pick" : "picks"}`
+    : null;
   return (
     <div className="flex-1 min-w-0 flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 items-center gap-1.5">
           {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
-          <select
+          <Select
             id={`trade-team-${side}`}
             value={abbr}
-            onChange={(event) => setTeamAt(side, event.target.value)}
-            className="h-7 max-w-full cursor-pointer touch-manipulation rounded-control bg-transparent px-1 text-ui font-semibold text-ink hover:bg-hover max-md:text-base [-webkit-tap-highlight-color:transparent]"
+            onValueChange={(value) => setTeamAt(side, value)}
+            options={teamOptions}
             aria-label={`Team ${side + 1}`}
-          >
-            {nbaTeams.map((team) => (
-              <option key={team.abbr} value={team.abbr}>
-                {team.name}
-              </option>
-            ))}
-          </select>
-          <span className="shrink-0 text-ui text-ink-3">assets</span>
+            className="h-7 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover"
+            contentClassName="w-56"
+          />
+          {rosterMeta ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{rosterMeta}</span> : null}
         </span>
         {teamCount > 2 && (
           <button
