@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -130,36 +130,96 @@ export function ExtensionPanel({ target, team, playerIds, onAdd, onCancel }: { t
   );
 }
 
-export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
-  const fittedMinWidth = 176 + seasons.length * 96 + 96;
+const PLAYER_COLUMN_WIDTH = 176;
+const SEASON_COLUMN_WIDTH = 104;
+const TOTAL_COLUMN_WIDTH = 96;
+const LEDGER_STEP = 100_000;
+
+function ledgerAmount(value: number): number {
+  return Math.round(value / LEDGER_STEP) * LEDGER_STEP;
+}
+
+function formatLedgerAmount(value: number): string {
+  return `$${(value / 1_000_000).toFixed(1)}M`;
+}
+
+function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const update = () => setOverflowing(node.scrollWidth > node.clientWidth + 1);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    Array.from(node.children).forEach((child) => observer?.observe(child));
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [ref]);
+  return overflowing;
+}
+
+function LedgerAmount({ value, option, emphasize = false }: { value: number | null; option?: string | null; emphasize?: boolean }) {
   return (
-    <div className="mt-4 w-full overflow-hidden rounded-control bg-surface shadow-hairline">
+    <span className="grid grid-cols-[3.5rem_1.5rem] items-center justify-end gap-x-1">
+      <span className={`text-right ${emphasize ? "font-semibold" : ""}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>
+      <span className="flex h-4 items-center justify-center">
+        {option ? <span className="rounded bg-surface-2 px-1 py-px text-meta font-bold leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
+      </span>
+    </span>
+  );
+}
+
+function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
+  return (
+    <td className={`px-2 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} emphasize={cell != null} />
+    </td>
+  );
+}
+
+export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const overflowX = useHorizontalOverflow(scrollRef);
+  const tableWidth = PLAYER_COLUMN_WIDTH + seasons.length * SEASON_COLUMN_WIDTH + TOTAL_COLUMN_WIDTH;
+  const displayRows = rows.map((row) => ({
+    ...row,
+    cells: row.cells.map((cell) => (cell ? { ...cell, salary: ledgerAmount(cell.salary) } : null)),
+  }));
+  const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
+  const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
+  return (
+    <div className="mt-4 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline">
       <div
+        ref={scrollRef}
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
         className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${fittedMinWidth}px` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: `${tableWidth}px`, minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className="sticky left-0 top-0 z-30 w-[176px] border-b border-r border-line-strong bg-surface px-3 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
+              <th scope="col" className={`sticky left-0 top-0 z-30 w-[176px] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-meta font-bold tracking-wide text-ink-3`}>Player</th>
               {seasons.map((block) => (
-                <th key={block.season} scope="col" className="sticky top-0 z-20 w-24 border-b border-line/70 bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                <th key={block.season} scope="col" className="sticky top-0 z-20 w-[104px] border-b border-line/70 bg-surface px-2 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                   {block.season}
                 </th>
               ))}
-              <th scope="col" className="sticky right-0 top-0 z-30 w-24 border-b border-l border-line-strong bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3">Total</th>
+              <th scope="col" className={`sticky right-0 top-0 z-30 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3`}>Total</th>
             </tr>
           </thead>
         <tbody>
-          {rows.map((row) => (
+          {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
-              <th scope="row" className="sticky left-0 z-10 border-r border-line-strong bg-surface px-3 py-1.5 text-left font-bold text-ink transition-colors group-hover:bg-surface-2">
-                <span className="flex min-w-0 items-center justify-between gap-1.5">
+              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-bold text-ink transition-colors group-hover:bg-surface-2`}>
+                <span className="flex min-w-0 items-center group-hover:pr-10 focus-within:pr-10 sm:pointer-fine:group-hover:pr-5 sm:pointer-fine:focus-within:pr-5">
                   <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
                   {editing && (
-                    <span className="-mr-1 shrink-0 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                    <span className="absolute right-1 top-1/2 -translate-y-1/2 rounded bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:bg-surface-2 group-hover:opacity-100 sm:pointer-fine:[&>button]:h-7 sm:pointer-fine:[&>button]:min-h-7 sm:pointer-fine:[&>button]:w-7 sm:pointer-fine:[&>button]:px-0">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -175,19 +235,14 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
                 </span>
               </th>
               {row.cells.map((cell, i) => (
-                <td key={i} className={`px-2.5 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-                  <span className={cell ? "font-semibold" : ""}>
-                    {cell ? formatMoney(cell.salary) : "-"}
-                    {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
-                  </span>
-                </td>
+                <PayrollCell key={i} cell={cell} />
               ))}
-              <td className="sticky right-0 z-10 border-l border-line-strong bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2">
-                {formatMoney(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
+              <td className={`sticky right-0 z-10 border-l ${edgeLine} bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2`}>
+                {formatLedgerAmount(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
               </td>
             </tr>
           ))}
-          {rows.length === 0 && (
+          {displayRows.length === 0 && (
             <tr>
               <td colSpan={seasons.length + 2} className="px-4 py-6 text-center text-ink-3">
                 No contract data is available for {team}.
@@ -197,14 +252,14 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
         </tbody>
         <tfoot>
           <tr className="bg-surface-2/50">
-            <th scope="row" className="sticky left-0 z-10 border-r border-t border-line-strong bg-surface-2 px-3 py-2 text-left text-meta font-bold tracking-wide text-ink-3">Payroll</th>
-            {seasons.map((block) => (
-              <td key={block.season} className="border-t border-line-strong px-2.5 py-2 text-right font-bold tabular-nums text-ink">
-                {formatMoney(block.pay_after)}
+            <th scope="row" style={{ borderTopColor: "var(--line-strong)" }} className={`sticky left-0 z-10 border-r border-t ${edgeLine} bg-surface-2 px-3 py-2 text-left text-meta font-bold tracking-wide text-ink-3`}>Payroll</th>
+            {displaySeasons.map((block) => (
+              <td key={block.season} className="border-t border-line-strong px-2 py-2 text-right font-bold tabular-nums text-ink">
+                <LedgerAmount value={block.pay_after} />
               </td>
             ))}
-            <td className="sticky right-0 z-10 border-l border-t border-line-strong bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink">
-              {formatMoney(seasons.reduce((sum, block) => sum + block.pay_after, 0))}
+            <td style={{ borderTopColor: "var(--line-strong)" }} className={`sticky right-0 z-10 border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink`}>
+              {formatLedgerAmount(displaySeasons.reduce((sum, block) => sum + block.pay_after, 0))}
             </td>
           </tr>
         </tfoot>

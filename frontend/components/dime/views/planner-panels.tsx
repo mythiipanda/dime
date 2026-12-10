@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import { formatMoney, type ProjectionSeason } from "@/lib/planner";
@@ -72,7 +71,7 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2", color: "var(--red)" },
 ];
 
-const SUMMARY_GRID = "grid min-w-0 gap-x-5 gap-y-2 md:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]";
+const SUMMARY_GRID = "grid min-w-0 gap-x-5 gap-y-2 md:grid-cols-[minmax(13rem,15rem)_minmax(0,1fr)]";
 
 type LinesShape = NonNullable<ProjectionSeason["lines"]>;
 
@@ -281,24 +280,22 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   );
 }
 
-function SeasonIdentityLine({ season, status, children }: { season: string; status: string | null; children?: ReactNode }) {
+function SeasonIdentityLine({ season, status }: { season: string; status: string | null }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-      <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-head text-body font-bold tracking-tight text-ink">
-        <span className="whitespace-nowrap">{season}</span>
-        {status ? <span className="whitespace-nowrap text-meta font-semibold tracking-[0.01em] text-ink-3">{status}</span> : null}
-      </h2>
-      {children ?? null}
+    <div className="grid grid-cols-[auto_minmax(4.5rem,1fr)] items-baseline gap-x-3 leading-5">
+      <h2 className="whitespace-nowrap font-head text-body font-bold tracking-tight text-ink">{season}</h2>
+      {status ? <span className="whitespace-nowrap text-meta font-semibold tracking-[0.01em] text-ink-3">{status}</span> : null}
     </div>
   );
 }
 
-function PayrollHeroLine({ value }: { value: number }) {
+function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
   return (
-    <p className="mt-1 flex items-baseline gap-1.5">
+    <div className="mt-1 grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-1.5 leading-5">
       <span className="text-meta font-semibold text-ink-3">payroll</span>
       <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(value)}</span>
-    </p>
+      {status ? <span className={`justify-self-end whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
+    </div>
   );
 }
 
@@ -306,7 +303,7 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
   return (
     <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`} title={block.coverage_disclosure}>
       <div className="min-w-0">
-        <SeasonIdentityLine season={block.season} status="beyond coverage" />
+        <SeasonIdentityLine season={block.season} status={null} />
         <PayrollHeroLine value={block.pay_after} />
       </div>
       <PayrollContinuationRail block={block} domain={domain} />
@@ -317,15 +314,13 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
 function SeasonSummary({ block, domain, separator, priorLines }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; priorLines: LinesShape | null }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
+  const capStatus = block.cap_room == null ? null : over ? `${formatMoney(Math.abs(block.cap_room))} over the cap` : `${formatMoney(block.cap_room)} room`;
+  const capStatusTone = violation ? "text-red" : over ? "text-orange" : "text-ink-3";
   return (
     <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`}>
       <div className="min-w-0">
-        <SeasonIdentityLine season={block.season} status={block.lines_projected ? "projected" : null}>
-          <span className={`ml-auto whitespace-nowrap text-meta font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-3"}`}>
-            {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
-          </span>
-        </SeasonIdentityLine>
-        <PayrollHeroLine value={block.pay_after} />
+        <SeasonIdentityLine season={block.season} status={block.lines_projected ? "projected" : null} />
+        <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
         {(block.hard_cap || (block.exception_usage ?? []).length > 0 || (block.trade_exceptions ?? []).length > 0) && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
@@ -361,9 +356,9 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} priorLines={index > 0 ? covered[index - 1]?.lines ?? null : null} />
         ))}
         {beyond.length > 0 && (
-          <p className={`text-meta leading-[1.5] text-ink-3 ${covered.length > 0 ? "border-t border-line/70 pt-2" : ""}`}>
-            Cap, tax, and apron lines are not yet projected for {beyond.length > 1 ? "these seasons" : "this season"}. Payroll below still reflects your moves on the shared scale.
-          </p>
+          <div className={`text-meta font-semibold leading-5 text-ink-3 ${covered.length > 0 ? "border-t border-line/70 pt-2" : ""}`}>
+            Cap lines aren’t projected yet
+          </div>
         )}
         {beyond.map((block, index) => (
           <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0} />

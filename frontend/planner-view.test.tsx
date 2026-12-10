@@ -15,7 +15,7 @@ const PROJECTION = {
       players: [
         { player: "Fixture Wing", salary: 30_000_000 },
         { player: "Fixture Guard", salary: 20_000_000, option: "team" },
-        { player: "Fixture Minimum", salary: 1_000_000 },
+        { player: "Fixture Minimum", salary: 1_040_000 },
       ],
       roster_before: 14, roster_after: 14, roster_issues: [],
       hard_cap: "", hard_cap_violation: "", exception_usage: [],
@@ -25,7 +25,7 @@ const PROJECTION = {
     },
     {
       season: "2027-28", pay_before: 150_000_000, pay_after: 162_000_000, cap_room: 14_000_000,
-      players: [{ player: "Fixture Wing", salary: 30_000_000 }],
+      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Minimum", salary: 1_040_000 }],
       roster_before: 10, roster_after: 11, roster_issues: [],
       hard_cap: "mle apron", hard_cap_violation: "", exception_usage: ["mle"],
       effects: [
@@ -40,7 +40,7 @@ const PROJECTION = {
       season: "2028-29", pay_before: 130_000_000, pay_after: 130_000_000, cap_room: null,
       coverage_status: "beyond_coverage",
       coverage_disclosure: "cap, tax and apron lines for this season are not carried in the warehouse",
-      players: [{ player: "Fixture Wing", salary: 30_000_000 }],
+      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Minimum", salary: 1_040_000 }],
       roster_before: 8, roster_after: 8, roster_issues: [],
       hard_cap: "", hard_cap_violation: null, exception_usage: null,
       effects: [], moves_in_season: 0, ordering_notes: [],
@@ -83,7 +83,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over the cap/);
     assert.match(text, /\$14\.0M room/);
-    assert.equal((text.match(/Cap, tax, and apron lines are not yet projected/g) ?? []).length, 1, "beyond-coverage seasons share one plain-language grouped note");
+    assert.equal((text.match(/Cap lines aren’t projected yet/g) ?? []).length, 1, "beyond-coverage seasons share one compact grouped label");
     assert.doesNotMatch(text, /Line math|projection coverage/, "backend construction vocabulary stays out of the coverage copy");
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
@@ -96,6 +96,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
+    const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
+    assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
+    assert.doesNotMatch(minimumRow?.textContent ?? "", /\$3\.1M/, "the row total does not sum hidden pre-rounding amounts");
+    assert.equal(payrollRegion.querySelector("table")?.style.width, "584px", "the ledger keeps a fitted width instead of stretching across the page");
     const signingTrigger = [...host.querySelectorAll("summary")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(signingTrigger, "signing workflow is present as a collapsed trigger");
     assert.ok(Boolean(signingTrigger.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "signing workflow precedes the payroll reference grid");
