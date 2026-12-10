@@ -72,9 +72,7 @@ const FACTORS = [
 ] as const;
 
 function factorValue(factors: FactorSnapshot | null, side: "offense" | "defense", key: string): string {
-  const value = factors?.[side]?.[key];
-  if (key === "ftr") return num(value, 3);
-  return pct(value);
+  return pct(factors?.[side]?.[key]);
 }
 
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {

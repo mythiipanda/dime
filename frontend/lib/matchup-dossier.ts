@@ -131,10 +131,33 @@ export async function loadMatchupDossier(input: MatchupDossierPayload, fetchImpl
   return { season: teamA.scout?.season ?? teamB.scout?.season ?? input.season, teamA, teamB };
 }
 
+const FACTOR_PLAUSIBLE_RANGE: Record<string, [number, number]> = {
+  efg_pct: [0, 0.75],
+  tov_pct: [0, 0.35],
+  oreb_pct: [0, 0.55],
+  ftr: [0, 0.8],
+};
+
+function plausibleFactorValue(key: string, value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const [low, high] = FACTOR_PLAUSIBLE_RANGE[key] ?? [0, 1];
+  return value >= low && value <= high ? value : null;
+}
+
+function plausibleFactorSide(side: unknown): Record<string, number | null> | undefined {
+  if (!side || typeof side !== "object" || Array.isArray(side)) return undefined;
+  return Object.fromEntries(Object.entries(side as Record<string, unknown>).map(([key, value]) => [key, plausibleFactorValue(key, value)]));
+}
+
 export function factorSnapshot(source: TeamMatchupSource): FactorSnapshot | null {
   const rows = source.scout?.sections?.four_factors?.rows;
   if (!rows || typeof rows !== "object" || Array.isArray(rows)) return null;
-  return rows as FactorSnapshot;
+  const snapshot = rows as FactorSnapshot;
+  return {
+    ...snapshot,
+    offense: plausibleFactorSide(snapshot.offense),
+    defense: plausibleFactorSide(snapshot.defense),
+  };
 }
 
 export function shotProfile(source: TeamMatchupSource): ShotZoneProfileRow[] {
@@ -241,7 +264,7 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
   const factorRows = ["efg_pct", "tov_pct", "oreb_pct", "ftr"].map(key => {
     const a = factorSnapshot(data.teamA);
     const b = factorSnapshot(data.teamB);
-    const factorValue = (source: FactorSnapshot | null, side: "offense" | "defense") => key === "ftr" ? fmtNumber(source?.[side]?.[key], 3) : fmtPct(source?.[side]?.[key]);
+    const factorValue = (source: FactorSnapshot | null, side: "offense" | "defense") => fmtPct(source?.[side]?.[key]);
     return [key === "efg_pct" ? "eFG%" : key === "tov_pct" ? "TOV%" : key === "oreb_pct" ? "OREB%" : "FTr", factorValue(a, "offense"), factorValue(b, "offense"), factorValue(a, "defense"), factorValue(b, "defense")];
   });
   const zones = zoneMatchups(shotProfile(data.teamA), shotProfile(data.teamB)).slice(0, 8).map(row => [

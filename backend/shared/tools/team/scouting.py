@@ -453,15 +453,26 @@ def _scout_four_factors(con, tables, tid, season):
         return _scout_section(season, "silver_team_games", None,
                               "table not in warehouse")
     row = con.execute(
-        """SELECT SUM(g.FGM), SUM(g.FG3M), SUM(g.FGA), SUM(g.TOV), SUM(g.OREB),
+        """WITH games AS (
+                  SELECT Team_ID, Game_ID, FGM, FG3M, FGA, TOV, OREB, FTM, FTA, DREB
+                  FROM (
+                      SELECT *, row_number() OVER (
+                          PARTITION BY Game_ID, Team_ID
+                          ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+                      ) AS rn
+                      FROM silver_team_games
+                      WHERE _season = ?
+                  )
+                  WHERE rn = 1
+           )
+           SELECT SUM(g.FGM), SUM(g.FG3M), SUM(g.FGA), SUM(g.TOV), SUM(g.OREB),
                   SUM(g.FTM), SUM(g.FTA), SUM(o.FGM), SUM(o.FG3M), SUM(o.FGA),
                   SUM(o.TOV), SUM(o.OREB), SUM(o.FTA), SUM(o.DREB), SUM(g.DREB)
-           FROM silver_team_games g
-           LEFT JOIN silver_team_games o
-             ON o._season = g._season AND o.Game_ID = g.Game_ID
-            AND o._entity != g._entity AND o._entity LIKE 'team:%'
-           WHERE g._season = ? AND g._entity = ? AND g._entity LIKE 'team:%'""",
-        [season, f"team:{tid}"],
+           FROM games g
+           LEFT JOIN games o
+             ON o.Game_ID = g.Game_ID AND o.Team_ID != g.Team_ID
+           WHERE g.Team_ID = ?""",
+        [season, tid],
     ).fetchone()
     if not row or not row[0]:
         return _scout_section(season, "silver_team_games", None,
