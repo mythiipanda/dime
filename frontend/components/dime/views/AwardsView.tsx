@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
@@ -141,6 +141,11 @@ function formatPoolSigma(z: number): string {
   return `${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)}σ`;
 }
 
+function formatSigmaTick(value: number): string {
+  if (value === 0) return "0";
+  return `${value < 0 ? "−" : "+"}${Math.abs(value)}σ`;
+}
+
 function driverParts(driver: Driver): { value: string; label: string } {
   return { value: formatMetricValue(driver.stat, driver.value), label: displayStatLabel(driver.stat) };
 }
@@ -205,7 +210,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
         className="flex min-w-0 items-baseline gap-1.5 leading-snug"
         title={`${candidate.player} · ${candidate.team}`}
       >
-        <span className="min-w-0 whitespace-normal font-semibold leading-snug text-ui text-ink">
+        <span className="min-w-0 truncate whitespace-nowrap font-semibold leading-snug text-ui text-ink">
           {candidate.player}
         </span>
       </span>
@@ -228,7 +233,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function ScoreValue({ score, delta, large, leading = false }: { score: number; delta?: number; large?: boolean; leading?: boolean }) {
+function ScoreValue({ score, delta, large }: { score: number; delta?: number; large?: boolean }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
@@ -237,7 +242,7 @@ function ScoreValue({ score, delta, large, leading = false }: { score: number; d
         : "text-ui font-bold leading-none tabular-nums text-ink-2"}>{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
-          {leading ? "leads by" : "trails by"} {Math.abs(gap).toFixed(2)}
+          trails by {Math.abs(gap).toFixed(2)}
         </span>
       ) : null}
     </div>
@@ -309,15 +314,17 @@ function humanizeFallbackCase(text: string): string {
     .replace(/vs pool avg /, "vs pool average ");
 }
 
-function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
+function CaseLine({ candidate, columns = [], className = "" }: { candidate: Candidate; columns?: string[]; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
+  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
+  const duplicated = (fragment: CaseFragment | null) => fragment !== null && visibleStats.has(fragment.stat.trim().toLowerCase());
   const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
   const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
-  const forFragment = parsedFor;
-  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" ? null : parsedAgainst;
+  const forFragment = duplicated(parsedFor) ? null : parsedFor;
+  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" || duplicated(parsedAgainst) ? null : parsedAgainst;
   const fallback = [
     parsedFor || !candidate.case_for ? "" : humanizeFallbackCase(candidate.case_for),
     parsedAgainst || !candidate.case_against || repeatAverage ? "" : humanizeFallbackCase(candidate.case_against),
@@ -348,15 +355,14 @@ function evidenceColumns(board: AwardBoard): string[] {
     .map(([stat]) => stat);
 }
 
-function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
+function LadderRow({ candidate, columns, leaderScore, leader }: {
   candidate: Candidate;
   columns: string[];
   leaderScore: number;
   leader?: boolean;
-  leadGap?: number;
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
-  const delta = leader ? leadGap : candidate.score - leaderScore;
+  const delta = leader ? undefined : candidate.score - leaderScore;
   return (
     <div
       className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-l-2 px-1 transition-colors last:border-b-0 ${LADDER_GRID} lg:gap-x-4 xl:gap-x-3 ${leader ? "border-line-strong border-l-accent bg-surface py-5 hover:bg-surface" : "border-line border-l-transparent py-3 hover:bg-surface"}`}
@@ -370,7 +376,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
-        <ScoreValue score={candidate.score} delta={delta} large={leader} leading={leader} />
+        <ScoreValue score={candidate.score} delta={delta} large={leader} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
         {columns.map((stat) => (
@@ -382,7 +388,7 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
     </div>
   );
 }
@@ -409,13 +415,13 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
         {edge && edgeParts ? (
           <>
             <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
-            <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
+            <span className="shrink-0 whitespace-nowrap text-meta text-ink-2">{edgeParts.label}</span>
             <span className="text-meta tabular-nums text-ink-3">{formatPoolSigma(edge.z)}</span>
           </>
         ) : null}
       </span>
       {typeof gap === "number" && gap !== 0 ? (
-        <div className="col-start-4 row-start-2 self-center whitespace-nowrap text-right text-meta tabular-nums text-ink-3">{leader ? "leads by" : "trails by"} {Math.abs(gap).toFixed(2)}</div>
+        <div className="col-start-4 row-start-2 self-center whitespace-nowrap text-right text-meta tabular-nums text-ink-3">trails by {Math.abs(gap).toFixed(2)}</div>
       ) : null}
     </div>
   );
@@ -435,7 +441,6 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${groups.length >= 4 ? "xl:grid-cols-4" : groups.length === 3 ? "xl:grid-cols-3" : ""}`}>
         {groups.map(({ board, candidates }) => {
           const leaderScore = candidates[0]?.score ?? 0;
-          const runnerScore = candidates[1]?.score;
           return (
             <section
               key={board.award}
@@ -450,9 +455,7 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
                   key={candidate.player}
                   candidate={candidate}
                   leader={index === 0}
-                  gap={index === 0
-                    ? (typeof runnerScore === "number" ? candidate.score - runnerScore : null)
-                    : candidate.score - leaderScore}
+                  gap={index === 0 ? null : candidate.score - leaderScore}
                 />
               ))}
             </section>
@@ -475,22 +478,21 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const leader = ranked[0];
   const chase = ranked.slice(1);
   const leaderScore = leader?.score ?? 0;
-  const leaderGap = chase.length > 0 ? leaderScore - chase[0].score : undefined;
   const columns = evidenceColumns(board);
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:max-w-5xl lg:flex-col">
-          <p className="px-1 pt-2 text-meta leading-4 text-ink-3">
-            <span className="font-bold text-ink-2">Pool scale</span> +1.0σ is one standard deviation above the qualified pool; −1.0σ is one below. Evidence bars span ±4σ.
-          </p>
-          <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-1 lg:grid xl:gap-x-3`}>
+          <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player & case</span>
             <span className="col-span-3 col-start-4 grid grid-cols-3 gap-x-3" aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="min-w-0 truncate text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                <span key={stat} className="flex min-w-0 flex-col">
+                  <span className="min-w-0 truncate text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                  <DataBarScale domain={POOL_SIGMA_DOMAIN} signed format={formatSigmaTick} className="w-full" />
+                </span>
               ))}
             </span>
             <span className="col-start-7 min-w-0 self-end text-right text-meta font-bold text-ink-2">Projection</span>
@@ -500,7 +502,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             columns={columns}
             leaderScore={leaderScore}
             leader
-            leadGap={leaderGap}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
