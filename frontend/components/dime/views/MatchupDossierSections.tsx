@@ -45,14 +45,14 @@ function sourceLabel(source: TeamMatchupSource): string {
     return label ? [label] : [];
   });
   if (parts.length) return parts.join(" / ");
-  return source.scout?.provenance?.origin ?? "Warehouse provenance unavailable";
+  return source.scout?.provenance?.origin ?? "Provenance unavailable";
 }
 
 function SectionShell({ title, children, unavailable, detail }: { title: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
   return (
     <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
       <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
-      {unavailable ? <DataState tone="absent" label={`${title} is unavailable for this matchup.`} detail={detail ?? "The warehouse did not return usable rows. No substitute values are shown."} /> : <div className="mt-3">{children}</div>}
+      {unavailable ? <DataState tone="absent" label={`${title} is unavailable for this matchup.`} detail={detail ?? "The data source did not return usable rows. No substitute values are shown."} /> : <div className="mt-3">{children}</div>}
     </section>
   );
 }
@@ -219,9 +219,9 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-meta text-ink-3">No lineup rows met the warehouse sample floor.</p>
+          <p className="mt-2 text-meta text-ink-3">No lineup rows met the sample floor.</p>
         )}
-        {lineups.some(lineup => !lineup.sample) ? <p className="mt-2 text-meta text-ink-3">The warehouse does not declare sample sufficiency for these lineups.</p> : null}
+        {lineups.some(lineup => !lineup.sample) ? <p className="mt-2 text-meta text-ink-3">Sample sufficiency is not declared for these lineups.</p> : null}
       </div>
     </article>
   );
@@ -309,13 +309,13 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
         <div className="lg:sticky lg:top-4">
           <h2 className="text-meta font-bold text-ink-2">Provenance</h2>
-          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season · warehouse scouting rows</p>
+          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season · scouting rows</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
             {[data.teamA, data.teamB].map(source => (
               <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceLabel(source)}</p>
             ))}
           </div>
-          <p className="mt-3 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">Dashes mean a warehouse source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
+          <p className="mt-3 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">Dashes mean a source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
         </div>
       </aside>
     </div>
