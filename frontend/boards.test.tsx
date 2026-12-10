@@ -70,6 +70,9 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
     assert.match(m.dom.window.document.body.textContent!, /Blank board/);
     assert.ok(requests.some(r => r.path.endsWith("/fill") && JSON.stringify(r.body.metric_ids) === JSON.stringify(["ts_pct"])));
+    assert.equal(m.host.querySelector('span[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
+    assert.match(m.host.querySelector('span[title="Stephen Curry"]')?.parentElement?.querySelector('span[aria-hidden="true"]')?.getAttribute("style") ?? "", /box-shadow/);
+    assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
 });
