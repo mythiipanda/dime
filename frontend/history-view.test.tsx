@@ -98,7 +98,7 @@ test("each trajectory chart keeps its own honest data domain — no stretched em
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    const figure = host.querySelector('figure[aria-label="impact trajectory"]');
+    const figure = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
     const region = figure.parentElement?.textContent ?? "";
     assert.doesNotMatch(region, /raptor coverage/, "coverage is carried by the honest x-axis itself, not a footnote");

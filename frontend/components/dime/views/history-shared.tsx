@@ -88,28 +88,26 @@ export function fmt(value: number | null | undefined, digits = 1): string {
   return value.toFixed(digits);
 }
 
-export function Headshot({ id, size = 30 }: { id: number | null | undefined; size?: number }) {
+export function Headshot({ id, size = 30, crop = "landscape" }: { id: number | null | undefined; size?: number; crop?: "landscape" | "square" }) {
   const url = playerHeadshotUrl(id);
   if (!url) return null;
+  const height = crop === "square" ? size : Math.round(size * 0.73);
   return (
     <img
       src={url}
       alt=""
       loading="lazy"
       width={size}
-      height={Math.round(size * 0.73)}
-      className="relative shrink-0 rounded bg-inset object-cover object-top"
-      style={{ width: size, height: Math.round(size * 0.73) }}
+      height={height}
+      className={`relative shrink-0 bg-inset object-cover object-top ${crop === "square" ? "rounded-lg shadow-hairline" : "rounded"}`}
+      style={{ width: size, height }}
       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
     />
   );
 }
 
 export const CHART_LEGIBILITY = [
-  "[&_figure]:grid [&_figure]:grid-cols-[minmax(0,1fr)_auto] [&_figure]:items-start [&_figure]:gap-y-1",
-  "[&_figure>div:first-child]:col-start-2 [&_figure>div:first-child]:row-start-1 [&_figure>div:first-child]:justify-self-end [&_figure>div:first-child_button]:[margin-top:0]",
-  "[&_figure>*:nth-child(n+3)]:col-span-2",
-  "[&_figcaption]:col-start-1 [&_figcaption]:row-start-1 [&_figcaption]:min-h-6 [&_figcaption]:items-center [&_figcaption]:[margin-bottom:0] [&_figcaption>span:first-child]:hidden",
+  "[&_figcaption>span:first-child]:hidden",
   "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:600]",
   "[&_figcaption]:text-ui [&_figcaption]:font-medium [&_figcaption]:text-ink",
   "[&_figcaption_.text-ink-3]:text-ink-2",
