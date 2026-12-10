@@ -4,12 +4,12 @@ import { SourceLine } from "@/components/ds/SourceLine";
 import { useEffect, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { humanDate } from "@/lib/provenance";
-import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
 import { moneyMillions } from "@/lib/money";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
+import { AskAction } from "../AskAction";
 
 const money = moneyMillions;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -191,29 +191,25 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         </div>
         <div className="flex flex-wrap items-center gap-2">
         {onAsk && data && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onAsk(
-              `Walk me through ${team}'s morning read: what matters most from the last result, the next opponent, the health picture, and where the team stands?`,
-              {
-                kind: "morning_briefing",
-                summary: `${team} morning page${data.season ? ` · ${data.season}` : ""}`,
-                entities: {
-                  team,
-                  season: data.season,
-                  last_result: blocks?.last_result.game ?? null,
-                  next_game: blocks?.next_game.game ?? null,
-                  opponent_form: blocks?.opponent.row ?? null,
-                  standings: { row: blocks?.standings.row ?? null, projection: blocks?.standings.projection ?? null },
-                  injuries: injuries.slice(0, 8).map(row => ({ player: injuryPlayer(row), status: injuryStatus(row), detail: injuryDetail(row) })),
-                  cap: blocks?.cap.row ?? null,
-                },
+          <AskAction
+            onAsk={onAsk}
+            label="Ask Dime what matters most"
+            text={`Walk me through ${team}'s morning read: what matters most from the last result, the next opponent, the health picture, and where the team stands?`}
+            context={{
+              kind: "morning_briefing",
+              summary: `${team} morning page${data.season ? ` · ${data.season}` : ""}`,
+              entities: {
+                team,
+                season: data.season,
+                last_result: blocks?.last_result.game ?? null,
+                next_game: blocks?.next_game.game ?? null,
+                opponent_form: blocks?.opponent.row ?? null,
+                standings: { row: blocks?.standings.row ?? null, projection: blocks?.standings.projection ?? null },
+                injuries: injuries.slice(0, 8).map(row => ({ player: injuryPlayer(row), status: injuryStatus(row), detail: injuryDetail(row) })),
+                cap: blocks?.cap.row ?? null,
               },
-            )}
-          >
-            Ask Dime about this morning
-          </Button>
+            }}
+          />
         )}
         <select
           aria-label="Morning page team"

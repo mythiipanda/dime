@@ -366,7 +366,7 @@ test("Final matchup leads with verified game evidence and a postgame dossier fra
   const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   const sqlRows = (rows: Record<string, unknown>[]) => Response.json({ ok: true, rows: { columns: [], rows, ms: 1, capped: false } });
   let sqlRequests = 0;
-  await mount(<MatchupsView />, async (input, init) => {
+  await mount(<MatchupsView onAsk={() => {}} />, async (input, init) => {
     const url = String(input);
     if (url.includes("/matchups")) return Response.json({ ok: true, date: "2026-12-05", season: "2025-26", games: [{ id: "0022601201", away: team("BOS"), home: team("DET"), time: "Final", network: "Amazon", date: "2026-12-05", away_score: 117, home_score: 103 }] });
     if (url.includes("/sql/rerun")) {
@@ -403,7 +403,9 @@ test("Final matchup leads with verified game evidence and a postgame dossier fra
     assert.match(host.textContent!, /BOS won by 14/);
     assert.match(host.textContent!, /2026-27 season-long context/);
     assert.match(host.textContent!, /Final 117–103 on Dec 5, 2026/);
-    assert.match(host.textContent!, /Ask Dime for a decision brief/);
+    const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask Dime"));
+    assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
+    assert.equal(askButtons[0]?.textContent, "Ask Dime for a decision brief");
     const ratingsDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Pregame context · season-long ratings"));
     assert.ok(ratingsDetails);
     assert.equal(ratingsDetails.open, false);

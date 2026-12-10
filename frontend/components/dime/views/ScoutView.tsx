@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier } from "./scout-data";
 import { DossierSections, EdgeSection, TeamSelect } from "./scout-panels";
+import { AskAction } from "../AskAction";
 
 export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const {
@@ -34,12 +35,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         <div className="min-w-0">
           <h1 className="font-head text-xl font-semibold tracking-tight text-ink">Opponent prep · {shownOpponent}</h1>
           {onAsk && model && (
-            <button
-              type="button"
-              className="mt-0.5 text-meta font-bold text-ink-3 underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
-              onClick={() => onAsk(
-                `Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`,
-                {
+            <div className="mt-2">
+              <AskAction
+                onAsk={onAsk}
+                label="Ask Dime for a game plan"
+                text={`Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`}
+                context={{
                   kind: "scout_dossier",
                   summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
                   entities: {
@@ -50,11 +51,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
                     injuries: model.injuries.slice(0, 8),
                     top_lineups: model.lineups,
                   },
-                },
-              )}
-            >
-              Ask about this matchup
-            </button>
+                }}
+              />
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
