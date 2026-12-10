@@ -415,9 +415,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         {classChoices.length > 1 && (
           <span className="flex items-center gap-1.5">
             <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
-            <select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onChange={event => setDraftClass(event.target.value)} className="h-7 rounded-md bg-transparent pr-1 text-meta font-semibold text-ink tabular-nums hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
-              {classChoices.map(option => <option key={option} value={option}>{option}</option>)}
-            </select>
+            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-md border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset" contentClassName="w-28 min-w-0" />
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
