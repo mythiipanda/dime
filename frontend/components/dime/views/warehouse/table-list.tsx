@@ -4,12 +4,13 @@ import { useRef } from "react";
 import type { WarehouseCatalog, WarehouseTableSummary } from "@/lib/warehouse";
 import { DataState } from "@/components/ds/DataState";
 import { fmtRows, freshnessLabel } from "./format";
+import { tableDisplayName } from "./table-identity";
 import { useVerticalOverflowEdges } from "./use-overflow";
 
 function VerticalTableButton({ table, onSelect }: { table: WarehouseTableSummary; onSelect: (name: string) => void }) {
   return <button type="button" onClick={() => onSelect(table.name)} className="relative flex min-h-11 w-full touch-manipulation flex-col justify-center border-t border-line px-3 py-2 text-left transition-colors duration-150 hover:bg-hover/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <span className="relative block min-w-0 break-all font-mono text-meta font-semibold leading-snug text-ink" title={table.name}>{table.name}</span>
-    <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
+    <span className="relative block min-w-0 break-words text-meta font-semibold leading-snug text-ink" title={table.name}>{tableDisplayName(table)}</span>
+    <span className="relative mt-1 flex items-baseline justify-between gap-3 text-meta text-ink-2"><span className="min-w-0 truncate">{table.layer === "gold" ? "Gold" : "Silver"} · {table.column_count} columns · {freshnessLabel(table)}</span><span className="shrink-0 tabular-nums text-ink">{fmtRows(table.row_count)}</span></span>
   </button>;
 }
 
