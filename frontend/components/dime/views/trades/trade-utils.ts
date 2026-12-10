@@ -1,3 +1,4 @@
+import { nbaTeams } from "@/lib/teams";
 import type { Package } from "./trade-types";
 
 export const TRADE_SEASON = "2026-27";
@@ -8,6 +9,12 @@ export const normalizePlayerName = (name: string) =>
   name.toLowerCase().replace(/[^a-z]/g, "");
 
 export const emptyPackage = (): Package => ({ players: [], picks: [] });
+
+export function teamNickname(abbr: string): string {
+  const name = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
+  if (name.endsWith("Trail Blazers")) return "Trail Blazers";
+  return name.split(" ").at(-1) ?? name;
+}
 
 export const tapFeedback =
   "touch-manipulation transition-colors active:bg-field [-webkit-tap-highlight-color:transparent]";

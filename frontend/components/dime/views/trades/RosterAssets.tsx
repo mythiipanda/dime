@@ -311,7 +311,6 @@ function RosterPlayerRow({
         <Headshot
           id={playerIds[normalizePlayerName(player.name)]}
           name={player.name}
-          team={abbr}
           shape="row"
         />
         <span className="truncate font-medium">{player.name}</span>

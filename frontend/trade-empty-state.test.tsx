@@ -20,7 +20,7 @@ const side = (team: string, player: string, out: number) => ({
   over_apron2: false,
 });
 
-test("empty trades surface carries one hint, the evaluation framework, and no dead per-side placeholders", async () => {
+test("empty trades surface folds instructions into the wells, keeps the framework disclosure, and has no dead per-side placeholders", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const previous = globalThis.fetch;
@@ -40,7 +40,9 @@ test("empty trades surface carries one hint, the evaluation framework, and no de
     await act(async () => root.render(React.createElement(TradesView)));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
     const text = host.textContent ?? "";
-    assert.equal((text.match(/drop or select players on two sides/g) ?? []).length, 1, "the construction hint appears once");
+    assert.equal(text.includes("drop or select players on two sides"), false, "the separate instruction card is folded into the wells");
+    assert.match(text, /Drop Mavericks players or picks/);
+    assert.match(text, /Drop Knicks players or picks/);
     assert.match(text, /Evaluation framework/);
     assert.match(text, /Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed\. Payroll context: cap, tax and apron lines\./);
     for (const deadCopy of [
@@ -52,7 +54,16 @@ test("empty trades surface carries one hint, the evaluation framework, and no de
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent), ["", ""], "inactive drop zones use the shared hint instead of repeated copy");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent), ["Drop Mavericks players or picks", "Drop Knicks players or picks"], "each well carries its own concise instruction");
+    assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
+    for (const [side, abbr, name] of [[0, "DAL", "Dallas Mavericks"], [1, "NYK", "New York Knicks"]] as const) {
+      const select = host.querySelector(`#trade-team-${side}`) as HTMLSelectElement | null;
+      assert.ok(select, "team selector present");
+      assert.equal(select.value, abbr);
+      assert.equal(select.querySelector(`option[value="${abbr}"]`)?.textContent?.trim(), name, "the selector speaks in the real team object name");
+      assert.equal(select.parentElement?.textContent?.includes("assets"), true, "the header reads as the team's assets");
+      assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
+    }
     const scale = host.querySelector("[data-scale-header] span.relative");
     assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
     assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
