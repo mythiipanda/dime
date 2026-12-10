@@ -16,6 +16,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
+import { Select } from "../../ds/Select";
 
 import { moneyMillions } from "@/lib/money";
 
@@ -27,10 +28,10 @@ function barDomain(values: (number | null | undefined)[]): DataBarDomain {
   return hi > lo ? [lo, hi] : [0, 1];
 }
 
-function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
+function BarCell({ value, domain, compact = false, children }: { value: number | null | undefined; domain: DataBarDomain; compact?: boolean; children: React.ReactNode }) {
   return (
-    <span className="flex items-center justify-end gap-2.5">
-      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
+    <span className={`flex items-center justify-end ${compact ? "gap-1" : "gap-2.5"}`}>
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className={compact ? "w-8 flex-none" : "w-16 shrink-0"} trackClassName={compact ? "bg-transparent" : undefined} labelPosition="hidden" />
       <span className="tabular-nums">{children}</span>
     </span>
   );
@@ -50,6 +51,19 @@ const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
+const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }));
+const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-full border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset";
+
+function ordinal(value: number) {
+  const teens = value % 100;
+  if (teens >= 11 && teens <= 13) return `${value}th`;
+  const suffix = value % 10 === 1 ? "st" : value % 10 === 2 ? "nd" : value % 10 === 3 ? "rd" : "th";
+  return `${value}${suffix}`;
+}
+
+function gapRankText(gap: Gap) {
+  return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst of ${gap.of} team-season ratings`;
+}
 
 type Provenance = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
@@ -299,7 +313,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     });
     if (fit) {
       const lines: string[] = [];
-      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label} #${gap.rank}/${gap.of}`).join(" · ")}`);
+      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapRankText(gap)}`).join(" · ")}`);
       if (fit.cap) lines.push(`Projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
       lines.push(...fit.errors);
       report.push({
@@ -342,9 +356,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <span className="flex items-center gap-1.5">
           <TeamDot team={team} />
           <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
-          <select id="draft-team" aria-label="Fit team" value={team} onChange={event => setTeam(event.target.value)} className="h-7 rounded-md bg-transparent pr-1 text-meta font-semibold text-ink hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
-            {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-          </select>
+          <Select id="draft-team" aria-label="Fit team" value={team} onValueChange={setTeam} options={teamOptions} className={fitTeamSelectClass} contentClassName="w-64" />
         </span>
         {classChoices.length > 1 && (
           <span className="flex items-center gap-1.5">
@@ -415,7 +427,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     {Boolean(fit?.gaps.length) && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Roster gaps</span>
-                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · #{gap.rank} of {gap.of}</span>)}
+                        {fit!.gaps.map(gap => <span key={gap.factor} className="rounded-full bg-inset px-2.5 py-1 text-meta tabular-nums">{gap.label} · {gapRankText(gap)}</span>)}
                       </div>
                     )}
                   </div>
@@ -429,7 +441,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                           { label: "Team", width: "w-24" },
                           { label: "Type", width: "w-24" },
                           { label: "Prior", numeric: true, width: "w-24" },
-                          { label: "PPG", numeric: true, width: "w-36" },
+                          { label: "PPG", numeric: true, width: "w-20" },
                           { label: "RPG", numeric: true, width: "w-16" },
                           { label: "APG", numeric: true, width: "w-16" },
                         ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${column.width}`}>{column.label}</EvidenceTh>)}</tr>
@@ -441,7 +453,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                             <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                             <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
+                            <EvidenceTd numeric className="py-2 pr-3"><BarCell compact value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
                             <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
                           </tr>
