@@ -83,7 +83,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over the cap/);
     assert.match(text, /\$14\.0M room/);
-    assert.match(text, /Line math unavailable beyond projection coverage/);
+    assert.equal((text.match(/Cap, tax, and apron lines are not yet projected/g) ?? []).length, 1, "beyond-coverage seasons share one plain-language grouped note");
+    assert.doesNotMatch(text, /Line math|projection coverage/, "backend construction vocabulary stays out of the coverage copy");
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
     assert.match(text, /approximate/);
@@ -110,6 +111,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
     assert.match(text, /cap\s*\$176\.0M/, "the second season keeps its own cap-line value beside its rail");
     assert.match(text, /apron 1\s*\$223\.0M/, "the second season keeps its own first-apron value beside its rail");
+    assert.match(text, /cap \$176\.0M \(\+\$11\.0M\)/, "materially changed lines carry a focused delta against the prior season");
+    assert.equal((text.match(/cap \$165\.0M/g) ?? []).length, 1, "line values are annotated once per season rather than repeated in a legend grid");
     assert.doesNotMatch(text, /Shared scale/, "detached tactical scale furniture is removed");
     assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
     root.unmount();
