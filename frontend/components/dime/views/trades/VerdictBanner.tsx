@@ -156,11 +156,8 @@ export function VerdictBanner({
       tabIndex={0}
     >
       {check.state === "idle" && (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-ui font-semibold text-ink">Trade evaluation pending</span>
-          <span className="text-ui text-ink-3">
-            Add players to at least two packages. Salary matching and apron constraints update automatically as the construction changes.
-          </span>
+        <div className="text-ui text-ink-2">
+          <span className="font-semibold text-ink">Build a trade</span> — drop or select players on two sides.
         </div>
       )}
       {check.state === "loading" && (

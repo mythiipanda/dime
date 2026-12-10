@@ -14,6 +14,7 @@ import type {
   Package,
   PartnerRow,
   TpeRow,
+  TradeCapLines,
 } from "./trade-types";
 import { emptyPackage, normalizePlayerName, TRADE_SEASON } from "./trade-utils";
 import { parsePickId } from "./pick-utils";
@@ -350,6 +351,35 @@ export function useDraftSync(
   return draftSyncState;
 }
 
+function tradeCapLines(value: unknown): TradeCapLines | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const lines = [raw.cap, raw.tax, raw.apron1, raw.apron2];
+  if (!lines.every((line) => typeof line === "number" && Number.isFinite(line))) return undefined;
+  return {
+    cap: raw.cap as number,
+    tax: raw.tax as number,
+    apron1: raw.apron1 as number,
+    apron2: raw.apron2 as number,
+  };
+}
+
+function evaluationFrame(meta: unknown) {
+  if (!meta || typeof meta !== "object") return {};
+  const raw = meta as Record<string, unknown>;
+  return {
+    capLines: tradeCapLines(raw.cap_lines),
+    capLinesProjected: raw.cap_lines_projected === true,
+  };
+}
+
+function carriedEvaluationFrame(check: CheckState) {
+  return {
+    capLines: check.capLines,
+    capLinesProjected: check.capLinesProjected,
+  };
+}
+
 export function useTradeCheck(
   pkgs: Package[],
   teams: string[],
@@ -361,11 +391,11 @@ export function useTradeCheck(
   useEffect(() => {
     const populated = pkgs.filter((pkg) => pkg.players.length > 0).length;
     if (populated < 2) {
-      setCheck({ state: "idle" });
+      setCheck((previous) => ({ state: "idle", ...carriedEvaluationFrame(previous) }));
       return;
     }
     const seq = ++checkSeq.current;
-    setCheck({ state: "loading" });
+    setCheck((previous) => ({ state: "loading", ...carriedEvaluationFrame(previous) }));
     if (!multi && inventory.length === 0) {
       fetch(`${BACKEND}${apiPath("/trade/check")}`, {
         method: "POST",
@@ -390,7 +420,7 @@ export function useTradeCheck(
             });
             return;
           }
-          setCheck({ state: "ok", rows: data.rows });
+          setCheck({ state: "ok", rows: data.rows, ...evaluationFrame(data.meta) });
         })
         .catch(() => {
           if (checkSeq.current === seq)
@@ -438,6 +468,7 @@ export function useTradeCheck(
           issues,
           disclaimer: data.meta?.disclaimer ?? "",
           salary_date: data.meta?.salary_date,
+          ...evaluationFrame(data.meta),
         });
       })
       .catch(() => {

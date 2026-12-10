@@ -81,24 +81,42 @@ export type TpeRow = {
 
 export type LegsResponse = {
   rows?: LegTeamRows[];
-  meta?: { disclaimer?: string; salary_date?: string; rules?: unknown };
+  meta?: {
+    disclaimer?: string;
+    salary_date?: string;
+    rules?: unknown;
+    cap_lines?: unknown;
+    cap_lines_projected?: boolean;
+  };
   error?: string;
   ok?: boolean;
 };
 
+export type TradeCapLines = {
+  cap: number;
+  tax: number;
+  apron1: number;
+  apron2: number;
+};
+
+type CheckEvaluationFrame = {
+  capLines?: TradeCapLines;
+  capLinesProjected?: boolean;
+};
+
 export type CheckState =
-  | { state: "idle" }
-  | { state: "loading" }
-  | { state: "ok"; rows: TradeCheckRows }
-  | {
+  | ({ state: "idle" } & CheckEvaluationFrame)
+  | ({ state: "loading" } & CheckEvaluationFrame)
+  | ({ state: "ok"; rows: TradeCheckRows } & CheckEvaluationFrame)
+  | ({
       state: "ok-legs";
       rows: LegTeamRows[];
       disclaimer: string;
       salary_date?: string;
       legal: boolean | null;
       issues: string[];
-    }
-  | { state: "error"; error: string };
+    } & CheckEvaluationFrame)
+  | ({ state: "error"; error: string } & CheckEvaluationFrame);
 
 export type PartnerRow = {
   team: string;

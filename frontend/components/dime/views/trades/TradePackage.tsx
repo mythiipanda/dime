@@ -14,7 +14,6 @@ type TradePackageProps = {
   side: number;
   pkg: Package;
   abbr: string;
-  sideLabel: string;
   roster: Assets | undefined;
   active: boolean;
   playerIds: Record<string, number>;
@@ -27,7 +26,6 @@ export function TradePackage({
   side,
   pkg,
   abbr,
-  sideLabel,
   roster,
   active,
   playerIds,
@@ -41,7 +39,7 @@ export function TradePackage({
     <div
       className={`rounded-xl border px-2 transition-colors ${
         isEmpty
-          ? "flex min-h-[68px] items-center justify-center py-2"
+          ? "flex min-h-[44px] items-center justify-center py-1.5"
           : "py-1.5"
       } ${
         active
@@ -88,20 +86,11 @@ export function TradePackage({
                 : undefined
             }
           />
-          <span className="flex flex-col items-center gap-0.5 text-center">
-            <span
-              className={`text-ui leading-tight ${active ? "font-semibold" : "font-medium"}`}
-            >
-              {active
-                ? `Release to add to ${sideLabel}`
-                : "Drop players or picks here"}
+          {active && (
+            <span className="text-center text-ui font-semibold leading-tight">
+              Release to add to {abbr}
             </span>
-            {!active && (
-              <span className="text-meta leading-tight text-ink-3">
-                or select from the roster below
-              </span>
-            )}
-          </span>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap gap-1">
