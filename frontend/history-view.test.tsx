@@ -105,11 +105,11 @@ test("each trajectory chart keeps its own honest data domain — no stretched em
     const text = figure.textContent ?? "";
     assert.doesNotMatch(text, /09-10/, "uncovered seasons must not stretch the impact axis into dead space");
     assert.match(text, /96-97/, "covered seasons remain on the axis");
-    const scoringFigure = host.querySelector('figure[aria-label="scoring trajectory"]');
+    const scoringFigure = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoringFigure, "scoring chart renders");
     const scoringText = scoringFigure.textContent ?? "";
     assert.match(scoringText, /09-10/, "the scoring axis spans its own full honest domain");
-    assert.doesNotMatch(scoringText, /career 5\.1/, "scoring panel never carries the impact series — each chart owns exactly its honest domain");
+    assert.doesNotMatch(scoringText, /Career avg 5\.1/, "scoring panel never carries the impact series — each chart owns exactly its honest domain");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -155,7 +155,7 @@ test("history unqualified season renders the server-disclosed honest-empty, no c
     assert.match(text, /gp>=25 and gp\*min>=500/);
     assert.match(text, /1 gp/);
     assert.ok(text.includes("0 total minutes") || text.includes("minutes unavailable") === false);
-    assert.match(text, /qualifying seasons/);
+    assert.match(text, /Qualifying seasons/);
     assert.match(text, /1996-97/);
     assert.doesNotMatch(text, /Kobe Bryant/);
     assert.ok(!text.includes("No substitute data is shown"), "server-disclosed shortfall must not render the generic error state");
@@ -186,7 +186,7 @@ test("history shape chart renders paired z-profile bars for the selected comp", 
     assert.ok(width.endsWith("%"), "bar width is proportional");
     const pct = parseFloat(width);
     assert.ok(pct > 30 && pct <= 50, `z=2.1 clamped-at-3 width should be ~35% of the full track, got ${width}`);
-    assert.match(host.textContent ?? "", /shape vs/);
+    assert.match(host.textContent ?? "", /Shape vs/);
     const targetBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "target" && b.getAttribute("data-z") === "2.1") as HTMLElement;
     const compBar = Array.from(bars).find((b) => b.getAttribute("data-side") === "comp" && b.getAttribute("data-z") === "2.0") as HTMLElement;
     assert.ok(compBar, "comp bar carries its z value");
@@ -258,14 +258,14 @@ test("pin mode: pinning a season keeps it as the shape anchor while walking, URL
     assert.ok(pinBtn, "comps panel carries a pin affordance");
     act(() => { (pinBtn as HTMLElement).click(); });
     await flush();
-    assert.match(host.textContent ?? "", /pinned: Jayson Tatum 1996-97/, "pin chip names the pinned player-season");
+    assert.match(host.textContent ?? "", /Pinned: Jayson Tatum 1996-97/, "pin chip names the pinned player-season");
     let url = (globalThis as any).window.location.href;
     assert.ok(url.includes("pin_player=Jayson"), `URL carries the pin, got ${url}`);
     assert.ok(url.includes("pin_season=1996-97"));
     const walk = host.querySelector("[data-testid='walk-comp']");
     act(() => { (walk as HTMLElement).click(); });
     await flush();
-    assert.match(host.textContent ?? "", /pinned: Jayson Tatum 1996-97/, "pin survives the walk");
+    assert.match(host.textContent ?? "", /Pinned: Jayson Tatum 1996-97/, "pin survives the walk");
     assert.match(host.textContent ?? "", /Kobe Bryant 2008-09/, "surface recentered");
     const chart = host.querySelector("[data-testid='shape-chart']");
     assert.ok(chart, "shape chart still renders after walking with a pin");
@@ -275,7 +275,7 @@ test("pin mode: pinning a season keeps it as the shape anchor while walking, URL
     assert.ok(unpin, "pin chip carries an unpin affordance");
     act(() => { (unpin as HTMLElement).click(); });
     await flush();
-    assert.doesNotMatch(host.textContent ?? "", /pinned:/, "unpin clears the anchor");
+    assert.doesNotMatch(host.textContent ?? "", /Pinned:/, "unpin clears the anchor");
     url = (globalThis as any).window.location.href;
     assert.ok(!url.includes("pin_player"), "unpin clears the URL pin");
   } finally {

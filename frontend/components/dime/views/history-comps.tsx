@@ -43,13 +43,13 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         className="ml-auto text-meta text-accent underline-offset-2 hover:underline"
         onClick={() => onPinChange({ player, season })}
       >
-        pin
+        Pin
       </button>
     );
   }
   return (
     <span className="ml-auto flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-meta text-ink-2">
-      pinned: {pin.player} {pin.season}
+      Pinned: {pin.player} {pin.season}
       {pinId != null && pinDiffers && (comps?.player as { id?: number } | undefined)?.id != null && (
         <button
           type="button"
@@ -67,7 +67,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
             window.dispatchEvent(new CustomEvent("dime:navigate", { detail: { tab: "compare" } }));
           }}
         >
-          compare
+          Compare
         </button>
       )}
       <button
@@ -93,7 +93,7 @@ function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
       </p>
       {comps.qualifying_seasons && comps.qualifying_seasons.length > 0 && (
         <p className="mt-1.5">
-          qualifying seasons:{" "}
+          Qualifying seasons:{" "}
           {comps.qualifying_seasons.map((qualifyingSeason, i) => (
             <span key={qualifyingSeason}>
               {i > 0 && " · "}
@@ -158,7 +158,7 @@ function MatchShape({ comps, player, season, pin, pinDiffers, pinZ, selectedComp
               );
             }}
           >
-            ask why they match
+            Ask why they match
           </button>
         </div>
       )}
@@ -200,7 +200,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
           className=" text-meta text-accent underline-offset-2 hover:underline"
           onClick={() => walkTo(comp.PLAYER, comp.season)}
         >
-          open
+          Open
         </button>
       </div>
       {i === selectedComp && comp.drivers && comp.drivers.length > 0 && (
@@ -225,7 +225,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
   Pick<CompsSurfaceProps, "winStart" | "winEnd" | "onWinStartChange" | "onWinEndChange">) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
-      <span className=" text-meta">pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
+      <span className=" text-meta">Pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
       <select
         value={winStart}
         data-testid="window-start"
@@ -233,7 +233,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
         onChange={(e) => onWinStartChange(e.target.value)}
         className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
       >
-        <option value="">from 1996-97</option>
+        <option value="">From 1996-97</option>
         {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
       </select>
       <select
@@ -243,7 +243,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
         onChange={(e) => onWinEndChange(e.target.value)}
         className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
       >
-        <option value="">to present</option>
+        <option value="">To present</option>
         {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
       </select>
       {(winStart || winEnd) && (
@@ -253,7 +253,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
           className=" text-meta text-accent underline-offset-2 hover:underline"
           onClick={() => { onWinStartChange(""); onWinEndChange(""); }}
         >
-          clear
+          Clear
         </button>
       )}
     </div>
@@ -292,7 +292,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
       )}
       <PoolWindowControls winStart={winStart} winEnd={winEnd} onWinStartChange={onWinStartChange} onWinEndChange={onWinEndChange} />
       <div className="mt-2 text-meta text-ink-3">
-        <QuietDetails label={<>similarity method</>}>
+        <QuietDetails label={<>Similarity method</>}>
           <p className="text-meta leading-[1.6] text-ink-2">
             similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
           </p>
