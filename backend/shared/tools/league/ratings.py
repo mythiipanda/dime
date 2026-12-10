@@ -333,8 +333,15 @@ WITH games AS (
            FGM, FG3M, FGA, FTA, TOV, OREB, DREB,
            MIN, PTS, WL,
            split_part(MATCHUP, ' ', 1) AS TEAM
-    FROM silver_team_games
-    WHERE _season = ?
+    FROM (
+        SELECT *, row_number() OVER (
+            PARTITION BY Game_ID, Team_ID
+            ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+        ) AS rn
+        FROM silver_team_games
+        WHERE _season = ?
+    )
+    WHERE rn = 1
 ),
 paired AS (
     SELECT g.*, o.DREB AS OPP_DREB, o.FGM AS OPP_FGM,
