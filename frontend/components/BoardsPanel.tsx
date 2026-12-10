@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
@@ -19,7 +19,6 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
-import { Chip } from "./ds/Chip";
 import { DataBar } from "./ds/DataBar";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
@@ -105,14 +104,9 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   return <button type="button" aria-label={`Use ${template.title} template`} onClick={onCreate} className="group flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
     <span className="block font-head text-lg font-semibold tracking-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
-    <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
-      <Chip tone="accent">{template.tag}</Chip>
-      {templatePoolParts(template, metrics).map(part => <Chip key={part}>{part}</Chip>)}
-    </span>
-    <span className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Columns on this board">
-      <span className="text-meta text-ink-3">Columns</span>
-      {template.columns.map(id => <Chip key={id}>{metrics.find(metric => metric.id === id)?.label || id}</Chip>)}
-    </span>
+    <span className="mt-2.5 block text-meta font-medium text-accent-ink">{template.tag}</span>
+    {templatePoolParts(template, metrics).length ? <span className="mt-1 block text-meta text-ink-3">{templatePoolParts(template, metrics).join(" · ")}</span> : null}
+    <span className="mt-1 block truncate text-meta text-ink-3" aria-label="Columns on this board" title={template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id).join(", ")}>Columns: {template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id).join(", ")}</span>
     {preview?.length ? <span className="mt-4 block border-t border-line-soft">
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
@@ -129,8 +123,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       })}
       {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
     </span> : null}
-    <span className="mt-auto flex items-center justify-end gap-3 pt-3 text-meta">
-      <span className="font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template</span>
+    <span className="mt-auto flex items-center justify-end pt-3">
+      <ChevronRight aria-hidden="true" size={16} className="text-ink-3 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-accent-ink" />
     </span>
   </button>;
 }
