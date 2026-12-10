@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
+import { QuietDetails } from "@/components/ds/QuietDetails";
+import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
 import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
 import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
 
@@ -39,13 +41,18 @@ function h2hZoneLabel(zone: string): string {
   return labels[zone] ?? zone.replaceAll("_", " ");
 }
 
-function sourceLabel(source: TeamMatchupSource): string {
-  const parts = (source.scout?.provenance?.sources ?? []).slice(0, 4).flatMap(row => {
-    const label = [row.section, row.table].filter(Boolean).join(" · ");
-    return label ? [label] : [];
-  });
-  if (parts.length) return parts.join(" / ");
-  return source.scout?.provenance?.origin ?? "Provenance unavailable";
+function sourceCoverage(source: TeamMatchupSource): { summary: string; rawLines: string[] } {
+  const rows = (source.scout?.provenance?.sources ?? []).slice(0, 6);
+  const labels = [...new Set(rows.map(row => row.table ? humanizeMachineIdentifier(row.table) : "").filter(Boolean))];
+  const stamps = rows.map(row => row.as_of).filter((value): value is string => !!value).sort();
+  const asOf = stamps.length ? humanDate(stamps[0]) : "";
+  const rawLines = rows.map(row => {
+    const pair = [row.section, row.table].filter(Boolean).join(" · ");
+    const fetched = row.as_of && humanDate(row.as_of) ? ` · fetched ${humanDate(row.as_of)}` : "";
+    return pair ? `${pair}${fetched}` : "";
+  }).filter(Boolean);
+  if (!labels.length) return { summary: source.scout?.provenance?.origin ?? "Provenance unavailable", rawLines };
+  return { summary: `${labels.join(", ")}${asOf ? ` · data as of ${asOf}` : ""}`, rawLines };
 }
 
 function SectionShell({ title, children, unavailable, detail }: { title: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
@@ -312,9 +319,18 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
           <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season · scouting rows</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
             {[data.teamA, data.teamB].map(source => (
-              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceLabel(source)}</p>
+              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceCoverage(source).summary}</p>
             ))}
           </div>
+          {[data.teamA, data.teamB].some(source => sourceCoverage(source).rawLines.length > 0) && (
+            <QuietDetails label="Exact warehouse tables" className="mt-3">
+              <ul className="space-y-1 text-meta leading-[1.5] text-ink-3">
+                {[data.teamA, data.teamB].flatMap((source, teamIndex) => sourceCoverage(source).rawLines.map((line, lineIndex) => (
+                  <li key={`${teamIndex}-${lineIndex}`} className="[overflow-wrap:anywhere]"><span className="font-medium text-ink-2">{source.team}</span> · {line}</li>
+                )))}
+              </ul>
+            </QuietDetails>
+          )}
           <p className="mt-3 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">Dashes mean a source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
         </div>
       </aside>
