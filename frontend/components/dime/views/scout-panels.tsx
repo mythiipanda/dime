@@ -160,18 +160,16 @@ function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: stri
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const headCell = "pb-2 text-right text-meta font-bold text-ink-2";
-  const numCell = "py-2 text-right align-baseline tabular-nums text-ui text-ink-2";
+function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam; b: PackTeam; winnerSide: PackTeam | null; tied: boolean; trailing?: ReactNode }) {
+  const headCell = "whitespace-nowrap px-3 pb-2 text-right text-meta font-bold text-ink-2 last:pr-0 sm:px-4";
+  const numCell = "whitespace-nowrap px-3 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0 sm:px-4";
+  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
   return (
-    <DataTable label="Team comparison" className="table-fixed tabular-nums">
-      <colgroup>
-        <col className="w-24" />
-      </colgroup>
+    <DataTable label="Team comparison" className="w-auto max-w-full table-auto tabular-nums">
       <thead>
         <tr>
-          <th scope="col" className="pb-2 text-left"><span className="sr-only">Team</span></th>
-          <th scope="col" className={cn(headCell, "text-ink-2")}>Net</th>
+          <th scope="col" className="pb-2 pr-3 text-left"><span className="sr-only">Team</span></th>
+          <th scope="col" className={cn(headCell, "text-ink")}>Net</th>
           <th scope="col" className={cn(headCell, "font-normal text-ink-3")}>Rk</th>
           <th scope="col" className={headCell}>Record</th>
           <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Off</th>
@@ -182,28 +180,41 @@ function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
       <tbody>
         {[a, b].map((side) => {
           const topUnit = side.top_lineups?.[0]?.PLUS_MINUS;
+          const topUnitTone = typeof topUnit === "number" && topUnit > 0 ? "font-bold text-green" : typeof topUnit === "number" && topUnit < 0 ? "font-bold text-red" : "text-ink-2";
           return (
             <tr key={side.abbrev} className="border-t border-line">
-              <th scope="row" className="whitespace-nowrap py-2 pr-3 text-left">
+              <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left">
                 <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
                   <TeamColorDot abbrev={side.abbrev} />
                   {side.abbrev}
                 </span>
               </th>
-              <td className="py-2 text-right align-baseline tabular-nums text-ui font-bold text-ink">
+              <td className="whitespace-nowrap px-3 py-2 text-right align-baseline tabular-nums text-lg font-bold leading-7 text-ink sm:px-4">
                 {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
               </td>
-              <td className="py-2 text-right align-baseline tabular-nums text-meta text-ink-3">
+              <td className="whitespace-nowrap px-3 py-2.5 text-right align-baseline tabular-nums text-meta text-ink-3 sm:px-4">
                 {side.net_rank != null ? `#${side.net_rank}` : "-"}
               </td>
-              <td className={numCell}>{side.record ?? "-"}</td>
+              <td className={cn(numCell, "font-semibold text-ink")}>{side.record ?? "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-              <td className={cn(numCell, "hidden sm:table-cell")}>{typeof topUnit === "number" ? formatSigned(topUnit) : "-"}</td>
+              <td className={cn(numCell, "hidden sm:table-cell", topUnitTone)}>{typeof topUnit === "number" ? formatSigned(topUnit) : "-"}</td>
             </tr>
           );
         })}
       </tbody>
+      <tfoot>
+        <tr className="border-t border-line-strong">
+          <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left text-meta font-bold text-ink-3">Net edge</th>
+          <td className="whitespace-nowrap px-3 py-2 text-right align-baseline tabular-nums sm:px-4">
+            <span className="inline-flex items-center gap-1.5 text-body font-bold leading-7 text-ink">
+              {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
+              {tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}
+            </span>
+          </td>
+          <td colSpan={5} className="py-1.5 pl-4 text-right align-middle">{trailing}</td>
+        </tr>
+      </tfoot>
     </DataTable>
   );
 }
@@ -227,7 +238,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
             <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>MPG</th>
             <th scope="col" className={cn(tableHeadNumeric, "w-44 pl-6")}>
               <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
-                <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="w-full" />
+                <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} showMidpoint={false} className="w-full" />
                 <span className="text-right">PPG</span>
               </span>
             </th>
@@ -465,51 +476,41 @@ function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   );
 }
 
+function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"] }) {
+  if (!provenance) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="xs" variant="quiet" className="whitespace-nowrap px-0 text-ink-2">Inspect exact sources</Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Exact sources for opponent prep" className="w-96 max-w-[92vw] bg-surface text-ink">
+        <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+          {provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{provenance.warehouse_id}</dd></> : null}
+          {(provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
+            <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
+            <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
+          </div>)}
+        </dl>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
-  const winnerColor = winnerSide ? teamColor(winnerSide.abbrev) : null;
   const thin = [a, b]
     .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
     .map((side) => side.abbrev ?? "");
+  const trailing = provenance ? (
+    <div className="flex items-center justify-end">
+      <ExactSourcesPopover provenance={provenance} />
+    </div>
+  ) : undefined;
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="min-w-0 lg:pr-6">
-        <EdgeComparisonTable a={a} b={b} />
-      </div>
-      <aside className="mt-3 border-t border-line pt-3 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-        <div className="flex h-full flex-col justify-center tabular-nums">
-          <div
-            className="font-head text-title font-bold leading-none tracking-tight text-ink"
-            style={winnerColor ? { color: winnerColor } : undefined}
-          >
-            {formatSigned(Math.abs(Number(a.net_rating) - Number(b.net_rating)))}
-          </div>
-          <div className="mt-1.5 flex items-center gap-1.5 text-ui font-bold leading-none text-ink-2">
-            {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
-            {tied ? "Net-rating edge" : `${winnerSide?.abbrev} net-rating edge`}
-          </div>
-          {thin.length > 0 ? (
-            <div className="mt-2 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div>
-          ) : null}
-          {provenance ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="quiet" className="mt-2 self-start whitespace-nowrap lg:-ml-3">Inspect exact sources</Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" aria-label="Exact sources for opponent prep" className="w-96 bg-surface text-ink">
-                <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
-                  {provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse reference</dt><dd className="break-all text-ink-2">{provenance.warehouse_id}</dd></> : null}
-                  {(provenance.sources ?? []).map((source, index) => <div key={`${source.section}-${source.table}-${index}`} className="contents">
-                    <dt className="text-ink-3">{source.section || `Source ${index + 1}`}</dt>
-                    <dd className="break-all text-ink-2">{source.table || "Not recorded"}{source.as_of ? ` · ${source.as_of}` : ""}{source.note ? ` · ${source.note}` : ""}</dd>
-                  </div>)}
-                </dl>
-              </PopoverContent>
-            </Popover>
-          ) : null}
-        </div>
-      </aside>
+    <div className="w-fit max-w-full min-w-0">
+      <EdgeComparisonTable a={a} b={b} winnerSide={winnerSide} tied={tied} trailing={trailing} />
+      {thin.length > 0 ? <div className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
     </div>
   );
 }
@@ -520,7 +521,7 @@ export function EdgeSection({ data }: { data: Dossier }) {
   if (!data.edge) return null;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
   return (
-    <section className="mt-2 border-y border-line bg-surface py-3.5">
+    <section className="mt-2 w-fit max-w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
       {quantitative ? (
         <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
       ) : (
@@ -550,7 +551,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell title={`${shownOpponent} rotation shape`} source={sections.rotation?.source} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
+        <SectionShell title="Rotation shape" source={sections.rotation?.source} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} players={model.rotationPlayers} teamAbbrev={shownOpponent} />
         </SectionShell>
 
@@ -564,16 +565,16 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
           <InjuryList injuries={model.injuries} />
         </SectionShell>
 
-        <SectionShell title={`${shownOpponent} four factors`} source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
+        <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
           {model.factors ? <FactorsTable factors={model.factors} opponent={shownOpponent} /> : null}
         </SectionShell>
 
-        <SectionShell title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} opponent={shownOpponent} />
         </SectionShell>
       </div>
 
-      <SectionShell className="xl:col-span-6" title={`${shownOpponent} recent form`} source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
