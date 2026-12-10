@@ -122,18 +122,18 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorsTable({ factors, team, opponent }: { factors: NonNullable<ScoutModel["factors"]>; team: string; opponent: string }) {
+function FactorsTable({ factors, opponent }: { factors: NonNullable<ScoutModel["factors"]>; opponent: string }) {
   const { offense, defense } = factors;
   return (
-    <DataTable label="Four factors comparison">
+    <DataTable label={`${opponent} four factors on offense and defense`}>
       <thead>
         <tr>
           <th scope="col" className={tableHeadCell}>Factor</th>
           <th scope="col" className={tableHeadNumeric}>
-            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />{opponent}</span>
+            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />Offense</span>
           </th>
           <th scope="col" className={tableHeadNumeric}>
-            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={team} />{team}</span>
+            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />Defense</span>
           </th>
         </tr>
       </thead>
@@ -220,19 +220,15 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
   return (
     <div className="min-w-0">
-      <div className="mb-2 flex items-baseline justify-end gap-2">
-        <span className="text-meta tabular-nums text-ink-3">{players.length} players</span>
-      </div>
       <DataTable label={`${players.length} player rotation rows`}>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
             <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>MPG</th>
-            <th scope="col" className={cn(tableHeadNumeric, "w-44 pl-6 align-top")}>
-              PPG
-              <span className="mt-1.5 grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
+            <th scope="col" className={cn(tableHeadNumeric, "w-44 pl-6")}>
+              <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
                 <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} className="w-full" />
-                <span aria-hidden="true" />
+                <span className="text-right">PPG</span>
               </span>
             </th>
             <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>On/off</th>
@@ -382,6 +378,80 @@ function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string
   );
 }
 
+function normalizeInjuryStatus(status: string) {
+  const lowered = status.trim().toLowerCase();
+  if (!lowered) return "";
+  return lowered.charAt(0).toUpperCase() + lowered.slice(1);
+}
+
+function capitalizeLabel(label: string) {
+  const trimmed = label.trim();
+  if (!trimmed) return "";
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+const INJURY_DETAIL_LIMIT = 120;
+
+function truncateAtWord(text: string, limit: number) {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(" ");
+  const end = lastSpace > limit * 0.6 ? lastSpace : limit;
+  return `${cut.slice(0, end).trimEnd()}…`;
+}
+
+function InjuryDetail({ detail }: { detail: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const cleaned = capitalizeLabel(detail);
+  const collapsible = cleaned.length > INJURY_DETAIL_LIMIT;
+  return (
+    <p className="mt-1 break-words text-meta leading-5 text-ink-3">
+      {collapsible && !expanded ? truncateAtWord(cleaned, INJURY_DETAIL_LIMIT) : cleaned}
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          className="ml-1.5 font-bold text-ink-2 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      ) : null}
+    </p>
+  );
+}
+
+function stripInjuryParenthetical(detail: string, label: string | null) {
+  if (!label) return detail;
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return detail
+    .replace(new RegExp(`\\s*\\(\\s*${escaped}\\s*\\)`, "i"), "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.])/g, "$1")
+    .trim();
+}
+
+function InjuryEntry({ injury }: { injury: Record<string, unknown> }) {
+  const player = String(injury.player ?? "Unknown player");
+  const label = typeof injury.injury === "string" && injury.injury.trim() ? capitalizeLabel(injury.injury) : null;
+  const status = typeof injury.status === "string" && injury.status.trim() ? normalizeInjuryStatus(injury.status) : null;
+  const date = injury.date ? compactDate(String(injury.date)) : null;
+  const rawDetail = typeof injury.detail === "string" && injury.detail.trim() ? injury.detail : null;
+  const detail = rawDetail ? stripInjuryParenthetical(rawDetail, label) : null;
+  return (
+    <div className="py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="text-ui font-bold text-ink">
+          {player}
+          {label ? <span className="font-normal text-ink-3"> · {label}</span> : null}
+        </span>
+        <span className="text-meta tabular-nums text-ink-2">{[status, date].filter(Boolean).join(" · ")}</span>
+      </div>
+      {detail ? <InjuryDetail detail={detail} /> : null}
+    </div>
+  );
+}
+
 function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   if (injuries.length === 0) {
     return <p className="text-ui leading-6 text-ink-3">No injuries are listed in the available data.</p>;
@@ -389,13 +459,7 @@ function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   return (
     <div className="divide-y divide-line">
       {injuries.slice(0, 6).map((injury, index) => (
-        <div key={`${String(injury.player ?? index)}-${index}`} className="py-3 first:pt-0 last:pb-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <span className="text-ui font-bold text-ink">{String(injury.player ?? "Unknown player")}</span>
-            <span className="text-meta tabular-nums text-ink-2">{[typeof injury.status === "string" ? injury.status : null, injury.date ? compactDate(String(injury.date)) : null].filter(Boolean).join(" · ")}</span>
-          </div>
-          {(typeof injury.injury === "string" || typeof injury.detail === "string") && <p className="mt-1 break-words text-meta leading-5 text-ink-3">{typeof injury.injury === "string" ? injury.injury : String(injury.detail)}</p>}
-        </div>
+        <InjuryEntry key={`${String(injury.player ?? index)}-${index}`} injury={injury} />
       ))}
     </div>
   );
@@ -500,8 +564,8 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
           <InjuryList injuries={model.injuries} />
         </SectionShell>
 
-        <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
-          {model.factors ? <FactorsTable factors={model.factors} team={shownTeam} opponent={shownOpponent} /> : null}
+        <SectionShell title={`${shownOpponent} four factors`} source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
+          {model.factors ? <FactorsTable factors={model.factors} opponent={shownOpponent} /> : null}
         </SectionShell>
 
         <SectionShell title={`${shownOpponent} shot profile`} source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
