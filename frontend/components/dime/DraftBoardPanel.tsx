@@ -13,7 +13,6 @@ import PinButton from "./PinButton";
 import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
 import type { DimeArtifact } from "@/lib/dime-stream";
 
-type Coverage = { rows?: number; stats_matched?: number; stats_missing?: number };
 type CompareBoard = { ORDER?: number; POSITION?: string | null; SCHOOL?: string | null; HEIGHT?: string | null; WEIGHT_LBS?: number | null; CLASS_YEAR?: string | null; AGE?: number | null; BOARD?: string };
 type CompareProspect = {
   requested_name: string;
@@ -273,7 +272,6 @@ export function DraftBoardPanel({
   rows,
   season,
   availableSeasons,
-  coverage,
   boardKind,
   orderSemantics,
   error,
@@ -283,7 +281,6 @@ export function DraftBoardPanel({
   rows: DraftBoardRow[];
   season: string;
   availableSeasons: string[];
-  coverage?: Coverage;
   boardKind?: "big_board" | "mock_draft";
   orderSemantics?: "rank" | "pick";
   error?: string;
@@ -307,7 +304,6 @@ export function DraftBoardPanel({
   const orderLabel = orderSemantics === "pick" ? "Pick" : "Rank";
   const boardLabel = boardKind === "mock_draft" ? "Mock draft" : "Big board";
   const covered = availableSeasons.length ? availableSeasons.join(", ") : "none";
-  const statsMatched = coverage?.stats_matched ?? rows.filter(row => row.stats_available).length;
   const compareProspects = compare?.prospects ?? [];
   const selectionActive = selected.length > 0;
 
@@ -416,7 +412,6 @@ export function DraftBoardPanel({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="text-meta text-ink-3">{statsMatched} of {coverage?.rows ?? rows.length} stats matched</span>
           {selectionActive ? (
             <span className="flex items-center gap-2 text-meta">
               <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
