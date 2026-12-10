@@ -21,6 +21,12 @@ test("scout rotation renders per-game points rather than season totals", async (
       return Response.json({
         ok: true,
         season: "2025-26",
+        edge: "Boston holds the narrow net-rating edge.",
+        pack: {
+          team: { abbrev: "BOS", record: "46-24", net_rating: 5.8, net_rank: 3, off_rating: 119.4, def_rating: 113.6, top_lineups: [{ PLUS_MINUS: 8.4, SAMPLE_TIER: "high" }] },
+          opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9, net_rank: 7, off_rating: 117.8, def_rating: 113.9, top_lineups: [{ PLUS_MINUS: 5.6, SAMPLE_TIER: "medium" }] },
+        },
+        provenance: { warehouse_id: "warehouse-test", sources: [] },
         sections: {
           rotation: {
             source: "rotation_check",
@@ -56,6 +62,13 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
+    assert.match(host.textContent!, /Net edgeBOS \+1\.9/);
+    assert.match(host.textContent!, /Rotation shape/);
+    assert.match(host.textContent!, /Recent form/);
+    assert.doesNotMatch(host.textContent!, /NYK rotation shape/i);
+    assert.doesNotMatch(host.textContent!, /NYK four factors/i);
+    assert.doesNotMatch(host.textContent!, /NYK shot profile/i);
+    assert.ok(host.querySelector("tfoot td[colspan='5']"), "the edge footer uses the remaining comparison width for its context");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
