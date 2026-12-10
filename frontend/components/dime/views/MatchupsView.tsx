@@ -133,8 +133,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
   const deltaText = leaderAbbr && delta >= 0.05 ? `${leaderAbbr} by ${deltaValue}${r.deltaUnit === "pp" ? " pp" : ""}` : "even";
 
-  const marker = (pos: number, label: string, value: number, lane: "above" | "below", abbr: string) => {
-    const color = surfaceTeamColor(abbr) ?? "var(--ink-2)";
+  const marker = (pos: number, label: string, value: number, lane: "above" | "below", filled: boolean) => {
     return (
       <span
         key={label}
@@ -143,13 +142,12 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         aria-valuemin={r.domain[0]}
         aria-valuemax={r.domain[1]}
         aria-valuenow={value}
-        className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 border-surface ${lane === "above" ? "top-0" : "bottom-0"}`}
-        style={{ left: `${pos}%`, backgroundColor: color }}
+        className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 ${lane === "above" ? "top-0" : "bottom-0"} ${filled ? "border-ink bg-ink" : "border-ink bg-surface"}`}
+        style={{ left: `${pos}%` }}
       />
     );
   };
   const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => {
-    const color = surfaceTeamColor(abbr);
     return (
       <span
         className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${
@@ -157,7 +155,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         }`}
       >
         <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
-        <span className="text-meta font-bold leading-none text-ink-3" style={color ? { color: `color-mix(in oklab, ${color} 72%, var(--ink))` } : undefined}>{abbr}</span>
+        <span className="text-meta font-bold leading-none text-ink-3">{abbr}</span>
       </span>
     );
   };
@@ -168,6 +166,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         <div className="flex items-baseline gap-1.5 whitespace-nowrap">
           <span className="text-ui text-ink-2">{r.label}</span>
           {r.scaleUnit !== "%" && <span className="text-meta text-ink-3">{r.scaleUnit}</span>}
+          {r.lowerBetter && <span className="text-meta font-bold text-ink-3">lower is better</span>}
         </div>
         <div className={`mt-0.5 whitespace-nowrap text-ui font-bold tabular-nums leading-tight ${leaderAbbr ? "text-ink" : "text-ink-3"}`}>
           {deltaText}
@@ -187,19 +186,25 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-1 -translate-y-1/2"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: leaderAbbr ? surfaceTeamColor(leaderAbbr) ?? "var(--ink-2)" : "var(--ink-2)" }}
+                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-3"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
                 />
               )}
-              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", aName)}
-              {marker(homePos, `${bName} ${r.label}`, r.home, "below", bName)}
+              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", true)}
+              {marker(homePos, `${bName} ${r.label}`, r.home, "below", false)}
             </div>
             <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
-              <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
+              <span className="absolute left-0 top-0">
+                {r.lowerBetter && <span className="font-bold text-ink-3">better ← </span>}
+                {r.fmt(r.domain[0]).replace(/^\+/, "")}
+              </span>
               {r.signed && (
                 <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
               )}
-              <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
+              <span className="absolute right-0 top-0">
+                {r.fmt(r.domain[1]).replace(/^\+/, "")}
+                {!r.lowerBetter && <span className="font-bold text-ink-3"> → better</span>}
+              </span>
             </div>
           </div>
           {valueTag(bName, r.fmt(r.home), homeLead, "right")}
@@ -212,6 +217,16 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   return (
     <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-meta text-ink-3">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-block size-2 rounded-full bg-ink" />
+          <span><span className="font-bold text-ink-2">{aName}</span> away · top lane</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-block size-2 rounded-full border border-ink bg-surface" />
+          <span><span className="font-bold text-ink-2">{bName}</span> home · bottom lane</span>
+        </span>
+      </div>
       {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
     </div>
   );
@@ -451,22 +466,20 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       </div>
 
       {rows.length > 0 ? (
-        <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
+        <div className={`mt-4 border-t border-line pt-3 ${state === "final" ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6"}`}>
           <div className="min-w-0">
+            {state === "final" && (
+              <p className="pb-2 text-meta leading-snug text-ink-3">
+                Season-long team ratings — context for how these teams matched up, not statistics from this game.
+              </p>
+            )}
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
           </div>
-          <div className="mt-3 min-w-0 lg:mt-0 lg:self-start lg:border-l lg:border-line lg:pl-6">
-            {state !== "final" ? (
+          {state !== "final" && (
+            <div className="mt-3 min-w-0 lg:mt-0 lg:self-start lg:border-l lg:border-line lg:pl-6">
               <InjuryNotes game={game} flush />
-            ) : (
-              <div className="mt-3 border-t border-line pt-3 lg:mt-0 lg:border-t-0 lg:pt-0">
-                <h3 className="text-ui font-bold leading-tight text-ink">Rating context</h3>
-                <p className="mt-2 text-meta leading-snug text-ink-3">
-                  Bars are season-long team ratings — context for how these teams match up, not statistics from this game.
-                </p>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         <>

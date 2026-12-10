@@ -104,7 +104,7 @@ function useDossierData(payload: MatchupDossierPayload, validPair: boolean) {
       if (cancelled) return;
       setData(result);
       setLoading(false);
-      if (!result.teamA.scout && !result.teamB.scout) setError(result.teamA.scoutError ?? result.teamB.scoutError ?? "The warehouse did not return this matchup.");
+      if (!result.teamA.scout && !result.teamB.scout) setError(result.teamA.scoutError ?? result.teamB.scoutError ?? "No season-long evidence was returned for this matchup.");
     }).catch(reason => {
       if (cancelled) return;
       setData(null);
@@ -214,24 +214,29 @@ function WorkspaceHeader({ payload, loading, dirty, objectId, validPair, hasData
     <div className="border-b border-line pb-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <p className="text-meta font-bold uppercase tracking-[0.08em] text-ink-3">Analytical workspace</p>
-          <h2 id="matchup-dossier-heading" className="mt-1 font-head text-xl font-bold leading-tight tracking-tight text-ink">Game-prep dossier</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
-            <span>Comparing</span>
-            <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-            <span>against</span>
-            <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-            <span>in</span>
-            <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={SEASON_OPTIONS} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
-          </div>
-          <p className="mt-1.5 text-meta text-ink-3">
-            Season-long warehouse evidence for game preparation{dirty ? <span className="text-orange"> · unsaved changes</span> : objectId ? " · saved workspace" : ""}
+          <h2 id="matchup-dossier-heading" className="font-head text-xl font-bold leading-tight tracking-tight text-ink">Game-prep dossier</h2>
+          <p className="mt-1.5 text-ui leading-snug text-ink-2">
+            <span className="font-bold text-ink">{payload.team_a}</span>
+            <span className="text-ink-3"> vs </span>
+            <span className="font-bold text-ink">{payload.team_b}</span>
+            <span className="text-meta text-ink-3"> · {payload.season} season-long evidence{dirty ? "" : objectId ? " · saved" : ""}</span>
+            {dirty ? <span className="text-meta text-orange"> · unsaved changes</span> : null}
           </p>
+          <QuietDetails label="Compare a different matchup">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
+              <span>Comparing</span>
+              <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+              <span>against</span>
+              <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+              <span>in</span>
+              <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={SEASON_OPTIONS} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+            </div>
+          </QuietDetails>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={askDime} disabled={!hasData}>Ask Dime for a game-prep brief</Button>
-          <OverflowMenu label="Workspace actions">
-            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save workspace"}</OverflowMenuItem>
+          <Button size="sm" variant="primary" onClick={askDime} disabled={!hasData}>Ask Dime for a game-prep brief</Button>
+          <OverflowMenu label="Dossier actions">
+            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save dossier"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
@@ -285,10 +290,10 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   error: string | null;
   validPair: boolean;
 }) {
-  if (loading) return <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading warehouse matchup dossier…</div>;
+  if (loading) return <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading matchup dossier…</div>;
   if (error && !data) return <DataState tone="error" label="This matchup dossier cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
-  if (validPair) return <DataState tone="absent" label="No matchup dossier is available yet." detail="Choose two teams to assemble warehouse-backed scouting data." />;
+  if (validPair) return <DataState tone="absent" label="No matchup dossier is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />;
   return null;
 }
 
