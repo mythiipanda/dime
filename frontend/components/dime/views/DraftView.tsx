@@ -8,6 +8,7 @@ import type { DimeArtifact } from "@/lib/dime-stream";
 import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
+import { AskAction } from "../AskAction";
 import { Button } from "../../ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
@@ -426,7 +427,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>
-              {onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+              <AskAction onAsk={onAsk} className="h-8" label="Ask Dime for a scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
             </span>
           )}
           {data && sortedBoardRows.length > 0 && (

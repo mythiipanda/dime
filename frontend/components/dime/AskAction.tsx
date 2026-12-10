@@ -1,0 +1,40 @@
+"use client";
+
+import { Button } from "@/components/ds/Button";
+import type { ViewContext } from "@/lib/view-context";
+
+export type AskActionHandler = (text: string, context?: ViewContext) => void;
+
+export function AskAction({
+  onAsk,
+  text,
+  context,
+  label,
+  size = "sm",
+  className,
+  disabled,
+  testId,
+}: {
+  onAsk?: AskActionHandler;
+  text: string;
+  context: ViewContext | undefined;
+  label: string;
+  size?: "xs" | "sm";
+  className?: string;
+  disabled?: boolean;
+  testId?: string;
+}) {
+  if (!onAsk) return null;
+  return (
+    <Button
+      size={size}
+      variant="secondary"
+      className={className}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={() => onAsk(text, context)}
+    >
+      {label}
+    </Button>
+  );
+}

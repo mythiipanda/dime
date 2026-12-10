@@ -8,6 +8,7 @@ import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
+import { AskAction } from "../AskAction";
 import type {
   LegTeamRows,
   ManualEntry,
@@ -240,14 +241,14 @@ export default function TradesView({
               Load saved
             </OverflowMenuItem>
           </OverflowMenu>
-          {onAsk && pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
-            <Button
+          {pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
+            <AskAction
+              onAsk={onAsk}
               size="xs"
-              variant="accent"
-              onClick={() => onAsk(buildAskText(teams, pkgs, check), buildTradeContext(teams, pkgs, check))}
-            >
-              Ask Dime about this trade
-            </Button>
+              label="Ask Dime to grade the trade"
+              text={buildAskText(teams, pkgs, check)}
+              context={buildTradeContext(teams, pkgs, check)}
+            />
           )}
         </div>
       </div>

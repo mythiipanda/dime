@@ -5,6 +5,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataBar } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
+import { AskAction } from "../AskAction";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -676,27 +677,24 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         ) : <span className="flex-1" />}
         {onAsk && active && (
           <span className="ml-auto">
-            <Button
-              size="sm"
-              variant="quiet"
-              className="whitespace-nowrap border border-line"
-              onClick={() => onAsk(
+            <AskAction
+              onAsk={onAsk}
+              label={`Ask Dime to break down the ${AWARD_LABELS[active.award] ?? active.award} race`}
+              text={
                 active.candidates.length > 0
                   ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
-                  : `The ${data?.season ?? ""} ${active.award} race has no qualified candidates in the warehouse yet. When do players typically become eligible, and who would be the early favorites from last season\'s form?`,
-                {
-                  kind: "awards_race",
-                  summary: `${active.award} race · ${data?.season ?? ""}`,
-                  entities: {
-                    award: active.award,
-                    season: data?.season,
-                    candidates: active.candidates.slice(0, 8).map((c) => ({ rank: c.rank, player: c.player, team: c.team, score: c.score })),
-                  },
+                  : `The ${data?.season ?? ""} ${active.award} race has no qualified candidates in the warehouse yet. When do players typically become eligible, and who would be the early favorites from last season\'s form?`
+              }
+              context={{
+                kind: "awards_race",
+                summary: `${active.award} race · ${data?.season ?? ""}`,
+                entities: {
+                  award: active.award,
+                  season: data?.season,
+                  candidates: active.candidates.slice(0, 8).map((c) => ({ rank: c.rank, player: c.player, team: c.team, score: c.score })),
                 },
-              )}
-            >
-              Ask Dime about this race
-            </Button>
+              }}
+            />
           </span>
         )}
       </div>

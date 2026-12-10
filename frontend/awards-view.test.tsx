@@ -131,7 +131,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(playerLine.classList.contains("truncate"), false);
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
-    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime about this race"));
+    const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Ask Dime to break down the"));
     const header = askButton?.closest("div");
     assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");

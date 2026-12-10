@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { TeamDot } from "../TeamDot";
+import { AskAction } from "../AskAction";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
 import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
@@ -94,26 +95,20 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         </div>
       </div>
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        {onAsk && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onAsk(
-              `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-              {
-                kind: "career_arc",
-                summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                entities: {
-                  player,
-                  ...(selectedSeason ? { season: selectedSeason } : {}),
-                  seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
-                },
-              },
-            )}
-          >
-            Ask Dime about this arc
-          </Button>
-        )}
+        <AskAction
+          onAsk={onAsk}
+          label="Ask Dime to break down the arc"
+          text={`Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`}
+          context={{
+            kind: "career_arc",
+            summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+            entities: {
+              player,
+              ...(selectedSeason ? { season: selectedSeason } : {}),
+              seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
+            },
+          }}
+        />
         <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
           Shot chart
         </Button>
