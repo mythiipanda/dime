@@ -38,7 +38,7 @@ export function ThresholdTickMark({ color, leftPercent }: { color: string; leftP
 export function ThresholdSwatch({ lineKey, className }: { lineKey: ThresholdKey; className?: string }) {
   const line = THRESHOLD_LINES.find((entry) => entry.key === lineKey);
   if (!line) return null;
-  return <span aria-hidden="true" className={cn("inline-block h-2.5 w-[2px] shrink-0 rounded-[1px]", className)} style={{ backgroundColor: line.color }} />;
+  return <span aria-hidden="true" className={cn("inline-block h-2.5 w-[2px] shrink-0 rounded-full", className)} style={{ backgroundColor: line.color }} />;
 }
 
 const LABEL_ROW_HEIGHT = 13;
