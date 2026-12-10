@@ -34,7 +34,7 @@ const awardsPayload = {
           drivers: [
             { stat: "team win%", value: 0.7, z: 1.0 },
             { stat: "TS%", value: 0.6, z: 0.9 },
-            { stat: "PPG", value: 24.0, z: 0.7 },
+            { stat: "RPG", value: 11.5, z: 0.6 },
           ],
           case_for: "stays close on team win% at 70.0",
           case_against: "trails the leader on efficiency",
@@ -150,6 +150,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the case line never repeats a stat already rendered as an evidence column");
     assert.ok(chasePack?.textContent?.includes("1.11"), "each chase row states its exact projection");
+    const ladder = host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(!ladder?.textContent?.includes("—"), "no evidence cell renders a bare dash while the candidate has any driver to show");
+    assert.ok(chasePack?.textContent?.includes("RPG"), "a missing column stat is backfilled with the candidate's next-best labeled driver");
+    assert.ok(chasePack?.textContent?.includes("11.5"), "the backfilled driver carries its real value");
     assert.ok(chasePack?.textContent?.includes("trails by 0.31"), "each chase row labels its exact gap to the leader");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
