@@ -101,13 +101,13 @@ export default function WarehouseView() {
           <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <TextField type="search" aria-label="Search tables and columns" placeholder="Table or column name" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
         </div>
-        <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All layers", silver: "Silver", gold: "Gold" }} className="shrink-0" />
+        <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All", silver: "Core", gold: "Derived" }} className="shrink-0" />
       </div>
     </header>
 
     {catalogState.status === "error" ? <CatalogError onRetry={() => setAttempt(value => value + 1)} /> : catalogState.status === "loading" || !catalog ? <CatalogLoading /> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
-        {selected ? null : <WarehouseTableList catalog={catalog} visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
+        {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
         <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
           <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={visibleTables} onSelect={selectTable} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={query} page={page} onPageChange={setPage} />
         </div>

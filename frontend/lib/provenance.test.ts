@@ -29,3 +29,9 @@ test("evidence footnotes humanize the reading layer and preserve exact source te
   assert.doesNotMatch(summary, /silver_hist_player_seasons/);
   assert.match(html, /Exact source text:.*silver_hist_player_seasons/);
 });
+
+test("composite provenance serializes grammatically instead of chaining ands", () => {
+  assert.equal(humanizeSourceName("silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season"), "Team ratings, cap-room projections, free-agent inventory, and player season stats");
+  assert.equal(humanizeSourceName("silver_standings+silver_preseason_projections"), "Standings and preseason projections");
+  assert.doesNotMatch(humanizeSourceName("silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season"), /\band\b.*\band\b/);
+});

@@ -5,7 +5,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
-import { TABLE_DOMAINS, tableDisplayName, tableDomainIndex } from "./table-identity";
+import { layerLabel, TABLE_DOMAINS, tableDisplayName, tableDomainIndex } from "./table-identity";
 
 function displayNameFor(name: string, tables: WarehouseTableSummary[]): string {
   const summary = tables.find(table => table.name === name);
@@ -93,7 +93,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
           return <li key={table.name}>
             <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${table.name} · ${table.layer} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
               <span className="min-w-0 truncate text-meta font-semibold leading-snug">{displayName}</span>
-              {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{table.layer === "gold" ? "Gold" : "Silver"}</span> : null}
+              {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{layerLabel(table.layer)}</span> : null}
               {active ? <Check aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}
             </button>
           </li>;

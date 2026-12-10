@@ -316,7 +316,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
         <div className="lg:sticky lg:top-4">
           <h2 className="text-meta font-bold text-ink-2">Provenance</h2>
-          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season · scouting rows</p>
+          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
             {[data.teamA, data.teamB].map(source => (
               <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceCoverage(source).summary}</p>
