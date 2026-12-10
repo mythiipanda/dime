@@ -8,6 +8,7 @@ import { TeamDot } from "../TeamDot";
 import { fmtDriver, ShapeChart } from "./history-shape-chart";
 import { Headshot, SEASONS } from "./history-shared";
 import type { AskFn, CompRow, CompsResponse } from "./history-shared";
+import { AskAction } from "../AskAction";
 
 type Pin = { player: string; season: string };
 
@@ -131,35 +132,27 @@ function MatchShape({ comps, player, season, pin, pinDiffers, pinZ, selectedComp
       })()}
       {onAsk && (
         <div className="mt-1.5">
-          <button
-            type="button"
-            data-testid="ask-match"
-            className=" text-meta text-accent underline-offset-2 hover:underline"
-            onClick={() => {
-              if (!active) return;
-              const pair = pin && pinDiffers
-                ? { comp: `${pin.player} ${pin.season}`, compPlayer: pin.player, compSeason: pin.season }
-                : { comp: `${active.PLAYER} ${active.season}`, compPlayer: active.PLAYER, compSeason: active.season };
-              onAsk(
-                `Why do ${player} ${season} and ${pair.comp} match statistically: break down the shared shape, which features drive the similarity, and where they diverge.`,
-                {
-                  kind: "era_comps",
-                  summary: `era match: ${player} ${season} vs ${pair.comp}`,
-                  entities: {
-                    player,
-                    season,
-                    comp: pair.comp,
-                    compPlayer: pair.compPlayer,
-                    compSeason: pair.compSeason,
-                    similarity: active.similarity,
-                    drivers: (active.drivers ?? []).map((d) => ({ stat: d.stat, target: d.target, comp: d.comp })),
-                  },
-                },
-              );
-            }}
-          >
-            Ask why they match
-          </button>
+          <AskAction
+            onAsk={onAsk}
+            size="xs"
+            testId="ask-match"
+            label="Ask why they match"
+            text={active ? `Why do ${player} ${season} and ${pin && pinDiffers ? `${pin.player} ${pin.season}` : `${active.PLAYER} ${active.season}`} match statistically: break down the shared shape, which features drive the similarity, and where they diverge.` : ""}
+            context={active ? {
+              kind: "era_comps",
+              summary: `era match: ${player} ${season} vs ${pin && pinDiffers ? `${pin.player} ${pin.season}` : `${active.PLAYER} ${active.season}`}`,
+              entities: {
+                player,
+                season,
+                comp: pin && pinDiffers ? `${pin.player} ${pin.season}` : `${active.PLAYER} ${active.season}`,
+                compPlayer: pin && pinDiffers ? pin.player : active.PLAYER,
+                compSeason: pin && pinDiffers ? pin.season : active.season,
+                similarity: active.similarity,
+                drivers: (active.drivers ?? []).map((d) => ({ stat: d.stat, target: d.target, comp: d.comp })),
+              },
+            } : undefined}
+            disabled={!active}
+          />
         </div>
       )}
     </>

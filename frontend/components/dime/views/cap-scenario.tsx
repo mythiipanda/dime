@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { moneyMillions } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
+import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink } from "@/components/dime/MintedLink";
@@ -177,18 +178,13 @@ function ScenarioActions({
   const { moves, share } = vm;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2">
-      {onAsk && (
-        <Button
-          size="sm"
-          variant="quiet"
-          className="rounded-full"
-          onClick={() =>
-            onAsk(serializeScenario(vm, sheet, team), scenarioContext(vm, sheet, team))
-          }
-        >
-          Ask about this scenario
-        </Button>
-      )}
+      <AskAction
+        onAsk={onAsk}
+        className="rounded-full"
+        label="Ask Dime to break down the scenario"
+        text={serializeScenario(vm, sheet, team)}
+        context={scenarioContext(vm, sheet, team)}
+      />
       <Button
         size="sm"
         variant="quiet"

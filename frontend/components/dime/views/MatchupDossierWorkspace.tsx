@@ -7,6 +7,7 @@ import { DataState } from "@/components/ds/DataState";
 import { Select } from "@/components/ds/Select";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
+import { AskAction } from "@/components/dime/AskAction";
 import { MatchupDossierSections } from "./MatchupDossierSections";
 import { NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 import { buildMatchupExport, createMatchupDossier, isMatchupDossierPayload, listMatchupDossiers, loadMatchupDossier, pinMatchupDossierShare, saveMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "@/lib/matchup-dossier";
@@ -243,7 +244,7 @@ function useDossierActions(workspace: ReturnType<typeof useDossierState>, data: 
   return { persist, share, exportPrint, exportMarkdown };
 }
 
-function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, validPair, hasData, saveState, shareState, updatePayload, resetToGame, askDime, persist, share, exportPrint, exportMarkdown }: {
+function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, validPair, hasData, saveState, shareState, updatePayload, resetToGame, onAsk, askText, askContext, persist, share, exportPrint, exportMarkdown }: {
   payload: MatchupDossierPayload;
   mode: WorkspaceMode;
   selectedGame?: SelectedGameContext;
@@ -256,7 +257,9 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
   shareState: "idle" | "working" | "ready" | "error";
   updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
   resetToGame: () => void;
-  askDime: () => void;
+  onAsk?: (text: string, context?: ViewContext) => void;
+  askText: string;
+  askContext: ViewContext | undefined;
   persist: () => void;
   share: () => void;
   exportPrint: () => void;
@@ -281,7 +284,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="primary" onClick={askDime} disabled={!hasData}>{askLabel(mode)}</Button>
+          <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} />
           <OverflowMenu label="Dossier actions">
             <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save dossier"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
@@ -428,10 +431,6 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     };
   }, [data, workspace.objectId, payload, mode, activeGameContext]);
 
-  function askDime() {
-    onAsk?.(dossierAskText(mode, payload, activeGameContext), provenanceContext);
-  }
-
   return (
     <section aria-labelledby="matchup-dossier-heading">
       <WorkspaceHeader
@@ -447,7 +446,9 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         shareState={workspace.shareState}
         updatePayload={workspace.updatePayload}
         resetToGame={resetToGame}
-        askDime={askDime}
+        onAsk={onAsk}
+        askText={dossierAskText(mode, payload, activeGameContext)}
+        askContext={provenanceContext}
         persist={actions.persist}
         share={actions.share}
         exportPrint={actions.exportPrint}

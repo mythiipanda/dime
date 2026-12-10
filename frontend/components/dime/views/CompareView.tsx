@@ -8,6 +8,7 @@ import { boardReportHtml, boardReportMarkdown } from "@/lib/board-report";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import { Button } from "../../ds/Button";
+import { AskAction } from "../AskAction";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
 import { ChevronDown, X } from "lucide-react";
@@ -184,7 +185,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            {onAsk && <Button size="sm" variant="quiet" onClick={() => onAsk(askText(), { kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } })}>Ask Dime to compare</Button>}
+            <AskAction onAsk={onAsk} label="Ask Dime to compare the profiles" text={askText()} context={{ kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } }} />
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<ChevronDown size={13} aria-hidden="true" /></Button></PopoverTrigger>
