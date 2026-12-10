@@ -39,10 +39,10 @@ export function TradePackage({
   const color = teamColor(abbr);
   return (
     <div
-      className={`rounded-xl border px-1.5 transition-colors ${
+      className={`rounded-xl border px-2 transition-colors ${
         isEmpty
-          ? "flex min-h-[34px] items-center justify-center py-1"
-          : "py-1"
+          ? "flex min-h-[68px] items-center justify-center py-2"
+          : "py-1.5"
       } ${
         active
           ? "border-accent bg-field"
@@ -81,19 +81,26 @@ export function TradePackage({
           aria-hidden="true"
         >
           <ArrowDownToLine
-            className="size-3"
+            className="size-4 shrink-0"
             style={
               !active && color
                 ? { color: `color-mix(in srgb, ${color} 55%, var(--ink-3))` }
                 : undefined
             }
           />
-          <span
-            className={`text-meta leading-tight ${active ? "font-semibold" : "font-medium"}`}
-          >
-            {active
-              ? `Release to add to ${sideLabel}`
-              : "Drop players or picks here"}
+          <span className="flex flex-col items-center gap-0.5 text-center">
+            <span
+              className={`text-ui leading-tight ${active ? "font-semibold" : "font-medium"}`}
+            >
+              {active
+                ? `Release to add to ${sideLabel}`
+                : "Drop players or picks here"}
+            </span>
+            {!active && (
+              <span className="text-meta leading-tight text-ink-3">
+                or select from the roster below
+              </span>
+            )}
           </span>
         </div>
       ) : (
