@@ -49,24 +49,26 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
   return { dom, host, options, root, cleanup: async () => { await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 25)); }); globalThis.fetch = previous; } };
 }
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
-const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use ${title} template"]`)!;
+const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Create ${title} board"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 async function clickBlankBoard(m: { host: ParentNode; dom: { window: { document: Document } } }) {
-  await click(button(m.host, "New board"));
+  await click(button(m.host, "Create custom board"));
   await click(button(m.dom.window.document.body, "Blank board"));
 }
 
-test("empty workspaces collapse into one compact creation rail", async () => {
+test("empty libraries use one board creation gallery", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.match(m.host.textContent!, /Start your first workspace/);
+    assert.match(m.host.textContent!, /Create a board/);
+    assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
-    await click(button(m.host, "New board"));
+    await click(button(m.host, "Create custom board"));
     assert.match(m.dom.window.document.body.textContent!, /Compare players/);
     assert.match(m.dom.window.document.body.textContent!, /Compare lineups/);
     assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
     assert.match(m.dom.window.document.body.textContent!, /Blank board/);
+    assert.ok(requests.some(r => r.path.endsWith("/fill") && JSON.stringify(r.body.metric_ids) === JSON.stringify(["ts_pct"])));
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
 });
