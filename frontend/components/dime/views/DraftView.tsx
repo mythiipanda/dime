@@ -1,7 +1,7 @@
 "use client";
 
 import { SourceLine } from "@/components/ds/SourceLine";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -11,7 +11,8 @@ import PinButton from "../PinButton";
 import { Button } from "../../ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
-import type { DraftBoardRow } from "@/lib/draft-board";
+import { draftSortColumns, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort } from "@/lib/draft-board";
+import { mintRankedBoard } from "@/lib/ranked-board-client";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
@@ -37,15 +38,6 @@ function BarCell({ value, domain, compact = false, children }: { value: number |
   );
 }
 
-function CapStat({ label, value, negative }: { label: string; value: string; negative?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</div>
-      <div className={`mt-0.5 text-ui font-bold tabular-nums ${negative ? "text-red" : "text-ink"}`}>{value}</div>
-    </div>
-  );
-}
-
 const money = moneyMillions;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
@@ -63,6 +55,34 @@ function ordinal(value: number) {
 
 function gapRankText(gap: Gap) {
   return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst in the league`;
+}
+
+function FitCapSummary({ cap, capSeason, gaps }: { cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null | undefined; capSeason: string | null; gaps: Gap[] }) {
+  if (!cap && !gaps.length) return null;
+  const quietParts: string[] = [];
+  if (cap) {
+    quietParts.push(`Committed ${money(cap.committed)}`);
+    if (cap.option_salary) quietParts.push(`Options ${money(cap.option_salary)}`);
+    if (cap.fa_holds != null) quietParts.push(`Holds ${money(cap.fa_holds)}`);
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-x-10 gap-y-3 border-b border-line pb-3">
+      {cap && (
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-1.5">
+          <div className="min-w-0">
+            <div className="text-meta text-ink-3">Projected room{capSeason ? ` for ${capSeason}` : ""}</div>
+            <div className={`mt-0.5 text-[1.375rem] font-bold leading-7 tabular-nums ${cap.projected_room != null && cap.projected_room < 0 ? "text-red" : "text-ink"}`}>{money(cap.projected_room)}</div>
+          </div>
+          <p className="pb-0.5 text-meta leading-5 text-ink-2">{quietParts.join(" · ")}</p>
+        </div>
+      )}
+      {Boolean(gaps.length) && (
+        <p className="min-w-0 flex-1 basis-72 pb-0.5 text-meta leading-5 text-ink-2">
+          Roster gaps: {gaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -217,6 +237,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [boardSort, setBoardSort] = useState<DraftSort>({ key: "board_order", direction: "asc" });
+  const [creatingBoard, setCreatingBoard] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!initialTeam && !initialTeamParam()) {
@@ -277,6 +300,28 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
   const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
   const classChoices = Array.from(new Set([blocks?.board?.season ?? draftClass, ...(blocks?.board?.available_seasons ?? [])].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
+  const sortedBoardRows = useMemo(() => sortDraftRows(boardRows, boardSort), [boardRows, boardSort]);
+
+  async function createRankedBoard() {
+    if (!sortedBoardRows.length || creatingBoard) return;
+    setCreatingBoard(true);
+    setBoardError(null);
+    const season = blocks?.board?.season ?? draftClass;
+    const activeColumn = draftSortColumns.find(column => column.key === boardSort.key);
+    const title = boardSort.key === "board_order" ? `${season} draft ${boardTitle.toLowerCase()}` : `${season} prospects by ${activeColumn?.label ?? "board order"}`;
+    const created = await mintRankedBoard(title, {
+      population: "draft",
+      season,
+      entries: rankedBoardEntries(sortedBoardRows),
+      tiers: [{ label: "Top tier" }, { label: "Rotation tier" }, { label: "Watch tier" }],
+    });
+    setCreatingBoard(false);
+    if (!created) {
+      setBoardError("The ranked board could not be saved. Try again; no local substitute was created.");
+      return;
+    }
+    window.location.assign(`/board?id=${encodeURIComponent(created.object_id)}`);
+  }
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board?.season ?? ""}`,
@@ -376,15 +421,24 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          {data && onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
           {data && (
-            <OverflowMenu label="Export report actions">
-              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
-              <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
-            </OverflowMenu>
+            <span className="flex items-center gap-1">
+              {blocks?.board?.ok ? <PinButton artifact={boardPin()} /> : null}
+              <OverflowMenu label="Export report actions">
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+              </OverflowMenu>
+              {onAsk && <Button size="sm" variant="secondary" className="h-8" onClick={() => onAsk(askText(), { kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } })}>Ask Dime</Button>}
+            </span>
+          )}
+          {data && sortedBoardRows.length > 0 && (
+            <Button size="sm" variant="accent" className="ml-1 h-8" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+              {creatingBoard ? "Creating board…" : "Create ranked board"}
+            </Button>
           )}
         </div>
       </header>
+      {boardError ? <p role="alert" className="mb-2 text-meta text-red">{boardError}</p> : null}
 
       {loading && !blocks && (
         <div role="status" aria-label="Loading the draft workspace" className="grid items-stretch gap-4 sm:grid-cols-2">
@@ -404,42 +458,10 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
-            <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
-              <DraftBoardPanel
-                rows={blocks.board?.rows}
-                season={blocks.board?.season ?? draftClass}
-                availableSeasons={blocks.board?.available_seasons ?? []}
-                boardKind={blocks.board?.board}
-                orderSemantics={blocks.board?.order_semantics}
-                error={blocks.board?.error}
-                onSeasonChange={setDraftClass}
-                pinArtifact={blocks.board?.ok ? boardPin() : undefined}
-              />
-            </div>
-          </Section>
-
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
               <div className="space-y-3">
-                {(Boolean(fit?.gaps.length) || fit?.cap) && (
-                  <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-line pb-3">
-                    {fit?.cap && (
-                      <>
-                        <CapStat label={`projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}`} value={money(fit.cap.projected_room)} negative={fit.cap.projected_room != null && fit.cap.projected_room < 0} />
-                        <CapStat label="Committed" value={money(fit.cap.committed)} />
-                        {fit.cap.option_salary ? <CapStat label="Options" value={money(fit.cap.option_salary)} /> : null}
-                        {fit.cap.fa_holds != null ? <CapStat label="FA holds" value={money(fit.cap.fa_holds)} /> : null}
-                      </>
-                    )}
-                    {Boolean(fit?.gaps.length) && (
-                      <p className="min-w-0 flex-1 basis-72 text-meta leading-5">
-                        <span className="mr-1.5 font-semibold uppercase tracking-wide text-ink-3">Roster gaps:</span>{" "}
-                        <span className="text-ink-2">{fit!.gaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}</span>
-                      </p>
-                    )}
-                  </div>
-                )}
+                <FitCapSummary cap={fit?.cap} capSeason={fitCapSeason} gaps={fit?.gaps ?? []} />
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
                     <table className="w-full min-w-[680px] table-fixed text-left text-meta">
@@ -473,6 +495,23 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
               </div>
             )}
+          </Section>
+
+
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
+            <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
+              <DraftBoardPanel
+                rows={blocks.board?.rows}
+                season={blocks.board?.season ?? draftClass}
+                availableSeasons={blocks.board?.available_seasons ?? []}
+                boardKind={blocks.board?.board}
+                orderSemantics={blocks.board?.order_semantics}
+                error={blocks.board?.error}
+                onSeasonChange={setDraftClass}
+                sort={boardSort}
+                onSortChange={setBoardSort}
+              />
+            </div>
           </Section>
 
           <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>

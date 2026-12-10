@@ -524,7 +524,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /\$46\.0M/);
     assert.match(host.textContent!, /\$75\.0M/);
     assert.match(host.textContent!, /2028-29 cap room/);
-    assert.match(host.textContent!, /projected room for 2028-29/);
+    assert.match(host.textContent!, /Projected room for 2028-29/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
