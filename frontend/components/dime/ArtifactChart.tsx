@@ -178,6 +178,32 @@ function renderAnnotationMarker() {
   };
 }
 
+function renderInlineAnnotationMarker(text: string, index: number, count: number) {
+  return function InlineAnnotationMarker(props: DotProps) {
+    const cx = finiteNumber(props.cx);
+    const cy = finiteNumber(props.cy);
+    if (cx === undefined || cy === undefined) return <g />;
+    const anchor = index >= count - 1 ? "end" : index === 0 ? "start" : "middle";
+    return <g pointerEvents="none">
+      <circle cx={cx} cy={cy} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
+      <text x={cx} y={cy - 11} textAnchor={anchor} fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+        {text}
+      </text>
+    </g>;
+  };
+}
+
+function MarkLineEndLabel({ text, align = "end", viewBox }: { text: string; align?: "start" | "end"; viewBox?: unknown }) {
+  const box = viewBox as { x?: unknown; y?: unknown; width?: unknown } | undefined;
+  const x = finiteNumber(box?.x);
+  const y = finiteNumber(box?.y);
+  const width = finiteNumber(box?.width) ?? 0;
+  if (x === undefined || y === undefined) return null;
+  return <text x={align === "end" ? x + width - 4 : x + 4} y={y - 8} textAnchor={align} fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    {text}
+  </text>;
+}
+
 function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], seriesKey: string) {
   const background = props.background;
   const x = props.x ?? 0;
@@ -255,7 +281,7 @@ function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, ser
   };
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, inlineMarkLabels = false, inlineAnnotations = false, hideLegend = false }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -270,6 +296,9 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   labelValues?: boolean;
   title?: string;
   exportable?: boolean;
+  inlineMarkLabels?: boolean;
+  inlineAnnotations?: boolean;
+  hideLegend?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -369,15 +398,21 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
 
   const horizontalAnnotationMargin = 56;
 
+  const captionHasContent = exportable
+    || (!legendInEndLabels && !hideLegend && series.length > 0)
+    || series.some((s, i) => rollingValues[i] && s.rollingAverageWindow)
+    || (!series.some(s => s.unit) && Boolean(unit))
+    || (!inlineMarkLabels && (marks ?? []).length > 0);
+
   return <figure ref={containerRef} className="min-w-0 p-3" aria-label={title}>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
-    <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
-      {!legendInEndLabels && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
+    {captionHasContent && <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
+      {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-2"><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
-      {(marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
+      {!inlineMarkLabels && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
       {exportable && <button type="button" className="icon-button -my-1.5 ml-auto" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button>}
-    </figcaption>
+    </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     <ResponsiveContainer width="100%" height={chartHeight} minWidth={0} initialDimension={{ width: 640, height: chartHeight }}>
       {percentile
@@ -408,12 +443,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationMarker()} />;
               })}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: inlineAnnotations ? 26 : 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={["auto", "auto"]} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeDasharray="4 3" label={inlineMarkLabels ? <MarkLineEndLabel text={m.label} align={i % 2 === 1 ? "start" : "end"} /> : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
@@ -431,12 +466,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               {annotationRows.map((a, i) => {
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker()} />;
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={inlineAnnotations ? renderInlineAnnotationMarker(a.text, a.index, count) : renderAnnotationMarker()} />;
               })}
             </LineChart>}
     </ResponsiveContainer>
     {percentile && <p className="mt-1 break-words text-meta text-ink-3">{xLabel ?? "Percentile"}</p>}
-    {annotationRows.length > 0 && <ul className="mt-2 space-y-1">
+    {annotationRows.length > 0 && !inlineAnnotations && <ul className="mt-2 space-y-1">
       {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
     {missingCount > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
