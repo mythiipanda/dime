@@ -27,22 +27,19 @@ export function TradePackage({
   removeItem,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
+  if (isEmpty && !active) return null;
   return (
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className={isEmpty ? "flex min-h-[40px] items-center justify-center" : undefined}
+      className={isEmpty ? "flex min-h-6 items-center justify-center" : undefined}
     >
       {isEmpty ? (
-        <span
-          className={`select-none px-2 text-center text-meta leading-snug ${
-            active ? "font-semibold text-accent-ink" : "text-ink-3"
-          }`}
-        >
-          {active
-            ? `Release to add to ${abbr}`
-            : "Click players or picks in the roster, or drag them here"}
-        </span>
+        active ? (
+          <span className="select-none px-2 text-center text-meta font-semibold leading-snug text-accent-ink">
+            Release to add to {abbr}
+          </span>
+        ) : null
       ) : (
         <div className="flex flex-wrap gap-1">
           {pkg.players.map((name) => (

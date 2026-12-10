@@ -24,10 +24,14 @@ test("scout rotation renders per-game points rather than season totals", async (
         edge: "Boston holds the narrow net-rating edge.",
         pack: {
           team: { abbrev: "BOS", record: "46-24", net_rating: 5.8, net_rank: 3, off_rating: 119.4, def_rating: 113.6, top_lineups: [{ PLUS_MINUS: 8.4, SAMPLE_TIER: "high" }] },
-          opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9, net_rank: 7, off_rating: 117.8, def_rating: 113.9, top_lineups: [{ PLUS_MINUS: 5.6, SAMPLE_TIER: "medium" }] },
+          opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9, net_rank: 7, off_rating: 117.8, def_rating: 113.9, injury_count: 2, top_lineups: [{ PLUS_MINUS: 5.6, SAMPLE_TIER: "medium" }] },
         },
         provenance: { warehouse_id: "warehouse-test", sources: [] },
         sections: {
+          recent_form: { source: "silver_team_games", rows: { last10_record: "7-3", games: [] } },
+          head_to_head: { source: "silver_team_games", rows: { record: "1-0", games: [{ date: "Feb 24, 2026", matchup: "NYK at BOS", wl: "L", pts: 104, opp_pts: 112 }] } },
+          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
+          injuries: { source: "silver_injury_entries", rows: [{ player: "Mitchell Robinson", status: "Out" }, { player: "Pacome Dadiet", status: "Questionable" }] },
           rotation: {
             source: "rotation_check",
             ok: true,
@@ -69,6 +73,12 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /NYK four factors/i);
     assert.doesNotMatch(host.textContent!, /NYK shot profile/i);
     assert.ok(host.querySelector("tfoot td[colspan='5']"), "the edge footer uses the remaining comparison width for its context");
+    assert.match(host.textContent!, /Last 10NYK 7-3/);
+    assert.match(host.textContent!, /Last meetingFeb 24 · NYK 104–112 BOS/);
+    assert.match(host.textContent!, /Injury report1 out · 1 questionable/);
+    const factorHeaders = Array.from(host.querySelectorAll("th")).filter((cell) => cell.textContent === "Offense" || cell.textContent === "Defense");
+    assert.equal(factorHeaders.length, 2, "four-factor headers use plain offensive and defensive labels");
+    assert.equal(factorHeaders.every((cell) => cell.querySelector("span") === null), true, "four-factor headers do not carry decorative team dots");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

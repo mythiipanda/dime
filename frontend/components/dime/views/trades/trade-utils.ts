@@ -11,8 +11,6 @@ export const emptyPackage = (): Package => ({ players: [], picks: [] });
 
 const tapFeedback =
   "touch-manipulation transition-colors active:bg-field [-webkit-tap-highlight-color:transparent]";
-export const chipButton =
-  `h-6 shrink-0 rounded-full border border-line bg-surface px-2 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
 export const packageChip =
   `h-6 shrink-0 rounded-full border border-line bg-surface px-2 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
 export const playerButton =

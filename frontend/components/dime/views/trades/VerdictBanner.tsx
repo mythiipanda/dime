@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import type { CheckState, ScenarioSnapshot } from "./trade-types";
+import { money } from "./trade-utils";
 
 type VerdictBannerProps = {
   check: CheckState;
@@ -66,6 +67,20 @@ function verdictClass(legal: boolean | null) {
   return legal ? `${base} text-green` : `${base} text-red`;
 }
 
+function evaluationFramework(check: CheckState) {
+  const lines = check.capLines;
+  const target = lines
+    ? [
+        `cap ${money(lines.cap / 1_000_000)}`,
+        `tax ${money(lines.tax / 1_000_000)}`,
+        `apron 1 ${money(lines.apron1 / 1_000_000)}`,
+        `apron 2 ${money(lines.apron2 / 1_000_000)}`,
+      ].join(" · ")
+    : "cap, tax and apron lines";
+  const projected = lines && check.capLinesProjected ? " · projected lines" : "";
+  return `Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed. Payroll context: ${target}${projected}.`;
+}
+
 function EvaluationBody({
   verdict,
   legal,
@@ -73,6 +88,7 @@ function EvaluationBody({
   issues,
   disclaimer,
   salaryDate,
+  framework,
 }: {
   verdict: string;
   legal: boolean | null;
@@ -80,12 +96,13 @@ function EvaluationBody({
   issues: string[];
   disclaimer?: string;
   salaryDate?: string;
+  framework: string;
 }) {
   const failure = legal === false;
   const indeterminate = legal === null;
   const inlineIssues = failure || indeterminate ? issues : [];
   const detailIssues = failure || indeterminate ? [] : issues;
-  const hasDetails = detailIssues.length > 0 || Boolean(disclaimer);
+  const hasDetails = detailIssues.length > 0 || Boolean(disclaimer) || Boolean(framework);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -126,6 +143,9 @@ function EvaluationBody({
               ))}
             </div>
           )}
+          <div className="mt-0.5 text-balance pl-4 text-meta leading-snug text-ink-3">
+            {framework}
+          </div>
           {disclaimer && (
             <div className="mt-0.5 text-balance pl-4 text-meta leading-snug text-ink-3">
               {disclaimer}
@@ -182,6 +202,7 @@ export function VerdictBanner({
           ]}
           disclaimer={check.rows.disclaimer}
           salaryDate={check.rows.salary_date}
+          framework={evaluationFramework(check)}
           constraints={
             check.rows.team_a.over_apron1 || check.rows.team_b.over_apron1 ? (
               <>
@@ -229,6 +250,7 @@ export function VerdictBanner({
           issues={check.issues}
           disclaimer={check.disclaimer}
           salaryDate={check.salary_date}
+          framework={evaluationFramework(check)}
           constraints={
             check.rows.some(
               (row) => row.over_apron1 || row.over_apron2 || row.hard_cap,
