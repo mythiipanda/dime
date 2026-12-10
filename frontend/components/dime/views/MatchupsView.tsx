@@ -7,6 +7,8 @@ import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
+import { MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { apiPath, rerunSql } from "@/lib/api";
 import { teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -54,8 +56,8 @@ type StatRow = {
   lowerBetter?: boolean;
   domain: readonly [number, number];
   signed?: boolean;
-  scaleUnit: string;
-  deltaUnit: string;
+  neutral?: boolean;
+  deltaSuffix?: string;
 };
 
 const f1 = (v: number) => v.toFixed(1);
@@ -64,16 +66,16 @@ const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], scaleUnit = "pts/100", deltaUnit = "pts/100", signedDomain = false) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], signedDomain = false, neutral = false) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain, scaleUnit, deltaUnit });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain, neutral, ...(fmt === pct1 ? { deltaSuffix: " pp" } : {}) });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], "pts/100", "pts/100", true);
+  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], true);
   add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 125]);
   add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 125]);
-  add("Pace", away.pace, home.pace, f1, false, [94, 106], "poss/48", "poss/48");
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42], "%", "pp");
-  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 64], "%", "pp");
+  add("Pace", away.pace, home.pace, f1, false, [94, 106], false, true);
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42]);
+  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 64]);
   return rows;
 }
 
@@ -121,8 +123,8 @@ function scalePosition(value: number, domain: readonly [number, number]): number
 }
 
 function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: string }) {
-  const awayLead = r.lowerBetter ? r.away < r.home : r.away > r.home;
-  const homeLead = r.lowerBetter ? r.home < r.away : r.home > r.away;
+  const awayLead = !r.neutral && (r.lowerBetter ? r.away < r.home : r.away > r.home);
+  const homeLead = !r.neutral && (r.lowerBetter ? r.home < r.away : r.home > r.away);
   const awayPos = scalePosition(r.away, r.domain);
   const homePos = scalePosition(r.home, r.domain);
   const zeroPos = scalePosition(0, r.domain);
@@ -131,9 +133,11 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
   const delta = Math.abs(r.away - r.home);
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
-  const deltaText = leaderAbbr && delta >= 0.05 ? `${leaderAbbr} by ${deltaValue}${r.deltaUnit === "pp" ? " pp" : ""}` : "even";
+  const awayColor = surfaceTeamColor(aName) ?? "var(--ink)";
+  const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
+  const connectorColor = r.neutral ? "var(--ink-3)" : awayLead ? awayColor : homeLead ? homeColor : "var(--ink-3)";
 
-  const marker = (pos: number, label: string, value: number, lane: "above" | "below", filled: boolean) => {
+  const marker = (pos: number, label: string, value: number, lane: "above" | "below", color: string) => {
     return (
       <span
         key={label}
@@ -142,72 +146,69 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         aria-valuemin={r.domain[0]}
         aria-valuemax={r.domain[1]}
         aria-valuenow={value}
-        className={`absolute size-3.5 -translate-x-1/2 rounded-full border-2 ${lane === "above" ? "top-0" : "bottom-0"} ${filled ? "border-ink bg-ink" : "border-ink bg-surface"}`}
-        style={{ left: `${pos}%` }}
+        className={`absolute size-3 -translate-x-1/2 rounded-full ${lane === "above" ? "top-[3px]" : "bottom-[3px]"}`}
+        style={{ left: `${pos}%`, backgroundColor: color, boxShadow: "0 0 0 2px var(--surface)" }}
       />
     );
   };
-  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right") => {
+  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right", color: string) => {
     return (
-      <span
-        className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${
-          side === "left" ? "flex-row-reverse" : ""
-        }`}
-      >
+      <span className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${side === "left" ? "flex-row-reverse" : ""}`}>
         <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
-        <span className="text-meta font-bold leading-none text-ink-3">{abbr}</span>
+        <span className="text-meta font-bold leading-none" style={{ color }}>{abbr}</span>
       </span>
     );
   };
 
+  const deltaText = delta < 0.05
+    ? "even"
+    : r.neutral
+      ? `${deltaValue}${r.deltaSuffix ?? ""} apart`
+      : leaderAbbr
+        ? `${leaderAbbr} by ${deltaValue}${r.deltaSuffix ?? ""}`
+        : "even";
+  const awayIsLeft = r.away <= r.home;
+  const leftTag = awayIsLeft
+    ? valueTag(aName, r.fmt(r.away), awayLead, "left", awayColor)
+    : valueTag(bName, r.fmt(r.home), homeLead, "left", homeColor);
+  const rightTag = awayIsLeft
+    ? valueTag(bName, r.fmt(r.home), homeLead, "right", homeColor)
+    : valueTag(aName, r.fmt(r.away), awayLead, "right", awayColor);
+
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1 sm:grid-cols-[160px_minmax(0,1fr)]">
-      <div className="col-start-1 row-start-1 min-w-0 self-center leading-tight">
-        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-          <span className="text-ui text-ink-2">{r.label}</span>
-          {r.scaleUnit !== "%" && <span className="text-meta text-ink-3">{r.scaleUnit}</span>}
-          {r.lowerBetter && <span className="text-meta font-bold text-ink-3">lower is better</span>}
-        </div>
-        <div className={`mt-0.5 whitespace-nowrap text-ui font-bold tabular-nums leading-tight ${leaderAbbr ? "text-ink" : "text-ink-3"}`}>
+    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[150px_minmax(0,1fr)]">
+      <div className="col-start-1 row-start-1 flex min-w-0 items-baseline justify-between gap-2 self-center whitespace-nowrap leading-tight sm:block">
+        <span className="truncate text-ui text-ink-2">{r.label}</span>
+        <span className={`text-meta font-bold tabular-nums leading-tight sm:mt-0.5 sm:block ${delta >= 0.05 ? "text-ink" : "text-ink-3"}`}>
           {deltaText}
-        </div>
+        </span>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
         <div className="flex items-center gap-2">
-          {valueTag(aName, r.fmt(r.away), awayLead, "left")}
+          {leftTag}
           <div className="min-w-0 flex-1">
-            <div className="relative h-8">
-              <span aria-hidden className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-line-strong" />
+            <div className="relative h-6">
+              <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
               {r.signed && (
-                <span aria-hidden className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: `${zeroPos}%` }}>
-                  <span className="h-2.5 w-px bg-ink-3" />
-                </span>
+                <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
               )}
               {spanWidth > 0.5 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 h-1 -translate-y-1/2 bg-ink-3"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%` }}
+                  className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
+                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
                 />
               )}
-              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", true)}
-              {marker(homePos, `${bName} ${r.label}`, r.home, "below", false)}
+              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
+              {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
             </div>
-            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-2">
-              <span className="absolute left-0 top-0">
-                {r.lowerBetter && <span className="font-bold text-ink-3">better ← </span>}
-                {r.fmt(r.domain[0]).replace(/^\+/, "")}
-              </span>
-              {r.signed && (
-                <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>
-              )}
-              <span className="absolute right-0 top-0">
-                {r.fmt(r.domain[1]).replace(/^\+/, "")}
-                {!r.lowerBetter && <span className="font-bold text-ink-3"> → better</span>}
-              </span>
+            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
+              <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
+              {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
+              <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
             </div>
           </div>
-          {valueTag(bName, r.fmt(r.home), homeLead, "right")}
+          {rightTag}
         </div>
       </div>
     </div>
@@ -215,17 +216,20 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
+  const awayColor = surfaceTeamColor(aName) ?? "var(--ink)";
+  const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-meta text-ink-3">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block size-2 rounded-full bg-ink" />
-          <span><span className="font-bold text-ink-2">{aName}</span> away · top lane</span>
+          <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: awayColor }} />
+          <span className="font-bold text-ink-2">{aName}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block size-2 rounded-full border border-ink bg-surface" />
-          <span><span className="font-bold text-ink-2">{bName}</span> home · bottom lane</span>
+          <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: homeColor }} />
+          <span className="font-bold text-ink-2">{bName}</span>
         </span>
+        <span>Higher is better except defensive rating; pace is neutral. Ratings are per 100 possessions; pace is per 48 minutes.</span>
       </div>
       {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
     </div>
@@ -374,6 +378,13 @@ function slateStaleness(dateIso: string): string | null {
   return `slate data is ${days} days behind today`;
 }
 
+function seasonForGameDate(date?: string): string {
+  const parsed = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T12:00:00Z`) : new Date();
+  const year = parsed.getUTCFullYear();
+  const start = parsed.getUTCMonth() >= 9 ? year : year - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
 function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   if (/final/i.test(m.time)) return "final";
   if (/^Q/.test(m.time) || /^Halftime/i.test(m.time)) return "live";
@@ -465,25 +476,29 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         </div>
       </div>
 
+      {state === "final" && <MatchupGameEvidencePanel game={game} />}
+
       {rows.length > 0 ? (
-        <div className={`mt-4 border-t border-line pt-3 ${state === "final" ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6"}`}>
-          <div className="min-w-0">
-            {state === "final" && (
-              <p className="pb-2 text-meta leading-snug text-ink-3">
-                Season-long team ratings — context for how these teams matched up, not statistics from this game.
-              </p>
-            )}
+        state === "final" ? (
+          <QuietDetails label="Pregame context · season-long ratings" className="mt-4">
+            <p className="pb-2 text-meta leading-snug text-ink-3">
+              These ratings are not statistics from this game.
+            </p>
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
-          </div>
-          {state !== "final" && (
+          </QuietDetails>
+        ) : (
+          <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
+            <div className="min-w-0">
+              <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+            </div>
             <div className="mt-3 min-w-0 lg:mt-0 lg:self-start lg:border-l lg:border-line lg:pl-6">
               <InjuryNotes game={game} flush />
             </div>
-          )}
-        </div>
+          </div>
+        )
       ) : (
         <>
-          <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />
+          {state !== "final" && <DataState tone="absent" label="Team ratings are unavailable for this matchup." className="mt-3" />}
           {state !== "final" && <InjuryNotes game={game} />}
         </>
       )}
@@ -689,10 +704,11 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && (
         <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
           <MatchupDossierWorkspace
-            key={`${workspaceTeamA}-${workspaceTeamB}-${active?.id ?? "slateless"}`}
             initialTeamA={workspaceTeamA}
             initialTeamB={workspaceTeamB}
-            initialSeason="2025-26"
+            initialSeason={seasonForGameDate(active?.date)}
+            initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
+            selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
             onAsk={onAsk}
           />
         </div>

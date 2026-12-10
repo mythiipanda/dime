@@ -16,11 +16,44 @@ import type { ViewContext } from "@/lib/view-context";
 
 const SEASONS = ["2025-26", "2024-25"];
 const TEAM_OPTIONS = NBA_TEAM_ABBRS.map(team => ({ value: team, label: team }));
-const SEASON_OPTIONS = SEASONS.map(season => ({ value: season, label: season }));
 const compactSelectClass = "h-7 w-auto min-w-[76px] gap-1 rounded-control px-2 text-meta text-ink-2 shadow-none";
 
+type DossierMode = "prep" | "live" | "postgame";
+type WorkspaceMode = DossierMode | "compare";
+
+type SelectedGameContext = {
+  date: string;
+  awayAbbr: string;
+  homeAbbr: string;
+  awayScore: number | null;
+  homeScore: number | null;
+};
+
 function dossierTitle(payload: MatchupDossierPayload) {
-  return `${payload.team_a} vs ${payload.team_b} game-prep dossier`;
+  return `${payload.team_a} vs ${payload.team_b} matchup dossier`;
+}
+
+function modeHeading(mode: WorkspaceMode) {
+  if (mode === "postgame") return "Postgame decision dossier";
+  if (mode === "live") return "Live game dossier";
+  if (mode === "compare") return "Season matchup comparison";
+  return "Game-prep dossier";
+}
+
+function askLabel(mode: WorkspaceMode) {
+  if (mode === "postgame") return "Ask Dime for a decision brief";
+  if (mode === "live") return "Ask Dime for a live brief";
+  if (mode === "compare") return "Ask Dime for a matchup brief";
+  return "Ask Dime for a game-prep brief";
+}
+
+function gameDateLabel(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+function seasonOptions(season: string) {
+  return [...new Set([season, ...SEASONS])].map(value => ({ value, label: value }));
 }
 
 function setObjectParam(objectId: string | null) {
@@ -45,6 +78,7 @@ function useDossierState(initialTeamA: string, initialTeamB: string, initialSeas
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [customized, setCustomized] = useState(() => objectId !== null);
   const objectRequest = useRef(0);
   const validPair = payload.team_a !== payload.team_b;
 
@@ -66,12 +100,14 @@ function useDossierState(initialTeamA: string, initialTeamB: string, initialSeas
         setPayload(current => current.team_a === nextPayload.team_a && current.team_b === nextPayload.team_b && current.season === nextPayload.season ? current : nextPayload);
         setObjectTitle(object.title);
         setDirty(false);
+        setCustomized(true);
       }
     });
   }, [objectId]);
 
   function updatePayload(patch: Partial<MatchupDossierPayload>) {
     setPayload(current => ({ ...current, ...patch }));
+    setCustomized(true);
     setDirty(true);
     setShareState("idle");
     setShareUrl("");
@@ -79,14 +115,27 @@ function useDossierState(initialTeamA: string, initialTeamB: string, initialSeas
 
   function openSaved(id: string) {
     setObjectId(id);
+    setCustomized(true);
     setObjectParam(id);
     setShareState("idle");
     setShareUrl("");
   }
 
+  function resetPayload(nextPayload: MatchupDossierPayload) {
+    objectRequest.current += 1;
+    setPayload(current => current.team_a === nextPayload.team_a && current.team_b === nextPayload.team_b && current.season === nextPayload.season ? current : nextPayload);
+    setObjectId(null);
+    setObjectTitle("");
+    setDirty(false);
+    setCustomized(false);
+    setShareState("idle");
+    setShareUrl("");
+    setObjectParam(null);
+  }
+
   return {
-    payload, objectId, objectTitle, savedObjects, saveState, shareState, shareUrl, copied, dirty, validPair,
-    setObjectId, setObjectTitle, setSaveState, setShareState, setShareUrl, setCopied, setDirty, updatePayload, openSaved,
+    payload, objectId, objectTitle, savedObjects, saveState, shareState, shareUrl, copied, dirty, customized, validPair,
+    setObjectId, setObjectTitle, setSaveState, setShareState, setShareUrl, setCopied, setDirty, updatePayload, openSaved, resetPayload,
   };
 }
 
@@ -194,8 +243,10 @@ function useDossierActions(workspace: ReturnType<typeof useDossierState>, data: 
   return { persist, share, exportPrint, exportMarkdown };
 }
 
-function WorkspaceHeader({ payload, loading, dirty, objectId, validPair, hasData, saveState, shareState, updatePayload, askDime, persist, share, exportPrint, exportMarkdown }: {
+function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, validPair, hasData, saveState, shareState, updatePayload, resetToGame, askDime, persist, share, exportPrint, exportMarkdown }: {
   payload: MatchupDossierPayload;
+  mode: WorkspaceMode;
+  selectedGame?: SelectedGameContext;
   loading: boolean;
   dirty: boolean;
   objectId: string | null;
@@ -204,37 +255,33 @@ function WorkspaceHeader({ payload, loading, dirty, objectId, validPair, hasData
   saveState: "idle" | "saving" | "saved" | "error";
   shareState: "idle" | "working" | "ready" | "error";
   updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
+  resetToGame: () => void;
   askDime: () => void;
   persist: () => void;
   share: () => void;
   exportPrint: () => void;
   exportMarkdown: () => void;
 }) {
+  const matchesSelected = !!selectedGame && payload.team_a === selectedGame.awayAbbr && payload.team_b === selectedGame.homeAbbr;
+  const finalScore = mode === "postgame" && matchesSelected && selectedGame?.awayScore != null && selectedGame.homeScore != null
+    ? `Final ${selectedGame.awayScore}–${selectedGame.homeScore} on ${gameDateLabel(selectedGame.date)}`
+    : null;
+  const gameDate = mode !== "compare" && matchesSelected && selectedGame?.date && !finalScore ? gameDateLabel(selectedGame.date) : null;
   return (
     <div className="border-b border-line pb-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h2 id="matchup-dossier-heading" className="font-head text-xl font-bold leading-tight tracking-tight text-ink">Game-prep dossier</h2>
+          <h2 id="matchup-dossier-heading" className="font-head text-xl font-bold leading-tight tracking-tight text-ink">{modeHeading(mode)}</h2>
           <p className="mt-1.5 text-ui leading-snug text-ink-2">
             <span className="font-bold text-ink">{payload.team_a}</span>
             <span className="text-ink-3"> vs </span>
             <span className="font-bold text-ink">{payload.team_b}</span>
-            <span className="text-meta text-ink-3"> · {payload.season} season-long evidence{dirty ? "" : objectId ? " · saved" : ""}</span>
+            <span className="text-meta text-ink-3"> · {payload.season} season-long context{finalScore ? <> · <span className="whitespace-nowrap">{finalScore}</span></> : gameDate ? ` · ${gameDate}` : ""}{dirty ? "" : objectId ? " · saved" : ""}</span>
             {dirty ? <span className="text-meta text-orange"> · unsaved changes</span> : null}
           </p>
-          <QuietDetails label="Compare a different matchup">
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
-              <span>Comparing</span>
-              <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-              <span>against</span>
-              <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-              <span>in</span>
-              <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={SEASON_OPTIONS} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
-            </div>
-          </QuietDetails>
         </div>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="primary" onClick={askDime} disabled={!hasData}>Ask Dime for a game-prep brief</Button>
+          <Button size="sm" variant="primary" onClick={askDime} disabled={!hasData}>{askLabel(mode)}</Button>
           <OverflowMenu label="Dossier actions">
             <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save dossier"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
@@ -243,6 +290,19 @@ function WorkspaceHeader({ payload, loading, dirty, objectId, validPair, hasData
           </OverflowMenu>
         </div>
       </div>
+      <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"}>
+        <div className="rounded-control bg-inset px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
+            <span>Comparing</span>
+            <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+            <span>against</span>
+            <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+            <span>in</span>
+            <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+            {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
+          </div>
+        </div>
+      </QuietDetails>
     </div>
   );
 }
@@ -283,6 +343,19 @@ function WorkspaceNotices({ validPair, saveState, shareState, shareUrl, copied, 
   );
 }
 
+function PostgameDecisionFrame({ selectedGame, payload }: { selectedGame?: SelectedGameContext; payload: MatchupDossierPayload }) {
+  if (selectedGame?.awayScore == null || selectedGame.homeScore == null || selectedGame.awayScore === selectedGame.homeScore) return null;
+  if (payload.team_a !== selectedGame.awayAbbr || payload.team_b !== selectedGame.homeAbbr) return null;
+  const awayWon = selectedGame.awayScore > selectedGame.homeScore;
+  const winner = awayWon ? selectedGame.awayAbbr : selectedGame.homeAbbr;
+  const margin = Math.abs(selectedGame.awayScore - selectedGame.homeScore);
+  return (
+    <div className="mb-4 rounded-control bg-inset px-3 py-2.5 text-meta leading-snug text-ink-3">
+      <span className="font-bold text-ink-2">{winner} won by {margin}.</span> Final-game evidence is primary; the sections below are season-long context for interpreting the result.
+    </div>
+  );
+}
+
 function DossierContent({ payload, data, loading, error, validPair }: {
   payload: MatchupDossierPayload;
   data: MatchupDossierData | null;
@@ -297,35 +370,74 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   return null;
 }
 
-export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, onAsk }: {
+function dossierAskText(mode: WorkspaceMode, payload: MatchupDossierPayload, selectedGame?: SelectedGameContext) {
+  const pair = `${payload.team_a} vs ${payload.team_b}`;
+  if (mode === "postgame") {
+    const result = selectedGame?.awayScore != null && selectedGame.homeScore != null
+      ? ` The verified final was ${selectedGame.awayScore}–${selectedGame.homeScore} on ${gameDateLabel(selectedGame.date)}.`
+      : "";
+    return `Analyze what decided ${pair} in ${payload.season}.${result} Lead with verified final-game evidence, including the decisive statistics, scoring runs and turning points, then use season-long matchup context only to explain whether the result confirmed or challenged the broader evidence.`;
+  }
+  if (mode === "live") {
+    return `Analyze the live picture for ${pair} in ${payload.season}. Lead with the current game state and verified in-game evidence, then use season-long matchup context to explain what is confirmed, what is changing, and what decides the rest of the game.`;
+  }
+  if (mode === "compare") {
+    return `Prepare a season matchup brief for ${pair} in ${payload.season}. Focus on four factors, lineup and rotation mismatches, shot-zone mismatches, key-player scouting and honest data gaps.`;
+  }
+  return `Prepare a game-prep matchup brief for ${pair} in ${payload.season}. Focus on four factors, lineup and rotation mismatches, shot-zone mismatches, key-player scouting and honest data gaps.`;
+}
+
+export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, initialMode = "prep", selectedGame, onAsk }: {
   initialTeamA: string;
   initialTeamB: string;
   initialSeason: string;
+  initialMode?: DossierMode;
+  selectedGame?: SelectedGameContext;
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const workspace = useDossierState(initialTeamA, initialTeamB, initialSeason);
   const { payload, validPair } = workspace;
+  const mode: WorkspaceMode = workspace.customized ? "compare" : initialMode;
+  const activeGameContext = selectedGame && payload.team_a === selectedGame.awayAbbr && payload.team_b === selectedGame.homeAbbr ? selectedGame : undefined;
   const { data, loading, error } = useDossierData(payload, validPair);
   const actions = useDossierActions(workspace, data);
+
+  useEffect(() => {
+    if (!workspace.customized) {
+      workspace.resetPayload({ team_a: initialTeamA, team_b: initialTeamB, season: initialSeason });
+    }
+  }, [initialTeamA, initialTeamB, initialSeason]);
+
+  function resetToGame() {
+    workspace.resetPayload({ team_a: initialTeamA, team_b: initialTeamB, season: initialSeason });
+  }
 
   const provenanceContext = useMemo<ViewContext | undefined>(() => {
     if (!data) return undefined;
     return {
       kind: "matchup_dossier",
-      summary: `${payload.team_a} vs ${payload.team_b} game-prep dossier for ${data.season}`,
-      entities: { team_a: payload.team_a, team_b: payload.team_b, season: data.season },
+      summary: `${payload.team_a} vs ${payload.team_b} ${modeHeading(mode).toLowerCase()} for ${data.season}`,
+      entities: {
+        team_a: payload.team_a,
+        team_b: payload.team_b,
+        season: data.season,
+        mode,
+        ...(mode !== "compare" && activeGameContext ? { game: activeGameContext } : {}),
+      },
       ...(workspace.objectId ? { refs: { object_id: workspace.objectId, ...(readTokenFor(workspace.objectId) ? { read_token: readTokenFor(workspace.objectId)! } : {}) } } : {}),
     };
-  }, [data, workspace.objectId, payload]);
+  }, [data, workspace.objectId, payload, mode, activeGameContext]);
 
   function askDime() {
-    onAsk?.(`Prepare a game-prep matchup brief for ${payload.team_a} vs ${payload.team_b} in ${payload.season}. Focus on four factors, lineup and rotation mismatches, shot-zone mismatches, key-player scouting and honest data gaps.`, provenanceContext);
+    onAsk?.(dossierAskText(mode, payload, activeGameContext), provenanceContext);
   }
 
   return (
     <section aria-labelledby="matchup-dossier-heading">
       <WorkspaceHeader
         payload={payload}
+        mode={mode}
+        selectedGame={activeGameContext}
         loading={loading}
         dirty={workspace.dirty}
         objectId={workspace.objectId}
@@ -334,6 +446,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         saveState={workspace.saveState}
         shareState={workspace.shareState}
         updatePayload={workspace.updatePayload}
+        resetToGame={resetToGame}
         askDime={askDime}
         persist={actions.persist}
         share={actions.share}
@@ -352,6 +465,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         openSaved={workspace.openSaved}
       />
       <div className="mt-4">
+        {mode === "postgame" ? <PostgameDecisionFrame selectedGame={activeGameContext} payload={payload} /> : null}
         <DossierContent payload={payload} data={data} loading={loading} error={error} validPair={validPair} />
       </div>
     </section>

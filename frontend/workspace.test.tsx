@@ -17,6 +17,7 @@ import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
+import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
 const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
@@ -276,9 +277,9 @@ test("Morning page shows the backend error without substituting data", async () 
 });
 
 test("Matchup comparison markers position ratings on the shared signed scale", async () => {
-  const team = (abbr: string, net: number) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  const team = (abbr: string, net: number, pace = 100) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   await mount(<MatchupsView />, async input => {
-    if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
+    if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10, 103), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
@@ -290,6 +291,107 @@ test("Matchup comparison markers position ratings on the shared signed scale", a
     assert.ok(/^83\.3/.test(plusTen!.style.left), `+10 net on the signed [-15,15] domain sits at five sixths of the scale, got ${plusTen!.style.left}`);
     const positions = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.left).filter(l => l.endsWith("%"));
     assert.ok(positions.length >= 12, `every row renders positioned markers, got ${positions.join(",")}`);
+    assert.match(host.textContent!, /pace is neutral/);
+    assert.match(host.textContent!, /3\.0 apart/);
+    assert.doesNotMatch(host.textContent!, /BBB by 3\.0/);
+  });
+});
+
+test("Matchup dossier follows the selected game until compare is customized", async () => {
+  const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  const game = (id: string, away: string, home: string) => ({ id, away: team(away), home: team(home), time: "7:00 pm ET", network: "", date: "2026-12-05" });
+  await mount(<MatchupsView />, async input => {
+    const url = String(input);
+    if (url.includes("/matchups")) return Response.json({ ok: true, date: "2026-12-05", season: "2026-27", games: [game("g1", "BOS", "DET"), game("g2", "NYK", "LAL")] });
+    if (url.includes("/api/objects")) return Response.json({ objects: [] });
+    if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
+    return Response.json({ ok: true });
+  }, async host => {
+    const dossier = () => host.querySelector("#matchup-dossier-heading")?.closest("section")?.textContent ?? "";
+    assert.match(dossier(), /BOS vs DET/);
+    const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
+    await act(async () => switchTo("NYK")!.click());
+    assert.match(dossier(), /NYK vs LAL/);
+    await act(async () => host.querySelector<HTMLElement>("details summary")!.click());
+    await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
+    const atl = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("ATL"));
+    assert.ok(atl);
+    await act(async () => atl!.click());
+    assert.match(dossier(), /Season matchup comparison/);
+    assert.match(dossier(), /ATL vs LAL/);
+    await act(async () => switchTo("BOS")!.click());
+    assert.match(dossier(), /Season matchup comparison/);
+    assert.match(dossier(), /ATL vs LAL/);
+    const reset = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
+    assert.ok(reset);
+    await act(async () => reset!.click());
+    assert.match(dossier(), /Game-prep dossier/);
+    assert.match(dossier(), /BOS vs DET/);
+  });
+});
+
+test("Matchup game evidence hides team rows that conflict with the verified final", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({ ok: true, rows: { columns: [], rows: [{ TEAM_LINES: [
+    { GAME_ID: "g1", TEAM: "BOS", PTS: 110, FGM: 40, FGA: 80, OREB: 8, REB: 40, AST: 20, TOV: 12 },
+    { GAME_ID: "g1", TEAM: "DET", PTS: 103, FGM: 39, FGA: 88, OREB: 8, REB: 42, AST: 22, TOV: 15 },
+  ], QUARTERS: [], RUNS: [], LEAD: null, PLAYERS: [] }], ms: 1, capped: false } })) as typeof fetch;
+  try {
+    const evidence = await loadMatchupGameEvidence({ id: "g1", date: "2026-12-05", away: { abbr: "BOS" }, home: { abbr: "DET" }, awayScore: 117, homeScore: 103 });
+    assert.equal(evidence.scoreConflict, true);
+    assert.equal(evidence.teamLines.length, 0);
+    assert.equal(evidence.quarters.length, 0);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("Final matchup leads with verified game evidence and a postgame dossier frame", async () => {
+  const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  const sqlRows = (rows: Record<string, unknown>[]) => Response.json({ ok: true, rows: { columns: [], rows, ms: 1, capped: false } });
+  let sqlRequests = 0;
+  await mount(<MatchupsView />, async (input, init) => {
+    const url = String(input);
+    if (url.includes("/matchups")) return Response.json({ ok: true, date: "2026-12-05", season: "2025-26", games: [{ id: "0022601201", away: team("BOS"), home: team("DET"), time: "Final", network: "Amazon", date: "2026-12-05", away_score: 117, home_score: 103 }] });
+    if (url.includes("/sql/rerun")) {
+      sqlRequests += 1;
+      return sqlRows([{
+        TEAM_LINES: [
+          { GAME_ID: "0022601201", TEAM: "BOS", PTS: 117, FGM: 44, FGA: 85, FG_PCT: 0.518, FG3M: 15, FG3A: 35, FG3_PCT: 0.429, FTM: 14, FTA: 18, FT_PCT: 0.778, OREB: 9, REB: 45, AST: 28, TOV: 11 },
+          { GAME_ID: "0022601201", TEAM: "DET", PTS: 103, FGM: 39, FGA: 88, FG_PCT: 0.443, FG3M: 9, FG3A: 31, FG3_PCT: 0.29, FTM: 16, FTA: 20, FT_PCT: 0.8, OREB: 8, REB: 42, AST: 22, TOV: 15 },
+        ],
+        QUARTERS: [
+          { PERIOD: 1, AWAY_POINTS: 30, HOME_POINTS: 24, AWAY_TOTAL: 30, HOME_TOTAL: 24 },
+          { PERIOD: 2, AWAY_POINTS: 25, HOME_POINTS: 28, AWAY_TOTAL: 55, HOME_TOTAL: 52 },
+          { PERIOD: 3, AWAY_POINTS: 32, HOME_POINTS: 23, AWAY_TOTAL: 87, HOME_TOTAL: 75 },
+          { PERIOD: 4, AWAY_POINTS: 30, HOME_POINTS: 28, AWAY_TOTAL: 117, HOME_TOTAL: 103 },
+        ],
+        RUNS: [{ TEAM: "BOS", POINTS: 11, START_PERIOD: 3, END_PERIOD: 3, START_CLOCK: "PT06M12.00S", END_CLOCK: "PT02M48.00S" }],
+        LEAD: { HOME_LEAD: 4, AWAY_MARGIN: -14, HOME_LEAD_PERIOD: 1, HOME_LEAD_CLOCK: "PT01M00.00S", AWAY_LEAD_PERIOD: 4, AWAY_LEAD_CLOCK: "PT00M32.00S" },
+        PLAYERS: [
+          { TEAM: "BOS", FIRST_NAME: "Jaylen", FAMILY_NAME: "Brown", PTS: 34, REB: 8, AST: 5, PLUS_MINUS: 13 },
+          { TEAM: "DET", FIRST_NAME: "Cade", FAMILY_NAME: "Cunningham", PTS: 27, REB: 5, AST: 8, PLUS_MINUS: -11 },
+        ],
+      }]);
+    }
+    if (url.includes("/api/objects")) return Response.json({ objects: [] });
+    if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
+    return Response.json({ ok: true });
+  }, async host => {
+    assert.match(host.textContent!, /Game evidence/);
+    assert.match(host.textContent!, /Quarter flow/);
+    assert.match(host.textContent!, /Largest run: BOS 11–0/);
+    assert.match(host.textContent!, /Largest lead: BOS by 14/);
+    assert.match(host.textContent!, /Jaylen Brown/);
+    assert.match(host.textContent!, /Postgame decision dossier/);
+    assert.match(host.textContent!, /BOS won by 14/);
+    assert.match(host.textContent!, /2026-27 season-long context/);
+    assert.match(host.textContent!, /Final 117–103 on Dec 5, 2026/);
+    assert.match(host.textContent!, /Ask Dime for a decision brief/);
+    const ratingsDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Pregame context · season-long ratings"));
+    assert.ok(ratingsDetails);
+    assert.equal(ratingsDetails.open, false);
+    assert.equal(sqlRequests, 1);
   });
 });
 
