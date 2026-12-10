@@ -1,6 +1,7 @@
 "use client";
 
 import { SourceLine } from "@/components/ds/SourceLine";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -404,7 +405,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
 
   return (
-    <div className="workspace-page draft-workspace">
+    <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <h1 className="ds-page-title">Draft & free agency</h1>
@@ -422,8 +423,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {data && (
             <span className="flex items-center gap-1">
-              {blocks?.board?.ok ? <PinButton artifact={boardPin()} /> : null}
-              <OverflowMenu label="Export report actions">
+              <OverflowMenu label="Export report actions" trigger={<>Report<ChevronDown size={13} aria-hidden="true" className="text-ink-3" /></>}>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>
@@ -497,7 +497,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           </Section>
 
 
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
             <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
               <DraftBoardPanel
                 rows={blocks.board?.rows}

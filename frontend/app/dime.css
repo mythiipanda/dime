@@ -27,6 +27,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .dime-sidebar.is-collapsed .sidebar-copy { display: none; }
 .dime-main { flex: 1; min-width: 0; background: var(--page); display: flex; flex-direction: column; overflow: hidden; }
 .dime-header { height: 52px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 0 16px; flex-shrink: 0; }
+.dime-header-actions { height: 44px; }
 .dime-top-tab { display: inline-flex; align-items: baseline; gap: 10px; min-width: 0; max-width: 420px; font-size: var(--type-ui); line-height: 1; }
 .dime-top-tab > span:first-child { font-weight: 700; color: var(--ink); }
 .dime-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
@@ -366,3 +367,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .turn-action:active { transform: scale(0.94); }
 .turn-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; }
 @media (hover: none) { .turn-actions { opacity: 1; } }
+
+.workspace-page-compact { padding-top: 20px; }
+@media (max-width: 760px) {
+  .workspace-page-compact { padding-top: 16px; }
+}

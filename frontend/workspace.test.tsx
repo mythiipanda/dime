@@ -69,7 +69,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
     assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /2026-04-12/);
-    assert.equal(host.querySelector("h3")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.match(host.textContent!, /silver_advanced/);
+    assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.match(host.textContent!, /silver_advanced/);
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
     await act(async () => document.querySelector<HTMLElement>('button[title^="silver_empty ·"]')!.click());

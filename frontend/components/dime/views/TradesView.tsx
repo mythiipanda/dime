@@ -296,6 +296,8 @@ export default function TradesView({
         onPackageDrop={onPackageDrop}
         removeItem={removeItem}
         setInventory={setInventory}
+        setTeamAt={setTeamAt}
+        removeTeam={removeTeam}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">
@@ -306,14 +308,11 @@ export default function TradesView({
             abbr={abbr}
             pkg={pkgs[index] ?? emptyPackage()}
             roster={assets[abbr]}
-            teamCount={teams.length}
             inventory={inventory}
             manualEntry={manualEntry}
             checkState={check.state}
             sharedMaxSalary={sharedMaxSalary}
             playerIds={playerIds}
-            setTeamAt={setTeamAt}
-            removeTeam={removeTeam}
             setInventory={setInventory}
             setManualEntry={setManualEntry}
             loadAssets={loadAssets}
