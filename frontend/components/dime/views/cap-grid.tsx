@@ -23,9 +23,6 @@ const stickyPlayerCell =
   "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
 
-const optionMarkerClass =
-  "text-meta font-medium uppercase leading-none text-ink-3";
-
 function PlayerHeadshot({
   id,
   name,
@@ -77,34 +74,47 @@ function MoneyWithOption({
   option?: string | null;
 }) {
   if (salary == null) {
-    return (
-      <>
-        <span className="sr-only">not under contract</span>
-        <span
-          aria-hidden="true"
-          className="flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
-        >
-          —
-        </span>
-      </>
-    );
+    return <span className="sr-only">not under contract</span>;
   }
   const letter = option?.[0] ?? "";
   return (
-    <span className="flex w-full items-baseline justify-end whitespace-nowrap">
-      <span>
-        {moneyMillions(salary)}
-        {letter ? (
-          <sup
+    <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
+      <span>{moneyMillions(salary)}</span>
+      {letter ? (
+        <>
+          <span
+            aria-hidden="true"
             title={`${option} option`}
-            className={`ml-0.5 ${optionMarkerClass}`}
+            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent/10 px-1 text-meta font-bold uppercase leading-none text-accent-ink"
           >
             {letter}
-          </sup>
-        ) : null}
-      </span>
+          </span>
+          <span className="sr-only">{option} option</span>
+        </>
+      ) : null}
     </span>
   );
+}
+
+function salaryUnderContract(player: CapPlayer, season: string): boolean {
+  return player.years.find((year) => year.season === season)?.salary != null;
+}
+
+function obligationBandClass(
+  year: CapPlayer["years"][number] | undefined,
+  starts: boolean,
+  ends: boolean,
+  inactive: boolean,
+): string | null {
+  if (!year || year.salary == null || inactive) return null;
+  return [
+    "pointer-events-none absolute inset-x-0 top-1/2 z-0 h-[14px] -translate-y-1/2",
+    starts ? "rounded-l-full" : "",
+    ends ? "rounded-r-full" : "",
+    year.guaranteed === true
+      ? "bg-[color-mix(in_srgb,var(--ink)_7%,transparent)]"
+      : "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]",
+  ].filter(Boolean).join(" ");
 }
 
 function columnWidths(movesEmpty: boolean) {
@@ -186,12 +196,14 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
 
 function PlayerSeasonCell({
   player,
+  seasons,
   season,
   optionDecision,
   optionToggled,
   removedFromSeason,
 }: {
   player: CapPlayer;
+  seasons: string[];
   season: string;
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
   optionToggled: (player: CapPlayer, season: string) => void;
@@ -217,9 +229,22 @@ function PlayerSeasonCell({
   const nonStandard = year.counts_as_standard === false;
   const clickable =
     !!year.option && year.salary != null && !removed && !nonStandard;
+  const inactive = declined || removed;
+  const activeAt = (target: string) => {
+    const targetDecision = optionDecision(player, target);
+    const targetDeclined =
+      targetDecision != null && targetDecision.exercise !== true;
+    const targetRemoved = removal != null && target >= removal;
+    return salaryUnderContract(player, target) && !targetDeclined && !targetRemoved;
+  };
+  const index = seasons.indexOf(season);
+  const starts = index <= 0 || !activeAt(seasons[index - 1]);
+  const ends =
+    index === seasons.length - 1 || !activeAt(seasons[index + 1]);
+  const bandClass = obligationBandClass(year, starts, ends, inactive);
   return (
     <td
-      className={`border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+      className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
         clickable ? "p-0" : "px-2 py-1"
       } ${
         nonStandard
@@ -227,7 +252,7 @@ function PlayerSeasonCell({
           : !year.guaranteed
             ? "text-ink-3"
             : "text-ink"
-      } ${declined || removed ? "line-through opacity-40" : ""}`}
+      } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
       title={
         removed
           ? `${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`
@@ -236,10 +261,11 @@ function PlayerSeasonCell({
             : undefined
       }
     >
+      {bandClass ? <span aria-hidden="true" className={bandClass} /> : null}
       {clickable ? (
         <button
           type="button"
-          className="block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+          className="relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
           title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
           aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
           aria-pressed={decided}
@@ -289,6 +315,7 @@ function PlayerRow({
         <PlayerSeasonCell
           key={season}
           player={player}
+          seasons={seasons}
           season={season}
           optionDecision={optionDecision}
           optionToggled={optionToggled}
@@ -324,7 +351,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "committed" ? "border-t border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-page"} ${row === "payroll" ? "font-bold text-ink" : "text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t-2 border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -356,7 +383,7 @@ function PayrollTotalsRows({
 }) {
   return (
     <>
-      {(["committed", "payroll"] as const).map((row) => {
+      {(["payroll", "committed"] as const).map((row) => {
         const partial = seasons.some((season) => {
           const totals = yearTotals(season);
           return row === "payroll"
@@ -366,7 +393,7 @@ function PayrollTotalsRows({
         return (
           <tr key={row}>
             <td
-              className={`sticky left-0 z-10 border-r bg-page px-3 py-1 text-meta leading-4 ${row === "committed" ? "border-t border-line-strong text-ink-2" : "border-t border-line font-bold text-ink"}`}
+              className={`sticky left-0 z-10 border-r bg-surface px-3 py-1 leading-4 ${row === "payroll" ? "border-t-2 border-line-strong text-ui font-bold text-ink" : "border-t border-line text-meta text-ink-2"}`}
               title={
                 partial
                   ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
@@ -410,9 +437,22 @@ function ThresholdRows({
 }) {
   return (
     <>
+      <tr>
+        <td className="sticky left-0 z-10 border-r border-t-2 border-line-strong bg-inset px-3 py-1.5 text-meta font-bold leading-4 text-ink-2">
+          League thresholds
+        </td>
+        <td
+          colSpan={seasons.length}
+          className="border-t-2 border-line-strong bg-inset px-2 py-1.5"
+        >
+          <span className="sr-only">
+            Salary cap, luxury tax, first apron, and second apron by season
+          </span>
+        </td>
+      </tr>
       {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
         <tr key={line}>
-          <td className="sticky left-0 z-10 border-t border-r border-line bg-page px-3 py-1 text-meta leading-4 text-ink-3">
+          <td className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4 text-ink-2">
             {line === "cap"
               ? "Salary cap"
               : line === "tax"
@@ -433,7 +473,7 @@ function ThresholdRows({
             return (
               <td
                 key={season}
-                className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-page"} ${breached ? "text-red" : "text-ink-3"}`}
+                className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${breached ? "font-semibold text-red" : "text-ink-3"}`}
               >
                 <span className="flex items-baseline justify-end whitespace-nowrap">
                   <span>{moneyMillions(threshold)}</span>
@@ -781,7 +821,7 @@ export function CapGrid({
       <div
         ref={footerScrollNode}
         onScroll={syncGridScroll}
-        className="overflow-hidden bg-page"
+        className="relative z-20 overflow-hidden border-t-2 border-line-strong bg-surface shadow-card"
       >
         <TotalsFooter
           sheet={sheet}
