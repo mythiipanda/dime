@@ -92,9 +92,22 @@ export function humanizeMachineIdentifier(raw: string | null | undefined): strin
   return words.join(" ") || "unknown source";
 }
 
+function serializeItemList(items: string[]): string {
+  const parts = items.map((item) => item.trim()).filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? "";
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+}
+
 export function humanizeSourceName(raw: string | null | undefined): string {
   const value = String(raw ?? "").trim();
-  if (hasMachineIdentifier(value) && /[\s+]/.test(value)) return titleCaseFirst(humanizeProvenanceText(value).replace(/\s+\+\s+/g, " and "));
+  if (value.includes("+")) {
+    const parts = value.split("+").map((part) => part.trim()).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => !/\s/.test(part))) {
+      return titleCaseFirst(serializeItemList(parts.map((part) => humanizeMachineIdentifier(part))));
+    }
+  }
+  if (hasMachineIdentifier(value) && /\s/.test(value)) return titleCaseFirst(humanizeProvenanceText(value));
   return titleCaseFirst(humanizeMachineIdentifier(value));
 }
 
@@ -125,5 +138,5 @@ export function humanDate(raw: string | null | undefined): string {
 
 export function provenanceLine(table: string | null | undefined, asOf: string | null | undefined): string {
   const fresh = humanDate(asOf);
-  return `${table ?? "unknown source"}${fresh ? ` · as of ${fresh}` : ""}`;
+  return `${table ? humanizeSourceName(table) : "Unknown source"}${fresh ? ` · as of ${fresh}` : ""}`;
 }
