@@ -448,7 +448,6 @@ function TotalsFooter({
   includePending: boolean;
 }) {
   return (
-    <div className="sticky bottom-0 z-20 border-t border-line-strong bg-page"><div aria-hidden="true" className="pointer-events-none absolute -top-6 inset-x-0 h-6 bg-gradient-to-t from-page/75 via-page/35 to-transparent" />
     <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
       <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
       <tbody>
@@ -461,7 +460,6 @@ function TotalsFooter({
         <ThresholdRows sheet={sheet} seasons={seasons} yearTotals={yearTotals} />
       </tbody>
     </table>
-    </div>
   );
 }
 
@@ -515,6 +513,7 @@ function ProvenanceDetail({
   unavailableTypeCount: number;
 }) {
   const missingInputs = sheet.meta.ats_missing_inputs ?? [];
+  const updated = salaryDate(sheet.meta.salary_date);
   return (
     <>
       <PopoverTitle>Methodology and provenance</PopoverTitle>
@@ -526,8 +525,8 @@ function ProvenanceDetail({
       <div className="space-y-2 text-meta leading-5 text-ink-2">
         <p>
           <span className="font-bold text-ink">Source:</span>{" "}
-          {displaySource(sheet.meta.source)}; salary data{" "}
-          {salaryDate(sheet.meta.salary_date) || sheet.meta.salary_date}.
+          {displaySource(sheet.meta.source)}
+          {updated ? `; salary data ${updated}` : ""}.
         </p>
         {partialData && (
           <p>
@@ -670,6 +669,21 @@ export function CapGrid({
   const gridContinuation = useScrollContinuation();
   const gridScrollNode = useRef<HTMLDivElement | null>(null);
   const gridLegendNode = useRef<HTMLDivElement | null>(null);
+  const footerScrollNode = useRef<HTMLDivElement | null>(null);
+  const syncFooterScroll = useCallback(() => {
+    const node = gridScrollNode.current;
+    const footer = footerScrollNode.current;
+    if (!node || !footer) return;
+    if (footer.scrollLeft !== node.scrollLeft) footer.scrollLeft = node.scrollLeft;
+    const gutter = `${node.offsetWidth - node.clientWidth}px`;
+    if (footer.style.paddingRight !== gutter) footer.style.paddingRight = gutter;
+  }, []);
+  const syncGridScroll = useCallback(() => {
+    const node = gridScrollNode.current;
+    const footer = footerScrollNode.current;
+    if (!node || !footer) return;
+    if (node.scrollLeft !== footer.scrollLeft) node.scrollLeft = footer.scrollLeft;
+  }, []);
   const setGridScrollRef = useCallback(
     (node: HTMLDivElement | null) => {
       gridScrollNode.current = node;
@@ -682,20 +696,34 @@ export function CapGrid({
       const node = gridScrollNode.current;
       if (!node) return;
       const legend = gridLegendNode.current;
+      const footer = footerScrollNode.current;
       const legendHeight = legend ? legend.offsetHeight + 8 : 0;
+      const footerHeight = footer ? footer.offsetHeight : 0;
       const available =
-        window.innerHeight - node.getBoundingClientRect().top - legendHeight - 16;
-      const next = `${Math.max(288, Math.floor(available))}px`;
+        window.innerHeight -
+        node.getBoundingClientRect().top -
+        legendHeight -
+        footerHeight -
+        16;
+      const headerHeight =
+        node.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
+      const rowHeight =
+        node.querySelector<HTMLElement>("tbody tr")?.offsetHeight || 34;
+      const horizontalScrollbar = node.offsetHeight - node.clientHeight;
+      const rows = Math.max(
+        5,
+        Math.floor((available - headerHeight - horizontalScrollbar) / rowHeight),
+      );
+      const next = `${Math.floor(headerHeight + rows * rowHeight + horizontalScrollbar) + 1}px`;
       if (node.style.maxHeight !== next) node.style.maxHeight = next;
+      syncFooterScroll();
     };
     fitGridToViewport();
     window.addEventListener("resize", fitGridToViewport);
-    const legend = gridLegendNode.current;
     const observer =
-      typeof ResizeObserver === "undefined" || !legend
-        ? null
-        : new ResizeObserver(fitGridToViewport);
-    if (legend) observer?.observe(legend);
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fitGridToViewport);
+    if (gridLegendNode.current) observer?.observe(gridLegendNode.current);
+    if (footerScrollNode.current) observer?.observe(footerScrollNode.current);
     return () => {
       window.removeEventListener("resize", fitGridToViewport);
       observer?.disconnect();
@@ -719,7 +747,8 @@ export function CapGrid({
         <ArrowRight aria-hidden="true" className="size-4 text-ink" />
       </div>
       <div className="relative">
-      <div ref={setGridScrollRef} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+      <div className="relative">
+      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
         <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
           <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
@@ -736,6 +765,15 @@ export function CapGrid({
             ))}
           </tbody>
         </table>
+      </div>
+      <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
+      <ContinuationFade edge="down" visible={gridContinuation.edges.down} tone="page" />
+      </div>
+      <div
+        ref={footerScrollNode}
+        onScroll={syncGridScroll}
+        className="overflow-hidden bg-page"
+      >
         <TotalsFooter
           sheet={sheet}
           seasons={seasons}
@@ -744,7 +782,6 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
-      <ContinuationFade edge="right" visible={gridContinuation.edges.right} tone="page" />
       </div>
       <div ref={gridLegendNode} className="mt-1 text-meta leading-4 text-ink-3">
         <GridLegend
