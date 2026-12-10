@@ -4,9 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
-import { Skeleton } from "../ds/Skeleton";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
-import { ChatView } from "./ChatView";
+import { ShellContent } from "./ShellContent";
 import { ThreadShareControl } from "./ThreadShareControl";
 import { getThreads, type ThreadInfo } from "../../lib/api";
 import { parseShellTab, shellNavigation, shellUrl, tabFromPath, validThread, type ShellTab } from "../../lib/shell-navigation";
@@ -18,45 +17,8 @@ import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-draft
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
 const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
 
-function RouteLoading() {
-  return <div className="workspace-page" role="status" aria-label="Loading view">
-    <Skeleton className="h-8 w-56" />
-    <div className="mt-8 grid gap-4 md:grid-cols-2">
-      <Skeleton className="h-36" />
-      <Skeleton className="h-36" />
-      <Skeleton className="h-24 md:col-span-2" />
-    </div>
-  </div>;
-}
 
-function ToolRouteLoading() {
-  return <div className="mx-auto w-full max-w-[1100px] px-4 py-4" role="status" aria-label="Loading view">
-    <Skeleton className="h-6 w-48" />
-    <div className="mt-4 grid gap-3 lg:grid-cols-2">
-      <Skeleton className="h-28" />
-      <Skeleton className="h-28" />
-      <Skeleton className="h-48 lg:col-span-2" />
-    </div>
-  </div>;
-}
 
-const HomeView = dynamic(() => import("./WorkspaceViews").then(module => module.HomeView), { loading: RouteLoading });
-const LibraryView = dynamic(() => import("./WorkspaceViews").then(module => module.LibraryView), { loading: RouteLoading });
-const DataView = dynamic(() => import("./WorkspaceViews").then(module => module.DataView), { loading: RouteLoading });
-const WorkflowsPanel = dynamic(() => import("../WorkflowsPanel"), { loading: RouteLoading });
-const BoardsPanel = dynamic(() => import("../BoardsPanel").then(module => module.BoardsPanel), { loading: RouteLoading });
-const NotebooksPanel = dynamic(() => import("../NotebooksPanel").then(module => module.NotebooksPanel), { loading: RouteLoading });
-const TradesView = dynamic(() => import("../dime/views/TradesView"), { loading: ToolRouteLoading });
-const CompareView = dynamic(() => import("../dime/views/CompareView"), { loading: ToolRouteLoading });
-const DraftView = dynamic(() => import("../dime/views/DraftView"), { loading: ToolRouteLoading });
-const MatchupsView = dynamic(() => import("../dime/views/MatchupsView"), { loading: ToolRouteLoading });
-const ScoutView = dynamic(() => import("../dime/views/ScoutView"), { loading: ToolRouteLoading });
-const CapSheetView = dynamic(() => import("../dime/views/CapSheetView"), { loading: ToolRouteLoading });
-const LeagueCapView = dynamic(() => import("../dime/views/LeagueCapView"), { loading: ToolRouteLoading });
-const PlannerView = dynamic(() => import("../dime/views/PlannerView"), { loading: ToolRouteLoading });
-const ScenarioSimulatorView = dynamic(() => import("../dime/views/ScenarioSimulatorView"), { loading: ToolRouteLoading });
-const HistoryView = dynamic(() => import("../dime/views/HistoryView"), { loading: ToolRouteLoading });
-const AwardsView = dynamic(() => import("../dime/views/AwardsView"), { loading: ToolRouteLoading });
 
 const viewLoaders: Partial<Record<ShellTab, () => Promise<unknown>>> = {
   today: () => import("./WorkspaceViews"),
@@ -291,26 +253,7 @@ export function DimeShell() {
     <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.map(item => ({ id: item.id, label: item.title || "Untitled conversation" }))} activeThread={tab === "chat" ? thread : null} mobileOpen={mobileNav} onNavigate={id => { setMobileNav(false); navigate(parseShellTab(id)); }} onNewChat={() => { setMobileNav(false); newChat(); }} onPick={id => { setMobileNav(false); pick(id); }} />
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1}>
       <header className="dime-header"><div className="flex min-w-0 items-center gap-2"><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button><div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="min-w-0 max-w-24 truncate text-ink-3 sm:max-w-64 xl:max-w-96">{activeThread?.title || "New conversation"}</span>}</div></div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><button className="icon-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
-      <div className="dime-content">
-        {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} skipHistory={freshThreads.current.has(thread)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} />}
-        {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
-        {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
-        {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={(id) => openNotebookRef.current(id)} />}
-        {tab === "today" && <HomeView onAsk={() => navigate("workflows")} onMorningAsk={askBoard} />}
-        {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} onAsk={newChat} />}
-        {tab === "data" && <DataView />}
-        {tab === "trades" && <div className="tools-view"><TradesView key={viewKey} onAsk={askBoard} seed={tradeSeed} /></div>}
-        {tab === "compare" && <div className="tools-view"><CompareView onAsk={askBoard} onOpenBoard={openBoard} /></div>}
-        {tab === "draft" && <div className="tools-view"><DraftView key={viewKey} onAsk={askBoard} /></div>}
-        {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
-        {tab === "scout" && <div className="tools-view"><ScoutView key={viewKey} onAsk={askBoard} /></div>}
-        {tab === "cap" && <div className="tools-view"><CapSheetView key={viewKey} onAsk={askBoard}  seed={capSeed} /></div>}
-        {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
-        {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
-        {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}
-        {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
-        {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
-      </div>
+      <ShellContent tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
     </main>
     <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebookRef.current(id); }} />
   </div>;
