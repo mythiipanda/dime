@@ -30,6 +30,10 @@ type RosterAssetsProps = {
 };
 
 const MORE_CUE_HEIGHT = 24;
+const addAffordanceClass =
+  "grid size-4 shrink-0 place-items-center rounded-sm border border-line-soft text-ink-3 " +
+  "opacity-0 transition-opacity group-hover:border-ink-3 group-hover:opacity-100 " +
+  "group-focus-visible:border-ink-3 group-focus-visible:opacity-100";
 
 function rosterScrollEl(wrap: HTMLDivElement | null) {
   return wrap?.querySelector<HTMLElement>('[role="region"]') ?? null;
@@ -182,11 +186,12 @@ export function RosterAssets({
           >
             {sharedMaxSalary > 0 && (
               <div data-scale-header className="sticky top-0 z-10 flex justify-end border-b border-line-soft bg-surface px-3 pt-1.5 pb-1">
-                <span className="flex items-center gap-2">
+                <span className="flex shrink-0 items-center gap-2">
                   <DataBarScale
                     domain={[0, sharedMaxSalary]}
                     format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
-                    className="w-28"
+                    showMidpoint={false}
+                    className="w-28 shrink-0"
                   />
                   <span className="w-14 shrink-0" aria-hidden="true" />
                   <span className="size-4 shrink-0" aria-hidden="true" />
@@ -324,8 +329,8 @@ function RosterPlayerRow({
             <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
           </span>
         ) : (
-          <span className="grid size-4 shrink-0 place-items-center rounded-sm border border-line-soft text-ink-3 transition-colors group-hover:border-ink-3 group-focus-visible:border-ink-3">
-            <Plus aria-hidden="true" className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" strokeWidth={2.5} />
+          <span className={addAffordanceClass}>
+            <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
           </span>
         )}
       </span>
