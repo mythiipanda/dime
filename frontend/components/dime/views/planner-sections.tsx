@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { formatMoney, type ProjectionSeason } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
@@ -43,15 +43,14 @@ export function SigningForm({ onAdd }: { onAdd: (move: ScenarioMove) => void }) 
     setSignYears("1");
   };
   return (
-    <details className="group mt-4 rounded-control bg-surface shadow-hairline">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-control px-4 py-3 transition-colors duration-100 hover:bg-surface-2/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-2" aria-hidden="true">
-          <Plus width={14} height={14} strokeWidth={2.4} />
-        </span>
-        <span className="text-ui font-semibold text-ink">Sign a free agent</span>
-        <ChevronDown width={14} height={14} strokeWidth={2.2} className="ml-auto -rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" aria-hidden="true" />
-      </summary>
-      <div className="grid gap-3 border-t border-line/70 px-4 pb-4 pt-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_11rem_auto] sm:items-end">
+    <details className="group mt-4 max-w-full">
+      <Button asChild variant="secondary" size="sm" className="w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <summary>
+          <span>Sign a free agent</span>
+          <ChevronDown width={13} height={13} strokeWidth={2.2} className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" aria-hidden="true" />
+        </summary>
+      </Button>
+      <div className="mt-3 grid max-w-5xl gap-3 rounded-control bg-surface p-4 shadow-hairline lg:grid-cols-[minmax(10rem,1fr)_7.5rem_5.5rem_11rem_auto] lg:items-end">
         <label className="min-w-0">
           <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
           <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -132,82 +131,81 @@ export function ExtensionPanel({ target, team, playerIds, onAdd, onCancel }: { t
 }
 
 export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
+  const fittedMinWidth = 176 + seasons.length * 96 + 96;
   return (
-    <div className="mt-4 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline">
+    <div className="mt-4 w-full overflow-hidden rounded-control bg-surface shadow-hairline">
       <div
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="w-auto min-w-[640px] table-fixed border-collapse text-ui">
+        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${fittedMinWidth}px` }}>
           <thead>
-            <tr className=" text-left">
-              <th className="sticky top-0 z-10 w-[220px] border-b border-line/70 bg-surface px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
+            <tr className="text-left">
+              <th scope="col" className="sticky left-0 top-0 z-30 w-[176px] border-b border-r border-line-strong bg-surface px-3 py-2 text-meta font-bold tracking-wide text-ink-3">Player</th>
               {seasons.map((block) => (
-                <th key={block.season} className="sticky top-0 z-10 w-[120px] border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                <th key={block.season} scope="col" className="sticky top-0 z-20 w-24 border-b border-line/70 bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
                   {block.season}
                 </th>
               ))}
-              <th className="sticky top-0 z-10 w-[110px] border-b border-line/70 bg-surface px-3 py-2 text-right text-meta font-bold tracking-wide text-ink-3">Total</th>
-              {editing && <th className="sticky top-0 z-10 w-10 border-b border-line/70 bg-surface px-2 py-2" aria-label="Row actions" />}
+              <th scope="col" className="sticky right-0 top-0 z-30 w-24 border-b border-l border-line-strong bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3">Total</th>
             </tr>
           </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
-              <td className="px-4 py-1.5 font-bold text-ink">
-                <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
-              </td>
+              <th scope="row" className="sticky left-0 z-10 border-r border-line-strong bg-surface px-3 py-1.5 text-left font-bold text-ink transition-colors group-hover:bg-surface-2">
+                <span className="flex min-w-0 items-center justify-between gap-1.5">
+                  <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
+                  {editing && (
+                    <span className="-mr-1 shrink-0 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                      <OverflowMenu label={`Actions for ${row.player}`}>
+                        <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
+                        <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
+                        {row.cells[0]?.option && (
+                          <OverflowMenuItem onSelect={() => onAddMove({ kind: "option_decision", player: row.player, exercise: false })}>Decline option</OverflowMenuItem>
+                        )}
+                        <OverflowMenuItem onSelect={() => onExtend(row.player)}>
+                          Extend
+                        </OverflowMenuItem>
+                      </OverflowMenu>
+                    </span>
+                  )}
+                </span>
+              </th>
               {row.cells.map((cell, i) => (
-                <td key={i} className={`px-3 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
+                <td key={i} className={`px-2.5 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
                   <span className={cell ? "font-semibold" : ""}>
                     {cell ? formatMoney(cell.salary) : "-"}
                     {cell?.option && <span className="ml-1 rounded bg-surface-2 px-1 py-px text-meta font-bold text-ink-3">{cell.option === "team" ? "TO" : "PO"}</span>}
                   </span>
                 </td>
               ))}
-              <td className="px-3 py-1.5 text-right tabular-nums text-ink-2">
+              <td className="sticky right-0 z-10 border-l border-line-strong bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2">
                 {formatMoney(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
               </td>
-              {editing && (
-                <td className="px-2 py-1 text-right">
-                  <div className="opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
-                    <OverflowMenu label={`Actions for ${row.player}`}>
-                      <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
-                      <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
-                      {row.cells[0]?.option && (
-                        <OverflowMenuItem onSelect={() => onAddMove({ kind: "option_decision", player: row.player, exercise: false })}>Decline option</OverflowMenuItem>
-                      )}
-                      <OverflowMenuItem onSelect={() => onExtend(row.player)}>
-                        Extend
-                      </OverflowMenuItem>
-                    </OverflowMenu>
-                  </div>
-                </td>
-              )}
             </tr>
           ))}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-6 text-center text-ink-3">
+              <td colSpan={seasons.length + 2} className="px-4 py-6 text-center text-ink-3">
                 No contract data is available for {team}.
               </td>
             </tr>
           )}
         </tbody>
         <tfoot>
-          <tr className=" bg-surface-2/50">
-            <td className="px-4 py-2 text-meta font-bold tracking-wide text-ink-3">Payroll</td>
+          <tr className="bg-surface-2/50">
+            <th scope="row" className="sticky left-0 z-10 border-r border-t border-line-strong bg-surface-2 px-3 py-2 text-left text-meta font-bold tracking-wide text-ink-3">Payroll</th>
             {seasons.map((block) => (
-              <td key={block.season} className="px-3 py-2 text-right font-bold tabular-nums text-ink">
+              <td key={block.season} className="border-t border-line-strong px-2.5 py-2 text-right font-bold tabular-nums text-ink">
                 {formatMoney(block.pay_after)}
               </td>
             ))}
-            <td className="px-3 py-2 text-right font-bold tabular-nums text-ink">
+            <td className="sticky right-0 z-10 border-l border-t border-line-strong bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink">
               {formatMoney(seasons.reduce((sum, block) => sum + block.pay_after, 0))}
             </td>
-            {editing && <td />}
           </tr>
         </tfoot>
         </table>

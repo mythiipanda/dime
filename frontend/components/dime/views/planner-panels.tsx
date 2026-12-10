@@ -71,6 +71,31 @@ const LINE_TICKS = [
   { key: "apron2" as const, name: "apron 2", color: "var(--red)" },
 ];
 
+const SUMMARY_GRID = "grid min-w-0 gap-x-5 gap-y-2 md:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)]";
+
+type ThresholdTick = {
+  key: string;
+  name: string;
+  color: string;
+  value: number;
+};
+
+function PayrollThresholdLegend({ ticks }: { ticks: ThresholdTick[] }) {
+  return (
+    <dl className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+      {ticks.map((tick) => (
+        <div key={tick.key} className="flex min-w-0 items-baseline gap-1.5">
+          <dt className="flex min-w-0 items-center gap-1 text-meta font-semibold uppercase tracking-[0.04em] leading-none text-ink-3">
+            <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
+            {tick.name}
+          </dt>
+          <dd className="text-meta font-semibold tabular-nums leading-none text-ink-2">{formatMoney(tick.value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
@@ -124,36 +149,57 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
-      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        {ticks.map((tick) => (
-          <span key={tick.key} className="flex items-center gap-1 text-meta leading-none">
-            <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: tick.color }} aria-hidden="true" />
-            <span className="font-semibold text-ink-3">{tick.name}</span>
-            <span className="font-semibold tabular-nums text-ink-2">{formatMoney(tick.value)}</span>
-          </span>
-        ))}
-      </span>
+      <PayrollThresholdLegend ticks={ticks} />
     </div>
   );
 }
 
-function BeyondCoverageContinuation({ blocks }: { blocks: ProjectionSeason[] }) {
-  const disclosures = [...new Set(blocks.map((block) => block.coverage_disclosure).filter((d): d is string => Boolean(d)))];
+function PayrollContinuationRail({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
+  const span = domain[1] - domain[0];
+  if (!Number.isFinite(span) || span <= 0) return null;
+  const payPos = clampPercent(((block.pay_after - domain[0]) / span) * 100);
   return (
-    <div
-      className="flex min-h-8 w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-dashed border-line/70 px-3 py-1.5"
-      title={disclosures.join("\n") || undefined}
-    >
-      <span className="text-meta font-semibold text-ink-3">Beyond coverage</span>
-      <span className="flex items-center divide-x divide-line/70">
-        {blocks.map((block) => (
-          <span key={block.season} className="flex items-baseline gap-2 whitespace-nowrap px-3 tabular-nums first:pl-0 last:pr-0">
-            <span className="text-meta font-semibold text-ink-3">{block.season}</span>
-            <span className="text-ui font-semibold text-ink">{formatMoney(block.pay_after)}</span>
-          </span>
-        ))}
+    <div className={`flex min-w-0 flex-col self-center ${className}`}>
+      <span
+        className="relative block h-3 bg-inset"
+        role="meter"
+        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} on a shared scale of $0 to ${formatMoney(domain[1])}; cap, tax and apron lines are unavailable beyond projection coverage`}
+        aria-valuemin={domain[0]}
+        aria-valuemax={domain[1]}
+        aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
+      >
+        {payPos > 0 && (
+          <span
+            className="absolute inset-y-0 left-0"
+            style={{
+              width: `${payPos}%`,
+              backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)",
+            }}
+          />
+        )}
+        {payPos > 0 && payPos < 100 && <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />}
       </span>
-      <span className="text-meta text-ink-3">Line math unavailable beyond projection coverage</span>
+      <p className="mt-1.5 text-meta font-semibold leading-none text-ink-3">Line math unavailable beyond projection coverage</p>
+    </div>
+  );
+}
+
+function BeyondCoverageSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
+  return (
+    <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`} title={block.coverage_disclosure}>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h2 className="font-head text-body font-bold tracking-tight text-ink">
+            {block.season}
+            <span className="font-normal text-ink-3"> · beyond coverage</span>
+          </h2>
+          <p className="flex items-baseline gap-1.5">
+            <span className="text-meta font-semibold text-ink-3">payroll</span>
+            <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</span>
+          </p>
+        </div>
+      </div>
+      <PayrollContinuationRail block={block} domain={domain} />
     </div>
   );
 }
@@ -162,21 +208,21 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   return (
-    <div className={`min-w-0 ${separator ? "border-t border-line/70 pt-3" : ""}`}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <h2 className="font-head text-body font-bold tracking-tight text-ink">
-          {block.season}
-          {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
-        </h2>
-        <p className="flex items-baseline gap-1.5">
-          <span className="text-meta font-semibold text-ink-3">payroll</span>
-          <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</span>
-        </p>
-        <span className={`whitespace-nowrap text-meta font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-3"}`}>
-          {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
-        </span>
-      </div>
-      <div>
+    <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`}>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h2 className="font-head text-body font-bold tracking-tight text-ink">
+            {block.season}
+            {block.lines_projected ? <span className="font-normal text-ink-3"> · projected</span> : null}
+          </h2>
+          <p className="flex items-baseline gap-1.5">
+            <span className="text-meta font-semibold text-ink-3">payroll</span>
+            <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(block.pay_after)}</span>
+          </p>
+          <span className={`whitespace-nowrap text-meta font-semibold ${violation ? "text-red" : over ? "text-orange" : "text-ink-3"}`}>
+            {over ? `${formatMoney(Math.abs(block.cap_room ?? 0))} over the cap` : `${formatMoney(block.cap_room ?? 0)} room`}
+          </span>
+        </div>
         <div className="mt-1.5 flex flex-wrap gap-1">
           {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
           {(block.exception_usage ?? []).map((ex) => (
@@ -197,7 +243,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
           </p>
         ))}
       </div>
-      <PayrollThresholdBar block={block} domain={domain} className="mt-2" />
+      <PayrollThresholdBar block={block} domain={domain} className="mt-1 md:mt-0" />
     </div>
   );
 }
@@ -209,22 +255,24 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         {covered.map((block, index) => (
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
         ))}
+        {beyond.map((block, index) => (
+          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={covered.length > 0 || index > 0} />
+        ))}
         {covered.length > 0 && (
-          <div className="min-w-0">
-            <DataBarScale domain={domain} format={formatMoney} className="min-w-0 [&>span]:text-ink-2" />
-            <div className="mt-1.5 flex items-center gap-x-4 text-meta text-ink-2">
-              <span className="flex items-center gap-1.5">
+          <div className={`${SUMMARY_GRID} border-t border-line/70 pt-2`}>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-2 md:flex-col md:items-start md:gap-y-1.5">
+              <span className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.04em]">
                 <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
                 payroll
               </span>
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.04em]">
                 <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
                 over the cap
               </span>
             </div>
+            <DataBarScale domain={domain} format={formatMoney} className="min-w-0 self-start [&>span]:text-ink-2" />
           </div>
         )}
-        {beyond.length > 0 && <BeyondCoverageContinuation blocks={beyond} />}
       </div>
     </div>
   );
