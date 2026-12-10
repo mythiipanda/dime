@@ -85,3 +85,67 @@ test("scout rotation renders per-game points rather than season totals", async (
     dom.window.close();
   }
 });
+
+test("scout hero renders honest plus-minus units, percentage factors, and demotes stale injuries", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=scout" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const previousFetch = globalThis.fetch;
+  const fresh = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const stale = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/scout-dossier")) {
+      return Response.json({
+        ok: true,
+        season: "2025-26",
+        edge: "Boston holds the narrow net-rating edge.",
+        pack: {
+          team: { abbrev: "BOS", record: "46-24", net_rating: 5.8, net_rank: 3, top_lineups: [{ PLUS_MINUS: 80.0, MIN: 312, SAMPLE_TIER: "high" }] },
+          opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9, net_rank: 7, injury_count: 3, top_lineups: [{ PLUS_MINUS: 20.0, MIN: 284, SAMPLE_TIER: "medium" }] },
+        },
+        provenance: { warehouse_id: "warehouse-test", sources: [] },
+        sections: {
+          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55, ftr: 0.238 }, defense: { efg_pct: 0.52, ftr: 0.201 } } },
+          injuries: {
+            source: "silver_injury_entries",
+            rows: [
+              { player: "Mitchell Robinson", status: "Out", date: fresh },
+              { player: "Stale Guard", status: "Day-to-day", date: stale },
+              { player: "Stale Wing", status: "Day-to-day", date: stale },
+            ],
+          },
+        },
+      });
+    }
+    throw new Error(`Unexpected fetch ${url}`);
+  };
+  const { default: ScoutView } = await import("./components/dime/views/ScoutView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScoutView />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    assert.match(host.textContent!, /\+80\.0 in 312 min/, "top unit plus-minus carries its minutes base");
+    assert.match(host.textContent!, /23\.8%/, "free-throw rate renders as a percentage");
+    assert.doesNotMatch(host.textContent!, /0\.238/, "free-throw rate no longer renders as a bare decimal");
+    const injurySection = host.textContent!;
+    assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
+    assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
+    const details = host.querySelector("details");
+    assert.ok(details && !details.open, "stale entries render collapsed");
+    assert.ok(details?.textContent?.includes("Stale Guard"), "demoted entries remain inspectable");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});
