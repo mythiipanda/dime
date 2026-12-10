@@ -11,6 +11,7 @@ import { SyncStatus } from "@/components/ds/SyncStatus";
 import { Form, FormField, TextField } from "@/components/ds/TextField";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { DataBar, DataBarComparison } from "@/components/ds/DataBar";
+import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
@@ -128,6 +129,7 @@ export default function DesignSystemPage() {
               <div><p className="mb-2 text-meta text-ink-3">Zero and missing never draw fragments</p><div className="grid gap-2"><DataBar value={0} domain={[0, 40]} label="0.0" /><DataBar value={null} domain={[0, 40]} label="-" /></div></div>
               <div><p className="mb-2 text-meta text-ink-3">Signed scale, zero-aware endpoints and baseline</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" showScale baseline format={(v) => (v > 0 ? "+" : "") + v.toFixed(0)} /></div>
               <div><p className="mb-2 text-meta text-ink-3">Emphasis row with an inside label</p><DataBar value={24.6} domain={[0, 40]} size="emphasis" tone="accent" label="24.6 PTS" labelPosition="inside" /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Threshold axis — every tick self-labels in staggered rows, clustered lines never collide or drop</p><ThresholdAxisExample /></div>
             </div>
           </Panel>
           <Panel title="Comparison scale" description="Two series share one explicit domain. Accent and ink, or accent and a team color, keep the lanes distinct without inventing a palette.">
@@ -173,4 +175,35 @@ export default function DesignSystemPage() {
       { id: "theme", label: "Toggle theme", kind: "action", run: toggleTheme },
     ]} />
   </main>;
+}
+
+function ThresholdAxisExample() {
+  const format = (value: number) => {
+    const rounded = (value / 1_000_000).toFixed(1);
+    return `$${rounded.endsWith(".0") ? rounded.slice(0, -2) : rounded}M`;
+  };
+  const bars = [
+    { label: "Spread lines on a shared season domain", lines: { cap: 165_000_000, tax: 200_400_000, apron1: 209_000_000, apron2: 221_700_000 }, domain: [0, 250_000_000] as readonly [number, number] },
+    { label: "Clustered lines on a scenario scale", lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 }, domain: [0, 215_000_000] as readonly [number, number] },
+  ];
+  return (
+    <div className="grid gap-4" aria-label="Fictional threshold axis examples">
+      {bars.map((bar) => {
+        const ticks = thresholdTicks(bar.lines);
+        const span = bar.domain[1] - bar.domain[0];
+        const pos = (value: number) => Math.min(100, Math.max(0, ((value - bar.domain[0]) / span) * 100));
+        return (
+          <div key={bar.label}>
+            <p className="mb-1.5 text-meta text-ink-3">{bar.label}</p>
+            <span className="relative block h-3 bg-inset" aria-hidden="true">
+              {ticks.map((tick) => (
+                <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
+              ))}
+            </span>
+            <ThresholdTickLabels ticks={ticks} pos={pos} format={format} />
+          </div>
+        );
+      })}
+    </div>
+  );
 }

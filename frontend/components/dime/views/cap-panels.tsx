@@ -5,6 +5,7 @@ import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
+import { THRESHOLD_LINES, ThresholdSwatch, type ThresholdKey } from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
   over_tax: boolean;
@@ -24,7 +25,7 @@ function apronScreeningEstimate(
 }
 
 type ThresholdDelta = {
-  key: "cap" | "tax" | "apron1" | "apron2";
+  key: ThresholdKey;
   threshold: number;
 };
 
@@ -40,13 +41,8 @@ function thresholdDeltas(
 }
 
 function thresholdLabel(key: ThresholdDelta["key"]): string {
-  return key === "cap"
-    ? "Salary cap"
-    : key === "tax"
-      ? "Luxury tax"
-      : key === "apron1"
-        ? "First apron"
-        : "Second apron";
+  const fullName = THRESHOLD_LINES.find((line) => line.key === key)?.fullName ?? key;
+  return fullName.charAt(0).toUpperCase() + fullName.slice(1);
 }
 
 function deltaCopy(delta: number): string {
@@ -76,7 +72,8 @@ function ThresholdDeltaStrip({
             className="min-w-0 bg-surface px-3 py-2"
             aria-label={`${thresholdLabel(row.key)}: ${deltaCopy(delta)}`}
           >
-            <span className="block whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+            <span className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+              <ThresholdSwatch lineKey={row.key} />
               {thresholdLabel(row.key)}
             </span>
             <span

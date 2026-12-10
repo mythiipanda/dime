@@ -1,7 +1,8 @@
 export function moneyMillions(value: number | null | undefined): string {
   if (value == null) return "-";
   const sign = value < 0 ? "−" : "";
-  return `${sign}$${Math.abs(value / 1_000_000).toFixed(1)}M`;
+  const rounded = (Math.abs(value) / 1_000_000).toFixed(1);
+  return `${sign}$${rounded.endsWith(".0") ? rounded.slice(0, -2) : rounded}M`;
 }
 
 export function exactMoney(value: number | null | undefined): string {

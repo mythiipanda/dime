@@ -401,8 +401,8 @@ test("scenario simulator keeps uncovered projection seasons as full rows with al
     assert.ok(rowHeaders.some(text => text.includes("2029-30") && text.includes("lines not projected")));
     const region = host.querySelector("[aria-label='Multi-year projection']")!;
     assert.equal((region.textContent!.match(/lines not projected/g) ?? []).length, 2);
-    assert.match(host.textContent!, /\$200\.0M/);
-    assert.match(host.textContent!, /\$195\.0M/);
+    assert.match(host.textContent!, /\$200M/);
+    assert.match(host.textContent!, /\$195M/);
     const bodyText = host.querySelector("table tbody")!.textContent!;
     assert.equal((bodyText.match(/–/g) ?? []).length, 8, "uncovered seasons keep one aligned empty marker in each financial metric cell");
     assert.doesNotMatch(host.textContent!, /Line math unavailable beyond projection coverage/);
