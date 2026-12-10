@@ -100,7 +100,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     const outgoingBefore = host.querySelector("#scenario-outgoing-search");
     const incomingBefore = host.querySelector("#scenario-incoming-search");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
     assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
@@ -152,7 +152,7 @@ test("scenario simulator realigns partner after hydrating an object team", async
     assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
   } finally {
     globalThis.fetch = previousFetch;
@@ -216,7 +216,7 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
     await act(async () => root.render(<ScenarioSimulatorView />));
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     assert.equal((host.textContent?.match(/Payroll/g) ?? []).length, 1);
     assert.equal(host.querySelectorAll("table tbody tr").length, 2);
@@ -298,7 +298,7 @@ test("scenario simulator qualifies a clean league-baseline trade when scenario e
     await act(async () => root.render(<ScenarioSimulatorView />));
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     assert.match(host.textContent!, /Needs attention/);
     assert.match(host.textContent!, /Legal at the league baseline/);
@@ -323,7 +323,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
     await searchAndPick(host, "scenario-player-search", "veteran", "Veteran Minimum");
     await type(inputFor("Year-one salary")!, "4.0");
     await type(inputFor("Years of service")!, "abc");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     assert.match(host.textContent!, /whole number of years of service/);
     assert.doesNotMatch(host.textContent!, /sign Veteran Minimum/);
   } finally {
@@ -387,7 +387,7 @@ test("scenario simulator keeps uncovered projection seasons as full rows with al
     await act(async () => root.render(<ScenarioSimulatorView />));
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move 1 of 3"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
     assert.ok(headers.includes("Payroll"));
