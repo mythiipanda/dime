@@ -56,7 +56,7 @@ function snapRosterPeek(wrap: HTMLDivElement | null, footerHeight: number) {
   const cueH = overflows ? MORE_CUE_HEIGHT : 0;
   const visible = budget - headerH - cueH;
   const fullRows = Math.max(2, Math.floor((visible - 2) / rowH));
-  const snapped = headerH + fullRows * rowH + cueH;
+  const snapped = headerH + fullRows * rowH;
   scrollEl.style.maxHeight = `${Math.min(snapped, budget)}px`;
   scrollEl.style.scrollbarColor = "var(--ink-3) transparent";
 }
@@ -205,20 +205,20 @@ export function RosterAssets({
                 />
               ))}
             </div>
-            {moreCount > 0 && (
-              <button
-                type="button"
-                className="sticky bottom-0 z-20 flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-                onClick={() => {
-                  const scrollEl = rosterScrollEl(scrollWrapRef.current);
-                  if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
-                }}
-              >
-                <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
-                {continuationLabel}
-              </button>
-            )}
           </ScrollContinuation>
+          {moreCount > 0 && (
+            <button
+              type="button"
+              className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+              onClick={() => {
+                const scrollEl = rosterScrollEl(scrollWrapRef.current);
+                if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
+              }}
+            >
+              <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
+              {continuationLabel}
+            </button>
+          )}
           </div>
         )}
       </div>

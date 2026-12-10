@@ -19,8 +19,8 @@ export type DetailState =
 
 function ProvenanceItem({ label, value }: { label: string; value: string }) {
   return <div className="flex min-w-0 items-baseline gap-1.5">
-    <dt className="shrink-0 text-ui text-ink-3">{label}</dt>
-    <dd className="truncate text-ui font-medium tabular-nums text-ink">{value}</dd>
+    <dt className="shrink-0 text-meta text-ink-3">{label}</dt>
+    <dd className="truncate text-meta font-medium tabular-nums text-ink">{value}</dd>
   </div>;
 }
 
@@ -37,10 +37,9 @@ function ProvenanceStrip({ detail }: { detail: TableDetail }) {
 
 function WarehouseObjectIdentity({ summary, tables, onSelect }: { summary: WarehouseTableSummary; tables: WarehouseTableSummary[]; onSelect: (name: string) => void }) {
   return <div className="min-w-0">
-    <p className="text-meta font-semibold text-ink-3">{tableDomainLabel(summary)}</p>
-    <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <h3 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h3>
-      <span className="text-meta tabular-nums text-ink-3"><code className="font-mono">{summary.name}</code> · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
+      <span className="text-meta tabular-nums text-ink-3">{tableDomainLabel(summary)} · <code className="font-mono">{summary.name}</code> · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
     </div>
   </div>;
 }
@@ -95,17 +94,17 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canPrevious = page > 0 && detailState.status === "ready";
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5">
-    {tables.length ? <h3 className="ds-page-title mb-2 min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h3> : null}
+    {tables.length ? <h1 className="ds-page-title mb-2 min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h1> : null}
     <DataState tone="absent" label="Select a warehouse table" />
   </div>;
   return <>
-    <div className="border-b border-line px-4 py-3 lg:px-5">
+    <div className="border-b border-line px-4 py-2 lg:px-5">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} />
-      {detail ? <div className="mt-2.5 border-t border-line-soft pt-2"><ProvenanceStrip detail={detail} /></div> : null}
+      {detail ? <div className="mt-1.5"><ProvenanceStrip detail={detail} /></div> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
-    {detail ? <div className="px-4 py-2 lg:px-5">
+    {detail ? <div className="px-4 py-1.5 lg:px-5">
       <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;

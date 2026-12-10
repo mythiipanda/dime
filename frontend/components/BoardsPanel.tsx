@@ -388,14 +388,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) {
-    return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
-      {showEmptyWorkspaceLibrary ? <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    return <div className="workspace-page workspace-page-compact flex min-h-[calc(100dvh-7rem)] flex-col">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="font-head text-title font-bold tracking-tight text-ink">Boards</h1>
-          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-ink-3">Start from a template, or create a custom board for the players, lineups or trades you are weighing.</p>
+          <h1 className="ds-page-title font-head">Boards</h1>
+          {showEmptyWorkspaceLibrary ? <p className="mt-1 max-w-2xl text-meta text-ink-3">Start from a template, or create a custom board.</p> : null}
         </div>
-        <CustomBoardChooser creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
-      </div> : <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>}
+        {showEmptyWorkspaceLibrary ? <CustomBoardChooser creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : null}
+      </header>
       {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} headingHidden /> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
@@ -404,11 +404,11 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     </div>;
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
-  return <div className="workspace-page">
+  return <div className="workspace-page workspace-page-compact">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button>{!boardsArePersistent() && <SyncStatus state="session-only" />}</div>
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
-        <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="font-head w-full max-w-3xl border-0 bg-transparent p-0 text-title font-semibold tracking-tight text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
+        <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="ds-page-title font-head w-full max-w-3xl border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} players · {board.columns.length} metrics</p>
       </div>
       <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
