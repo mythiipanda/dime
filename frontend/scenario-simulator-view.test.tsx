@@ -412,3 +412,60 @@ test("scenario simulator keeps uncovered projection seasons as full rows with al
     dom.window.document.body.innerHTML = "";
   }
 });
+
+test("scenario simulator labels unknown dead money amounts and duplicate roster identities", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/cap/projection")) {
+      return Response.json({
+        ok: true,
+        seasons: [{
+          season: "2026-27",
+          pay_before: 150_000_000,
+          pay_after: 150_000_000,
+          cap_room: null,
+          players: [
+            { player: "Jayson Tatum", salary: 54_000_000, option: "none" },
+            { player: "Ron Harper Jr.", salary: 3_200_000, option: "none" },
+          ],
+          roster_before: 14,
+          roster_after: 14,
+          roster_issues: [],
+          hard_cap: "none",
+          hard_cap_violation: null,
+          exception_usage: null,
+          effects: [],
+          moves_in_season: 0,
+          ordering_notes: [],
+          lines: { cap: 141_000_000, tax: 171_000_000, apron1: 179_000_000, apron2: 189_000_000 },
+          lines_projected: false,
+          dead_money_players: [
+            { player: "Ron Harper Jr.", salary: null, amount_unknown: true, basis: "partial guarantee" },
+            { player: "Old Stretch", salary: 2_100_000 },
+          ],
+        }],
+        errors: [],
+        warnings: [],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<ScenarioSimulatorView />);
+      await new Promise(resolve => setTimeout(resolve, 120));
+    });
+    assert.match(host.textContent!, /Dead money/);
+    assert.match(host.textContent!, /amount unknown · partial guarantee/);
+    assert.match(host.textContent!, /also on active roster/);
+    assert.match(host.textContent!, /Old Stretch/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
