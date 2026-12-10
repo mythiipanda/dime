@@ -228,13 +228,11 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function ScoreValue({ score, delta, large }: { score: number; delta?: number; large?: boolean }) {
+function ScoreValue({ score, delta }: { score: number; delta?: number }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={large
-        ? "font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink"
-        : "text-ui font-bold leading-none tabular-nums text-ink-2"}>{score.toFixed(2)}</span>
+      <span className="text-ui font-bold leading-none tabular-nums text-ink-2">{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
           trails by {Math.abs(gap).toFixed(2)}
@@ -247,7 +245,7 @@ function ScoreValue({ score, delta, large }: { score: number; delta?: number; la
 const LADDER_GRID = "lg:grid-cols-[1.25rem_3.5rem_minmax(12rem,15rem)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem]";
 const POOL_SIGMA_DOMAIN = [-4, 4] as const;
 
-function DriverEvidence({ driver, stat, leader = false }: { driver?: Driver; stat: string; leader?: boolean }) {
+function DriverEvidence({ driver, stat, leader = false, substitute = false }: { driver?: Driver; stat: string; leader?: boolean; substitute?: boolean }) {
   const label = displayStatLabel(stat);
   if (!driver) {
     return (
@@ -258,9 +256,10 @@ function DriverEvidence({ driver, stat, leader = false }: { driver?: Driver; sta
     );
   }
   const parts = driverParts(driver);
+  const shownLabel = substitute ? displayStatLabel(driver.stat) : label;
   return (
     <span className="flex items-baseline gap-1 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
-      <span className="text-meta text-ink-3 lg:hidden">{label}</span>
+      <span className={`text-meta text-ink-3 ${substitute ? "lg:block lg:text-right" : "lg:hidden"}`}>{shownLabel}</span>
       <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
         <span className={`text-ui tabular-nums lg:text-right ${leader ? "font-bold text-ink" : "font-semibold text-ink-2"}`}>{parts.value}</span>
         <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3 lg:hidden">{formatPoolSigma(driver.z)}</span>
@@ -344,8 +343,13 @@ function evidenceColumns(board: AwardBoard): string[] {
       stats.set(driver.stat, entry);
     }
   }
+  const leader = rankedCandidates(board)[0];
+  const leaderStats = new Set((leader?.drivers ?? []).map((driver) => driver.stat));
   return [...stats.entries()]
-    .sort((a, b) => b[1].count - a[1].count || b[1].maxZ - a[1].maxZ)
+    .sort((a, b) => {
+      const leaderGap = Number(leaderStats.has(b[0])) - Number(leaderStats.has(a[0]));
+      return leaderGap || b[1].count - a[1].count || b[1].maxZ - a[1].maxZ;
+    })
     .slice(0, 3)
     .map(([stat]) => stat);
 }
@@ -357,6 +361,18 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
   leader?: boolean;
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
+  const cells = columns.map((stat) => ({ stat, driver: byStat.get(stat), substitute: false }));
+  const assigned = new Set(cells.filter((cell) => cell.driver).map((cell) => cell.stat));
+  const rankedDrivers = [...candidate.drivers].sort((a, b) => b.z - a.z);
+  for (const cell of cells) {
+    if (cell.driver) continue;
+    const nextBest = rankedDrivers.find((driver) => !assigned.has(driver.stat));
+    if (!nextBest) continue;
+    assigned.add(nextBest.stat);
+    cell.driver = nextBest;
+    cell.substitute = true;
+  }
+  const shownStats = cells.filter((cell) => cell.driver).map((cell) => cell.driver!.stat);
   const delta = leader ? undefined : candidate.score - leaderScore;
   return (
     <div
@@ -371,19 +387,20 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
-        <ScoreValue score={candidate.score} delta={delta} large={leader} />
+        <ScoreValue score={candidate.score} delta={delta} />
       </div>
       <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-5 lg:self-center lg:pt-0">
-        {columns.map((stat) => (
+        {cells.map((cell) => (
           <DriverEvidence
-            key={stat}
-            stat={stat}
-            driver={byStat.get(stat)}
+            key={cell.stat}
+            stat={cell.stat}
+            driver={cell.driver}
             leader={leader}
+            substitute={cell.substitute}
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={shownStats} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
     </div>
   );
 }
