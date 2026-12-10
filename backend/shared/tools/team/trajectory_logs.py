@@ -72,16 +72,28 @@ def _collect_games(rows, limit):
 def _team_games_rows(con, tables, tid, abbr, season, limit, playoffs):
     if not playoffs and "silver_team_games" in tables:
         rows = con.execute(
-            """SELECT g.Game_ID, g.GAME_DATE, g.MATCHUP, g.WL,
+            """WITH games AS (
+                      SELECT Team_ID, Game_ID, GAME_DATE, MATCHUP, WL,
+                             PTS, REB, AST, STL, BLK, TOV
+                      FROM (
+                          SELECT *, row_number() OVER (
+                              PARTITION BY Game_ID, Team_ID
+                              ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+                          ) AS rn
+                          FROM silver_team_games
+                          WHERE _season = ?
+                      )
+                      WHERE rn = 1
+               )
+               SELECT g.Game_ID, g.GAME_DATE, g.MATCHUP, g.WL,
                       g.PTS, o.PTS, g.REB, g.AST, g.STL, g.BLK, g.TOV
-               FROM silver_team_games g
-               LEFT JOIN silver_team_games o
-                 ON o._season = g._season AND o.Game_ID = g.Game_ID
-                AND o._entity != g._entity
-               WHERE g._season = ? AND g._entity = ?
+               FROM games g
+               LEFT JOIN games o
+                 ON o.Game_ID = g.Game_ID AND o.Team_ID != g.Team_ID
+               WHERE g.Team_ID = ?
                ORDER BY strptime(g.GAME_DATE, '%b %d, %Y') DESC
                LIMIT ?""",
-            [season, f"team:{tid}", limit * 4],
+            [season, tid, limit * 4],
         ).fetchall()
         return _collect_games(rows, limit), None
     if playoffs and "silver_playoffs" in tables:
@@ -219,14 +231,25 @@ class _SeriesSource(NamedTuple):
 _SERIES_SOURCES = (
     _SeriesSource(
         "silver_team_games", "regular season", False,
-        """SELECT g.Game_ID, g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS,
+        """WITH games AS (
+                  SELECT Team_ID, Game_ID, GAME_DATE, MATCHUP, WL, PTS
+                  FROM (
+                      SELECT *, row_number() OVER (
+                          PARTITION BY Game_ID, Team_ID
+                          ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+                      ) AS rn
+                      FROM silver_team_games
+                      WHERE _season = ?
+                  )
+                  WHERE rn = 1
+           )
+           SELECT g.Game_ID, g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS,
                   (g.MATCHUP ILIKE ?) AS is_meeting
-           FROM silver_team_games g
-           LEFT JOIN silver_team_games o
-             ON o._season = g._season AND o.Game_ID = g.Game_ID
-            AND o._entity = ?
-           WHERE g._season = ? AND g._entity = ?""",
-        lambda q: [f"%{q.b}%", f"team:{q.id_b}", q.season, f"team:{q.id_a}"]),
+           FROM games g
+           LEFT JOIN games o
+             ON o.Game_ID = g.Game_ID AND o.Team_ID = ?
+           WHERE g.Team_ID = ?""",
+        lambda q: [q.season, f"%{q.b}%", q.id_b, q.id_a]),
     _SeriesSource(
         "silver_hist_gamelogs", "regular season", False,
         """SELECT g.game_id,

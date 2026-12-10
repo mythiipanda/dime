@@ -76,12 +76,13 @@ def _seed(path: Path) -> None:
         con.execute(
             "CREATE TABLE silver_team_games ("
             "Game_ID VARCHAR, GAME_DATE VARCHAR, MATCHUP VARCHAR, "
-            "WL VARCHAR, PTS DOUBLE, _season VARCHAR, _entity VARCHAR)"
+            "WL VARCHAR, PTS DOUBLE, _season VARCHAR, _entity VARCHAR, "
+            "Team_ID BIGINT)"
         )
         con.executemany(
-            "INSERT INTO silver_team_games VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO silver_team_games VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [["0022500001", "OCT 22, 2025", "BOS vs. NYK", "W", 118.0,
-              "2025-26", f"team:{BOS}"]],
+              "2025-26", f"team:{BOS}", BOS]],
         )
         con.execute(
             "CREATE TABLE silver_team_ratings ("

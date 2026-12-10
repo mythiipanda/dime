@@ -425,15 +425,26 @@ def _scout_recent_form(con, tables, tid, abbr, season):
         return _scout_section(season, "silver_team_games", None,
                               "table not in warehouse")
     rows = con.execute(
-        """SELECT g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS
-           FROM silver_team_games g
-           LEFT JOIN silver_team_games o
-             ON o._season = g._season AND o.Game_ID = g.Game_ID
-            AND o._entity != g._entity AND o._entity LIKE 'team:%'
-           WHERE g._season = ? AND g._entity = ? AND g._entity LIKE 'team:%'
+        """WITH games AS (
+                  SELECT Team_ID, Game_ID, GAME_DATE, MATCHUP, WL, PTS
+                  FROM (
+                      SELECT *, row_number() OVER (
+                          PARTITION BY Game_ID, Team_ID
+                          ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+                      ) AS rn
+                      FROM silver_team_games
+                      WHERE _season = ?
+                  )
+                  WHERE rn = 1
+           )
+           SELECT g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS
+           FROM games g
+           LEFT JOIN games o
+             ON o.Game_ID = g.Game_ID AND o.Team_ID != g.Team_ID
+           WHERE g.Team_ID = ?
            ORDER BY strptime(g.GAME_DATE, '%b %d, %Y') DESC
            LIMIT 10""",
-        [season, f"team:{tid}"],
+        [season, tid],
     ).fetchall()
     games = [{"date": str(r[0]), "matchup": r[1], "wl": r[2],
               "pts": r[3], "opp_pts": r[4]} for r in rows]
@@ -632,14 +643,25 @@ def _scout_h2h(con, tables, tid, oid, season):
         return _scout_section(season, "silver_team_games", None,
                               "table not in warehouse")
     rows = con.execute(
-        """SELECT g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS
-           FROM silver_team_games g
-           JOIN silver_team_games o
-             ON o._season = g._season AND o.Game_ID = g.Game_ID
-            AND o._entity = ?
-           WHERE g._season = ? AND g._entity = ?
+        """WITH games AS (
+                  SELECT Team_ID, Game_ID, GAME_DATE, MATCHUP, WL, PTS
+                  FROM (
+                      SELECT *, row_number() OVER (
+                          PARTITION BY Game_ID, Team_ID
+                          ORDER BY CASE WHEN _entity LIKE 'team:%' THEN 0 ELSE 1 END
+                      ) AS rn
+                      FROM silver_team_games
+                      WHERE _season = ?
+                  )
+                  WHERE rn = 1
+           )
+           SELECT g.GAME_DATE, g.MATCHUP, g.WL, g.PTS, o.PTS
+           FROM games g
+           JOIN games o
+             ON o.Game_ID = g.Game_ID AND o.Team_ID = ?
+           WHERE g.Team_ID = ?
            ORDER BY strptime(g.GAME_DATE, '%b %d, %Y') DESC""",
-        [f"team:{tid}", season, f"team:{oid}"],
+        [season, tid, oid],
     ).fetchall()
     games = [{"date": str(r[0]), "matchup": r[1], "wl": r[2],
               "pts": r[3], "opp_pts": r[4]} for r in rows]
