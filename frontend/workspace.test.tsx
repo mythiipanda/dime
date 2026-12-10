@@ -80,17 +80,32 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   });
 });
 
-test("Warehouse sample continuation is a clean expand affordance with a contained scrollbar", async () => {
+test("Warehouse sample grid renders only data columns with a contained scrollbar", async () => {
   const columns = Array.from({ length: 9 }, (_, index) => ({ name: `c${index + 1}`, type: "VARCHAR", unit: null, note: null, nullable: true }));
   const row = Object.fromEntries(columns.map((column, index) => [column.name, index === 8 ? "hidden-value" : `value-${index}`]));
-  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} hiddenColumns={2} continuationColumn={columns[8]} onExpandColumns={() => {}} />, async () => Response.json({}), async host => {
-    assert.ok(host.querySelector('button[title="Show all columns (2 more)"]'));
+  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('input[aria-label*="vertical scroll"]'), null);
     assert.equal((host.querySelector('[role="region"]') as HTMLElement).style.scrollbarWidth, "thin");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
-    assert.equal(cells.at(-1)?.textContent, "");
+    assert.equal(cells.length, 8);
+    assert.equal(cells.at(-1)?.textContent, "value-7");
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
+  });
+});
+
+test("Warehouse fraction columns render as percentages with curated labels", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "W_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
+    { name: "E_OFF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+  ];
+  await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} />, async () => Response.json({}), async host => {
+    assert.match(host.textContent!, /Win %/);
+    assert.match(host.textContent!, /Est\. Offensive Rating/);
+    assert.match(host.textContent!, /53\.7/);
+    assert.doesNotMatch(host.textContent!, /0\.537/);
+    assert.doesNotMatch(host.textContent!, /0–1/);
   });
 });
 

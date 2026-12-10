@@ -93,21 +93,45 @@ const LABEL_ALIASES: Record<string, string> = {
   team_tricode: "Team",
   player_name: "Player",
   full_name: "Player",
+  w_pct: "Win %",
+  winpct: "Win %",
+  win_pct: "Win %",
+  l_pct: "Loss %",
+  losspct: "Loss %",
+  loss_pct: "Loss %",
+  e_off_rating: "Est. Offensive Rating",
+  e_def_rating: "Est. Defensive Rating",
+  e_net_rating: "Est. Net Rating",
 };
+
+export function isFractionUnit(unit: string | null | undefined): boolean {
+  return (unit ?? "").trim().toLowerCase() === "fraction_0_1";
+}
+
+export function isPercentUnit(unit: string | null | undefined): boolean {
+  return /^(fraction_0_1|pct_0_100|percent|pct)$/i.test((unit ?? "").trim());
+}
 
 export function columnLabel(column: WarehouseColumn): string {
   const alias = LABEL_ALIASES[column.name.toLowerCase()];
   if (alias) return alias;
-  const tokens = column.name.split(/[_\s]+/).filter(Boolean);
-  const percentish = /^(fraction_0_1|percent|pct)$/i.test(column.unit ?? "") || tokens.some(token => /^(pct|percent)$/i.test(token));
-  const words = tokens.filter(token => !/^(pct|percent)$/i.test(token)).map(token => {
+  const spaced = column.name.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  let tokens = spaced.split(/[_\s]+/).filter(Boolean);
+  let ranked = false;
+  if (tokens.length > 1 && /^rank$/i.test(tokens[tokens.length - 1])) {
+    ranked = true;
+    tokens = tokens.slice(0, -1);
+  }
+  const percentish = !ranked && (isPercentUnit(column.unit) || tokens.some(token => /^(pct|percent)$/i.test(token)));
+  const words = tokens.filter(token => !/^(pct|percent)$/i.test(token)).map((token, index) => {
     const lower = token.toLowerCase();
+    if (index === 0 && tokens.length > 1 && (lower === "e" || lower === "est" || lower === "estimated")) return "Est.";
     if (UPPER_TOKENS.has(lower) || /^\d/.test(lower)) return lower.toUpperCase();
     return lower[0].toUpperCase() + lower.slice(1);
   });
   const label = words.join(" ");
-  if (percentish) return label ? `${label}%` : "%";
-  return label || column.name;
+  const base = percentish ? (label ? `${label}%` : "%") : label || column.name;
+  return ranked ? `${base} Rank` : base;
 }
 
 export function columnFullLabel(column: WarehouseColumn): string {

@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import { ChevronRight } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
-import { Button } from "@/components/ds/Button";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
-import { columnDecimalPrecision, columnFullLabel, columnLabel, fmtCell, isIdColumn, isNumericType } from "./format";
+import { columnDecimalPrecision, columnFullLabel, columnLabel, fmtCell, isFractionUnit, isIdColumn, isNumericType, isPercentUnit } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
 export type WarehouseRow = Record<string, unknown>;
@@ -46,16 +44,14 @@ function TeamCell({ value }: { value: string }) {
 }
 
 const COMPACT_UNITS: Record<string, string> = {
-  fraction_0_1: "0–1",
   games_played: "games",
   minutes_per_game: "min/game",
-  pct: "%",
-  percent: "%",
   years: "yrs",
 };
 
 function compactUnit(unit: string | null | undefined): string {
   if (!unit) return "";
+  if (isPercentUnit(unit)) return "";
   const normalized = unit.trim().toLowerCase();
   return COMPACT_UNITS[normalized] ?? normalized.replace(/_per_/g, "/").replace(/_/g, " ");
 }
@@ -120,25 +116,29 @@ function expandedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape:
   }));
 }
 
+function displayNumber(raw: number, column: WarehouseColumn, precision: number | null): { value: number; precision: number | null } {
+  if (!isFractionUnit(column.unit)) return { value: raw, precision };
+  return { value: raw * 100, precision: precision == null ? null : Math.max(precision - 2, 0) };
+}
+
 function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
   if (!numeric && shape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) return <TeamCell value={raw} />;
   if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <PlayerCell id={shape.playerIdCol ? row[shape.playerIdCol] : null} name={raw} />;
-  if (numeric && typeof raw === "number") return <span className="text-ui font-medium leading-none tabular-nums text-ink-2">{fmtCell(raw, isIdColumn(column.name) ? null : precision)}</span>;
+  if (numeric && typeof raw === "number") {
+    const display = displayNumber(raw, column, precision);
+    return <span className="text-ui font-medium leading-none tabular-nums text-ink-2">{fmtCell(display.value, isIdColumn(column.name) ? null : display.precision)}</span>;
+  }
   return fmtCell(raw);
 }
 
-export const SAMPLE_CONTINUATION_WIDTH = 56;
-
-export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version, hiddenColumns = 0, continuationColumn = null, onExpandColumns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown; hiddenColumns?: number; continuationColumn?: WarehouseColumn | null; onExpandColumns?: () => void }) {
-  const showContinuation = fitted && hiddenColumns > 0 && !!continuationColumn && !!onExpandColumns;
-  const fitWidth = showContinuation ? width - SAMPLE_CONTINUATION_WIDTH : width;
+export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown }) {
+  const fitWidth = width;
   const forcedOverflow = fitted && width > 0 && fitWidth < columns.length * 72;
   const useFitted = fitted && !forcedOverflow;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null])), [columns, rows]);
   const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, shape, fitWidth, precisionByColumn) : expandedWidths(columns, rows, shape, precisionByColumn), [columns, rows, shape, useFitted, fitWidth, precisionByColumn]);
-  const continuationVisible = showContinuation && useFitted;
   const tableColumns = useMemo(() => columnHelper.columns(columns.map(column => columnHelper.accessor(row => row[column.name], {
     id: column.name,
     header: columnLabel(column),
@@ -162,9 +162,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
             {unit ? <span className="shrink-0 font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
-      })}{continuationVisible && continuationColumn ? <th scope="col" style={widthStyle(SAMPLE_CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-l border-line-strong bg-inset/50 px-1 py-1.5 align-bottom">
-        <Button variant="secondary" size="xs" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="w-full gap-0.5 rounded-full px-1 text-meta tabular-nums shadow-hairline">+{hiddenColumns}<ChevronRight aria-hidden="true" width={11} height={11} /></Button>
-      </th> : null}</tr>)}</thead>
+      })}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -172,10 +170,12 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const raw = cell.getValue();
         const cellWidth = widths.get(column.name);
         const pinned = columnIndex === 0 && !useFitted;
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
-          <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precisionByColumn.get(column.name) ?? null)}</span>
+        const precision = precisionByColumn.get(column.name) ?? null;
+        const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={titled}>
+          <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precision)}</span>
         </td>;
-      })}{continuationVisible && continuationColumn ? <td style={widthStyle(SAMPLE_CONTINUATION_WIDTH)} aria-hidden="true" className="border-b border-l border-line bg-inset/35" /> : null}</tr>)}</tbody>
+      })}</tr>)}</tbody>
     </table>
   </TableScrollRegion>;
 }
