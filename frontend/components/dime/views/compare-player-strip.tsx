@@ -16,11 +16,11 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
 }) {
   return (
     <div className="mb-2 max-w-full overflow-x-auto border-b border-line">
-      <div className="flex min-w-max items-stretch divide-x divide-line/40">
+      <div className="flex w-full min-w-max items-stretch divide-x divide-line/40">
         {players.map((player, index) => {
           const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
           return (
-            <div key={player.player_id} className="group flex min-w-0 items-center gap-3 px-5 py-2">
+            <div key={player.player_id} className="group flex min-w-0 flex-1 items-center gap-3 px-5 py-2 first:pl-0">
               <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-11 w-14 rounded-md" />
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 truncate text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} />{player.name}</p>
@@ -41,7 +41,7 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
             </div>
           );
         })}
-        <div className="flex w-52 shrink-0 items-center px-4">
+        <div className="flex w-52 shrink-0 items-center pl-4">
           <PlayerSearch id="compare-player-search" onPick={onAddPick} disabled={picksFull} placeholder="Add player…" />
         </div>
       </div>

@@ -245,7 +245,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
               {players.map((player, index) => (
                 <span key={player.player_id} className="flex min-w-0 items-baseline gap-2">
                   <PlayerSlotDot index={index} className="self-center" />
-                  <span className={`text-ui font-bold leading-none ${index === verdictLeaderIndex ? "text-ink" : "text-ink-2"}`}>{shortPlayerName(player.name)}</span>
+                  <span className="sr-only">{player.name}</span>
                   <span className={`font-head text-title font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-3"}`}>{metricLeadCounts[index]}</span>
                 </span>
               ))}
