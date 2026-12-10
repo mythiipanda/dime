@@ -169,17 +169,18 @@ def test_four_factors_falls_back_to_latest_season_with_rows(
         "CREATE TABLE silver_team_games (Team_ID INTEGER, Game_ID VARCHAR, "
         "_season VARCHAR, FGM INTEGER, FG3M INTEGER, FGA INTEGER, "
         "FTA INTEGER, TOV INTEGER, OREB INTEGER, DREB INTEGER, "
-        "MIN INTEGER, PTS INTEGER, WL VARCHAR, MATCHUP VARCHAR)")
+        "MIN INTEGER, PTS INTEGER, WL VARCHAR, MATCHUP VARCHAR, "
+        "_entity VARCHAR)")
     rows = []
     for gid in ("0022500001", "0022500002"):
         rows += [
             (1, gid, "2025-26", 40, 12, 85, 20, 12, 10, 30, 4800, 110, "W",
-             "BOS vs. MIA"),
+             "BOS vs. MIA", "team:1"),
             (2, gid, "2025-26", 35, 10, 80, 18, 14, 11, 28, 4700, 95, "L",
-             "MIA @ BOS"),
+             "MIA @ BOS", "team:2"),
         ]
     con.executemany("INSERT INTO silver_team_games VALUES "
-                    "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+                    "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     con.close()
     monkeypatch.setattr(store, "DB_PATH", path)
     monkeypatch.setattr(store, "LOCK_PATH", tmp_path / ".write.lock")
