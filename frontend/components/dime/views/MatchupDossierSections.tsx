@@ -43,7 +43,7 @@ function h2hZoneLabel(zone: string): string {
 
 function sourceCoverage(source: TeamMatchupSource): { summary: string; rawLines: string[] } {
   const rows = (source.scout?.provenance?.sources ?? []).slice(0, 6);
-  const labels = [...new Set(rows.map(row => row.table ? humanizeMachineIdentifier(row.table) : "").filter(Boolean))];
+  const labels = [...new Set(rows.map(row => row.table ? humanizeMachineIdentifier(row.table).replace(/^team /, "") : "").filter(Boolean))].sort();
   const stamps = rows.map(row => row.as_of).filter((value): value is string => !!value).sort();
   const asOf = stamps.length ? humanDate(stamps[0]) : "";
   const rawLines = rows.map(row => {
@@ -52,13 +52,14 @@ function sourceCoverage(source: TeamMatchupSource): { summary: string; rawLines:
     return pair ? `${pair}${fetched}` : "";
   }).filter(Boolean);
   if (!labels.length) return { summary: source.scout?.provenance?.origin ?? "Provenance unavailable", rawLines };
-  return { summary: `${labels.join(", ")}${asOf ? ` · data as of ${asOf}` : ""}`, rawLines };
+  return { summary: `${labels.join(", ")}${asOf ? ` · as of ${asOf}` : ""}`, rawLines };
 }
 
-function SectionShell({ title, children, unavailable, detail }: { title: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
+function SectionShell({ title, subtitle, children, unavailable, detail }: { title: string; subtitle: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
   return (
     <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
       <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
+      <p className="mt-0.5 text-meta text-ink-3">{subtitle}</p>
       {unavailable ? <DataState tone="absent" label={`${title} is unavailable for this matchup.`} detail={detail ?? "The data source did not return usable rows. No substitute values are shown."} /> : <div className="mt-3">{children}</div>}
     </section>
   );
@@ -80,7 +81,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const b = factorSnapshot(data.teamB);
   const unavailable = !a && !b;
   return (
-    <SectionShell title="Four factors" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season-long team tendencies" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
           <table className="w-full min-w-[620px] border-collapse text-meta">
@@ -172,7 +173,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
 
 function KeyPlayers({ data }: { data: MatchupDossierData }) {
   return (
-    <SectionShell title="Key-player scouting">
+    <SectionShell title="Key-player scouting" subtitle="Season-long roles and availability">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <TeamScoutingCard source={data.teamA} />
         <TeamScoutingCard source={data.teamB} />
@@ -234,7 +235,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
 
 function RotationMatchups({ data }: { data: MatchupDossierData }) {
   return (
-    <SectionShell title="Lineup and rotation matchup">
+    <SectionShell title="Lineup and rotation matchup" subtitle="Season-long lineup evidence">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <RotationPanel source={data.teamA} />
         <RotationPanel source={data.teamB} />
@@ -249,7 +250,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
   const bH2h = h2hZoneRows(data.teamB).slice(0, 5);
   const unavailable = rows.length === 0;
   return (
-    <SectionShell title="Shot-zone mismatches" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Shot-zone mismatches" subtitle="Season-long and head-to-head shot evidence" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
@@ -303,6 +304,8 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
 }
 
 export function MatchupDossierSections({ payload, data }: { payload: MatchupDossierPayload; data: MatchupDossierData }) {
+  const coverage = [data.teamA, data.teamB].map(source => ({ team: source.team, ...sourceCoverage(source) }));
+  const sharedCoverage = coverage.length === 2 && coverage[0].summary === coverage[1].summary ? coverage[0].summary : null;
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-x-8">
       <div className="min-w-0 space-y-5">
@@ -313,11 +316,16 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       </div>
       <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
         <div className="lg:sticky lg:top-4">
-          <h2 className="text-meta font-bold text-ink-2">Provenance</h2>
+          <h2 className="text-meta font-bold text-ink-2">
+            Provenance{" "}
+            <span tabIndex={0} role="note" aria-label="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." title="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." className="cursor-help align-super text-[11px] font-bold leading-none text-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">†</span>
+          </h2>
           <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
-            {[data.teamA, data.teamB].map(source => (
-              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span> · {sourceCoverage(source).summary}</p>
+            {sharedCoverage ? (
+              <p><span className="font-medium text-ink-2">Both teams</span>: {sharedCoverage}</p>
+            ) : coverage.map(source => (
+              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span>: {source.summary}</p>
             ))}
           </div>
           {[data.teamA, data.teamB].some(source => sourceCoverage(source).rawLines.length > 0) && (
@@ -329,7 +337,6 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
               </ul>
             </QuietDetails>
           )}
-          <p className="mt-3 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">Dashes mean a source did not declare a value. Empty matchup sections are shown as absent rather than zero-filled.</p>
         </div>
       </aside>
     </div>

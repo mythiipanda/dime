@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { ChevronDown } from "lucide-react";
 import { formatMoney, type ProjectionSeason } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
@@ -21,7 +20,7 @@ type GridRow = {
 
 const actionButton = "rounded px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
 
-export function SigningForm({ onAdd }: { onAdd: (move: ScenarioMove) => void }) {
+export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose: () => void }) {
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
   const [signYears, setSignYears] = useState("1");
@@ -41,43 +40,41 @@ export function SigningForm({ onAdd }: { onAdd: (move: ScenarioMove) => void }) 
     setSignName("");
     setSignAmount("");
     setSignYears("1");
+    onClose();
   };
   return (
-    <details className="group mt-4 max-w-full">
-      <Button asChild variant="secondary" size="sm" className="w-fit cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-        <summary>
-          <span>Sign a free agent</span>
-          <ChevronDown width={13} height={13} strokeWidth={2.2} className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" aria-hidden="true" />
-        </summary>
-      </Button>
-      <div className="mt-3 grid max-w-5xl gap-3 rounded-control bg-surface p-4 shadow-hairline lg:grid-cols-[minmax(10rem,1fr)_7.5rem_5.5rem_11rem_auto] lg:items-end">
-        <label className="min-w-0">
-          <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
-          <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
-        </label>
-        <label>
-          <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
-          <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
-        </label>
-        <label>
-          <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
-          <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
-        </label>
-        <label className="min-w-0">
-          <span className="mb-1 block text-meta font-semibold text-ink-2">Mechanism</span>
-          <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full">
-            {EXCEPTIONS.map((ex) => (
-              <option key={ex} value={ex}>
-                {exceptionLabel(ex)}
-              </option>
-            ))}
-          </select>
-        </label>
+    <div className="mt-2 grid max-w-5xl gap-3 rounded-control bg-surface p-3 shadow-hairline lg:grid-cols-[minmax(10rem,1fr)_7.5rem_5.5rem_11rem_auto] lg:items-end">
+      <label className="min-w-0">
+        <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
+        <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
+      </label>
+      <label>
+        <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
+        <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
+      </label>
+      <label>
+        <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
+        <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
+      </label>
+      <label className="min-w-0">
+        <span className="mb-1 block text-meta font-semibold text-ink-2">Mechanism</span>
+        <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full">
+          {EXCEPTIONS.map((ex) => (
+            <option key={ex} value={ex}>
+              {exceptionLabel(ex)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-end gap-1.5">
         <Button variant={canAdd ? "accent" : "secondary"} onClick={submit} disabled={!canAdd} className="h-[var(--control-md)]">
           Add signing
         </Button>
+        <Button variant="quiet" onClick={onClose} className="h-[var(--control-md)]">
+          Cancel
+        </Button>
       </div>
-    </details>
+    </div>
   );
 }
 
@@ -192,7 +189,7 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
   const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
   const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
   return (
-    <div className="mt-4 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline">
+    <div className="mt-2 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline">
       <div
         ref={scrollRef}
         role="region"
@@ -209,7 +206,7 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
                   {block.season}
                 </th>
               ))}
-              <th scope="col" className={`sticky right-0 top-0 z-30 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3`}>Total</th>
+              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3`}>Total</th>
             </tr>
           </thead>
         <tbody>
@@ -237,7 +234,7 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
               {row.cells.map((cell, i) => (
                 <PayrollCell key={i} cell={cell} />
               ))}
-              <td className={`sticky right-0 z-10 border-l ${edgeLine} bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2`}>
+              <td className={`border-l ${edgeLine} bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2`}>
                 {formatLedgerAmount(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
               </td>
             </tr>
@@ -258,7 +255,7 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
                 <LedgerAmount value={block.pay_after} />
               </td>
             ))}
-            <td style={{ borderTopColor: "var(--line-strong)" }} className={`sticky right-0 z-10 border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink`}>
+            <td style={{ borderTopColor: "var(--line-strong)" }} className={`border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink`}>
               {formatLedgerAmount(displaySeasons.reduce((sum, block) => sum + block.pay_after, 0))}
             </td>
           </tr>
@@ -332,16 +329,23 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
 }
 
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
+  const hasData = seasons.map((block) => (block.exceptions ?? []).length > 0);
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="w-full border-collapse text-ui">
+        <table className="w-full min-w-[26.25rem] table-fixed border-collapse text-ui">
+          <colgroup>
+            <col className="w-[7.25rem]" />
+            {seasons.map((block, index) => (
+              <col key={block.season} style={{ width: hasData[index] ? "5.5rem" : "4rem" }} />
+            ))}
+          </colgroup>
           <thead>
-            <tr className=" text-left">
-              <th className="py-1.5 pr-3 text-meta font-bold tracking-wide text-ink-3">Exception</th>
-              {seasons.map((block) => (
-                <th key={block.season} className="whitespace-nowrap px-3 py-1.5 text-right text-meta font-bold tracking-wide text-ink-3">
+            <tr className="text-left">
+              <th className="py-1.5 pr-2 text-meta font-bold tracking-wide text-ink-3">Exception</th>
+              {seasons.map((block, index) => (
+                <th key={block.season} className={`whitespace-nowrap px-1.5 py-1.5 text-right text-meta font-bold tracking-wide ${hasData[index] ? "text-ink-3" : "text-ink-3/60"}`}>
                   {block.season}
                 </th>
               ))}
@@ -349,18 +353,18 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           </thead>
           <tbody>
             {["ntmle", "tmle", "bae", "room_exception"].map((name) => (
-              <tr key={name} className=" last:border-0">
-                <td className="py-2 pr-3 font-bold text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
-                {seasons.map((block) => {
+              <tr key={name} className="border-t border-line/70 first:border-t-0">
+                <td className="whitespace-nowrap py-2 pr-2 text-meta font-bold text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
+                {seasons.map((block, seasonIndex) => {
                   const row = (block.exceptions ?? []).find((e) => e.exception === name);
                   if (!row)
                     return (
-                      <td key={block.season} className="px-3 py-2 text-right text-ink-3">
-                        -
+                      <td key={block.season} className="px-1.5 py-2 text-right text-ink-3/50">
+                        –
                       </td>
                     );
                   return (
-                    <td key={block.season} className="px-3 py-2 text-right">
+                    <td key={block.season} className={`px-1.5 py-2 text-right ${hasData[seasonIndex] ? "" : "opacity-60"}`}>
                       <span className="flex flex-col items-end gap-0.5">
                         <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
                         {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoney(row.amount)}</span>}

@@ -2,7 +2,7 @@
 
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
-import { formatMoney, type ProjectionSeason } from "@/lib/planner";
+import type { ProjectionSeason } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
@@ -65,7 +65,7 @@ export function PlayerIdentity({ name, team, playerIds }: { name: string; team: 
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
-const SUMMARY_GRID = "grid min-w-0 gap-x-5 gap-y-2 md:grid-cols-[minmax(13rem,15rem)_minmax(0,1fr)]";
+const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 md:grid-cols-[6.5rem_minmax(0,1fr)_minmax(8rem,auto)] md:items-center";
 
 type LinesShape = NonNullable<ProjectionSeason["lines"]>;
 
@@ -94,7 +94,22 @@ function thresholdAnnotations(lines: LinesShape, priorLines: LinesShape | null):
 }
 
 function formatDelta(delta: number): string {
-  return `${delta >= 0 ? "+" : "\u2212"}${formatMoney(Math.abs(delta))}`;
+  return `${delta >= 0 ? "+" : "\u2212"}${formatMoneyTenth(Math.abs(delta))}`;
+}
+
+function formatMoneyTenth(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
+  return `$${value}`;
+}
+
+function activeConstraintKey(block: ProjectionSeason, ticks: ReturnType<typeof thresholdTicks>): string {
+  const hardCap = block.hard_cap ? hardCapLabel(block.hard_cap) : "";
+  if (hardCap === "first apron") return "apron1";
+  if (hardCap === "second apron") return "apron2";
+  const crossed = ticks.filter((tick) => block.pay_after >= tick.value);
+  return crossed.length > 0 ? crossed[crossed.length - 1].key : "cap";
 }
 
 function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; priorLines: LinesShape | null; className?: string }) {
@@ -111,12 +126,14 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
   const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = thresholdTicks(lines);
   const annotations = thresholdAnnotations(lines, priorLines);
+  const activeKey = activeConstraintKey(block, ticks);
+  const labelTicks = ticks.filter((tick) => tick.key === "cap" || tick.key === activeKey);
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
         className="relative block h-3 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} against the ${formatMoney(lines.cap)} salary cap, ${formatMoney(lines.tax)} tax line, ${formatMoney(lines.apron1)} first apron and ${formatMoney(lines.apron2)} second apron on a shared scale of $0 to ${formatMoney(domain[1])}`}
+        aria-label={`${block.season} payroll of ${formatMoneyTenth(block.pay_after)} against the ${formatMoneyTenth(lines.cap)} salary cap, ${formatMoneyTenth(lines.tax)} tax line, ${formatMoneyTenth(lines.apron1)} first apron and ${formatMoneyTenth(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyTenth(domain[1])}`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -148,11 +165,11 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
         )}
       </span>
       <ThresholdTickLabels
-        ticks={ticks}
+        ticks={labelTicks}
         pos={pos}
-        format={formatMoney}
+        format={formatMoneyTenth}
         title={annotations
-          .map((annotation) => `${annotation.name} ${formatMoney(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
+          .map((annotation) => `${annotation.name} ${formatMoneyTenth(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
           .join(" · ")}
       />
     </div>
@@ -168,7 +185,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
       <span
         className="relative block h-3 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoney(block.pay_after)} on a shared scale of $0 to ${formatMoney(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
+        aria-label={`${block.season} payroll of ${formatMoneyTenth(block.pay_after)} on a shared scale of $0 to ${formatMoneyTenth(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -190,31 +207,30 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
 
 function SeasonIdentityLine({ season, status }: { season: string; status: string | null }) {
   return (
-    <div className="grid grid-cols-[auto_minmax(4.5rem,1fr)] items-baseline gap-x-3 leading-5">
-      <h2 className="whitespace-nowrap font-head text-body font-bold tracking-tight text-ink">{season}</h2>
-      {status ? <span className="whitespace-nowrap text-meta font-semibold tracking-[0.01em] text-ink-3">{status}</span> : null}
+    <div className="flex min-w-0 flex-col leading-4 md:flex-row md:items-baseline md:gap-1.5 md:leading-5">
+      <span className="whitespace-nowrap text-ui font-bold text-ink">{season}</span>
+      {status ? <span className="whitespace-nowrap text-meta text-ink-3">{status}</span> : null}
     </div>
   );
 }
 
 function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
   return (
-    <div className="mt-1 grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-1.5 leading-5">
-      <span className="text-meta font-semibold text-ink-3">payroll</span>
-      <span className="font-head text-body font-bold tracking-tight tabular-nums text-ink">{formatMoney(value)}</span>
-      {status ? <span className={`justify-self-end whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
+    <div className="col-span-2 min-w-0 leading-5 md:col-span-1 md:text-right">
+      <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyTenth(value)}</span>
+      {status ? <span className={`ml-2 whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
     </div>
   );
 }
 
 function BeyondCoverageSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   return (
-    <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`} title={block.coverage_disclosure}>
-      <div className="min-w-0">
+    <div className={separator ? "border-t border-line/70" : ""} title={block.coverage_disclosure}>
+      <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} status={null} />
-        <PayrollHeroLine value={block.pay_after} />
+        <PayrollContinuationRail block={block} domain={domain} />
+        <PayrollHeroLine value={block.pay_after} status="lines not projected" />
       </div>
-      <PayrollContinuationRail block={block} domain={domain} />
     </div>
   );
 }
@@ -222,71 +238,70 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
 function SeasonSummary({ block, domain, separator, priorLines }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; priorLines: LinesShape | null }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
-  const capStatus = block.cap_room == null ? null : over ? `${formatMoney(Math.abs(block.cap_room))} over the cap` : `${formatMoney(block.cap_room)} room`;
+  const capStatus = block.cap_room == null ? null : over ? `${formatMoneyTenth(Math.abs(block.cap_room))} over cap` : `${formatMoneyTenth(block.cap_room)} room`;
   const capStatusTone = violation ? "text-red" : over ? "text-orange" : "text-ink-3";
+  const hasConstraintDetails = Boolean(block.hard_cap) || (block.exception_usage ?? []).length > 0 || (block.trade_exceptions ?? []).length > 0;
   return (
-    <div className={`${SUMMARY_GRID} ${separator ? "border-t border-line/70 pt-3" : ""}`}>
-      <div className="min-w-0">
+    <div className={separator ? "border-t border-line/70" : ""}>
+      <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} status={block.lines_projected ? "projected" : null} />
+        <PayrollThresholdBar block={block} domain={domain} priorLines={priorLines} />
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
-        {(block.hard_cap || (block.exception_usage ?? []).length > 0 || (block.trade_exceptions ?? []).length > 0) && (
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
-            {(block.exception_usage ?? []).map((ex) => (
-              <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
-                {exceptionLabel(ex)}
-              </span>
-            ))}
-            {(block.trade_exceptions ?? []).map((tpe, i) => (
-              <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-                TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
-              </span>
-            ))}
-          </div>
-        )}
-        {block.hard_cap_violation && <p className="mt-1.5 text-meta leading-[1.5] text-red">{block.hard_cap_violation}</p>}
-        {(block.ordering_notes ?? []).map((note, i) => (
-          <p key={i} className="mt-1.5 text-meta leading-[1.5] text-orange">
-            {note}
-          </p>
-        ))}
       </div>
-      <PayrollThresholdBar block={block} domain={domain} priorLines={priorLines} className="mt-1 md:mt-0" />
+      {hasConstraintDetails && (
+        <div className="flex flex-wrap gap-1 pb-1.5 md:pl-[7.5rem]">
+          {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+          {(block.exception_usage ?? []).map((ex) => (
+            <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
+              {exceptionLabel(ex)}
+            </span>
+          ))}
+          {(block.trade_exceptions ?? []).map((tpe, i) => (
+            <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
+              TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
+            </span>
+          ))}
+        </div>
+      )}
+      {block.hard_cap_violation && <p className="pb-1.5 text-meta leading-[1.5] text-red md:pl-[7.5rem]">{block.hard_cap_violation}</p>}
+      {(block.ordering_notes ?? []).map((note, i) => (
+        <p key={i} className="pb-1.5 text-meta leading-[1.5] text-orange md:pl-[7.5rem]">
+          {note}
+        </p>
+      ))}
     </div>
   );
 }
 
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   return (
-    <div className="mt-4 rounded-control bg-surface px-4 py-3 shadow-hairline">
-      <div className="flex min-w-0 flex-col gap-3">
+    <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-ui font-bold text-ink">Multi-season payroll</h2>
+      </div>
+      <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} priorLines={index > 0 ? covered[index - 1]?.lines ?? null : null} />
         ))}
-        {beyond.length > 0 && (
-          <div className={`text-meta font-semibold leading-5 text-ink-3 ${covered.length > 0 ? "border-t border-line/70 pt-2" : ""}`}>
-            Cap lines aren’t projected yet
-          </div>
-        )}
         {beyond.map((block, index) => (
-          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0} />
+          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
         ))}
-        {covered.length > 0 && (
-          <div className={`${SUMMARY_GRID} border-t border-line/70 pt-2`}>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-start text-meta text-ink-2">
-              <span className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.04em]">
-                <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
-                payroll
-              </span>
-              <span className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.04em]">
-                <span className="h-2.5 w-3 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
-                over the cap
-              </span>
-            </div>
-            <DataBarScale domain={domain} format={formatMoney} className="min-w-0 self-start [&>span]:text-ink-2" />
-          </div>
-        )}
       </div>
+      {covered.length > 0 && (
+        <div className="mt-1 grid min-w-0 gap-x-4 gap-y-1 border-t border-line/70 pt-1.5 md:grid-cols-[6.5rem_minmax(0,1fr)_minmax(8rem,auto)] md:items-center">
+          <DataBarScale domain={domain} format={formatMoneyTenth} showMidpoint={false} className="min-w-0 self-start md:col-start-2 md:row-start-1 [&>span]:text-ink-2" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2 md:col-start-3 md:row-start-1 md:justify-end">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
+              payroll
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
+              over cap
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

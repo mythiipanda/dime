@@ -394,6 +394,8 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
 function MatchupDetail({ game }: { game: MatchupGame }) {
   const rows = statRows(game.away, game.home);
   const state = slateState(game);
+  const [gameEvidenceState, setGameEvidenceState] = useState<"loading" | "present" | "absent" | "error">("loading");
+  const inlinePregame = state === "final" && gameEvidenceState === "absent";
   return (
     <div
       className="rounded-control bg-surface p-4 shadow-hairline sm:p-5"
@@ -448,13 +450,25 @@ function MatchupDetail({ game }: { game: MatchupGame }) {
         </div>
       </div>
 
-      {state === "final" && <MatchupGameEvidencePanel game={game} />}
+      {state === "final" && <MatchupGameEvidencePanel game={game} onEvidenceStateChange={setGameEvidenceState} />}
 
       {rows.length > 0 ? (
         state === "final" ? (
-          <QuietDetails label="Pregame context · season-long ratings" className="mt-4">
-            <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
-          </QuietDetails>
+          inlinePregame ? (
+            <section aria-labelledby="pregame-context-heading" className="mt-4 border-t border-line pt-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 id="pregame-context-heading" className="text-ui font-bold leading-tight text-ink">Pregame context</h3>
+                <span className="text-meta text-ink-3">season-long ratings</span>
+              </div>
+              <div className="mt-2">
+                <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+              </div>
+            </section>
+          ) : gameEvidenceState === "loading" ? null : (
+            <QuietDetails label="Pregame context · season-long ratings" className="mt-4">
+              <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+            </QuietDetails>
+          )
         ) : (
           <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
             <div className="min-w-0">
