@@ -30,20 +30,18 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   </div>;
 }
 
-const payrollGrid = "grid grid-cols-[minmax(0,1fr)_72px] items-center gap-x-3 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_56px_76px]";
+const payrollGrid = "grid grid-cols-[minmax(0,1fr)_72px] items-center gap-x-3 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_76px]";
 
 export function PayrollHeader({ max }: { max: number }) {
   return <>
     <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
       <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
       <span className="hidden sm:block" />
-      <span className="hidden text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">Option</span>
       <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
     </div>
-    <div className="hidden grid-cols-[minmax(0,190px)_minmax(0,1fr)_56px_76px] items-center gap-x-3 border-b border-line-soft pb-1 sm:grid" aria-hidden="true">
+    <div className="hidden grid-cols-[minmax(0,190px)_minmax(0,1fr)_76px] items-center gap-x-3 border-b border-line-soft pb-1 sm:grid" aria-hidden="true">
       <span />
       <DataBarScale domain={[0, max > 0 ? max : 1]} format={formatMoney} className="min-w-0" />
-      <span />
       <span />
     </div>
   </>;
@@ -55,9 +53,8 @@ export function PayrollSection({ label }: { label: string }) {
 
 export function PayrollRow({ name, amount, max, team, note }: { name: string; amount: number | null; max: number; team: string; note?: string }) {
   return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
-    <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink"><span className="truncate">{name}</span>{note ? <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3 sm:hidden">{note}</span> : null}</span>
+    <span className="flex min-w-0 items-baseline gap-1.5 text-meta text-ink"><span className="max-w-full shrink-0 truncate">{name}</span>{note ? <span className="min-w-0 truncate text-meta font-semibold uppercase tracking-wide text-ink-3">{note}</span> : null}</span>
     {amount != null ? <DataBar value={amount} domain={[0, max > 0 ? max : 1]} tone="ink" team={team} size="dense" className="hidden min-w-0 self-center sm:flex" trackClassName="h-[5px] bg-transparent ring-1 ring-line-soft/40" ariaLabel={`${name} salary ${formatMoney(amount)}`} /> : <span className="hidden sm:block" aria-hidden="true" />}
-    <span className="hidden truncate text-right text-meta font-semibold uppercase tracking-wide text-ink-3 sm:block">{note ?? ""}</span>
     <span className="text-right text-ui font-semibold tabular-nums text-ink">{amount != null ? formatMoney(amount) : "–"}</span>
   </div>;
 }
