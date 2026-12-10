@@ -39,21 +39,20 @@ function thresholdDeltas(
   ];
 }
 
-function thresholdNoun(key: ThresholdDelta["key"]): string {
+function thresholdLabel(key: ThresholdDelta["key"]): string {
   return key === "cap"
-    ? "cap"
+    ? "Salary cap"
     : key === "tax"
-      ? "tax line"
+      ? "Luxury tax"
       : key === "apron1"
-        ? "first apron"
-        : "second apron";
+        ? "First apron"
+        : "Second apron";
 }
 
-function deltaPhrase(key: ThresholdDelta["key"], delta: number): string {
-  const noun = thresholdNoun(key);
-  if (delta === 0) return `exactly at the ${noun}`;
+function deltaCopy(delta: number): string {
+  if (delta === 0) return "At threshold";
   const amount = moneyMillions(Math.abs(delta));
-  return delta < 0 ? `${amount} over the ${noun}` : `${amount} below the ${noun}`;
+  return delta < 0 ? `${amount} over` : `${amount} below`;
 }
 
 function ThresholdDeltaStrip({
@@ -66,7 +65,7 @@ function ThresholdDeltaStrip({
   return (
     <ol
       aria-label="Payroll compared with cap thresholds"
-      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta"
+      className="grid min-w-0 flex-1 grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line shadow-hairline sm:grid-cols-4"
     >
       {thresholdDeltas(lines).map((row) => {
         const delta = row.threshold - payroll;
@@ -74,9 +73,17 @@ function ThresholdDeltaStrip({
         return (
           <li
             key={row.key}
-            className={`whitespace-nowrap tabular-nums ${breached ? "font-medium text-red" : "text-ink-2"}`}
+            className="min-w-0 bg-surface px-3 py-2"
+            aria-label={`${thresholdLabel(row.key)}: ${deltaCopy(delta)}`}
           >
-            {deltaPhrase(row.key, delta)}
+            <span className="block whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+              {thresholdLabel(row.key)}
+            </span>
+            <span
+              className={`mt-0.5 block whitespace-nowrap text-ui font-semibold leading-5 tabular-nums ${breached ? "text-red" : "text-ink"}`}
+            >
+              {deltaCopy(delta)}
+            </span>
           </li>
         );
       })}
@@ -107,15 +114,25 @@ export function CapOrientation({
       className="mt-3 text-meta"
     >
       {totals && lines && (
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <strong className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-              {moneyMillions(totals.payroll)}
-            </strong>
-            <span className="tabular-nums text-ink-2">
-              payroll for {cur} · {moneyMillions(totals.committed)} committed
-            </span>
-          </span>
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
+          <dl className="grid shrink-0 grid-cols-2 overflow-hidden rounded-control border border-line bg-surface shadow-hairline">
+            <div className="min-w-0 border-r border-line-soft px-3 py-2">
+              <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+                {cur} payroll
+              </dt>
+              <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
+                {moneyMillions(totals.payroll)}
+              </dd>
+            </div>
+            <div className="min-w-0 px-3 py-2">
+              <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+                Committed salary
+              </dt>
+              <dd className="mt-1 whitespace-nowrap text-ui font-semibold leading-5 tabular-nums text-ink-2">
+                {moneyMillions(totals.committed)}
+              </dd>
+            </div>
+          </dl>
           <ThresholdDeltaStrip payroll={totals.payroll} lines={lines} />
         </div>
       )}
