@@ -318,7 +318,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
         <div className="lg:sticky lg:top-4">
           <h2 className="text-meta font-bold text-ink-2">
             Provenance{" "}
-            <span tabIndex={0} role="note" aria-label="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." title="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." className="cursor-help align-super text-[11px] font-bold leading-none text-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">†</span>
+            <span tabIndex={0} role="note" aria-label="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." title="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." className="cursor-help align-super text-xs font-bold leading-none text-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">†</span>
           </h2>
           <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
