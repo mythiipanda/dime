@@ -6,7 +6,8 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
-import { tableDisplayName, tableDomainLabel } from "./table-identity";
+import { tableDomainLabel } from "./table-identity";
+import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
 
@@ -34,11 +35,11 @@ function ProvenanceStrip({ detail }: { detail: TableDetail }) {
   </dl>;
 }
 
-function WarehouseObjectIdentity({ summary }: { summary: WarehouseTableSummary }) {
+function WarehouseObjectIdentity({ summary, tables, onSelect }: { summary: WarehouseTableSummary; tables: WarehouseTableSummary[]; onSelect: (name: string) => void }) {
   return <div className="min-w-0">
     <p className="text-meta font-semibold text-ink-3">{tableDomainLabel(summary)}</p>
     <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <h3 className="ds-page-title font-head">{tableDisplayName(summary)}</h3>
+      <h3 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h3>
       <span className="text-meta tabular-nums text-ink-3"><code className="font-mono">{summary.name}</code> · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
     </div>
   </div>;
@@ -50,8 +51,10 @@ function DetailStatus({ state }: { state: DetailState }) {
   return null;
 }
 
-export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange }: {
+export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect }: {
   selectedSummary: WarehouseTableSummary | null;
+  tables: WarehouseTableSummary[];
+  onSelect: (name: string) => void;
   detailState: DetailState;
   season: string;
   onSeasonChange: (season: string) => void;
@@ -91,10 +94,13 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const offset = detail?.offset ?? page * PAGE_SIZE;
   const canPrevious = page > 0 && detailState.status === "ready";
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
-  if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
+  if (!selectedSummary) return <div className="px-4 py-5 lg:px-5">
+    {tables.length ? <h3 className="ds-page-title mb-2 min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h3> : null}
+    <DataState tone="absent" label="Select a warehouse table" />
+  </div>;
   return <>
     <div className="border-b border-line px-4 py-3 lg:px-5">
-      <WarehouseObjectIdentity summary={selectedSummary} />
+      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} />
       {detail ? <div className="mt-2.5 border-t border-line-soft pt-2"><ProvenanceStrip detail={detail} /></div> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}

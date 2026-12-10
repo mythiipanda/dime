@@ -37,7 +37,7 @@ function groupTables(tables: WarehouseTableSummary[]): TableGroup[] {
   return groups;
 }
 
-export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: WarehouseTableSummary[]; selected: string | null; onSelect: (name: string) => void }) {
+export function WarehouseTableStrip({ tables, selected, onSelect, variant = "field" }: { tables: WarehouseTableSummary[]; selected: string | null; onSelect: (name: string) => void; variant?: "field" | "title" }) {
   const ref = useRef<HTMLUListElement>(null);
   const groups = useMemo(() => groupTables(tables), [tables]);
   const selectedDomain = useMemo(() => groups.find(group => group.tables.some(table => table.name === selected))?.label ?? groups[0]?.label ?? "", [groups, selected]);
@@ -56,17 +56,24 @@ export function WarehouseTableStrip({ tables, selected, onSelect }: { tables: Wa
     const activeTop = active.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
     el.scrollTop = Math.max(0, activeTop - (el.clientHeight - active.clientHeight) / 2);
   }, [selected, activeGroup?.label, tables.length, open]);
-  if (!activeGroup) return null;
+  if (!activeGroup) {
+    if (variant === "title" && selected) return <span className="block min-w-0 truncate px-0 py-0.5 text-ink">{displayNameFor(selected, tables)}</span>;
+    return null;
+  }
   const chooseTable = (name: string) => {
     setOpen(false);
     onSelect(name);
   };
+  const title = selected ? displayNameFor(selected, tables) : "Select table";
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <button type="button" aria-label={`Warehouse table: ${selected ?? "none selected"}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <span className="min-w-0 truncate text-ui font-medium">{selected ? displayNameFor(selected, tables) : "Select table"}</span>
+      {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${selected ?? "none selected"}`} title="Switch table" className="-ml-1.5 flex min-w-0 max-w-full touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-ink transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <span className="min-w-0 truncate">{title}</span>
+        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
+      </button> : <button type="button" aria-label={`Warehouse table: ${selected ?? "none selected"}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <span className="min-w-0 truncate text-ui font-medium">{title}</span>
         <ChevronDown aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
-      </button>
+      </button>}
     </PopoverTrigger>
     <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[42rem] gap-3 p-3" aria-label="Warehouse table list">
       <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
