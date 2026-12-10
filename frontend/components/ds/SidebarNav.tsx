@@ -1,11 +1,51 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, Pencil, Search } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
+import { railDate, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
-export interface SidebarRecent { id: string; label: string }
+export interface SidebarRecent { id: string; label: string; updated?: string }
+
+const RAIL_FONT = (weight: number) => `${weight} 12px "Inter Variable", "Inter", sans-serif`;
+const ROW_HORIZONTAL_PADDING = 20;
+const ROW_GAP = 10;
+const WIDTH_SAFETY = 4;
+
+function useRailMeasurer() {
+  const [measurer, setMeasurer] = useState<((text: string, weight?: number) => number) | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const build = () => {
+      if (cancelled) return;
+      const context = document.createElement("canvas").getContext("2d");
+      if (!context) return;
+      setMeasurer(() => (text: string, weight = 400) => {
+        context.font = RAIL_FONT(weight);
+        return context.measureText(text).width;
+      });
+    };
+    if (document.fonts?.ready) void document.fonts.ready.then(build); else build();
+    return () => { cancelled = true; };
+  }, []);
+  return measurer;
+}
+
+function useRowWidth() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const update = () => setWidth(node.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, onNavigate, onNewChat, onPick }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
@@ -21,6 +61,28 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
   }
   const [search, setSearch] = useState("");
+  const measure = useRailMeasurer();
+  const [listRef, listWidth] = useRowWidth();
+  const filtered = useMemo(() => {
+    const needle = search.toLowerCase();
+    return recents.filter((r) => r.label.toLowerCase().includes(needle));
+  }, [recents, search]);
+  const rows = useMemo(() => {
+    const titles = railTitles(filtered.map((r) => r.label));
+    return filtered.map((recent, index) => {
+      const title = titles[index];
+      const date = railDate(recent.updated);
+      let text = title.text;
+      if (measure && listWidth > 0) {
+        const active = activeThread === recent.id && activeNav === "chat";
+        const weight = active ? 700 : 400;
+        const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
+        const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY;
+        text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
+      }
+      return { recent, text, date };
+    });
+  }, [filtered, measure, listWidth, activeThread, activeNav]);
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="flex h-9 items-center justify-between px-2">
       <div className="flex items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
@@ -42,10 +104,13 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         <Search width={13} height={13} aria-hidden="true" />
         <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="region" aria-label="Recent conversations" tabIndex={0}>
-        {recents.filter((r) => r.label.toLowerCase().includes(search.toLowerCase())).map((r) => <button key={r.id} className="sidebar-row" aria-current={activeThread === r.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(r.id)}><span className="truncate text-meta">{r.label}</span></button>)}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="region" aria-label="Recent conversations" tabIndex={0}>
+        {rows.map(({ recent, text, date }) => <button key={recent.id} className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(recent.id)}>
+          <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+          {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+        </button>)}
         {!recents.length && <p className="px-2 py-2 text-meta text-ink-3">No conversations yet.</p>}
-        {!!recents.length && !recents.some((r) => r.label.toLowerCase().includes(search.toLowerCase())) && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
+        {!!recents.length && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
       </div>
     </div>
   </aside>;
