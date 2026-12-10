@@ -7,7 +7,7 @@ export function CompareHeadshot({ id, name, team, className, slotIndex }: { id: 
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
   const color = teamColor(team);
-  const frameClass = `shrink-0 overflow-hidden rounded-lg border bg-inset ${className}`;
+  const frameClass = `shrink-0 overflow-hidden border bg-inset ${className}`;
   if (!url || failed) {
     const slotColor = slotIndex != null ? playerSlotColor(slotIndex) : null;
     const fallbackStyle = slotColor
