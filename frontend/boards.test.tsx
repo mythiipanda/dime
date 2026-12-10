@@ -51,14 +51,22 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
 const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use ${title} template"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
+async function clickBlankBoard(m: { host: ParentNode; dom: { window: { document: Document } } }) {
+  await click(button(m.host, "New board"));
+  await click(button(m.dom.window.document.body, "Blank board"));
+}
 
 test("empty workspaces collapse into one compact creation rail", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.match(m.host.textContent!, /New workspace/);
-    assert.match(m.host.textContent!, /Compare players/);
-    assert.match(m.host.textContent!, /Blank board/);
+    assert.match(m.host.textContent!, /Start your first workspace/);
+    assert.doesNotMatch(m.host.textContent!, /Blank board/);
+    await click(button(m.host, "New board"));
+    assert.match(m.dom.window.document.body.textContent!, /Compare players/);
+    assert.match(m.dom.window.document.body.textContent!, /Compare lineups/);
+    assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
+    assert.match(m.dom.window.document.body.textContent!, /Blank board/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
 });
@@ -87,7 +95,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
 test("blank boards do not seed or fill and Ask only receives a prefill prompt", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Blank board"));
+    await clickBlankBoard(m);
     assert.ok(m.host.textContent?.includes("Add players to start the board"));
     assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
     await click(button(m.host, "Ask Dime"));
@@ -134,7 +142,7 @@ for (const teamState of ["null", "missing"] as const) {
 test("metric picker shows definitions and Library reuses saved-board links", async () => {
   const m = await mount();
   try {
-    await click(button(m.host, "Blank board"));
+    await clickBlankBoard(m);
     await click(button(m.host, "Add metric"));
     assert.match(m.dom.window.document.body.textContent!, /ppg definition/);
     const saved = saveBoard(addRow(newBoard(), { player_id: 201939, name: "Curry", team: "GSW" }));

@@ -41,10 +41,10 @@ export interface BoardTemplate {
   seed?: { metric_id: string; n: number; min_mpg?: number; min_gp?: number };
 }
 export const boardTemplates: readonly BoardTemplate[] = [
-  { id: "scoring-guards", title: "Scoring guards", summary: "Weigh scoring volume, efficiency and creation against salary for high-minute guards.", tag: "Scoring & creation", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
-  { id: "rim-protectors", title: "Rim protectors", summary: "Evaluate rim protection, rebounding share and defensive impact against cost.", tag: "Defense", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
-  { id: "playmakers", title: "Playmakers", summary: "Judge high-minute creators on assist volume, usage and ball security.", tag: "Player evaluation", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
-  { id: "value-contracts", title: "Value contracts", summary: "Spot contracts where cost outruns on-court impact and opportunity.", tag: "Roster planning", seed: { metric_id: "pie", n: 10, min_mpg: 15 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
+  { id: "scoring-guards", title: "Scoring guards", summary: "Find high-minute guards whose scoring and creation outplay their salaries.", tag: "Scoring & creation", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
+  { id: "rim-protectors", title: "Rim protectors", summary: "Spot defenders whose rim protection and rebounding outrun what they cost.", tag: "Defense", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
+  { id: "playmakers", title: "Playmakers", summary: "Find high-minute creators who pile up assists without wasting possessions.", tag: "Player evaluation", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
+  { id: "value-contracts", title: "Value contracts", summary: "Find production that is underpriced relative to salary.", tag: "Roster planning", seed: { metric_id: "pie", n: 10, min_mpg: 15 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
   { id: "blank", title: "Blank board", summary: "Choose the players and metrics that answer your roster question.", tag: "Start from scratch", columns: [] },
 ];
 
