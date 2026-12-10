@@ -37,32 +37,24 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
   { type: "trade", noun: "trade", meta: "Saved constructions", action: "Compare trades" },
 ];
 
-function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-labelledby="new-workspace-heading" className="mb-5 border-y border-line-soft py-4">
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <h2 id="new-workspace-heading" className="font-head text-body font-semibold tracking-tight text-ink">Start your first workspace</h2>
-        <p className="mt-0.5 text-ui text-ink-3">Track the players, lineups and trades you are weighing with current season stats.</p>
-      </div>
-      <Popover>
-        <PopoverTrigger asChild><Button variant="primary" size="sm"><Plus size={14} />New board</Button></PopoverTrigger>
-        <PopoverContent align="end" aria-label="Choose a board type" className="w-72 gap-1 bg-surface p-2 text-ink">
-          {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
-            <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-              <span className="text-ui font-medium text-ink">{creatingType === type ? "Starting…" : action}</span>
-              <span className="text-meta font-normal text-ink-3">{meta}</span>
-            </span>
-          </Button>)}
-          <Button variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={onCreateBlank}>
-            <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-              <span className="text-ui font-medium text-ink">Blank board</span>
-              <span className="text-meta font-normal text-ink-3">Your own players and metrics</span>
-            </span>
-          </Button>
-        </PopoverContent>
-      </Popover>
-    </div>
-  </section>;
+function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
+  return <Popover>
+    <PopoverTrigger asChild><Button variant="primary" size="sm"><Plus size={14} />Create custom board</Button></PopoverTrigger>
+    <PopoverContent align="end" aria-label="Choose a custom board" className="w-72 gap-1 bg-surface p-2 text-ink">
+      {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
+        <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+          <span className="text-ui font-medium text-ink">{creatingType === type ? "Starting…" : action}</span>
+          <span className="text-meta font-normal text-ink-3">{meta}</span>
+        </span>
+      </Button>)}
+      <Button variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={onCreateBlank}>
+        <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+          <span className="text-ui font-medium text-ink">Blank board</span>
+          <span className="text-meta font-normal text-ink-3">Your own players and metrics</span>
+        </span>
+      </Button>
+    </PopoverContent>
+  </Popover>;
 }
 
 function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): string[] {
@@ -74,7 +66,7 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   return [`${seed.n} players by ${seedLabel}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
-interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null }
+interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null; contextValue?: number | null }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
 function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
@@ -82,12 +74,24 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
   useEffect(() => {
     if (!template.seed || templatePreviewCache.has(template.id)) return;
     const metricId = template.seed.metric_id;
+    const contextMetricId = template.columns.find(id => id !== metricId);
     const ctrl = new AbortController();
     seedBoardRows("2025-26", { ...template.seed, n: 3 }, ctrl.signal)
       .then(result => {
-        const rows = result.player_ids.slice(0, 3).map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null }));
-        templatePreviewCache.set(template.id, rows);
+        const ids = result.player_ids.slice(0, 3);
+        const rowsFor = (contextCells: Record<string, Record<string, { value: number | null }>> = {}) => ids.map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null, contextValue: contextMetricId ? contextCells[id]?.[contextMetricId]?.value ?? null : null }));
+        const rows = rowsFor();
         setPreview(rows);
+        if (!contextMetricId || !ids.length) {
+          templatePreviewCache.set(template.id, rows);
+          return;
+        }
+        void fillBoardCells("2025-26", ids, [contextMetricId], ctrl.signal).then(filled => {
+          if (ctrl.signal.aborted) return;
+          const withContext = rowsFor(filled.cells as Record<string, Record<string, { value: number | null }>>);
+          templatePreviewCache.set(template.id, withContext);
+          setPreview(withContext);
+        }).catch(() => {});
       })
       .catch(() => {});
     return () => ctrl.abort();
@@ -108,8 +112,10 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const discriminates = new Set(displayKeys.filter(Boolean)).size > 1;
   const ranks = displayKeys.map(key => key == null ? null : displayKeys.indexOf(key) + 1);
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
+  const contextMetric = template.seed ? metrics.find(metric => metric.id === template.columns.find(id => id !== template.seed?.metric_id)) : undefined;
+  const contextPresentation = contextMetric ? metricPresentation(contextMetric) : undefined;
   const pool = templatePoolParts(template, metrics);
-  return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left">
+  return <article aria-label={`${template.title} template`} className="@container flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left">
     <span className="flex items-baseline justify-between gap-3">
       <span className="font-head text-lg font-semibold tracking-tight text-ink">{template.title}</span>
       <span className="shrink-0 text-meta text-ink-3">{template.tag}</span>
@@ -117,17 +123,22 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
     {pool.length ? <span className="mt-3 block text-meta text-ink-3">{pool.join(" · ")}</span> : null}
     {preview?.length ? <span className="mt-1.5 block border-t border-line-soft">
+      <span className="hidden grid-cols-[1rem_2rem_12rem_6rem_2.5rem_4rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
+        <span className="col-start-4 col-span-2 text-right">{seedMetric?.label}</span>
+        <span className="col-start-6 leading-tight text-right">{contextMetric?.label}</span>
+      </span>
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <span key={row.id} className="flex items-center gap-2.5 border-b border-line-soft py-2 last:border-b-0">
-          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
-          <span className="h-6 w-8 shrink-0 overflow-hidden rounded">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
-          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_12rem_6rem_2.5rem_4rem]">
+          <span className="col-start-1 w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
+          <span className="col-start-2 hidden h-6 w-8 shrink-0 overflow-hidden rounded @lg:block">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
+          <span className="col-start-2 flex min-w-0 items-baseline gap-1.5 @lg:col-start-3">
             <span className="truncate text-ui font-medium text-ink">{row.name}</span>
             <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
           </span>
-          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="w-20 shrink-0" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
-          <span className="whitespace-nowrap text-right text-ui font-semibold tabular-nums text-ink">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
+          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="col-start-4 hidden w-24 shrink-0 @lg:flex" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
+          <span className="col-start-3 whitespace-nowrap text-right text-ui font-semibold tabular-nums text-ink @lg:col-start-5">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
+          <span className="col-start-6 hidden whitespace-nowrap text-right text-ui tabular-nums text-ink-2 @lg:block">{row.contextValue != null ? formatBoardValue(row.contextValue, contextPresentation) : "-"}</span>
         </span>;
       })}
       {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
@@ -142,7 +153,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : <span />}
-      <Button size="sm" aria-label={`Use ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" aria-label={`Create ${template.title} board`} onClick={onCreate}>Create board</Button>
     </span>
   </article>;
 }
@@ -176,11 +187,14 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
-function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined }) {
+function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate, creationChooser }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined; creationChooser?: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void } }) {
   return <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
-    <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 id="board-templates-heading" className="font-head text-xl font-semibold tracking-tight text-ink">Board templates</h2>
-      {showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h2 id="board-templates-heading" className="font-head text-xl font-semibold tracking-tight text-ink">{creationChooser ? "Create a board" : "Board templates"}</h2>
+        {creationChooser ? <p className="mt-1 max-w-2xl text-ui leading-relaxed text-ink-3">Start from a template, or create a custom board for the players, lineups or trades you are weighing.</p> : null}
+      </div>
+      {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>
     <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
@@ -365,10 +379,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (!boardId) {
     return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
       <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>
-      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <>
-        <EmptyWorkspaceLibrary creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
-        <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} />
-      </> : <>
+      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} /> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
       </> : <TemplatesSection trailing={false} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />}
