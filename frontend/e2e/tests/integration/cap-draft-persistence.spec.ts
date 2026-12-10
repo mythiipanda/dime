@@ -1,4 +1,37 @@
+import type { Locator, Page, Response as PlaywrightResponse } from "playwright/test";
 import { backendUrl, evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
+
+function objectPath(objectId: string): string {
+  return `/api/objects/${encodeURIComponent(objectId)}`;
+}
+
+function isObjectArchive(response: PlaywrightResponse, objectId: string): boolean {
+  if (response.request().method() !== "PATCH" || new URL(response.url()).pathname !== objectPath(objectId)) return false;
+  try {
+    return (response.request().postDataJSON() as { archived?: boolean }).archived === true;
+  } catch {
+    return false;
+  }
+}
+
+async function mintFutureOptionDraft(page: Page): Promise<{ toggle: Locator; objectId: string }> {
+  await expect(page.getByText("Jayson Tatum")).toBeVisible();
+  const toggle = page.locator("button[title^='player option']").first();
+  const minted = page.waitForResponse(
+    response => response.ok() && response.request().method() === "POST" && new URL(response.url()).pathname === "/api/objects",
+    { timeout: 8_000 },
+  ).catch(() => null);
+  await toggle.click();
+  await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
+  expect(await minted, "the option draft mint reaches the backend").not.toBeNull();
+  await expect.poll(
+    () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+    { timeout: 8_000 },
+  ).not.toBeNull();
+  const objectId = await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"));
+  if (!objectId) throw new Error("the future option draft is keyed to its option season");
+  return { toggle, objectId };
+}
 
 for (const width of [1440, 320]) {
   test(`clearing a future option-only draft archives that draft before reload at ${width}px`, async ({ page }, testInfo) => {
@@ -6,30 +39,26 @@ for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
     await installTheme(page, "light");
     await page.goto("/?tab=cap&fixture=cap");
-    await expect(page.getByText("Jayson Tatum")).toBeVisible();
-    const toggle = page.locator("button[title^='player option']").first();
-    await toggle.click();
-    await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
+    const { toggle, objectId } = await mintFutureOptionDraft(page);
     await expect(page.getByText(/Evaluation season 2028-29/)).toBeVisible();
-    await page.waitForTimeout(1_200);
-    const objectId = await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"));
-    expect(objectId, "the future option draft is keyed to its option season").toBeTruthy();
     if (width === 320) {
       await page.getByText(/Evaluation season 2028-29/).scrollIntoViewIfNeeded();
       await settle(page);
     }
     await evidenceShot(page, testInfo, "future-draft-before-clear", width === 320);
-    const archiveRequest = page.waitForRequest(
-      request => request.method() === "PATCH" && request.url().includes(`/api/objects/${encodeURIComponent(objectId ?? "")}`),
-      { timeout: 4_000 },
+    const archiveRequest = page.waitForResponse(
+      response => isObjectArchive(response, objectId),
+      { timeout: 8_000 },
     ).catch(() => null);
     await toggle.click();
     await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
     const archived = await archiveRequest;
     expect(archived, "clearing the draft archives the future-season object").not.toBeNull();
-    expect(archived?.postDataJSON()).toEqual({ archived: true });
-    await page.waitForTimeout(1_000);
-    expect(await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"))).toBeNull();
+    expect(archived?.request().postDataJSON()).toEqual({ archived: true });
+    await expect.poll(
+      () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+      { timeout: 8_000 },
+    ).toBeNull();
     await page.reload();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
     await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
@@ -44,13 +73,7 @@ test("clearing a future-season draft does not archive the current-season object"
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await page.goto("/?tab=cap&fixture=cap");
-  await expect(page.getByText("Jayson Tatum")).toBeVisible();
-  const toggle = page.locator("button[title^='player option']").first();
-  await toggle.click();
-  await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
-  await page.waitForTimeout(1_200);
-  const futureObjectId = await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"));
-  expect(futureObjectId, "the future option draft is keyed to its option season").toBeTruthy();
+  const { toggle, objectId: futureObjectId } = await mintFutureOptionDraft(page);
   const currentObjectId = await page.evaluate(async backend => {
     const client = window.localStorage.getItem("dime_client");
     if (!client) throw new Error("missing dime client identity");
@@ -82,9 +105,9 @@ test("clearing a future-season draft does not archive the current-season object"
     if (request.method() === "PATCH" && request.url().includes("/api/objects/"))
       patches.push({ url: request.url(), body: request.postDataJSON() });
   });
-  const futureArchive = page.waitForRequest(
-    request => request.method() === "PATCH" && request.url().includes(`/api/objects/${encodeURIComponent(futureObjectId ?? "")}`),
-    { timeout: 4_000 },
+  const futureArchive = page.waitForResponse(
+    response => isObjectArchive(response, futureObjectId),
+    { timeout: 8_000 },
   );
   await toggle.click();
   await futureArchive;
@@ -114,24 +137,43 @@ test("a slow draft bootstrap cannot resurrect moves after the user clears them",
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await page.goto("/?tab=cap&fixture=cap");
-  await expect(page.getByText("Jayson Tatum")).toBeVisible();
-  const toggle = page.locator("button[title^='player option']").first();
-  await toggle.click();
-  await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
-  await page.waitForTimeout(1_200);
-  expect(await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"))).toBeTruthy();
+  const { toggle, objectId } = await mintFutureOptionDraft(page);
+  let releaseBootstrap = () => {};
+  const bootstrapGate = new Promise<void>(resolve => {
+    releaseBootstrap = resolve;
+  });
   await page.route(/\/api\/objects\/[^/]+$/, async route => {
-    if (route.request().method() === "GET")
-      await new Promise(resolve => setTimeout(resolve, 1_500));
+    if (route.request().method() === "GET" && new URL(route.request().url()).pathname === objectPath(objectId))
+      await bootstrapGate;
     await route.continue();
   });
+  const bootstrapRequest = page.waitForRequest(
+    request => request.method() === "GET" && new URL(request.url()).pathname === objectPath(objectId),
+    { timeout: 8_000 },
+  );
+  const bootstrapResponse = page.waitForResponse(
+    response => response.ok() && response.request().method() === "GET" && new URL(response.url()).pathname === objectPath(objectId),
+    { timeout: 8_000 },
+  ).catch(() => null);
   await page.reload();
+  await bootstrapRequest;
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await toggle.click();
   await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
+  const archiveResponse = page.waitForResponse(
+    response => isObjectArchive(response, objectId),
+    { timeout: 8_000 },
+  ).catch(() => null);
   await toggle.click();
+  releaseBootstrap();
+  expect(await bootstrapResponse, "the delayed bootstrap reaches the page after the clear").not.toBeNull();
   await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
-  await page.waitForTimeout(2_000);
+  const archived = await archiveResponse;
+  expect(archived, "clearing the locally edited draft archives the future-season object").not.toBeNull();
+  await expect.poll(
+    () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+    { timeout: 8_000 },
+  ).toBeNull();
   await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);
   await expect(page.getByText(/Evaluation season 2028-29/)).toHaveCount(0);
 });
