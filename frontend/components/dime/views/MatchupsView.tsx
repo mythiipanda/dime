@@ -481,9 +481,6 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       {rows.length > 0 ? (
         state === "final" ? (
           <QuietDetails label="Pregame context · season-long ratings" className="mt-4">
-            <p className="pb-2 text-meta leading-snug text-ink-3">
-              These ratings are not statistics from this game.
-            </p>
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
           </QuietDetails>
         ) : (
@@ -504,10 +501,10 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
       )}
 
       {onAsk && (
-        <div className="mt-4 flex justify-end border-t border-line pt-3">
+        <div className="mt-1 flex justify-end">
           <Button
-            size="sm"
-            variant="secondary"
+            size="xs"
+            variant="quiet"
             onClick={() => onAsk(ask.text, ask.context)}
           >
             {ask.label}
