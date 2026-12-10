@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
+import { Button } from "@/components/ds/Button";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { columnDecimalPrecision, columnFullLabel, columnLabel, fmtCell, isIdColumn, isNumericType } from "./format";
 import { TableScrollRegion } from "./scroll-region";
@@ -128,11 +129,11 @@ function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, s
   return fmtCell(raw);
 }
 
-const CONTINUATION_WIDTH = 64;
+export const SAMPLE_CONTINUATION_WIDTH = 56;
 
-export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version, hiddenColumns = 0, onExpandColumns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown; hiddenColumns?: number; onExpandColumns?: () => void }) {
-  const showContinuation = fitted && hiddenColumns > 0 && !!onExpandColumns;
-  const fitWidth = showContinuation ? width - CONTINUATION_WIDTH : width;
+export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version, hiddenColumns = 0, continuationColumn = null, onExpandColumns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown; hiddenColumns?: number; continuationColumn?: WarehouseColumn | null; onExpandColumns?: () => void }) {
+  const showContinuation = fitted && hiddenColumns > 0 && !!continuationColumn && !!onExpandColumns;
+  const fitWidth = showContinuation ? width - SAMPLE_CONTINUATION_WIDTH : width;
   const forcedOverflow = fitted && width > 0 && fitWidth < columns.length * 72;
   const useFitted = fitted && !forcedOverflow;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null])), [columns, rows]);
@@ -146,7 +147,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   }))), [columns, widths]);
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: rows, getRowId });
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
-  return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={72} verticalRail>
+  const continuationNumeric = continuationColumn ? isNumericType(continuationColumn.type) : false;
+  const continuationPrecision = useMemo(() => continuationColumn && continuationNumeric ? columnDecimalPrecision(rows.map(row => row[continuationColumn.name])) : null, [continuationColumn, continuationNumeric, rows]);
+  return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={72}>
     <table className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "w-full table-fixed" : "w-max min-w-full"}`}>
       <thead className="sticky top-0 z-20 bg-page">{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
@@ -161,8 +164,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
             {unit ? <span className="shrink-0 font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
           </span>
         </th>;
-      })}{continuationVisible ? <th scope="col" style={widthStyle(CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-line-strong bg-gradient-to-r from-transparent to-inset px-1 py-2 align-bottom">
-        <button type="button" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="flex w-full touch-manipulation items-center justify-center gap-0.5 whitespace-nowrap rounded-full border border-line-strong bg-page px-1.5 py-0.5 font-ui text-meta font-semibold tabular-nums text-ink-2 shadow-hairline transition-colors duration-150 motion-reduce:transition-none hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">+{hiddenColumns}<ChevronRight aria-hidden="true" width={12} height={12} /></button>
+      })}{continuationVisible && continuationColumn ? <th scope="col" style={widthStyle(SAMPLE_CONTINUATION_WIDTH)} aria-label={`${hiddenColumns} more columns hidden`} className="border-b border-l border-line-strong bg-inset/50 px-1 py-1.5 align-bottom">
+        <span className="block truncate px-0.5 font-head text-meta font-semibold text-ink-2" title={columnFullLabel(continuationColumn)}>{columnLabel(continuationColumn)}</span>
+        <Button variant="secondary" size="xs" onClick={onExpandColumns} title={`Show all columns (${hiddenColumns} more)`} className="mt-1 w-full gap-0.5 rounded-full px-1 text-meta tabular-nums shadow-hairline">+{hiddenColumns}<ChevronRight aria-hidden="true" width={11} height={11} /></Button>
       </th> : null}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
@@ -174,7 +178,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(raw)}>
           <span className="relative">{cellContent(raw, column, row.original, shape, numeric, precisionByColumn.get(column.name) ?? null)}</span>
         </td>;
-      })}{continuationVisible ? <td aria-hidden="true" style={widthStyle(CONTINUATION_WIDTH)} className="bg-gradient-to-r from-transparent to-inset px-1 py-1.5" /> : null}</tr>)}</tbody>
+      })}{continuationVisible && continuationColumn ? <td style={widthStyle(SAMPLE_CONTINUATION_WIDTH)} className={`truncate whitespace-nowrap border-b border-l border-line bg-inset/35 px-1 py-1.5 ${continuationNumeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={fmtCell(row.original[continuationColumn.name])}>
+        {cellContent(row.original[continuationColumn.name], continuationColumn, row.original, shape, continuationNumeric, continuationPrecision)}
+      </td> : null}</tr>)}</tbody>
     </table>
   </TableScrollRegion>;
 }

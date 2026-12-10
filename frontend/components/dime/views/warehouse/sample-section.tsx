@@ -7,7 +7,7 @@ import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
 import { fmtRows, PAGE_SIZE, PRIORITY_COLUMN_COUNT } from "./format";
-import { countFittingColumns, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
+import { countFittingColumns, SAMPLE_CONTINUATION_WIDTH, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
   return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -47,8 +47,11 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
   }, [detail]);
   const gridColumns = useMemo(() => {
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
-    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, sampleShape, gridWidth, PRIORITY_COLUMN_COUNT));
+    const fullWidthCount = countFittingColumns(sampleColumns, detail.rows, sampleShape, gridWidth, PRIORITY_COLUMN_COUNT);
+    const width = fullWidthCount === sampleColumns.length ? gridWidth : gridWidth - SAMPLE_CONTINUATION_WIDTH;
+    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, sampleShape, width, PRIORITY_COLUMN_COUNT));
   }, [sampleColumns, showAllColumns, detail.rows, sampleShape, gridWidth]);
+  const continuationColumn = gridColumns.length < sampleColumns.length ? sampleColumns[gridColumns.length] : null;
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const offset = detail.offset ?? page * PAGE_SIZE;
   return <section ref={sectionRef} aria-labelledby="warehouse-sample-heading">
@@ -65,7 +68,7 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
         </Popover> : null}
       </div>
     </div>
-    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${page}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} hiddenColumns={sampleColumns.length - gridColumns.length} onExpandColumns={onToggleAllColumns} /> : <DataState tone="absent" label="No rows match this selection" />}
+    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${page}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} hiddenColumns={sampleColumns.length - gridColumns.length} continuationColumn={continuationColumn} onExpandColumns={onToggleAllColumns} /> : <DataState tone="absent" label="No rows match this selection" />}
     {detail.rows.length ? <div className="mt-2 flex items-center justify-end gap-1 whitespace-nowrap">
       <Button variant="quiet" size="sm" disabled={!canPrevious} onClick={onPrevious}><ChevronLeft width={13} height={13} /> Previous</Button>
       <span className="px-1 text-meta tabular-nums text-ink-3">{fmtRows(offset + 1)}-{fmtRows(offset + detail.returned)} of {fmtRows(detail.count)}</span>
