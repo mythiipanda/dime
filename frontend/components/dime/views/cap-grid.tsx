@@ -84,8 +84,7 @@ function MoneyWithOption({
           aria-hidden="true"
           className="flex w-full items-baseline justify-end whitespace-nowrap text-ink-3 opacity-40"
         >
-          <span>—</span>
-          <span className="ml-1.5 w-3 shrink-0" />
+          —
         </span>
       </>
     );
@@ -93,13 +92,16 @@ function MoneyWithOption({
   const letter = option?.[0] ?? "";
   return (
     <span className="flex w-full items-baseline justify-end whitespace-nowrap">
-      <span>{moneyMillions(salary)}</span>
-      <span
-        title={letter ? `${option} option` : undefined}
-        aria-hidden={letter ? undefined : true}
-        className={`ml-1.5 w-3 shrink-0 text-center ${optionMarkerClass} ${letter ? "border-l border-line-soft pl-1" : ""}`}
-      >
-        {letter}
+      <span>
+        {moneyMillions(salary)}
+        {letter ? (
+          <sup
+            title={`${option} option`}
+            className={`ml-0.5 ${optionMarkerClass}`}
+          >
+            {letter}
+          </sup>
+        ) : null}
       </span>
     </span>
   );
@@ -132,6 +134,9 @@ function ColumnGroup({
 }
 
 function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: string[] }) {
+  const hasOptionYears = sheet.players.some((p) =>
+    p.years.some((y) => y.option && y.salary != null),
+  );
   return (
     <thead>
       <tr>
@@ -142,7 +147,9 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <span className="block text-ui font-bold leading-4 text-ink-2">
             Player
           </span>
-          <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3">
+            {hasOptionYears ? "P/T = player/team option" : ""}
+          </span>
         </th>
         {seasons.map((season) => (
           <th
@@ -482,19 +489,10 @@ function salaryDate(raw: string): string {
   });
 }
 
-function provenanceSummary(
-  sheet: CapSheetResponse,
-  unavailableTypeCount: number,
-): string {
+function provenanceSummary(sheet: CapSheetResponse): string {
   const parts = [displaySource(sheet.meta.source)];
   const updated = salaryDate(sheet.meta.salary_date);
   if (updated) parts.push(`updated ${updated}`);
-  if (sheet.meta.salary_basis || sheet.meta.ats_exact === false)
-    parts.push("payroll estimated");
-  if (unavailableTypeCount > 0)
-    parts.push(
-      `${unavailableTypeCount} contract ${unavailableTypeCount === 1 ? "type" : "types"} unavailable`,
-    );
   return parts.join(" · ");
 }
 
@@ -535,6 +533,12 @@ function ProvenanceDetail({
             apron team salary.
           </p>
         )}
+        {(sheet.meta.salary_basis || sheet.meta.ats_exact === false) && (
+          <p>
+            Payroll figures are estimates built from the declared salary
+            ledger, not exact apron team salary.
+          </p>
+        )}
         {sheet.meta.payroll_proxy_disclosure && (
           <p>{sheet.meta.payroll_proxy_disclosure}</p>
         )}
@@ -572,9 +576,7 @@ function ProvenanceLine({
 }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
-      <span className="min-w-0">
-        {provenanceSummary(sheet, unavailableTypeCount)}
-      </span>
+      <span className="min-w-0">{provenanceSummary(sheet)}</span>
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -584,7 +586,6 @@ function ProvenanceLine({
             className="-my-1 px-1 text-ink-3"
           >
             <Info aria-hidden="true" className="size-3" />
-            Details
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -607,13 +608,11 @@ function ProvenanceLine({
 function GridLegend({
   sheet,
   seasons,
-  hasOptionYears,
   yearTotals,
   unavailableTypeCount,
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
-  hasOptionYears: boolean;
   yearTotals: (season: string) => YearTotals | null;
   unavailableTypeCount: number;
 }) {
@@ -623,21 +622,6 @@ function GridLegend({
   });
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {hasOptionYears && (
-        <>
-          <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="inline-flex items-baseline gap-1">
-              <span className={optionMarkerClass}>P</span>
-              <span>player option</span>
-            </span>
-            <span className="inline-flex items-baseline gap-1">
-              <span className={optionMarkerClass}>T</span>
-              <span>team option</span>
-            </span>
-          </span>
-          <span aria-hidden="true" className="hidden h-3 w-px bg-line-strong sm:block" />
-        </>
-      )}
       <ProvenanceLine
         sheet={sheet}
         partialData={partialData}
@@ -730,9 +714,6 @@ export function CapGrid({
     };
   });
 
-  const hasOptionYears = sheet.players.some((p) =>
-    p.years.some((y) => y.option && y.salary != null),
-  );
   const unavailableTypeCount = sheet.players.filter(
     (p) => contractTypeLine(p.contract_type) === null,
   ).length;
@@ -787,7 +768,6 @@ export function CapGrid({
         <GridLegend
           sheet={sheet}
           seasons={seasons}
-          hasOptionYears={hasOptionYears}
           yearTotals={yearTotals}
           unavailableTypeCount={unavailableTypeCount}
         />

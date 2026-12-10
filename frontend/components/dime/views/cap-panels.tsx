@@ -25,7 +25,6 @@ function apronScreeningEstimate(
 
 type ThresholdDelta = {
   key: "cap" | "tax" | "apron1" | "apron2";
-  label: string;
   threshold: number;
 };
 
@@ -33,10 +32,10 @@ function thresholdDeltas(
   lines: CapSheetResponse["lines"][string],
 ): ThresholdDelta[] {
   return [
-    { key: "cap", label: "Salary cap", threshold: lines.cap },
-    { key: "tax", label: "Luxury tax", threshold: lines.tax },
-    { key: "apron1", label: "First apron", threshold: lines.apron1 },
-    { key: "apron2", label: "Second apron", threshold: lines.apron2 },
+    { key: "cap", threshold: lines.cap },
+    { key: "tax", threshold: lines.tax },
+    { key: "apron1", threshold: lines.apron1 },
+    { key: "apron2", threshold: lines.apron2 },
   ];
 }
 
@@ -46,7 +45,17 @@ function roomCopy(delta: number): string {
   return delta < 0 ? `over by ${amount}` : `under by ${amount}`;
 }
 
-function ThresholdDeltaList({
+function shortThresholdLabel(key: ThresholdDelta["key"]): string {
+  return key === "cap"
+    ? "Cap"
+    : key === "tax"
+      ? "Tax"
+      : key === "apron1"
+        ? "First apron"
+        : "Second apron";
+}
+
+function ThresholdDeltaStrip({
   payroll,
   lines,
 }: {
@@ -54,23 +63,18 @@ function ThresholdDeltaList({
   lines: CapSheetResponse["lines"][string];
 }) {
   return (
-    <ol aria-label="Payroll compared with cap thresholds" className="divide-y divide-line-soft">
+    <ol
+      aria-label="Payroll compared with cap thresholds"
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+    >
       {thresholdDeltas(lines).map((row) => {
         const delta = row.threshold - payroll;
         const breached = row.key !== "cap" && delta < 0;
         return (
-          <li
-            key={row.key}
-            className="grid grid-cols-[minmax(6.5rem,1fr)_auto_auto] items-baseline gap-x-3 px-4 py-1.5"
-          >
-            <span className="min-w-0 text-meta font-bold text-ink-2">
-              {row.label}
-            </span>
-            <span className="text-meta tabular-nums text-ink-3">
-              {moneyMillions(row.threshold)}
-            </span>
+          <li key={row.key} className="flex items-baseline gap-1 whitespace-nowrap">
+            <span className="text-ink-3">{shortThresholdLabel(row.key)}</span>
             <span
-              className={`text-right text-meta tabular-nums ${breached ? "font-bold text-red" : "font-medium text-ink-2"}`}
+              className={`tabular-nums ${breached ? "font-bold text-red" : "font-medium text-ink-2"}`}
             >
               {roomCopy(delta)}
             </span>
@@ -98,31 +102,29 @@ export function CapOrientation({
   const screening = apronScreeningEstimate(sheet, totals);
   const footnote = showStatus && (!state || screening);
   return (
-    <div className="mt-5 overflow-hidden rounded-[var(--radius-card)] border border-line-soft bg-surface">
+    <div
+      role="group"
+      aria-label={`${sheet.team} cap orientation for ${cur}`}
+      className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta"
+    >
       {totals && lines && (
-        <div
-          role="group"
-          aria-label={`${sheet.team} cap orientation for ${cur}`}
-          className="grid md:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)]"
-        >
-          <div className="border-b border-line-soft px-5 py-4 md:border-b-0 md:border-r">
-            <span className="text-meta font-bold uppercase tracking-wide text-ink-3">
+        <>
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="whitespace-nowrap font-bold uppercase tracking-wide text-ink-3">
               {cur} payroll estimate
             </span>
-            <strong className="mt-1 block font-head text-3xl font-bold leading-none tracking-[-0.025em] tabular-nums text-ink">
+            <strong className="font-head text-ui font-bold tabular-nums text-ink">
               {moneyMillions(totals.payroll)}
             </strong>
-            <span className="mt-1.5 block text-meta tabular-nums text-ink-3">
+            <span className="whitespace-nowrap tabular-nums text-ink-3">
               {moneyMillions(totals.committed)} committed
             </span>
-          </div>
-          <div className="min-w-0 py-1">
-            <ThresholdDeltaList payroll={totals.payroll} lines={lines} />
-          </div>
-        </div>
+          </span>
+          <ThresholdDeltaStrip payroll={totals.payroll} lines={lines} />
+        </>
       )}
       {footnote && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-soft px-4 py-2 text-meta">
+        <span className="basis-full leading-4">
           {state ? (
             <span className="text-ink-3">
               Screening estimate from the salary ledger; not a final CBA
@@ -134,7 +136,7 @@ export function CapOrientation({
               label="Apron state unavailable."
             />
           )}
-        </div>
+        </span>
       )}
     </div>
   );
