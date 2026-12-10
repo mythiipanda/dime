@@ -6,6 +6,7 @@ import { formatMoney, type ProjectionSeason } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -64,13 +65,6 @@ export function PlayerIdentity({ name, team, playerIds }: { name: string; team: 
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
-const LINE_TICKS = [
-  { key: "cap" as const, name: "cap", color: "var(--ink-2)" },
-  { key: "tax" as const, name: "tax", color: "var(--accent)" },
-  { key: "apron1" as const, name: "apron 1", color: "var(--orange)" },
-  { key: "apron2" as const, name: "apron 2", color: "var(--red)" },
-];
-
 const SUMMARY_GRID = "grid min-w-0 gap-x-5 gap-y-2 md:grid-cols-[minmax(13rem,15rem)_minmax(0,1fr)]";
 
 type LinesShape = NonNullable<ProjectionSeason["lines"]>;
@@ -84,8 +78,8 @@ type ThresholdAnnotation = {
 
 function thresholdAnnotations(lines: LinesShape, priorLines: LinesShape | null): ThresholdAnnotation[] {
   const annotations: ThresholdAnnotation[] = [];
-  for (const tick of LINE_TICKS) {
-    const value = lines[tick.key];
+  for (const tick of thresholdTicks(lines)) {
+    const value = tick.value;
     if (!Number.isFinite(value)) continue;
     const prior = priorLines?.[tick.key];
     if (priorLines != null && typeof prior === "number" && Number.isFinite(prior)) {
@@ -103,68 +97,6 @@ function formatDelta(delta: number): string {
   return `${delta >= 0 ? "+" : "\u2212"}${formatMoney(Math.abs(delta))}`;
 }
 
-const APPROACH_RATIO = 0.08;
-const LABEL_ROW_HEIGHT = 13;
-const LABEL_MIN_CONTAINER_PX = 300;
-const LABEL_CHAR_PX = 7.8;
-
-function estimateLabelHalfPercent(name: string, value: number): number {
-  const chars = name.length + 1 + formatMoney(value).length;
-  return ((chars * LABEL_CHAR_PX) / 2 / LABEL_MIN_CONTAINER_PX) * 100;
-}
-
-type PlacedLabel = {
-  key: string;
-  name: string;
-  color: string;
-  value: number;
-  leftPercent: number;
-  row: number;
-  align: "start" | "center" | "end";
-};
-
-function relevantTicks(ticks: { key: string; name: string; color: string; value: number }[], payAfter: number, span: number) {
-  return ticks
-    .filter((tick) => tick.key === "cap" || payAfter >= tick.value - span * APPROACH_RATIO)
-    .sort((a, b) => {
-      if (a.key === "cap") return -1;
-      if (b.key === "cap") return 1;
-      return Math.abs(payAfter - a.value) - Math.abs(payAfter - b.value);
-    });
-}
-
-function placeThresholdLabels(
-  ticks: { key: string; name: string; color: string; value: number }[],
-  payAfter: number,
-  span: number,
-  pos: (value: number) => number,
-): PlacedLabel[] {
-  const rows: { leftPercent: number; extendLeft: number; extendRight: number }[][] = [[], []];
-  const placed: PlacedLabel[] = [];
-  for (const tick of relevantTicks(ticks, payAfter, span)) {
-    const leftPercent = pos(tick.value);
-    const halfPercent = estimateLabelHalfPercent(tick.name, tick.value);
-    const align = leftPercent < 10 ? "start" : leftPercent > 90 ? "end" : "center";
-    const extendLeft = align === "end" ? halfPercent * 2 : halfPercent;
-    const extendRight = align === "start" ? halfPercent * 2 : halfPercent;
-    const clearOf = (taken: { leftPercent: number; extendLeft: number; extendRight: number }) =>
-      taken.leftPercent < leftPercent
-        ? leftPercent - taken.leftPercent >= taken.extendRight + extendLeft
-        : taken.leftPercent - leftPercent >= extendRight + taken.extendLeft;
-    let row = -1;
-    for (let candidate = 0; candidate < rows.length; candidate += 1) {
-      if (rows[candidate].every(clearOf)) {
-        row = candidate;
-        break;
-      }
-    }
-    if (row === -1) continue;
-    rows[row].push({ leftPercent, extendLeft, extendRight });
-    placed.push({ key: tick.key, name: tick.name, color: tick.color, value: tick.value, leftPercent, row, align });
-  }
-  return placed;
-}
-
 function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; priorLines: LinesShape | null; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
@@ -177,10 +109,8 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
   const overCapWidth = Math.max(0, payPos - capPos);
   const underCapWidth = payPos - overCapWidth;
   const overageColor = violation ? "var(--red)" : "var(--orange)";
-  const ticks = LINE_TICKS.map((tick) => ({ ...tick, value: lines[tick.key] })).filter((tick) => Number.isFinite(tick.value));
+  const ticks = thresholdTicks(lines);
   const annotations = thresholdAnnotations(lines, priorLines);
-  const placed = placeThresholdLabels(ticks, block.pay_after, span, pos);
-  const maxRow = placed.reduce((max, label) => Math.max(max, label.row), 0);
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
@@ -211,42 +141,20 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
           />
         )}
         {ticks.map((tick) => (
-          <span
-            key={tick.key}
-            className="absolute -inset-y-[4px] w-[2px] -translate-x-1/2"
-            style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }}
-          />
+          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
         ))}
         {payPos > 0 && payPos < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
-      {placed.length > 0 && (
-        <span
-          className="relative mt-1.5 block select-none"
-          style={{ height: `${(maxRow + 1) * LABEL_ROW_HEIGHT}px` }}
-          title={annotations
-            .map((annotation) => `${annotation.name} ${formatMoney(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
-            .join(" · ")}
-        >
-          {placed.map((label) => (
-            <span
-              key={label.key}
-              className="absolute whitespace-nowrap text-meta tabular-nums leading-none"
-              style={{
-                left: `${label.leftPercent}%`,
-                top: `${label.row * LABEL_ROW_HEIGHT}px`,
-                transform: label.align === "center" ? "translateX(-50%)" : label.align === "end" ? "translateX(-100%)" : "none",
-              }}
-            >
-              <span className="font-semibold" style={{ color: label.color }}>
-                {label.name}
-              </span>{" "}
-              <span className="text-ink-2">{formatMoney(label.value)}</span>
-            </span>
-          ))}
-        </span>
-      )}
+      <ThresholdTickLabels
+        ticks={ticks}
+        pos={pos}
+        format={formatMoney}
+        title={annotations
+          .map((annotation) => `${annotation.name} ${formatMoney(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
+          .join(" · ")}
+      />
     </div>
   );
 }
