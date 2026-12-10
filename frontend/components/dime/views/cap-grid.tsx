@@ -126,7 +126,11 @@ function ColumnGroup({
       {seasons.map((season) => (
         <col
           key={season}
-          className={season === sheet.season ? currentSeasonTint : undefined}
+          className={
+            season === sheet.season
+              ? `${currentSeasonTint} border-x border-line-strong`
+              : undefined
+          }
         />
       ))}
     </colgroup>
@@ -155,9 +159,11 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className="sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom"
+            className={`sticky top-0 z-20 whitespace-nowrap bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
           >
-            <span className="block text-ui font-bold leading-4 text-ink-2">
+            <span
+              className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
+            >
               {season}
             </span>
             {sheet.lines[season]?.projected ? (
@@ -270,10 +276,10 @@ function PlayerRow({
         <span className="flex items-center gap-2.5">
           <PlayerHeadshot id={player.player_id} name={player.player} />
           <span className="min-w-0">
-            <span className="block whitespace-nowrap text-ui leading-4 text-ink">
+            <span className="block whitespace-nowrap text-ui font-medium leading-4 text-ink">
               {player.player}
             </span>
-            <span className="block whitespace-nowrap text-meta leading-3 text-ink-2">
+            <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
               {compactContractType(player.contract_type)}
             </span>
           </span>
@@ -489,11 +495,30 @@ function salaryDate(raw: string): string {
   });
 }
 
-function provenanceSummary(sheet: CapSheetResponse): string {
+function basketballReferenceParts(sheet: CapSheetResponse): string[] | null {
+  const raw = sheet.meta.source;
+  if (!/basketball[- ]reference/i.test(raw)) return null;
+  const seasonMatch = /\((\d{4}-\d{2}) salaries/.exec(raw);
+  const fetchedMatch = /fetched (\d{4}-\d{2}-\d{2})/.exec(raw);
+  const parts = ["Basketball Reference contract data"];
+  const season = seasonMatch?.[1] ?? sheet.meta.season;
+  if (season) parts.push(`salaries through ${season}`);
+  const fetched = salaryDate(fetchedMatch?.[1] ?? sheet.meta.salary_date);
+  if (fetched) parts.push(`fetched ${fetched}`);
+  return parts;
+}
+
+function provenanceParts(sheet: CapSheetResponse): string[] {
+  const curated = basketballReferenceParts(sheet);
+  if (curated) return curated;
   const parts = [displaySource(sheet.meta.source)];
   const updated = salaryDate(sheet.meta.salary_date);
   if (updated) parts.push(`updated ${updated}`);
-  return parts.join(" · ");
+  return parts;
+}
+
+function provenanceSummary(sheet: CapSheetResponse): string {
+  return provenanceParts(sheet).join(" · ");
 }
 
 function missingInputLabel(input: string): string {
@@ -511,7 +536,6 @@ function ProvenanceDetail({
   unavailableTypeCount: number;
 }) {
   const missingInputs = sheet.meta.ats_missing_inputs ?? [];
-  const updated = salaryDate(sheet.meta.salary_date);
   return (
     <>
       <PopoverTitle>Methodology and provenance</PopoverTitle>
@@ -523,9 +547,13 @@ function ProvenanceDetail({
       <div className="space-y-2 text-meta leading-5 text-ink-2">
         <p>
           <span className="font-bold text-ink">Source:</span>{" "}
-          {displaySource(sheet.meta.source)}
-          {updated ? `; salary data ${updated}` : ""}.
+          {provenanceSummary(sheet)}.
         </p>
+        {/missing or estimated/i.test(sheet.meta.source) && (
+          <p>
+            Some players are missing or estimated in the source salary data.
+          </p>
+        )}
         {partialData && (
           <p>
             Rows marked partial use the declared salary ledger; incomplete or

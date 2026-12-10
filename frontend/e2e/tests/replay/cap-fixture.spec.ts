@@ -15,7 +15,7 @@ for (const entry of matrix) {
     await expect(page.getByRole("heading", { name: /payroll estimate by season/ })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
     if (entry.width > 400) await expect(page.getByRole("button", { name: "Add signing", exact: true })).toBeVisible();
-    await expect(page.getByText(/updated Nov 20, 2026/)).toBeVisible();
+    await expect(page.getByText(/fetched Nov 20, 2026/)).toBeVisible();
     await settle(page);
     await evidenceShot(page, testInfo, "cap-fixture");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`cap-fixture-${entry.name}.png`);

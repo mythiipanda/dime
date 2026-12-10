@@ -39,20 +39,21 @@ function thresholdDeltas(
   ];
 }
 
-function roomCopy(delta: number): string {
-  if (delta === 0) return "at threshold";
-  const amount = moneyMillions(Math.abs(delta));
-  return delta < 0 ? `over by ${amount}` : `under by ${amount}`;
+function thresholdNoun(key: ThresholdDelta["key"]): string {
+  return key === "cap"
+    ? "cap"
+    : key === "tax"
+      ? "tax line"
+      : key === "apron1"
+        ? "first apron"
+        : "second apron";
 }
 
-function shortThresholdLabel(key: ThresholdDelta["key"]): string {
-  return key === "cap"
-    ? "Cap"
-    : key === "tax"
-      ? "Tax"
-      : key === "apron1"
-        ? "First apron"
-        : "Second apron";
+function deltaPhrase(key: ThresholdDelta["key"], delta: number): string {
+  const noun = thresholdNoun(key);
+  if (delta === 0) return `exactly at the ${noun}`;
+  const amount = moneyMillions(Math.abs(delta));
+  return delta < 0 ? `${amount} over the ${noun}` : `${amount} below the ${noun}`;
 }
 
 function ThresholdDeltaStrip({
@@ -65,19 +66,17 @@ function ThresholdDeltaStrip({
   return (
     <ol
       aria-label="Payroll compared with cap thresholds"
-      className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta"
     >
       {thresholdDeltas(lines).map((row) => {
         const delta = row.threshold - payroll;
         const breached = row.key !== "cap" && delta < 0;
         return (
-          <li key={row.key} className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className="text-ink-3">{shortThresholdLabel(row.key)}</span>
-            <span
-              className={`tabular-nums ${breached ? "font-bold text-red" : "font-medium text-ink-2"}`}
-            >
-              {roomCopy(delta)}
-            </span>
+          <li
+            key={row.key}
+            className={`whitespace-nowrap tabular-nums ${breached ? "font-medium text-red" : "text-ink-2"}`}
+          >
+            {deltaPhrase(row.key, delta)}
           </li>
         );
       })}
@@ -105,26 +104,23 @@ export function CapOrientation({
     <div
       role="group"
       aria-label={`${sheet.team} cap orientation for ${cur}`}
-      className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta"
+      className="mt-3 text-meta"
     >
       {totals && lines && (
-        <>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="whitespace-nowrap font-bold uppercase tracking-wide text-ink-3">
-              {cur} payroll estimate
-            </span>
-            <strong className="font-head text-ui font-bold tabular-nums text-ink">
+            <strong className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
               {moneyMillions(totals.payroll)}
             </strong>
-            <span className="whitespace-nowrap tabular-nums text-ink-3">
-              {moneyMillions(totals.committed)} committed
+            <span className="tabular-nums text-ink-2">
+              payroll for {cur} · {moneyMillions(totals.committed)} committed
             </span>
           </span>
           <ThresholdDeltaStrip payroll={totals.payroll} lines={lines} />
-        </>
+        </div>
       )}
       {footnote && (
-        <span className="basis-full leading-4">
+        <span className="mt-1 block leading-4">
           {state ? (
             <span className="text-ink-3">
               Screening estimate from the salary ledger; not a final CBA

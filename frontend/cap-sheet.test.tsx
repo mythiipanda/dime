@@ -937,7 +937,7 @@ test("team-option inclusion lives behind the view-options control", async () => 
 test("methodology detail stays behind the provenance popover", async () => {
   const mounted = await mountCapSheet();
   try {
-    assert.match(mounted.host.textContent ?? "", /updated Nov 20, 2026/);
+    assert.match(mounted.host.textContent ?? "", /fetched Nov 20, 2026/);
     assert.doesNotMatch(
       mounted.host.ownerDocument.body.textContent ?? "",
       /Missing exactness inputs/,
