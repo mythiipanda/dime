@@ -60,7 +60,8 @@ test("empty libraries use one board creation gallery", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.match(m.host.textContent!, /Create a board/);
+    assert.match(m.host.textContent!, /Start from a template, or create a custom board/);
+    assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));

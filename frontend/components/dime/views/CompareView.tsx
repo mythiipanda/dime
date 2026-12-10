@@ -176,9 +176,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
   const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
 
+  const showingEmptyState = !data && !loading && (picks.length < 2 || !started);
+
   return (
     <div className="workspace-page relative">
-      <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
+      {!showingEmptyState && <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
         </div>
@@ -195,7 +197,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
             </Popover>
           </div>
         )}
-      </div>
+      </div>}
 
       {!data && started && picks.length >= 2 && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
@@ -211,7 +213,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         </div>
       )}
 
-      {!data && !loading && (picks.length < 2 || !started) && (
+      {showingEmptyState && (
         <CompareEmptyState
           picks={picks}
           starterLoading={starterLoading}

@@ -461,8 +461,9 @@ test("Compare view renders cited sections for two players", async () => {
 
 test("Compare view empty state offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /Start with an example/);
-    assert.match(host.textContent!, /Jokić vs Embiid/);
+    assert.match(host.textContent!, /Start with a matchup/);
+    assert.match(host.textContent!, /Nikola Jokić/);
+    assert.match(host.textContent!, /Joel Embiid/);
   });
 });
 

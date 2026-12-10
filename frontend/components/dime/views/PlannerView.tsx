@@ -249,26 +249,32 @@ export default function PlannerView() {
 
           {editing && <SigningForm onAdd={addMove} />}
 
-          <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} playerIds={playerIds} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
+          <div className="xl:flex xl:items-start xl:gap-5">
+            <div className="min-w-0">
+              <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} playerIds={playerIds} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
 
-          {extendTarget && (
-            <ExtensionPanel
-              key={extendTarget}
-              target={extendTarget}
-              team={team}
-              playerIds={playerIds}
-              onAdd={addMove}
-              onCancel={() => setExtendTarget(null)}
-            />
-          )}
+              {extendTarget && (
+                <ExtensionPanel
+                  key={extendTarget}
+                  target={extendTarget}
+                  team={team}
+                  playerIds={playerIds}
+                  onAdd={addMove}
+                  onCancel={() => setExtendTarget(null)}
+                />
+              )}
+            </div>
 
-          <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
+            <div className="min-w-0 xl:flex-1">
+              <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
-          <ExceptionsTable seasons={projection.seasons} />
+              <ExceptionsTable seasons={projection.seasons} />
 
-          <CapHoldsSection seasons={projection.seasons} team={team} playerIds={playerIds} editing={editing} onAddMove={addMove} />
+              <CapHoldsSection seasons={projection.seasons} team={team} playerIds={playerIds} editing={editing} onAddMove={addMove} />
 
-          <EffectsSection seasons={projection.seasons} />
+              <EffectsSection seasons={projection.seasons} />
+            </div>
+          </div>
 
           {projection.disclosures.length > 0 && (
             <ul className="mt-5 space-y-1">
