@@ -21,8 +21,6 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
     const values = arc.map((row) => row[key]).filter((v): v is number => v != null);
     return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
   };
-  const peak = peakIndex(arc, "pts");
-  const peakRow = peak >= 0 ? arc[peak] : null;
   const stats: { label: string; value: string }[] = [];
   const pts = average("pts");
   const reb = average("reb");
@@ -30,7 +28,7 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (pts != null) stats.push({ label: "PTS", value: pts.toFixed(1) });
   if (reb != null) stats.push({ label: "REB", value: reb.toFixed(1) });
   if (ast != null) stats.push({ label: "AST", value: ast.toFixed(1) });
-  if (!stats.length && peakRow?.pts == null) return null;
+  if (!stats.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 max-sm:gap-x-4">
       {stats.length > 0 && (
@@ -45,12 +43,6 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
             ))}
           </dl>
         </div>
-      )}
-      {peakRow?.pts != null && (
-        <span className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-field px-2.5 py-1 text-meta whitespace-nowrap">
-          <span className="font-semibold tabular-nums text-ink">{fmt(peakRow.pts)} pts</span>
-          <span className="text-ink-3">career high · {compactSeasonLabel(peakRow.season)}</span>
-        </span>
       )}
     </div>
   );
@@ -71,10 +63,10 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const lastSeason = arc[arc.length - 1]?.season ?? "";
   const tenure = firstSeason && lastSeason ? `${firstSeason} → ${lastSeason}` : firstSeason;
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex min-w-0 items-center gap-4">
         <Headshot id={headshotId} size={72} crop="square" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
             <span className="truncate">{career?.meta?.player ?? player}</span>
             {arc[arc.length - 1]?.team_abbreviation && (
@@ -90,11 +82,9 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </p>
           )}
         </div>
-        <div className="ml-auto max-sm:ml-0 max-sm:w-full">
-          <CareerStats arc={arc} />
-        </div>
       </div>
-      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+      <CareerStats arc={arc} />
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <AskAction
           onAsk={onAsk}
           label="Ask Dime to break down the arc"
@@ -115,7 +105,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         <form
           role="search"
           aria-label="Switch player"
-          className="relative ml-auto flex items-center max-sm:ml-0 max-sm:w-full"
+          className="relative flex items-center max-sm:w-full"
           onSubmit={(e) => {
             e.preventDefault();
             if (query.trim()) {
@@ -130,7 +120,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search players"
             aria-label="Search players"
-            className="h-8 w-[188px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent max-sm:w-full"
+            className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent max-sm:w-full"
           />
         </form>
       </div>
@@ -224,10 +214,10 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
   const ptsPeakIdx = peakIndex(ptsRows, "pts");
   const raptorPeakIdx = peakIndex(raptorRows, "raptor");
   const ptsAnnotations = ptsPeakIdx >= 0
-    ? [{ index: ptsPeakIdx, text: `Career high ${fmt(ptsRows[ptsPeakIdx]?.pts)}` }]
+    ? [{ index: ptsPeakIdx, text: `Career-high ${fmt(ptsRows[ptsPeakIdx]?.pts)}` }]
     : [];
   const raptorAnnotations = raptorPeakIdx >= 0
-    ? [{ index: raptorPeakIdx, text: `Career high ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
+    ? [{ index: raptorPeakIdx, text: `Career-high ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
     : [];
   const exportTrajectory = () => {
     const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
@@ -257,7 +247,9 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             height={272}
             exportable={false}
             hideLegend
-            marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career avg ${avgPts.toFixed(1)}` }] : []}
+            inlineMarkLabels
+            anchoredAnnotations
+            marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
             annotations={ptsAnnotations}
           />
         </div>
@@ -287,9 +279,12 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
               height={132}
               exportable={false}
               hideLegend
+              inlineMarkLabels
+              anchoredAnnotations
+              includeZeroY
               marks={[
-                ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career avg ${avgRaptor.toFixed(1)}` }] : []),
-                { value: 0, label: "League avg 0" },
+                ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career average ${avgRaptor.toFixed(1)}` }] : []),
+                { value: 0, label: "League average" },
               ]}
               annotations={raptorAnnotations}
             />

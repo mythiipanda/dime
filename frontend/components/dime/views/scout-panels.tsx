@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
+import { readScoutModel } from "./scout-data";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
@@ -122,19 +123,15 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorsTable({ factors, opponent }: { factors: NonNullable<ScoutModel["factors"]>; opponent: string }) {
+function FactorsTable({ factors }: { factors: NonNullable<ScoutModel["factors"]> }) {
   const { offense, defense } = factors;
   return (
-    <DataTable label={`${opponent} four factors on offense and defense`}>
+    <DataTable label="Four factors on offense and defense">
       <thead>
         <tr>
           <th scope="col" className={tableHeadCell}>Factor</th>
-          <th scope="col" className={tableHeadNumeric}>
-            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />Offense</span>
-          </th>
-          <th scope="col" className={tableHeadNumeric}>
-            <span className="inline-flex items-center gap-1.5"><TeamColorDot abbrev={opponent} />Defense</span>
-          </th>
+          <th scope="col" className={tableHeadNumeric}>Offense</th>
+          <th scope="col" className={tableHeadNumeric}>Defense</th>
         </tr>
       </thead>
       <tbody>
@@ -165,7 +162,7 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
   const numCell = "whitespace-nowrap px-3 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0 sm:px-4";
   const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
   return (
-    <DataTable label="Team comparison" className="w-auto max-w-full table-auto tabular-nums">
+    <DataTable label="Team comparison" className="w-full table-auto tabular-nums">
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left"><span className="sr-only">Team</span></th>
@@ -496,6 +493,55 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
+type EdgeFact = { label: string; value: string };
+
+function edgeContextFacts(data: Dossier, a: PackTeam, b: PackTeam): EdgeFact[] {
+  const model = readScoutModel(data);
+  const facts: EdgeFact[] = [];
+  if (model.form?.last10_record && b.abbrev) {
+    facts.push({ label: "Last 10", value: `${b.abbrev} ${model.form.last10_record}` });
+  }
+  const meetings = (model.h2h?.games ?? []).filter((game) => game.date);
+  const latest = meetings.slice().sort((left, right) => Date.parse(right.date) - Date.parse(left.date))[0];
+  if (latest && a.abbrev && b.abbrev && latest.pts != null && latest.opp_pts != null) {
+    const date = compactDate(latest.date);
+    facts.push({
+      label: "Last meeting",
+      value: `${date ? `${date} · ` : ""}${b.abbrev} ${latest.pts}–${latest.opp_pts} ${a.abbrev}`,
+    });
+  }
+  if (typeof b.injury_count === "number") {
+    const statuses = new Map<string, number>();
+    for (const injury of model.injuries) {
+      if (typeof injury.status !== "string" || !injury.status.trim()) continue;
+      const status = injury.status.trim().toLowerCase().replace(/\s+/g, " ");
+      statuses.set(status, (statuses.get(status) ?? 0) + 1);
+    }
+    const statusSummary = [...statuses.entries()]
+      .slice(0, 2)
+      .map(([status, count]) => `${count} ${status}`)
+      .join(" · ");
+    facts.push({
+      label: "Injury report",
+      value: statusSummary || (b.injury_count === 0 ? "None" : `${b.injury_count} ${b.injury_count === 1 ? "player" : "players"}`),
+    });
+  }
+  return facts;
+}
+
+function EdgeFacts({ facts }: { facts: EdgeFact[] }) {
+  return (
+    <dl className="grid content-start gap-3 border-t border-line pt-3 text-meta leading-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+      {facts.map((fact) => (
+        <div key={fact.label}>
+          <dt className="font-bold text-ink-3">{fact.label}</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-ink">{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
@@ -508,7 +554,7 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
     </div>
   ) : undefined;
   return (
-    <div className="w-fit max-w-full min-w-0">
+    <div className="w-full min-w-0">
       <EdgeComparisonTable a={a} b={b} winnerSide={winnerSide} tied={tied} trailing={trailing} />
       {thin.length > 0 ? <div className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
     </div>
@@ -520,10 +566,14 @@ export function EdgeSection({ data }: { data: Dossier }) {
   const b = data.pack?.opponent;
   if (!data.edge) return null;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
+  const facts = quantitative ? edgeContextFacts(data, a, b) : [];
   return (
-    <section className="mt-2 w-fit max-w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
+    <section className="mt-2 w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
       {quantitative ? (
-        <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
+        <div className={facts.length ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]" : undefined}>
+          <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
+          {facts.length ? <EdgeFacts facts={facts} /> : null}
+        </div>
       ) : (
         <div>
           <h2 className="font-head text-body font-bold text-ink">Edge</h2>
@@ -566,7 +616,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         </SectionShell>
 
         <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
-          {model.factors ? <FactorsTable factors={model.factors} opponent={shownOpponent} /> : null}
+          {model.factors ? <FactorsTable factors={model.factors} /> : null}
         </SectionShell>
 
         <SectionShell title="Shot profile" source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>

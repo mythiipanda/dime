@@ -102,6 +102,17 @@ export default function TradesView({
     event.dataTransfer.setData("text/plain", name);
   }, []);
 
+  const swapSides = useCallback(() => {
+    setTeams((current) => {
+      const [first, second, ...rest] = current;
+      return first && second ? [second, first, ...rest] : current;
+    });
+    setPkgs((current) => {
+      const [first, second, ...rest] = current;
+      return first && second ? [second, first, ...rest] : current;
+    });
+  }, [setTeams, setPkgs]);
+
   const onPackageDrop = useCallback(
     (side: number, event: React.DragEvent) => {
     event.preventDefault();
@@ -298,6 +309,7 @@ export default function TradesView({
         setInventory={setInventory}
         setTeamAt={setTeamAt}
         removeTeam={removeTeam}
+        onSwapSides={teams.length === 2 ? swapSides : undefined}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">

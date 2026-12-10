@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type DragEvent, type RefObject } from "rea
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
-  chipButton,
   money,
   normalizePlayerName,
   playerButton,
@@ -146,7 +146,7 @@ export function RosterAssets({
   const pickedIconStyle = color
     ? { color: `color-mix(in srgb, ${color} 65%, var(--ink))` }
     : undefined;
-  const pickChips = roster?.state === "ready" && roster.picks.length > 0 ? (
+  const pickChips = roster?.state === "ready" ? (
     <PickChips
       picks={roster.picks}
       pkg={pkg}
@@ -344,42 +344,74 @@ function PickChips({
 }) {
   const sorted = picks
     .slice()
-    .sort((a, b) => a.year - b.year || a.round - b.round || a.orig.localeCompare(b.orig));
+    .sort((a, b) => a.round - b.round || a.year - b.year || a.orig.localeCompare(b.orig));
+  const visible = sorted.slice(0, 3);
+  const overflow = sorted.slice(3);
+  const renderPick = (pick: DraftPick, className = "") => {
+    const id = pickKey(pick);
+    const picked = pkg.picks.includes(id);
+    return (
+      <button
+        key={id}
+        type="button"
+        data-pick-chip
+        className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-meta leading-5 text-ink-2 transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${className}`}
+        style={picked ? pickedRowStyle : undefined}
+        aria-pressed={picked}
+        draggable
+        onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
+        onClick={() =>
+          picked ? removeItem(side, "pick", id) : addPick(side, id)
+        }
+        title={pick.summary || pickLabel(pick)}
+      >
+        <span className="tabular-nums text-ink-3">&apos;{String(pick.year).slice(2)}</span>
+        <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
+        {pick.orig ? (
+          <span className="text-ink-3">
+            {pick.orig}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
   return (
     <div
       data-draft-picks
-      className={`px-3 py-1.5 ${separated ? "border-b border-line-soft" : ""}`}
+      className={`flex h-7 items-center gap-1 px-3 max-[760px]:h-[52px] ${separated ? "border-b border-line-soft" : ""}`}
     >
-      <div className="flex flex-wrap items-center gap-1">
-        <span className="pr-0.5 text-meta font-medium text-ink-3">Draft picks</span>
-        {sorted.map((pick) => {
-          const id = pickKey(pick);
-          const picked = pkg.picks.includes(id);
-          return (
-            <button
-              key={id}
-              data-pick-chip
-              className={`${chipButton} inline-flex items-baseline gap-1`}
-              style={picked ? pickedRowStyle : undefined}
-              aria-pressed={picked}
-              draggable
-              onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
-              onClick={() =>
-                picked ? removeItem(side, "pick", id) : addPick(side, id)
-              }
-              title={pick.summary || pickLabel(pick)}
-            >
-              <span className="tabular-nums text-ink-3">&apos;{String(pick.year).slice(2)}</span>
-              <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
-              {pick.orig ? (
-                <span className="text-ink-3">
-                  {pick.orig}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+      {sorted.length > 0 && (
+        <span className="shrink-0 pr-0.5 text-meta font-medium text-ink-3 max-[760px]:hidden">Picks</span>
+      )}
+      {sorted.length === 0 ? (
+        <span className="text-meta text-ink-3">No picks</span>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          {visible.map((pick) => renderPick(pick, "max-[760px]:hidden"))}
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={`h-5 shrink-0 rounded-sm px-1 text-meta font-semibold leading-5 text-ink-3 transition-colors hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${overflow.length === 0 ? "min-[761px]:hidden" : ""}`}
+                aria-label="Show draft picks"
+              >
+                {overflow.length > 0 ? (
+                  <>
+                    <span className="max-[760px]:hidden">+{overflow.length}</span>
+                    <span className="hidden max-[760px]:inline">{sorted.length} picks</span>
+                  </>
+                ) : `${sorted.length} picks`}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-80 p-2" aria-label="More draft picks">
+              <div className="flex flex-wrap gap-0.5">
+                {visible.map((pick) => renderPick(pick, "min-[761px]:hidden"))}
+                {overflow.map((pick) => renderPick(pick))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      )}
     </div>
   );
 }
