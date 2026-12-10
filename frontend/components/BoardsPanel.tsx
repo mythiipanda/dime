@@ -62,7 +62,7 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   if (!seed) return [];
   const seedMetric = metrics.find(metric => metric.id === seed.metric_id);
   const seedLabel = seedMetric?.label || seed.metric_id;
-  const seedUnit = seedMetric?.unit === "per_game" ? " per game" : "";
+  const seedUnit = seedMetric?.unit === "per_game" && !/per game$/i.test(seedLabel) ? " per game" : "";
   return [`${seed.n} players by ${seedLabel}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
@@ -187,15 +187,15 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
-function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate, creationChooser }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined; creationChooser?: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void } }) {
-  return <section aria-labelledby="board-templates-heading" className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate, creationChooser, headingHidden }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined; creationChooser?: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }; headingHidden?: boolean }) {
+  return <section aria-labelledby={headingHidden ? undefined : "board-templates-heading"} className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
+    {headingHidden ? null : <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h2 id="board-templates-heading" className="font-head text-xl font-semibold tracking-tight text-ink">{creationChooser ? "Create a board" : "Board templates"}</h2>
         {creationChooser ? <p className="mt-1 max-w-2xl text-ui leading-relaxed text-ink-3">Start from a template, or create a custom board for the players, lineups or trades you are weighing.</p> : null}
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
-    </div>
+    </div>}
     <div className="grid gap-3 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
@@ -378,8 +378,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   if (comparisonObjectId) return <ComparisonBoardEditor objectId={comparisonObjectId} onOpen={onOpen} />;
   if (!boardId) {
     return <div className="workspace-page flex min-h-[calc(100dvh-7rem)] flex-col">
-      <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>
-      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} /> : <>
+      {showEmptyWorkspaceLibrary ? <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="font-head text-title font-bold tracking-tight text-ink">Boards</h1>
+          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-ink-3">Start from a template, or create a custom board for the players, lineups or trades you are weighing.</p>
+        </div>
+        <CustomBoardChooser creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} />
+      </div> : <h1 className="mb-6 font-head text-title font-bold tracking-tight text-ink">Boards</h1>}
+      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} headingHidden /> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
       </> : <TemplatesSection trailing={false} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />}

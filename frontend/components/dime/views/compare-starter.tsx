@@ -1,9 +1,14 @@
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { apiPath } from "@/lib/api";
+import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
-import type { ExampleMatchup, Pick, ResolvePlayer } from "./compare-types";
+import { DEFAULT_SEASON, type CompareData, type ExampleMatchup, type Pick, type ResolvePlayer, type SeasonLine } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { PlayerSlotDot } from "./compare-slots";
+import { METRICS } from "./compare-metrics";
+import { EmptyStage, EmptyStageHeader, EmptyTeaserSection, teaserCardChrome } from "./empty-stage";
 
 const EXAMPLES: ExampleMatchup[] = [
   {
@@ -35,31 +40,107 @@ const EXAMPLES: ExampleMatchup[] = [
   },
 ];
 
-function ExampleCard({ example, loading, disabled, onLoad }: { example: ExampleMatchup; loading: boolean; disabled: boolean; onLoad: () => void }) {
+const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg" || metric.key === "rpg" || metric.key === "apg");
+
+type TeaserLines = (SeasonLine | null)[];
+
+const teaserCache = new Map<string, TeaserLines | null>();
+
+function useExampleTeasers(): Record<string, TeaserLines | null | undefined> {
+  const [teasers, setTeasers] = useState<Record<string, TeaserLines | null | undefined>>(() => {
+    const initial: Record<string, TeaserLines | null | undefined> = {};
+    for (const example of EXAMPLES) {
+      if (teaserCache.has(example.key)) initial[example.key] = teaserCache.get(example.key);
+    }
+    return initial;
+  });
+  useEffect(() => {
+    let active = true;
+    const pending = EXAMPLES.filter(example => !teaserCache.has(example.key));
+    if (!pending.length) return;
+    void Promise.all(pending.map(async example => {
+      const playersParam = example.players.map(player => `${player.id}:${DEFAULT_SEASON}`).join(",");
+      try {
+        const response = await fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`);
+        const value = (await response.json()) as CompareData;
+        if (!value?.ok || !Array.isArray(value.players)) return { key: example.key, lines: null };
+        const lines = example.players.map(player => {
+          const entry = value.players.find(candidate => candidate.player_id === player.id);
+          return entry?.season_line?.ok && entry.season_line.row ? entry.season_line.row : null;
+        });
+        return { key: example.key, lines };
+      } catch {
+        return { key: example.key, lines: null };
+      }
+    })).then(results => {
+      if (!active) return;
+      for (const result of results) teaserCache.set(result.key, result.lines);
+      setTeasers(current => {
+        const next = { ...current };
+        for (const result of results) next[result.key] = result.lines;
+        return next;
+      });
+    });
+    return () => { active = false; };
+  }, []);
+  return teasers;
+}
+
+function TeaserStatRows({ lines }: { lines: TeaserLines }) {
+  return (
+    <span className="mt-4 block border-t border-line-soft pt-3" aria-hidden="true">
+      {TEASER_METRICS.map(metric => {
+        const values = lines.map(line => {
+          const value = line?.[metric.key];
+          return typeof value === "number" && Number.isFinite(value) ? value : null;
+        });
+        const best = Math.max(-Infinity, ...values.filter((value): value is number => value != null));
+        return (
+          <span key={metric.key} className="grid grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)] items-baseline gap-1 py-0.5">
+            <span className={`text-right text-ui tabular-nums ${values[0] != null && values[0] === best && values[0] !== values[1] ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+              {values[0] != null ? metric.fmt(values[0]) : "–"}
+            </span>
+            <span className="text-center text-meta text-ink-3">{metric.label}</span>
+            <span className={`text-ui tabular-nums ${values[1] != null && values[1] === best && values[0] !== values[1] ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+              {values[1] != null ? metric.fmt(values[1]) : "–"}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
   return (
     <button
       type="button"
       aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
       disabled={disabled}
       onClick={onLoad}
-      className="group flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 text-left transition-colors duration-150 hover:border-line-strong hover:bg-hover/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-60"
+      className={`group ${teaserCardChrome}`}
     >
-      <span className="flex items-center gap-2.5" aria-hidden="true">
+      <span className="grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center">
         {example.players.map((player, index) => (
-          <CompareHeadshot
-            key={player.id}
-            id={player.id}
-            name={player.name}
-            team={player.team}
-            slotIndex={index}
-            className="size-10 rounded-full"
-          />
+          <span key={player.id} className={`flex min-w-0 flex-col items-center ${index === 0 ? "" : "col-start-3"}`}>
+            <CompareHeadshot
+              id={player.id}
+              name={player.name}
+              team={player.team}
+              slotIndex={index}
+              className="h-14 w-[4.5rem] rounded-lg"
+            />
+            <span className="mt-2 flex min-h-[2.1rem] max-w-full items-end justify-center gap-1.5 text-ui font-bold leading-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">
+              <PlayerSlotDot index={index} className="self-center" />
+              <span className="min-w-0 text-center text-balance">{player.name}</span>
+            </span>
+            <span className="mt-0.5 text-meta leading-tight text-ink-3">{player.team}</span>
+          </span>
         ))}
+        <span aria-hidden="true" className="col-start-2 row-start-1 self-start pt-6 text-center text-meta font-bold text-ink-3">vs</span>
       </span>
-      <span className="mt-4 text-ui font-bold text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
-      <span className="mt-1 text-meta text-ink-3">
-        {loading ? "Loading…" : example.players.map(player => player.team).join(" · ")}
-      </span>
+      {lines ? <TeaserStatRows lines={lines} /> : null}
+      {loading ? <span className="mt-3 block text-center text-meta text-ink-3">Loading…</span> : null}
     </button>
   );
 }
@@ -84,45 +165,44 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   onLoadExample: (key: string, names: string[]) => void;
 }) {
   const canCompare = picks.length >= 2;
+  const teasers = useExampleTeasers();
   return (
-    <div className="max-w-4xl py-10">
-      <p className="max-w-xl font-head text-title font-semibold leading-snug text-ink">Season lines, impact, contracts, and shooting zones, side by side.</p>
-      <p className="mt-2 text-ui text-ink-2">Pick two to four players to start.</p>
-
-      <div className="mt-8">
-        {picks.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-line pb-5">
-            {picks.map((pick, index) => (
-              <ComposerChip key={pick.id} pick={pick} index={index} onRemovePick={onRemovePick} />
-            ))}
+    <EmptyStage>
+      <EmptyStageHeader
+        title="Compare players"
+        lede="Season lines, impact, contracts, and shooting zones for two to four players, side by side."
+        actions={
+          <div className="mx-auto max-w-lg">
+            {picks.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
+                {picks.map((pick, index) => (
+                  <ComposerChip key={pick.id} pick={pick} index={index} onRemovePick={onRemovePick} />
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-center gap-3">
+              <div className="min-w-52 flex-1">
+                <PlayerSearch id="compare-player-search" wide onPick={onAddPick} disabled={picks.length >= 4} placeholder="Search players…" />
+              </div>
+              {canCompare && <Button variant="primary" onClick={onCompare}>Compare</Button>}
+            </div>
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-52 flex-1 sm:max-w-md">
-            <PlayerSearch id="compare-player-search" wide onPick={onAddPick} disabled={picks.length >= 4} placeholder="Search players…" />
-          </div>
-          {canCompare && <Button variant="primary" onClick={onCompare}>Compare</Button>}
-        </div>
-      </div>
+        }
+      />
 
-      <div className="mt-12">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-meta font-bold text-ink-3">Start with an example</h2>
-          <span className="text-meta text-ink-3">2025-26 season</span>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {EXAMPLES.map(example => (
-            <ExampleCard
-              key={example.key}
-              example={example}
-              loading={starterLoading === example.key}
-              disabled={starterLoading != null}
-              onLoad={() => onLoadExample(example.key, example.names)}
-            />
-          ))}
-        </div>
-        {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
-      </div>
-    </div>
+      <EmptyTeaserSection label="Start with a matchup" meta={`${DEFAULT_SEASON} season`}>
+        {EXAMPLES.map(example => (
+          <ExampleCard
+            key={example.key}
+            example={example}
+            lines={teasers[example.key]}
+            loading={starterLoading === example.key}
+            disabled={starterLoading != null}
+            onLoad={() => onLoadExample(example.key, example.names)}
+          />
+        ))}
+      </EmptyTeaserSection>
+      {starterError && <p role="alert" className="mt-3 text-center text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+    </EmptyStage>
   );
 }
