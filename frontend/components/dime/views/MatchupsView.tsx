@@ -217,15 +217,35 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   );
 }
 
-function FormStrip({ form }: { form: ("W" | "L")[] }) {
+function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "left" | "right" }) {
+  const ordered = [...form].reverse();
+  const sequence = ordered.join(" ");
+  const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
   return (
-    <div className="flex flex-wrap gap-x-1.5 text-meta font-bold leading-5" role="img" aria-label={`Last ${form.length}: ${form.join(" ")}`}>
-      {form.map((r, i) => (
-        <span key={i} aria-hidden className={`inline-block w-3 text-center ${r === "W" ? "font-bold text-ink-2" : "font-medium text-ink-3"}`}>
-          {r}
-        </span>
-      ))}
-    </div>
+    <span
+      className="group relative inline-flex items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      role="img"
+      aria-label={caption}
+      title={caption}
+      tabIndex={0}
+    >
+      <span aria-hidden className="whitespace-nowrap text-meta text-ink-3">last {form.length}</span>
+      <span aria-hidden className="flex h-3.5 items-center gap-[3px]">
+        {ordered.map((result, index) => (
+          <span
+            key={index}
+            className={`h-2.5 w-[3px] rounded-full ${result === "W" ? "bg-green" : "bg-red/65"}`}
+          />
+        ))}
+      </span>
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute bottom-full z-20 mb-1 hidden whitespace-nowrap rounded-control border border-line bg-surface px-2 py-1 text-meta font-medium text-ink shadow-overlay group-hover:block group-focus-visible:block ${align === "right" ? "right-0" : "left-0"}`}
+      >
+        <span className="block text-ink-3">oldest → newest</span>
+        <span className="mt-0.5 block font-bold text-ink">{sequence}</span>
+      </span>
+    </span>
   );
 }
 
@@ -260,67 +280,69 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
   ];
   const listed = sides.filter((s) => s.entries && s.entries.length > 0);
   const unavailable = sides.filter((s) => s.entries === null);
+  const heading = (
+    <div className="flex items-baseline justify-between gap-3">
+      <h3 className="text-ui font-bold leading-tight text-ink">Injury report</h3>
+      <span className="whitespace-nowrap text-meta text-ink-3">out & doubtful</span>
+    </div>
+  );
   if (listed.length === 0)
     return (
-      <div className={`${wrap} text-ui text-ink-3`}>
-        {unavailable.length === sides.length
-          ? "Injury report unavailable."
-          : "No out or doubtful players listed for either team."}
-        {unavailable.length > 0 && unavailable.length < sides.length &&
-          ` Injury report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
+      <div className={wrap}>
+        {heading}
+        <div className="mt-2 text-ui leading-snug text-ink-3">
+          {unavailable.length === sides.length
+            ? "Injury report unavailable."
+            : "No out or doubtful players listed for either team."}
+          {unavailable.length > 0 && unavailable.length < sides.length &&
+            ` Injury report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
+        </div>
       </div>
     );
   const populated = sides.filter((s) => s.entries && s.entries.length > 0);
   const quiet = sides.filter((s) => !s.entries || s.entries.length === 0);
   return (
     <div className={wrap}>
+      {heading}
       {quiet.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
           {quiet.map((s) => (
             <span key={s.team.abbr} className="inline-flex items-center gap-1.5">
               <span className="font-bold text-ink-2">{s.team.abbr}</span>
-              {s.entries === null ? "report unavailable" : "no out or doubtful players listed"}
+              {s.entries === null ? "report unavailable" : "no listed absences"}
             </span>
           ))}
         </div>
       )}
-      <div className="grid gap-x-8 gap-y-4">
+      <div className="mt-3 grid gap-x-8 gap-y-4">
         {populated.map((s) => {
           return (
-            <div key={s.team.abbr} className="min-w-0">
-              <div className="flex items-center gap-1.5 text-meta">
-                <span className="font-bold text-ink">{s.team.abbr}</span>
-                <span className="text-ink-3">injury report</span>
-              </div>
-              <ul className="mt-1.5 space-y-2.5">
+            <section key={s.team.abbr} className="min-w-0">
+              <h4 className="flex items-center gap-1.5 text-meta font-bold text-ink-2">
+                <TeamDot abbr={s.team.abbr} />
+                {s.team.abbr}
+              </h4>
+              <ul className="mt-2">
                 {(s.entries ?? []).map((note, i) => {
                   const status = injuryStatus(note);
                   const { player, rest } = splitInjuryNote(note);
                   const pill = status ? (
-                    <StatusPill tone={status.tone} dot={false} className="h-5 shrink-0 whitespace-nowrap px-1.5 text-meta">
+                    <StatusPill tone={status.tone} dot={false} className="h-[18px] shrink-0 whitespace-nowrap bg-surface px-1.5 text-meta leading-none shadow-hairline">
                       {status.label}
                     </StatusPill>
                   ) : null;
-                  if (player) {
-                    return (
-                      <li key={i} className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          {pill}
-                          <span className="truncate text-ui font-bold leading-snug text-ink">{player}</span>
-                        </div>
-                        <div className="mt-0.5 text-meta leading-snug text-ink-2">{rest}</div>
-                      </li>
-                    );
-                  }
                   return (
-                    <li key={i} className="flex min-w-0 items-start gap-1.5">
-                      {pill}
-                      <span className="min-w-0 text-meta leading-snug text-ink-2">{note}</span>
+                    <li key={i} className="min-w-0 border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`min-w-0 leading-snug ${player ? "truncate text-ui font-bold text-ink" : "text-meta font-medium text-ink-2"}`}>{player ?? note}</span>
+                        {pill}
+                      </div>
+                      {player && rest && <p className="mt-0.5 text-meta leading-snug text-ink-3">{rest}</p>}
                     </li>
                   );
                 })}
               </ul>
-            </div>
+            </section>
           );
         })}
       </div>
@@ -389,7 +411,6 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           {game.away.form.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <FormStrip form={game.away.form} />
-              <span className="text-meta text-ink-3">last {game.away.form.length}</span>
             </div>
           )}
         </div>
@@ -423,36 +444,26 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
           <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
           {game.home.form.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
-              <span className="text-meta text-ink-3">last {game.home.form.length}</span>
-              <FormStrip form={game.home.form} />
+              <FormStrip form={game.home.form} align="right" />
             </div>
           )}
         </div>
       </div>
 
       {rows.length > 0 ? (
-        <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-8">
+        <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
           <div className="min-w-0">
             <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
           </div>
-          <div className="mt-3 flex min-w-0 flex-col lg:mt-0 lg:border-l lg:border-line lg:pl-8">
+          <div className="mt-3 min-w-0 lg:mt-0 lg:self-start lg:border-l lg:border-line lg:pl-6">
             {state !== "final" ? (
               <InjuryNotes game={game} flush />
             ) : (
-              <p className="mt-3 border-t border-line pt-3 text-meta leading-snug text-ink-3 lg:mt-0 lg:border-t-0 lg:pt-0">
-                Bars are season-long team ratings — context for how these teams match up, not statistics from this game.
-              </p>
-            )}
-            {onAsk && (
-              <div className="mt-auto pt-3">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="w-full justify-center"
-                  onClick={() => onAsk(ask.text, ask.context)}
-                >
-                  {ask.label}
-                </Button>
+              <div className="mt-3 border-t border-line pt-3 lg:mt-0 lg:border-t-0 lg:pt-0">
+                <h3 className="text-ui font-bold leading-tight text-ink">Rating context</h3>
+                <p className="mt-2 text-meta leading-snug text-ink-3">
+                  Bars are season-long team ratings — context for how these teams match up, not statistics from this game.
+                </p>
               </div>
             )}
           </div>
@@ -464,11 +475,11 @@ function MatchupDetail({ game, onAsk }: { game: MatchupGame; onAsk?: (text: stri
         </>
       )}
 
-      {onAsk && rows.length === 0 && (
-        <div className="mt-3 flex justify-end pt-3">
+      {onAsk && (
+        <div className="mt-4 flex justify-end border-t border-line pt-3">
           <Button
             size="sm"
-            variant="quiet"
+            variant="secondary"
             onClick={() => onAsk(ask.text, ask.context)}
           >
             {ask.label}
