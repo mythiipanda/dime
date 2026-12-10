@@ -169,41 +169,12 @@ function PercentileTick({ x = 0, y = 0, payload, maxChars = 15 }: { x?: number; 
   </g>;
 }
 
-function renderAnnotationCallout(text: string, containerWidth: number, chartHeight: number, horizontal = false) {
-  const compact = containerWidth < 430;
-  const lines = wrapAxisLabel(text, compact ? 15 : horizontal ? 30 : 21);
-  const boxWidth = Math.max(...lines.map(line => line.length), 8) * 6.7 + 18;
-  const boxHeight = lines.length * 13 + 10;
-  return function AnnotationCallout(props: DotProps) {
-    if (compact) return <g />;
+function renderAnnotationMarker() {
+  return function AnnotationMarker(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
     if (cx === undefined || cy === undefined) return <g />;
-    if (horizontal && cx + 42 + boxWidth <= containerWidth - 4) {
-      const boxX = cx + 42;
-      const centerY = Math.max(boxHeight / 2 + 4, Math.min(cy, chartHeight - boxHeight / 2 - 4));
-      const boxY = centerY - boxHeight / 2;
-      return <g pointerEvents="none">
-        <rect x={boxX} y={boxY} width={boxWidth} height={boxHeight} rx={8} fill="var(--surface)" stroke="var(--line-strong)" strokeWidth={1} opacity={0.96} />
-        <text x={boxX + 9} y={boxY + 13} textAnchor="start" fontSize={12} fill="var(--ink)">
-          {lines.map((line, index) => <tspan key={index} x={boxX + 9} dy={index === 0 ? 0 : 13}>{line}</tspan>)}
-        </text>
-        <circle cx={cx} cy={cy} r={4.5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
-      </g>;
-    }
-    const above = cy > boxHeight + 14;
-    const centerX = Math.max(boxWidth / 2 + 5, Math.min(cx, containerWidth - boxWidth / 2 - 5));
-    const rawY = above ? cy - 10 - boxHeight : cy + 10;
-    const boxY = Math.max(4, Math.min(rawY, chartHeight - boxHeight - 4));
-    const edgeY = above ? boxY + boxHeight : boxY;
-    return <g pointerEvents="none">
-      <line x1={cx} y1={cy + (above ? -5 : 5)} x2={centerX} y2={edgeY} stroke="var(--ink-3)" strokeWidth={1} />
-      <rect x={centerX - boxWidth / 2} y={boxY} width={boxWidth} height={boxHeight} rx={8} fill="var(--surface)" stroke="var(--line-strong)" strokeWidth={1} opacity={0.96} />
-      <text x={centerX} y={boxY + 13} textAnchor="middle" fontSize={12} fill="var(--ink)">
-        {lines.map((line, index) => <tspan key={index} x={centerX} dy={index === 0 ? 0 : 13}>{line}</tspan>)}
-      </text>
-      <circle cx={cx} cy={cy} r={4.5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
-    </g>;
+    return <circle pointerEvents="none" cx={cx} cy={cy} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />;
   };
 }
 
@@ -284,7 +255,7 @@ function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, ser
   };
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart" }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -298,6 +269,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   annotations?: ChartAnnotation[];
   labelValues?: boolean;
   title?: string;
+  exportable?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -395,16 +367,16 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
   };
 
-  const horizontalAnnotationMargin = annotationRows.length && containerWidth >= 430 ? Math.min(210, Math.max(120, containerWidth * 0.28)) : 56;
+  const horizontalAnnotationMargin = 56;
 
   return <figure ref={containerRef} className="min-w-0 p-3" aria-label={title}>
-    <div className="flex items-start justify-end"><button type="button" className="icon-button -mt-1" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button></div>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       {!legendInEndLabels && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-2"><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {(marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: "var(--ink-3)" }} />{m.label}</span>)}
+      {exportable && <button type="button" className="icon-button -my-1.5 ml-auto" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button>}
     </figcaption>
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     <ResponsiveContainer width="100%" height={chartHeight} minWidth={0} initialDimension={{ width: 640, height: chartHeight }}>
@@ -417,7 +389,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
             {annotationRows.map((a, i) => {
               const value = annotationValue(a.index);
               const label = rows[a.index]?.label;
-              return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationCallout(a.text, containerWidth, chartHeight, true)} />;
+              return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationMarker()} />;
             })}
           </BarChart>
         : variant === "bar"
@@ -433,7 +405,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               {annotationRows.map((a, i) => {
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationCallout(a.text, containerWidth, chartHeight, true)} />;
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationMarker()} />;
               })}
             </BarChart>
           : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
@@ -459,7 +431,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               {annotationRows.map((a, i) => {
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationCallout(a.text, containerWidth, chartHeight)} />;
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker()} />;
               })}
             </LineChart>}
     </ResponsiveContainer>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -30,8 +30,8 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const tenure = firstSeason && lastSeason ? `${firstSeason} → ${lastSeason}` : firstSeason;
   return (
     <div>
-      <div className="flex flex-wrap items-start gap-4">
-        <Headshot id={headshotId} size={92} />
+      <div className="flex items-center gap-4">
+        <Headshot id={headshotId} size={72} crop="square" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
             <span className="truncate">{career?.meta?.player ?? player}</span>
@@ -47,35 +47,36 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
               {arc.length} seasons · {tenure}
             </p>
           )}
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            {onAsk && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => onAsk(
-                  `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
-                  {
-                    kind: "career_arc",
-                    summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-                    entities: {
-                      player,
-                      ...(selectedSeason ? { season: selectedSeason } : {}),
-                      seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
-                    },
-                  },
-                )}
-              >
-                ask Dime about this arc
-              </Button>
-            )}
-            <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
-              shot chart
-            </Button>
-          </div>
         </div>
+      </div>
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        {onAsk && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onAsk(
+              `Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`,
+              {
+                kind: "career_arc",
+                summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+                entities: {
+                  player,
+                  ...(selectedSeason ? { season: selectedSeason } : {}),
+                  seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
+                },
+              },
+            )}
+          >
+            ask Dime about this arc
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
+          shot chart
+        </Button>
         <form
           role="search"
-          className="relative ml-auto flex shrink-0 items-center"
+          aria-label="switch player"
+          className="relative ml-auto flex items-center max-sm:ml-0 max-sm:w-full"
           onSubmit={(e) => {
             e.preventDefault();
             if (query.trim()) {
@@ -90,7 +91,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="search players"
             aria-label="search players"
-            className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-8 w-[188px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent max-sm:w-full"
           />
         </form>
       </div>
@@ -115,7 +116,69 @@ function coverageLabel(rows: ArcSeason[]): string {
   return first === last ? first : `${first} → ${last}`;
 }
 
-function TrajectoryCharts({ arc }: { arc: ArcSeason[] }) {
+const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange"];
+
+function serializeChartSvg(svg: SVGSVGElement): Promise<{ img: HTMLImageElement; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const box = svg.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) {
+      resolve(null);
+      return;
+    }
+    const clone = svg.cloneNode(true) as SVGElement;
+    clone.setAttribute("width", String(box.width));
+    clone.setAttribute("height", String(box.height));
+    const computed = getComputedStyle(svg);
+    for (const token of CHART_PNG_TOKENS) {
+      const resolved = computed.getPropertyValue(token).trim();
+      if (resolved) clone.style.setProperty(token, resolved);
+    }
+    const xml = new XMLSerializer().serializeToString(clone);
+    const img = new Image();
+    img.onload = () => resolve({ img, width: box.width, height: box.height });
+    img.onerror = () => resolve(null);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+  });
+}
+
+function exportChartStackPng(root: HTMLElement | null, fileName: string) {
+  if (!root) return;
+  const svgs = Array.from(root.querySelectorAll("svg"));
+  if (!svgs.length) return;
+  const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
+  void Promise.all(svgs.map(serializeChartSvg)).then((parts) => {
+    const charts = parts.filter((part): part is { img: HTMLImageElement; width: number; height: number } => part != null);
+    if (!charts.length) return;
+    const pad = 16;
+    const gap = 16;
+    const width = Math.max(...charts.map((part) => part.width)) + pad * 2;
+    const height = charts.reduce((sum, part) => sum + part.height, 0) + gap * (charts.length - 1) + pad * 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(2, 2);
+    if (surface) {
+      ctx.fillStyle = surface;
+      ctx.fillRect(0, 0, width, height);
+    }
+    let y = pad;
+    for (const part of charts) {
+      ctx.drawImage(part.img, pad, y, part.width, part.height);
+      y += part.height + gap;
+    }
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  });
+}
+
+function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string }) {
+  const chartsRef = useRef<HTMLDivElement | null>(null);
   const ptsRows = arc.filter((row) => row.pts != null);
   const raptorRows = arc.filter((row) => row.raptor != null);
   const careerAvg = (rows: ArcSeason[], key: "pts" | "raptor"): number | null => {
@@ -124,9 +187,6 @@ function TrajectoryCharts({ arc }: { arc: ArcSeason[] }) {
   };
   const avgPts = careerAvg(arc, "pts");
   const avgRaptor = careerAvg(arc, "raptor");
-  const lastRaptorRow = raptorRows[raptorRows.length - 1];
-  const lastPtsRow = ptsRows[ptsRows.length - 1];
-  const impactTruncated = lastRaptorRow != null && lastPtsRow != null && lastRaptorRow.end_year < lastPtsRow.end_year;
   const ptsSeasons = ptsRows.map((s) => s.season);
   const raptorSeasons = raptorRows.map((s) => s.season);
   const ptsPeakIdx = peakIndex(ptsRows, "pts");
@@ -137,46 +197,64 @@ function TrajectoryCharts({ arc }: { arc: ArcSeason[] }) {
   const raptorAnnotations = raptorPeakIdx >= 0
     ? [{ index: raptorPeakIdx, text: `career high ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
     : [];
+  const exportTrajectory = () => {
+    const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
+    exportChartStackPng(chartsRef.current, `${slug}-career-trajectory.png`);
+  };
   return (
-    <div className={`mt-2 grid gap-2 ${raptorRows.length > 0 ? "lg:grid-cols-2" : ""}`}>
-      <div className={CHART_LEGIBILITY}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 pt-1">
-          <h4 className="text-ui font-bold text-ink">scoring trajectory</h4>
-          {coverageLabel(ptsRows) && (
-            <span className="text-meta tabular-nums text-ink-3">{coverageLabel(ptsRows)}</span>
-          )}
-        </div>
-        <ArtifactChart
-          series={[{ name: "points per game", values: ptsRows.map((row) => row.pts) }]}
-          xLabels={ptsSeasons.map(compactSeasonLabel)}
-          title="scoring trajectory"
-          height={144}
-          marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
-          annotations={ptsAnnotations}
-        />
+    <div className="mt-2">
+      <div className="flex items-baseline justify-between gap-2 px-3">
+        <h3 className="text-ui font-bold text-ink">career trajectory</h3>
+        <button
+          type="button"
+          className="icon-button -my-1.5"
+          aria-label="download career trajectory charts as PNG"
+          title="Download charts as PNG"
+          onClick={exportTrajectory}
+        >
+          <Download size={14} aria-hidden="true" />
+        </button>
       </div>
-      {raptorRows.length > 0 && (
+      <div ref={chartsRef} className={`mt-1 grid gap-2 ${raptorRows.length > 0 ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
         <div className={CHART_LEGIBILITY}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 pt-1">
-            <h4 className="text-ui font-bold text-ink">impact trajectory</h4>
-            <span className="text-meta tabular-nums text-ink-3">
-              {coverageLabel(raptorRows)}
-              {impactTruncated ? " — later seasons unavailable" : ""}
-            </span>
+            <h4 className="text-ui font-semibold text-ink">scoring · points per game</h4>
+            {coverageLabel(ptsRows) && (
+              <span className="text-meta tabular-nums text-ink-3">{coverageLabel(ptsRows)}</span>
+            )}
           </div>
           <ArtifactChart
-            series={[{ name: "raptor impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
-            xLabels={raptorSeasons.map(compactSeasonLabel)}
-            title="impact trajectory"
+            series={[{ name: "points per game", values: ptsRows.map((row) => row.pts) }]}
+            xLabels={ptsSeasons.map(compactSeasonLabel)}
+            title="scoring trajectory"
             height={144}
-            marks={[
-              ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
-              { value: 0, label: "league 0" },
-            ]}
-            annotations={raptorAnnotations}
+            exportable={false}
+            marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `career ${avgPts.toFixed(1)}` }] : []}
+            annotations={ptsAnnotations}
           />
         </div>
-      )}
+        {raptorRows.length > 0 && (
+          <div className={CHART_LEGIBILITY}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 pt-1">
+              <h4 className="text-ui font-semibold text-ink-2">RAPTOR impact</h4>
+              <span className="text-meta tabular-nums text-ink-3">{coverageLabel(raptorRows)}</span>
+            </div>
+            <ArtifactChart
+              series={[{ name: "RAPTOR impact", tone: "muted", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
+              xLabels={raptorSeasons.map(compactSeasonLabel)}
+              title="RAPTOR impact trajectory"
+              height={144}
+              exportable={false}
+              footnote="RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2022-23 season."
+              marks={[
+                ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `career ${avgRaptor.toFixed(1)}` }] : []),
+                { value: 0, label: "league avg 0" },
+              ]}
+              annotations={raptorAnnotations}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -364,7 +442,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
             onQueryChange={onQueryChange}
             onPlayer={onPlayer}
           />
-          <TrajectoryCharts arc={arc} />
+          <TrajectoryCharts arc={arc} player={player} />
           <SeasonLog arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
         </div>
       )}
