@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
@@ -139,11 +139,6 @@ function formatMetricValue(stat: string, rawValue: number | string): string {
 
 function formatPoolSigma(z: number): string {
   return `${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)}σ`;
-}
-
-function formatSigmaTick(value: number): string {
-  if (value === 0) return "0";
-  return `${value < 0 ? "−" : "+"}${Math.abs(value)}σ`;
 }
 
 function driverParts(driver: Driver): { value: string; label: string } {
@@ -378,7 +373,7 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
       <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
         <ScoreValue score={candidate.score} delta={delta} large={leader} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-3 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-5 lg:self-center lg:pt-0">
         {columns.map((stat) => (
           <DriverEvidence
             key={stat}
@@ -410,13 +405,12 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
       <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
-      <span className="col-start-2 col-end-4 row-start-2 mt-px flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+      <span className="col-start-2 col-end-4 row-start-2 mt-px flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
           <>
-            <span className="text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
-            <span className="shrink-0 whitespace-nowrap text-meta text-ink-2">{edgeParts.label}</span>
-            <span className="text-meta tabular-nums text-ink-3">{formatPoolSigma(edge.z)}</span>
+            <span className="shrink-0 text-meta font-bold tabular-nums text-ink">{edgeParts.value}</span>
+            <span className="min-w-0 truncate text-meta text-ink-2">{edgeParts.label}</span>
           </>
         ) : null}
       </span>
@@ -482,18 +476,16 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:max-w-5xl lg:flex-col">
+        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
           <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
             <span className="text-meta font-bold text-ink-2">Player & case</span>
-            <span className="col-span-3 col-start-4 grid grid-cols-3 gap-x-3" aria-label="Evidence">
+            <span className="col-span-3 col-start-4 grid grid-cols-3 gap-x-5" aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="flex min-w-0 flex-col">
-                  <span className="min-w-0 truncate text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
-                  <DataBarScale domain={POOL_SIGMA_DOMAIN} signed format={formatSigmaTick} className="w-full" />
-                </span>
+                <span key={stat} className="min-w-0 truncate text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
               ))}
+              <span className="col-span-3 mt-1 text-meta font-normal leading-4 text-ink-3">Bars show standard deviations from the pool average (−4σ to +4σ)</span>
             </span>
             <span className="col-start-7 min-w-0 self-end text-right text-meta font-bold text-ink-2">Projection</span>
           </div>
