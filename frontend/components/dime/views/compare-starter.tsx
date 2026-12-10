@@ -70,6 +70,56 @@ function ComposerSlot({ pick, index, onRemovePick }: { pick: Pick | undefined; i
   );
 }
 
+function PreviewBar({ className }: { className: string }) {
+  return <span className={`block rounded-full bg-field ${className}`} />;
+}
+
+function FinishedComparisonPreview() {
+  return (
+    <div className="mt-12">
+      <p className="text-meta font-bold text-ink-3">What the finished comparison looks like</p>
+      <div aria-hidden="true" className="pointer-events-none mt-3 select-none opacity-45 [mask-image:linear-gradient(to_bottom,black_35%,transparent_92%)]">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[0, 1].map(column => (
+            <div key={column} className="rounded-xl border border-line bg-surface p-4">
+              <div className="flex items-center gap-3">
+                <span className="block size-11 shrink-0 rounded-lg bg-field" />
+                <div className="min-w-0 flex-1">
+                  <PreviewBar className="h-2.5 w-2/3" />
+                  <PreviewBar className="mt-2 h-2 w-1/3 opacity-70" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 rounded-xl border border-line bg-surface px-4 py-3">
+          {[0, 1, 2, 3].map(row => (
+            <div key={row} className="flex items-center gap-4 border-b border-line py-2.5 last:border-b-0">
+              <PreviewBar className="h-2 w-16 shrink-0 opacity-70" />
+              <div className="flex flex-1 items-center justify-end gap-3">
+                <PreviewBar className="h-2 w-10" />
+                <PreviewBar className="h-2 w-14" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {[0, 1].map(panel => (
+            <div key={panel} className="rounded-xl border border-line bg-surface p-4">
+              <PreviewBar className="h-2.5 w-1/3" />
+              <div className="mt-3 flex items-end gap-1.5">
+                {[10, 18, 14, 24, 12, 20].map((height, index) => (
+                  <span key={index} className="block w-full rounded-sm bg-field" style={{ height: `${height * 2.5}px` }} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CompareEmptyState({ picks, starterLoading, starterError, onAddPick, onRemovePick, onCompare, onLoadExample }: {
   picks: Pick[];
   starterLoading: string | null;
@@ -82,21 +132,21 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const canCompare = picks.length >= 2;
   const slotCount = Math.min(Math.max(2, picks.length), 4);
   return (
-    <div className="mx-auto max-w-2xl py-12">
-      <div className="rounded-2xl border border-line bg-surface px-6 py-7 sm:px-8">
-        <p className="text-ui text-ink-2">Season lines, impact, contracts, and shooting zones — side by side.</p>
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+    <div className="mx-auto max-w-3xl py-12">
+      <p className="font-head text-title font-bold leading-tight text-ink" style={{ wordSpacing: "0.1em" }}>Two players, every number, side by side.</p>
+      <p className="mt-2 text-ui text-ink-2">Season lines, impact, contracts, and shooting zones.</p>
+      <div className="mt-6 rounded-2xl border border-line bg-surface px-6 py-7 sm:px-8">
+        <div className="flex flex-wrap items-center gap-2">
           {Array.from({ length: slotCount }, (_, index) => (
             <ComposerSlot key={picks[index]?.id ?? `empty-${index}`} pick={picks[index]} index={index} onRemovePick={onRemovePick} />
           ))}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <div className="min-w-52 flex-1">
-            <PlayerSearch id="compare-player-search" wide onPick={onAddPick} disabled={picks.length >= 4} placeholder={picks.length === 0 ? "Search for the first player…" : picks.length === 1 ? "Search for the second player…" : "Add player…"} />
+            <PlayerSearch id="compare-player-search" wide onPick={onAddPick} disabled={picks.length >= 4} placeholder="Search players…" />
           </div>
-          <Button variant="primary" disabled={!canCompare} onClick={onCompare}>Compare</Button>
+          <Button variant={canCompare ? "primary" : "ghost"} disabled={!canCompare} className={canCompare ? undefined : "text-ink-3"} onClick={onCompare}>Compare</Button>
         </div>
-        {!canCompare && <p className="mt-2.5 text-meta text-ink-3">{picks.length === 1 ? "Add one more player to run the comparison." : "Pick two players to run the comparison."}</p>}
       </div>
 
       <div className="mt-8">
@@ -122,6 +172,8 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
         </div>
         {starterError && <p role="alert" className="mt-3 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
       </div>
+
+      <FinishedComparisonPreview />
     </div>
   );
 }
