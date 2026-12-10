@@ -17,7 +17,6 @@ type TradeTeamColumnProps = {
   abbr: string;
   pkg: Package;
   roster: Assets | undefined;
-  multi: boolean;
   teamCount: number;
   inventory: TpeRow[];
   manualEntry: ManualEntry | null;
@@ -41,7 +40,6 @@ export function TradeTeamColumn({
   abbr,
   pkg,
   roster,
-  multi,
   teamCount,
   inventory,
   manualEntry,
@@ -62,38 +60,33 @@ export function TradeTeamColumn({
   const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
   return (
     <div className="flex-1 min-w-0 flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-        <label
-          className="flex shrink-0 items-center gap-1.5 text-meta tracking-wider text-ink-3"
-          htmlFor={`trade-team-${side}`}
-        >
-          {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
-          {multi ? `${abbr} inventory` : `team ${side === 0 ? "a" : "b"} inventory`}
-        </label>
-        <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {teamColor(abbr) ? <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: teamColor(abbr) ?? undefined }} aria-hidden="true" /> : null}
           <select
             id={`trade-team-${side}`}
             value={abbr}
             onChange={(event) => setTeamAt(side, event.target.value)}
-            className="h-7 max-w-full touch-manipulation rounded-full border border-line bg-surface px-2.5 text-meta text-ink max-md:text-base [-webkit-tap-highlight-color:transparent]"
+            className="h-7 max-w-full cursor-pointer touch-manipulation rounded-control bg-transparent px-1 text-ui font-semibold text-ink hover:bg-hover max-md:text-base [-webkit-tap-highlight-color:transparent]"
             aria-label={`Team ${side + 1}`}
           >
             {nbaTeams.map((team) => (
               <option key={team.abbr} value={team.abbr}>
-                {team.abbr} · {team.name}
+                {team.name}
               </option>
             ))}
           </select>
-          {teamCount > 2 && (
-            <button
-              className={`h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover ${tapFeedback}`}
-              onClick={() => removeTeam(side)}
-              title="Remove team"
-            >
-              ×
-            </button>
-          )}
-        </div>
+          <span className="shrink-0 text-ui text-ink-3">assets</span>
+        </span>
+        {teamCount > 2 && (
+          <button
+            className={`h-7 rounded-full border border-line px-2.5 text-meta text-ink-3 hover:bg-hover ${tapFeedback}`}
+            onClick={() => removeTeam(side)}
+            title="Remove team"
+          >
+            ×
+          </button>
+        )}
       </div>
       <RosterAssets
         side={side}

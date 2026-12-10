@@ -1,5 +1,4 @@
 import type { Dispatch, DragEvent, SetStateAction } from "react";
-import { ArrowDownToLine } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
@@ -7,6 +6,7 @@ import {
   money,
   normalizePlayerName,
   packageChip,
+  teamNickname,
 } from "./trade-utils";
 import { pickIdLabel } from "./pick-utils";
 
@@ -73,24 +73,17 @@ export function TradePackage({
     >
       {isEmpty ? (
         <div
-          className={`flex items-center justify-center gap-1.5 select-none ${
-            active ? "text-accent-ink" : "text-ink-3"
+          className={`flex items-center justify-center px-1 text-center select-none ${
+            active ? "text-accent-ink" : "text-ink-2"
           }`}
-          aria-hidden="true"
         >
-          <ArrowDownToLine
-            className="size-4 shrink-0"
-            style={
-              !active && color
-                ? { color: `color-mix(in srgb, ${color} 55%, var(--ink-3))` }
-                : undefined
-            }
-          />
-          {active && (
-            <span className="text-center text-ui font-semibold leading-tight">
-              Release to add to {abbr}
-            </span>
-          )}
+          <span
+            className={`text-meta leading-tight ${active ? "font-semibold" : "font-medium"}`}
+          >
+            {active
+              ? `Release to add to ${abbr}`
+              : `Drop ${teamNickname(abbr)} players or picks`}
+          </span>
         </div>
       ) : (
         <div className="flex flex-wrap gap-1">
@@ -101,7 +94,7 @@ export function TradePackage({
               onClick={() => removeItem(side, "player", name)}
               title="Remove"
             >
-              <Headshot id={playerIds[normalizePlayerName(name)]} name={name} team={abbr} shape="chip" />
+              <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
               {name}
               <span className="tabular-nums text-ink-3">
                 {roster?.state === "ready"

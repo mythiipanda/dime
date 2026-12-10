@@ -1,39 +1,30 @@
 import { useState } from "react";
-import { teamColor, playerHeadshotUrl } from "@/lib/team-colors";
+import { playerHeadshotUrl } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 
 export function Headshot({
   id,
   name,
-  team,
   shape,
 }: {
   id: number | undefined;
   name: string;
-  team: string;
   shape: "row" | "chip";
 }) {
   const url = id != null ? playerHeadshotUrl(id) : null;
   const [failed, setFailed] = useState(false);
-  const color = teamColor(team);
   const box =
     shape === "row"
-      ? "h-[22px] w-[30px] rounded-sm"
+      ? "size-[22px] rounded-full"
       : "size-[18px] rounded-full";
   if (!url || failed) {
     const initials = avatarInitials(name);
     return (
       <span
         aria-hidden="true"
-        className={`flex shrink-0 items-center justify-center font-bold ${box}`}
+        className={`flex shrink-0 items-center justify-center bg-hover-2 font-bold text-ink-3 ${box}`}
         style={{
           fontSize: shape === "row" ? "9px" : "8px",
-          backgroundColor: color
-            ? `color-mix(in srgb, ${color} 22%, transparent)`
-            : undefined,
-          color: color
-            ? `color-mix(in srgb, ${color} 55%, var(--ink))`
-            : undefined,
         }}
       >
         {initials}
@@ -45,9 +36,9 @@ export function Headshot({
       src={url}
       alt=""
       loading="lazy"
-      width={shape === "row" ? 30 : 20}
-      height={shape === "row" ? 22 : 20}
-      className={`shrink-0 bg-inset object-cover object-top ${box}`}
+      width={shape === "row" ? 22 : 18}
+      height={shape === "row" ? 22 : 18}
+      className={`shrink-0 bg-hover-2 object-cover ${box}`}
       onError={() => setFailed(true)}
     />
   );

@@ -143,10 +143,11 @@ export function VerdictBanner({
   snapshot,
   currentVerdict,
 }: VerdictBannerProps) {
+  if (check.state === "idle") return null;
   return (
     <div
       className={
-        check.state === "ok" || check.state === "ok-legs" || check.state === "idle"
+        check.state === "ok" || check.state === "ok-legs"
           ? "rounded-card border border-line bg-surface px-2.5 py-1.5 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
           : "px-1 max-md:sticky max-md:top-2 max-md:z-20"
       }
@@ -155,11 +156,6 @@ export function VerdictBanner({
       aria-label="Trade salary evaluation"
       tabIndex={0}
     >
-      {check.state === "idle" && (
-        <div className="text-ui text-ink-2">
-          <span className="font-semibold text-ink">Build a trade</span> — drop or select players on two sides.
-        </div>
-      )}
       {check.state === "loading" && (
         <div className="text-meta text-ink-3">
           Checking salary match and apron rules…
