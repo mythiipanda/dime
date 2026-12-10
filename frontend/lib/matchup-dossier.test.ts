@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMatchupExport, h2hZoneRows, isMatchupDossierPayload, loadMatchupDossier, rotationPlayers, zoneMatchups, type MatchupDossierData } from "./matchup-dossier";
+import { buildMatchupExport, factorSnapshot, h2hZoneRows, isMatchupDossierPayload, loadMatchupDossier, rotationPlayers, zoneMatchups, type MatchupDossierData, type TeamMatchupSource } from "./matchup-dossier";
 
 test("matchup dossier payload validation requires two distinct teams", () => {
   assert.equal(isMatchupDossierPayload({ team_a: "BOS", team_b: "LAL", season: "2025-26" }), true);
@@ -93,4 +93,54 @@ test("matchup export contains the core dossier sections and provenance", () => {
   const doc = buildMatchupExport("BOS vs LAL", { team_a: "BOS", team_b: "LAL", season: "2025-26" }, data);
   assert.deepEqual(doc.blocks.map(block => block.heading), ["Four factors", "Lineups and rotation", "Shot-zone profile", "Direct head-to-head zones", "Key players", "Availability", "Provenance"]);
   assert.ok((doc.blocks[6].lines ?? []).some(line => line.includes("silver_lineups")));
+});
+
+function factorSource(offense: Record<string, number>, defense: Record<string, number>): TeamMatchupSource {
+  return {
+    team: "BOS",
+    scout: { ok: true, sections: { four_factors: { rows: { offense, defense } } } },
+    scoutError: null,
+    shots: null,
+    shotError: null,
+  };
+}
+
+test("factor snapshot keeps plausible season rates untouched", () => {
+  const snapshot = factorSnapshot(factorSource(
+    { efg_pct: 0.54, tov_pct: 0.143, oreb_pct: 0.315, ftr: 0.242 },
+    { efg_pct: 0.508, tov_pct: 0.168, oreb_pct: 0.261, ftr: 0.268 },
+  ));
+  assert.equal(snapshot?.offense?.oreb_pct, 0.315);
+  assert.equal(snapshot?.defense?.oreb_pct, 0.261);
+  assert.equal(snapshot?.offense?.ftr, 0.242);
+});
+
+test("factor snapshot treats impossible rebound rates as absent instead of rendering absurdity", () => {
+  const snapshot = factorSnapshot(factorSource(
+    { efg_pct: 0.54, tov_pct: 0.143, oreb_pct: 0.842, ftr: 0.242 },
+    { efg_pct: 0.538, tov_pct: 0.132, oreb_pct: 0.028, ftr: 0.266 },
+  ));
+  assert.equal(snapshot?.offense?.oreb_pct, null);
+  assert.equal(snapshot?.offense?.efg_pct, 0.54);
+  assert.equal(snapshot?.defense?.oreb_pct, 0.028);
+});
+
+test("matchup export renders free-throw rate as a percentage consistent with the other factors", () => {
+  const data: MatchupDossierData = {
+    season: "2025-26",
+    teamA: {
+      team: "BOS",
+      scout: { ok: true, season: "2025-26", sections: { four_factors: { rows: { offense: { efg_pct: 0.55, oreb_pct: 0.3, ftr: 0.242 }, defense: { efg_pct: 0.52, oreb_pct: 0.25, ftr: 0.26 } } } } },
+      scoutError: null,
+      shots: null,
+      shotError: null,
+    },
+    teamB: { team: "LAL", scout: null, scoutError: "unavailable", shots: null, shotError: null },
+  };
+  const doc = buildMatchupExport("BOS vs LAL", { team_a: "BOS", team_b: "LAL", season: "2025-26" }, data);
+  const table = doc.blocks[0].table;
+  const ftrRow = table?.rows.find(row => row[0] === "FTr");
+  const orebRow = table?.rows.find(row => row[0] === "OREB%");
+  assert.equal(ftrRow?.[1], "24.2%");
+  assert.equal(orebRow?.[1], "30.0%");
 });
