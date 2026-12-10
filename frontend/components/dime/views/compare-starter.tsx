@@ -84,8 +84,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   return (
     <div className="mx-auto max-w-2xl py-12">
       <div className="rounded-2xl border border-line bg-surface px-6 py-7 sm:px-8">
-        <h2 className="font-head text-title font-bold text-ink" style={{ wordSpacing: "0.1em" }}>Compare players</h2>
-        <p className="mt-1.5 text-ui text-ink-3">Season lines, impact, contracts, and shooting zones — side by side.</p>
+        <p className="text-ui text-ink-2">Season lines, impact, contracts, and shooting zones — side by side.</p>
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {Array.from({ length: slotCount }, (_, index) => (
             <ComposerSlot key={picks[index]?.id ?? `empty-${index}`} pick={picks[index]} index={index} onRemovePick={onRemovePick} />
