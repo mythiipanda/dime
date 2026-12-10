@@ -1,12 +1,9 @@
-import type { Dispatch, DragEvent, SetStateAction } from "react";
-import { teamColor } from "@/lib/team-colors";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
 import {
   money,
   normalizePlayerName,
   packageChip,
-  teamNickname,
 } from "./trade-utils";
 import { pickIdLabel } from "./pick-utils";
 
@@ -18,8 +15,6 @@ type TradePackageProps = {
   active: boolean;
   playerIds: Record<string, number>;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
-  setDragOver: Dispatch<SetStateAction<number | null>>;
-  onPackageDrop: (side: number, event: DragEvent) => void;
 };
 
 export function TradePackage({
@@ -30,61 +25,24 @@ export function TradePackage({
   active,
   playerIds,
   removeItem,
-  setDragOver,
-  onPackageDrop,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
-  const color = teamColor(abbr);
   return (
     <div
-      className={`rounded-xl border px-2 transition-colors ${
-        isEmpty
-          ? "flex min-h-[44px] items-center justify-center py-1.5"
-          : "py-1.5"
-      } ${
-        active
-          ? "border-accent bg-field"
-          : isEmpty
-            ? "border-dashed border-line bg-inset"
-            : "border-line-soft bg-inset"
-      }`}
-      style={
-        isEmpty && !active && color
-          ? {
-              borderColor: `color-mix(in srgb, ${color} 30%, var(--line))`,
-              backgroundColor: `color-mix(in srgb, ${color} 3%, var(--inset))`,
-            }
-          : undefined
-      }
-      onDragOver={(event) => {
-        event.preventDefault();
-        if (!active) setDragOver(side);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setDragOver(null);
-      }}
-      onDrop={(event) => {
-        setDragOver(null);
-        onPackageDrop(side, event);
-      }}
       role="group"
       aria-label={`${abbr} outgoing package`}
+      className={isEmpty ? "flex min-h-[40px] items-center justify-center" : undefined}
     >
       {isEmpty ? (
-        <div
-          className={`flex items-center justify-center px-1 text-center select-none ${
-            active ? "text-accent-ink" : "text-ink-2"
+        <span
+          className={`select-none px-2 text-center text-meta leading-snug ${
+            active ? "font-semibold text-accent-ink" : "text-ink-3"
           }`}
         >
-          <span
-            className={`text-meta leading-tight ${active ? "font-semibold" : "font-medium"}`}
-          >
-            {active
-              ? `Release to add to ${abbr}`
-              : `Drop ${teamNickname(abbr)} players or picks`}
-          </span>
-        </div>
+          {active
+            ? `Release to add to ${abbr}`
+            : "Click players or picks in the roster, or drag them here"}
+        </span>
       ) : (
         <div className="flex flex-wrap gap-1">
           {pkg.players.map((name) => (

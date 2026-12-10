@@ -41,8 +41,7 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
     const text = host.textContent ?? "";
     assert.equal(text.includes("drop or select players on two sides"), false, "the separate instruction card is folded into the wells");
-    assert.match(text, /Drop Mavericks players or picks/);
-    assert.match(text, /Drop Knicks players or picks/);
+    assert.match(text, /Click players or picks in the roster, or drag them here/);
     assert.match(text, /Evaluation framework/);
     assert.match(text, /Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed\. Payroll context: cap, tax and apron lines\./);
     for (const deadCopy of [
@@ -54,7 +53,7 @@ test("empty trades surface folds instructions into the wells, keeps the framewor
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent), ["Drop Mavericks players or picks", "Drop Knicks players or picks"], "each well carries its own concise instruction");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent), ["Click players or picks in the roster, or drag them here", "Click players or picks in the roster, or drag them here"], "each flattened lane carries the click-or-drag affordance");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     for (const [side, abbr, name] of [[0, "DAL", "Dallas Mavericks"], [1, "NYK", "New York Knicks"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLSelectElement | null;

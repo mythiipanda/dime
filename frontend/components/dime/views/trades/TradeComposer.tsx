@@ -1,6 +1,6 @@
 import type { Dispatch, DragEvent, ReactNode, SetStateAction } from "react";
 import { Fragment } from "react";
-import { ArrowLeftRight, ArrowUpDown, ChevronDown, MoveRight } from "lucide-react";
+import { ArrowLeftRight, ArrowUpDown, ChevronDown } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
 import type {
   Assets,
@@ -105,27 +105,45 @@ export function TradeComposer({
   return (
     <section
       aria-label="Trade transaction"
-      className="rounded-card border border-line bg-surface shadow-hairline"
+      className="overflow-hidden rounded-card border border-line bg-surface shadow-hairline"
     >
       <div className="flex flex-col md:flex-row md:items-stretch">
         {teams.map((abbr, index) => {
-          const nextAbbr = teams[(index + 1) % teams.length];
           const pkg = pkgs[index] ?? emptyPackage();
           const roster = assets[abbr];
           const total = outgoingTotal(pkg, roster);
           const color = teamColor(abbr);
+          const active = dragOver === index;
           return (
             <Fragment key={`${index}-${abbr}`}>
               {index > 0 && (
                 <div
                   aria-hidden="true"
-                  className="flex items-center justify-center self-stretch px-1 py-1 text-ink-3 md:flex-col"
+                  className="flex items-center justify-center self-stretch bg-line-soft max-md:h-px md:w-px"
                 >
-                  <ArrowLeftRight className="size-4 max-md:hidden" strokeWidth={2} />
-                  <ArrowUpDown className="size-4 md:hidden" strokeWidth={2} />
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line-soft bg-surface text-ink-3">
+                    <ArrowLeftRight className="size-3 max-md:hidden" strokeWidth={2} />
+                    <ArrowUpDown className="size-3 md:hidden" strokeWidth={2} />
+                  </span>
                 </div>
               )}
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5">
+              <div
+                className={`flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5 transition-colors ${
+                  active ? "bg-accent-tint" : ""
+                }`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  if (!active) setDragOver(index);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                    setDragOver(null);
+                }}
+                onDrop={(event) => {
+                  setDragOver(null);
+                  onPackageDrop(index, event);
+                }}
+              >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1.5 text-body font-semibold text-ink">
                     {color ? (
@@ -135,11 +153,7 @@ export function TradeComposer({
                         aria-hidden="true"
                       />
                     ) : null}
-                    <span className="truncate">
-                      {abbr} sends
-                      <MoveRight className="mx-1 inline size-3 align-[-1px] text-ink-3" aria-hidden="true" />
-                      {nextAbbr}
-                    </span>
+                    <span className="truncate">{abbr}</span>
                   </span>
                   {total != null && (
                     <span className="shrink-0 text-meta tabular-nums text-ink-2">
@@ -153,11 +167,9 @@ export function TradeComposer({
                   pkg={pkg}
                   abbr={abbr}
                   roster={roster}
-                  active={dragOver === index}
+                  active={active}
                   playerIds={playerIds}
                   removeItem={removeItem}
-                  setDragOver={setDragOver}
-                  onPackageDrop={onPackageDrop}
                 />
                 {validationSlot(check, index, abbr, setInventory)}
               </div>

@@ -50,11 +50,9 @@ function snapRosterPeek(wrap: HTMLDivElement | null, footerHeight: number) {
   if (!rowH) return;
   const header = scrollEl.querySelector<HTMLElement>("[data-scale-header]");
   const headerH = header ? header.getBoundingClientRect().height : 0;
-  const picks = scrollEl.querySelector<HTMLElement>("[data-draft-picks]");
-  const picksH = picks ? picks.getBoundingClientRect().height : 0;
   const top = scrollEl.getBoundingClientRect().top;
   const budget = Math.max(224, window.innerHeight - top - footerHeight - 24);
-  const overflows = headerH + rows.length * rowH + picksH > budget;
+  const overflows = headerH + rows.length * rowH > budget;
   const cueH = overflows ? MORE_CUE_HEIGHT : 0;
   const visible = budget - headerH - cueH;
   const fullRows = Math.max(2, Math.floor((visible - 2) / rowH));
@@ -63,17 +61,13 @@ function snapRosterPeek(wrap: HTMLDivElement | null, footerHeight: number) {
   scrollEl.style.scrollbarColor = "var(--ink-3) transparent";
 }
 
-function countHiddenAssets(scrollEl: HTMLElement) {
+function countHiddenPlayers(scrollEl: HTMLElement) {
   const bottom = scrollEl.getBoundingClientRect().bottom;
   let players = 0;
   scrollEl.querySelectorAll<HTMLElement>("[data-roster-row]").forEach((row) => {
     if (row.getBoundingClientRect().bottom > bottom + 1) players += 1;
   });
-  let picks = 0;
-  scrollEl.querySelectorAll<HTMLElement>("[data-pick-chip]").forEach((chip) => {
-    if (chip.getBoundingClientRect().bottom > bottom + 1) picks += 1;
-  });
-  return { players, picks };
+  return players;
 }
 
 function useRosterContinuationCounts(
@@ -85,23 +79,17 @@ function useRosterContinuationCounts(
   sharedMaxSalary: number,
 ) {
   const [moreCount, setMoreCount] = useState(0);
-  const [morePickCount, setMorePickCount] = useState(0);
   useEffect(() => {
   const wrap = scrollWrapRef.current;
   if (!wrap || playerCount === 0) return;
   const footer = cardRef.current?.nextElementSibling;
   const footerHeight = footer instanceof HTMLElement ? footer.getBoundingClientRect().height : 0;
-  const updateCounts = (scrollEl: HTMLElement) => {
-    const hidden = countHiddenAssets(scrollEl);
-    setMoreCount(hidden.players);
-    setMorePickCount(hidden.picks);
-  };
   const apply = () => {
     const currentFooter = cardRef.current?.nextElementSibling;
     const currentFooterHeight = currentFooter instanceof HTMLElement ? currentFooter.getBoundingClientRect().height : footerHeight;
     snapRosterPeek(wrap, currentFooterHeight);
     const scrollEl = rosterScrollEl(wrap);
-    if (scrollEl) updateCounts(scrollEl);
+    if (scrollEl) setMoreCount(countHiddenPlayers(scrollEl));
   };
   let frame = 0;
   const schedule = () => {
@@ -113,7 +101,7 @@ function useRosterContinuationCounts(
   const onScroll = (event: Event) => {
     const target = event.target as HTMLElement;
     if (target.getAttribute("aria-label")?.includes("salaries")) {
-      updateCounts(target);
+      setMoreCount(countHiddenPlayers(target));
     }
   };
   wrap.addEventListener("scroll", onScroll, true);
@@ -130,7 +118,7 @@ function useRosterContinuationCounts(
   };
 
   }, [abbr, playerCount, pickCount, sharedMaxSalary]);
-  return { moreCount, morePickCount };
+  return { moreCount };
 }
 
 export function RosterAssets({
@@ -150,7 +138,7 @@ export function RosterAssets({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
-  const { moreCount, morePickCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount, sharedMaxSalary);
+  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount, sharedMaxSalary);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -164,24 +152,24 @@ export function RosterAssets({
       pkg={pkg}
       side={side}
       pickedRowStyle={pickedRowStyle}
+      separated={roster.players.length > 0}
       onAssetDrag={onAssetDrag}
       removeItem={removeItem}
       addPick={addPick}
     />
   ) : null;
   const continuationLabel = moreCount > 0
-    ? `${moreCount} more ${moreCount === 1 ? "player" : "players"}${morePickCount > 0 ? ` · ${morePickCount} ${morePickCount === 1 ? "pick" : "picks"}` : ""}`
-    : morePickCount > 0
-      ? `${morePickCount} more ${morePickCount === 1 ? "pick" : "picks"}`
-      : "";
+    ? `${moreCount} more ${moreCount === 1 ? "player" : "players"}`
+    : "";
   return (
     <div ref={cardRef} className="rounded-card border border-line-soft bg-surface">
       <div role="region" aria-label={`${abbr} roster`}>
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
+        {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
           <div ref={scrollWrapRef}>
           <ScrollContinuation
-            label={`${abbr} player salaries and draft picks`}
+            label={`${abbr} player salaries`}
             className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           >
             {sharedMaxSalary > 0 && (
@@ -217,8 +205,7 @@ export function RosterAssets({
                 />
               ))}
             </div>
-            {pickChips}
-            {(moreCount > 0 || morePickCount > 0) && (
+            {moreCount > 0 && (
               <button
                 type="button"
                 className="sticky bottom-0 z-20 flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
@@ -234,7 +221,6 @@ export function RosterAssets({
           </ScrollContinuation>
           </div>
         )}
-        {roster?.state === "ready" && roster.players.length === 0 && pickChips}
       </div>
     </div>
   );
@@ -342,6 +328,7 @@ function PickChips({
   pkg,
   side,
   pickedRowStyle,
+  separated,
   onAssetDrag,
   removeItem,
   addPick,
@@ -350,6 +337,7 @@ function PickChips({
   pkg: Package;
   side: number;
   pickedRowStyle: { backgroundColor: string } | undefined;
+  separated: boolean;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPick: (side: number, id: string) => void;
@@ -358,11 +346,12 @@ function PickChips({
     .slice()
     .sort((a, b) => a.year - b.year || a.round - b.round || a.orig.localeCompare(b.orig));
   return (
-    <div data-draft-picks className="border-t border-line-soft px-3 py-2">
-      <div className="pb-1 text-meta text-ink-3">
-        Draft picks (no salary value)
-      </div>
-      <div className="flex flex-wrap gap-1">
+    <div
+      data-draft-picks
+      className={`px-3 py-1.5 ${separated ? "border-b border-line-soft" : ""}`}
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="pr-0.5 text-meta font-medium text-ink-3">Draft picks</span>
         {sorted.map((pick) => {
           const id = pickKey(pick);
           const picked = pkg.picks.includes(id);
