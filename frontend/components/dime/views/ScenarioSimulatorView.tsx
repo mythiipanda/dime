@@ -39,7 +39,7 @@ function realignPartnerForTeam(current: string, team: string): string {
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <span className="mb-1.5 flex items-center gap-1.5 text-ui font-semibold text-ink">{children}</span>;
+  return <span className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
 }
 
 function ScenarioFact({ label, children }: { label: string; children: ReactNode }) {
@@ -266,6 +266,7 @@ export default function ScenarioSimulatorView() {
   const rosterMax = rosterPlayers.length ? rosterPlayers[0].salary : 0;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
+  const rosterNames = new Set(rosterPlayers.map(entry => entry.player));
   const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
@@ -294,7 +295,7 @@ export default function ScenarioSimulatorView() {
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="flex items-center gap-3"><span className="flex shrink-0 items-center gap-1.5 text-ui font-semibold text-ink"><TeamDot team={partner} />Partner</span><Select aria-label="Partner" className={`${scenarioFieldClass} flex-1`} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
@@ -342,7 +343,14 @@ export default function ScenarioSimulatorView() {
             <PayrollHeader max={rosterMax} />
             {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} max={rosterMax} team={team} note={entry.option === "none" || entry.option == null ? undefined : entry.option} />)}
             {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} max={rosterMax} team={team} note={hold.fa_type ? String(hold.fa_type).replace(/_/g, " ") : undefined} />)}</> : null}
-            {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={entry.salary} max={rosterMax} team={team} />)}</> : null}
+            {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
+              const known = Number.isFinite(entry.salary);
+              const notes = [
+                !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
+                rosterNames.has(entry.player) ? "also on active roster" : null,
+              ].filter(Boolean).join(" · ");
+              return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} max={rosterMax} team={team} note={notes || undefined} />;
+            })}</> : null}
           </div>
         </Panel> : null}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
