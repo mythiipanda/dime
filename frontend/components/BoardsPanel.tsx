@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X, ArrowRight } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
@@ -43,19 +43,17 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
     <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
       <h2 id="new-workspace-heading" className="shrink-0 font-head text-body font-semibold tracking-tight text-ink lg:w-32">New workspace</h2>
       <div className="grid flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-center justify-between gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
+        {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-center gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
           <span className="min-w-0">
             <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
             <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
           </span>
-          <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
         </button>)}
-        <button type="button" onClick={onCreateBlank} className="group flex items-center justify-between gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
+        <button type="button" onClick={onCreateBlank} className="group flex items-center gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
           <span className="min-w-0">
             <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">Blank board</span>
-            <span className="mt-0.5 block text-meta tabular-nums text-ink-3">50 players · 30 metrics</span>
+            <span className="mt-0.5 block text-meta text-ink-3">Start with your own players and metrics</span>
           </span>
-          <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
         </button>
       </div>
     </div>
@@ -63,11 +61,12 @@ function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank
 }
 
 function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): string[] {
-  if (!template.seed) return ["50 players", "30 metrics"];
-  const seedMetric = metrics.find(metric => metric.id === template.seed?.metric_id);
-  const seedLabel = seedMetric?.label || template.seed.metric_id;
+  const seed = template.seed;
+  if (!seed) return [];
+  const seedMetric = metrics.find(metric => metric.id === seed.metric_id);
+  const seedLabel = seedMetric?.label || seed.metric_id;
   const seedUnit = seedMetric?.unit === "per_game" ? " per game" : "";
-  return [`${template.seed.n} players by ${seedLabel}${seedUnit}`, template.seed.min_mpg ? `${template.seed.min_mpg}+ MPG` : "", template.seed.min_gp ? `${template.seed.min_gp}+ games` : ""].filter(Boolean);
+  return [`${seed.n} players by ${seedLabel}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
 interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null }
@@ -98,9 +97,11 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const values = (preview ?? []).map(row => row.value).filter((value): value is number => value != null);
   const hi = values.length ? Math.max(...values) : 0;
   const lo = values.length ? Math.min(...values) : 0;
-  const discriminates = hi - lo > 0;
   const domain: readonly [number, number] = [Math.min(0, lo), hi];
   const scaleFormat = (value: number) => formatBoardValue(value, presentation);
+  const displayKeys = (preview ?? []).map(row => row.value != null ? scaleFormat(row.value) : null);
+  const discriminates = new Set(displayKeys.filter(Boolean)).size > 1;
+  const ranks = displayKeys.map(key => key == null ? null : displayKeys.indexOf(key) + 1);
   return <button type="button" aria-label={`Use ${template.title} template`} onClick={onCreate} className="group flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
     <span className="block font-head text-lg font-semibold tracking-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
@@ -108,11 +109,15 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <Chip tone="accent">{template.tag}</Chip>
       {templatePoolParts(template, metrics).map(part => <Chip key={part}>{part}</Chip>)}
     </span>
+    <span className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Columns on this board">
+      <span className="text-meta text-ink-3">Columns</span>
+      {template.columns.map(id => <Chip key={id}>{metrics.find(metric => metric.id === id)?.label || id}</Chip>)}
+    </span>
     {preview?.length ? <span className="mt-4 block border-t border-line-soft">
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
         return <span key={row.id} className="flex items-center gap-2.5 border-b border-line-soft py-2 last:border-b-0">
-          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{index + 1}</span>
+          <span className="w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
           <span className="h-6 w-8 shrink-0 overflow-hidden rounded">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <span className="truncate text-ui font-medium text-ink">{row.name}</span>
@@ -124,9 +129,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       })}
       {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
     </span> : null}
-    <span className="mt-auto flex items-center justify-between gap-3 pt-3 text-meta">
-      <span className="tabular-nums text-ink-3">{template.columns.length} metrics</span>
-      <span className="flex items-center gap-1 font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template<ArrowRight size={14} aria-hidden="true" /></span>
+    <span className="mt-auto flex items-center justify-end gap-3 pt-3 text-meta">
+      <span className="font-medium text-ink-3 transition-colors duration-150 group-hover:text-accent-ink">Use template</span>
     </span>
   </button>;
 }
@@ -141,23 +145,23 @@ function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) 
     const timeout = setTimeout(() => { setLoading(true); void resolvePlayers(query, 6).then(rows => { if (active) { setHits(rows); setLoading(false); } }); }, 200);
     return () => { active = false; clearTimeout(timeout); };
   }, [query]);
-  return <Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><Plus size={14} />Add player</Button></PopoverTrigger>
+  return <span className="flex items-center gap-2"><Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><Plus size={14} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a player" className="w-80 bg-surface text-ink">
       <TextField autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
       <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => { const shot = playerHeadshotUrl(hit.id); return <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}><span className="flex items-center gap-2">{shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}<span>{hit.name}</span></span></Button>; }) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
     </PopoverContent>
-  </Popover>;
+  </Popover>{board.rows.length >= 40 ? <span className="text-meta tabular-nums text-ink-3">{board.rows.length >= 50 ? "Player limit reached" : `${50 - board.rows.length} player slots left`}</span> : null}</span>;
 }
 
 function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board: Board; onAdd: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const filtered = metrics.filter(metric => `${metric.label} ${metric.definition}`.toLowerCase().includes(query.toLowerCase()));
-  return <Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><Plus size={14} />Add metric</Button></DialogTrigger>
+  return <span className="flex items-center gap-2"><Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><Plus size={14} />Add metric</Button></DialogTrigger>
     <DialogContent className="max-w-lg p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
       <TextField className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-meta text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-body font-bold">{metric.label}</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => onAdd(metric.id)}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-body text-ink-3">No matching metrics.</p>}</div>
     </DialogContent>
-  </Dialog>;
+  </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
 function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined }) {
