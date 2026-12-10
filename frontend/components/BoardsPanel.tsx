@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
@@ -38,23 +38,29 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 ];
 
 function EmptyWorkspaceLibrary({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-labelledby="new-workspace-heading" className="mb-5 border-y border-line-soft py-2">
-    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-      <h2 id="new-workspace-heading" className="shrink-0 font-head text-body font-semibold tracking-tight text-ink lg:w-32">New workspace</h2>
-      <div className="grid flex-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {comparisonTypes.map(({ type, meta, action }) => <button key={type} type="button" disabled={creatingType !== null} onClick={() => onCreateComparison(type)} className="group flex items-center gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-60">
-          <span className="min-w-0">
-            <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">{creatingType === type ? "Starting…" : action}</span>
-            <span className="mt-0.5 block text-meta text-ink-3">{meta}</span>
-          </span>
-        </button>)}
-        <button type="button" onClick={onCreateBlank} className="group flex items-center gap-3 rounded-control border border-line-soft px-3 py-2 text-left transition-colors duration-150 hover:border-line-strong hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-          <span className="min-w-0">
-            <span className="block truncate text-ui font-medium text-ink transition-colors duration-150 group-hover:text-accent-ink">Blank board</span>
-            <span className="mt-0.5 block text-meta text-ink-3">Start with your own players and metrics</span>
-          </span>
-        </button>
+  return <section aria-labelledby="new-workspace-heading" className="mb-5 border-y border-line-soft py-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h2 id="new-workspace-heading" className="font-head text-body font-semibold tracking-tight text-ink">Start your first workspace</h2>
+        <p className="mt-0.5 text-ui text-ink-3">Track the players, lineups and trades you are weighing with current season stats.</p>
       </div>
+      <Popover>
+        <PopoverTrigger asChild><Button variant="primary" size="sm"><Plus size={14} />New board</Button></PopoverTrigger>
+        <PopoverContent align="end" aria-label="Choose a board type" className="w-72 gap-1 bg-surface p-2 text-ink">
+          {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
+            <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+              <span className="text-ui font-medium text-ink">{creatingType === type ? "Starting…" : action}</span>
+              <span className="text-meta font-normal text-ink-3">{meta}</span>
+            </span>
+          </Button>)}
+          <Button variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={onCreateBlank}>
+            <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+              <span className="text-ui font-medium text-ink">Blank board</span>
+              <span className="text-meta font-normal text-ink-3">Your own players and metrics</span>
+            </span>
+          </Button>
+        </PopoverContent>
+      </Popover>
     </div>
   </section>;
 }
@@ -101,13 +107,16 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const displayKeys = (preview ?? []).map(row => row.value != null ? scaleFormat(row.value) : null);
   const discriminates = new Set(displayKeys.filter(Boolean)).size > 1;
   const ranks = displayKeys.map(key => key == null ? null : displayKeys.indexOf(key) + 1);
-  return <button type="button" aria-label={`Use ${template.title} template`} onClick={onCreate} className="group flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left transition-colors duration-150 hover:border-line-strong hover:bg-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-    <span className="block font-head text-lg font-semibold tracking-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">{template.title}</span>
+  const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
+  const pool = templatePoolParts(template, metrics);
+  return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left">
+    <span className="flex items-baseline justify-between gap-3">
+      <span className="font-head text-lg font-semibold tracking-tight text-ink">{template.title}</span>
+      <span className="shrink-0 text-meta text-ink-3">{template.tag}</span>
+    </span>
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
-    <span className="mt-2.5 block text-meta font-medium text-accent-ink">{template.tag}</span>
-    {templatePoolParts(template, metrics).length ? <span className="mt-1 block text-meta text-ink-3">{templatePoolParts(template, metrics).join(" · ")}</span> : null}
-    <span className="mt-1 block truncate text-meta text-ink-3" aria-label="Columns on this board" title={template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id).join(", ")}>Columns: {template.columns.map(id => metrics.find(metric => metric.id === id)?.label || id).join(", ")}</span>
-    {preview?.length ? <span className="mt-4 block border-t border-line-soft">
+    {pool.length ? <span className="mt-3 block text-meta text-ink-3">{pool.join(" · ")}</span> : null}
+    {preview?.length ? <span className="mt-1.5 block border-t border-line-soft">
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
         return <span key={row.id} className="flex items-center gap-2.5 border-b border-line-soft py-2 last:border-b-0">
@@ -123,10 +132,19 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       })}
       {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
     </span> : null}
-    <span className="mt-auto flex items-center justify-end pt-3">
-      <ChevronRight aria-hidden="true" size={16} className="text-ink-3 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-accent-ink" />
+    <span className="mt-auto flex items-center justify-between gap-3 pt-3">
+      {columnList.length ? <Popover>
+        <PopoverTrigger asChild><Button size="xs" variant="quiet" aria-label={`Columns on the ${template.title} board`}>{columnList.length} columns</Button></PopoverTrigger>
+        <PopoverContent align="start" aria-label={`Columns on the ${template.title} board`} className="w-80 bg-surface text-ink">
+          {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
+            <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
+            {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
+          </div>)}
+        </PopoverContent>
+      </Popover> : <span />}
+      <Button size="sm" aria-label={`Use ${template.title} template`} onClick={onCreate}>Use template</Button>
     </span>
-  </button>;
+  </article>;
 }
 
 function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) => void }) {
