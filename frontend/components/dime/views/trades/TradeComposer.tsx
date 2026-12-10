@@ -1,0 +1,148 @@
+import type { Dispatch, DragEvent, ReactNode, SetStateAction } from "react";
+import { Fragment } from "react";
+import { MoveDown, MoveRight } from "lucide-react";
+import { teamColor } from "@/lib/team-colors";
+import type {
+  Assets,
+  CheckState,
+  Package,
+  TpeRow,
+} from "./trade-types";
+import { emptyPackage, money } from "./trade-utils";
+import { payrollReadout } from "./check-utils";
+import { TradePackage } from "./TradePackage";
+import { PayrollCard } from "./PayrollCard";
+import { LegMatchingCard } from "./LegMatchingCard";
+
+type TradeComposerProps = {
+  teams: string[];
+  pkgs: Package[];
+  assets: Record<string, Assets | undefined>;
+  check: CheckState;
+  playerIds: Record<string, number>;
+  dragOver: number | null;
+  setDragOver: Dispatch<SetStateAction<number | null>>;
+  onPackageDrop: (side: number, event: DragEvent) => void;
+  removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+};
+
+function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
+  if (roster?.state !== "ready") return null;
+  if (pkg.players.length === 0 && pkg.picks.length === 0) return null;
+  let total = 0;
+  for (const name of pkg.players)
+    total += roster.players.find((player) => player.name === name)?.salary ?? 0;
+  return total;
+}
+
+function validationSlot(
+  check: CheckState,
+  side: number,
+  abbr: string,
+  pkg: Package,
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>,
+): ReactNode {
+  const payroll = payrollReadout(check, side);
+  if (payroll) {
+    return <PayrollCard abbr={abbr} payroll={payroll} setInventory={setInventory} />;
+  }
+  if (check.state === "ok-legs") {
+    const leg = check.rows.find((row) => row.team === abbr) ?? null;
+    if (leg) return <LegMatchingCard abbr={abbr} leg={leg} setInventory={setInventory} />;
+  }
+  const empty = pkg.players.length === 0 && pkg.picks.length === 0;
+  return (
+    <div className="px-0.5 pt-1 text-meta leading-snug text-ink-3">
+      {check.state === "loading"
+        ? "Evaluating salary matching…"
+        : empty
+          ? "Salary matching evaluates here once this side has players."
+          : "Salary matching evaluates here once every side has players."}
+    </div>
+  );
+}
+
+export function TradeComposer({
+  teams,
+  pkgs,
+  assets,
+  check,
+  playerIds,
+  dragOver,
+  setDragOver,
+  onPackageDrop,
+  removeItem,
+  setInventory,
+}: TradeComposerProps) {
+  return (
+    <section
+      aria-label="Trade transaction"
+      className="rounded-card border border-line bg-surface shadow-hairline"
+    >
+      <div className="flex flex-col md:flex-row md:items-stretch">
+        {teams.map((abbr, index) => {
+          const nextAbbr = teams[(index + 1) % teams.length];
+          const pkg = pkgs[index] ?? emptyPackage();
+          const roster = assets[abbr];
+          const total = outgoingTotal(pkg, roster);
+          const color = teamColor(abbr);
+          return (
+            <Fragment key={`${index}-${abbr}`}>
+              {index > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="flex items-center justify-center self-stretch px-1 py-1 text-ink-3 md:flex-col"
+                >
+                  <MoveRight className="size-4 max-md:hidden" strokeWidth={2} />
+                  <MoveDown className="size-4 md:hidden" strokeWidth={2} />
+                </div>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5 text-body font-semibold text-ink">
+                    {color ? (
+                      <span
+                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: color }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="truncate">
+                      {abbr} sends
+                      <MoveRight className="mx-1 inline size-3 align-[-1px] text-ink-3" aria-hidden="true" />
+                      {nextAbbr}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-meta tabular-nums text-ink-2">
+                    {total != null ? (
+                      <>
+                        out{" "}
+                        <span className="font-semibold text-ink">{money(total)}</span>
+                      </>
+                    ) : (
+                      "out —"
+                    )}
+                  </span>
+                </div>
+                <TradePackage
+                  side={index}
+                  pkg={pkg}
+                  abbr={abbr}
+                  sideLabel={teams.length > 2 ? `${abbr} → ${nextAbbr}` : `Team ${index === 0 ? "A" : "B"}`}
+                  roster={roster}
+                  active={dragOver === index}
+                  playerIds={playerIds}
+                  removeItem={removeItem}
+                  setDragOver={setDragOver}
+                  onPackageDrop={onPackageDrop}
+                />
+                {validationSlot(check, index, abbr, pkg, setInventory)}
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

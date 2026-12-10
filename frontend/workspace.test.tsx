@@ -216,6 +216,9 @@ test("Trades keeps invalid manual exception input visible with honest validation
         input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
       });
     };
+    await act(async () => new Promise(resolve => setTimeout(resolve, 80)));
+    const roster = host.querySelector('[aria-label="DAL roster"]')!;
+    await act(async () => [...roster.querySelectorAll("button")].find(item => item.textContent?.includes("Rotation Player"))!.click());
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Add exception")!.click());
     await typeAmount("abc");
     await act(async () => inputFor()!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
