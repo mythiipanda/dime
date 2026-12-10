@@ -232,7 +232,9 @@ function ScoreValue({ score, delta, large, leading = false }: { score: number; d
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={`${large ? "font-head text-body" : "text-ui"} font-bold leading-none tabular-nums text-ink`}>{score.toFixed(2)}</span>
+      <span className={large
+        ? "font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink"
+        : "text-ui font-bold leading-none tabular-nums text-ink-2"}>{score.toFixed(2)}</span>
       {gap !== null ? (
         <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
           {leading ? "leads by" : "trails by"} {Math.abs(gap).toFixed(2)}
@@ -242,17 +244,16 @@ function ScoreValue({ score, delta, large, leading = false }: { score: number; d
   );
 }
 
-const LADDER_GRID = "lg:grid-cols-[1.25rem_2.5rem_minmax(12rem,16rem)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_2.5rem_minmax(14rem,17rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem]";
+const LADDER_GRID = "lg:grid-cols-[1.25rem_3.5rem_minmax(12rem,15rem)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem]";
 const POOL_SIGMA_DOMAIN = [-4, 4] as const;
 
-function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
+function DriverEvidence({ driver, stat, leader = false }: { driver?: Driver; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
   if (!driver) {
     return (
       <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
         <span className="text-ui font-bold tabular-nums text-ink-3 lg:text-right">—</span>
-        <span className="hidden w-11 shrink-0 lg:inline-block" aria-hidden="true" />
       </span>
     );
   }
@@ -261,15 +262,15 @@ function DriverEvidence({ driver, stat }: { driver?: Driver; stat: string }) {
     <span className="flex items-baseline gap-1 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
       <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
-        <span className="text-ui font-bold tabular-nums text-ink lg:text-right">{parts.value}</span>
-        <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3">{formatPoolSigma(driver.z)}</span>
+        <span className={`text-ui tabular-nums lg:text-right ${leader ? "font-bold text-ink" : "font-semibold text-ink-2"}`}>{parts.value}</span>
+        <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3 lg:hidden">{formatPoolSigma(driver.z)}</span>
       </span>
       <DataBar
         value={driver.z}
         domain={POOL_SIGMA_DOMAIN}
         signed
         tone="ink"
-        barClassName="opacity-45"
+        barClassName={leader ? undefined : "opacity-60"}
         className="mt-1 hidden w-full lg:flex"
         labelPosition="hidden"
       />
@@ -284,24 +285,19 @@ function caseQualifierLabel(qualifier: string): string {
   return qualifier;
 }
 
-function CaseFragmentView({ fragment, evidenceStats, role }: { fragment: CaseFragment; evidenceStats: Set<string>; role: "for" | "against" }) {
-  const dedupeValue = fragment.value !== undefined && evidenceStats.has(fragment.stat.toLowerCase());
+function CaseFragmentView({ fragment, role }: { fragment: CaseFragment; role: "for" | "against" }) {
   const value = fragment.value !== undefined ? formatMetricValue(fragment.stat, fragment.value) : undefined;
   const detail = fragment.detail !== undefined ? formatMetricValue(fragment.stat, fragment.detail) : undefined;
+  if (!value && !detail) return null;
   return (
     <span className={`flex min-w-0 items-baseline gap-1.5 whitespace-nowrap ${role === "against" ? "xl:border-l xl:border-line xl:pl-3" : ""}`}>
       <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}</span>
       <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap" style={{ wordSpacing: "0.14em" }}>
-        <span className="font-bold tabular-nums text-ink">{displayStatLabel(fragment.stat)}{!dedupeValue && value ? ` ${value}` : ""}</span>
+        <span className="font-bold tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value ? ` ${value}` : ""}</span>
         {detail ? <span className="text-ink-3">{" · "}pool average {detail}</span> : null}
       </span>
     </span>
   );
-}
-
-function evidencedColumnStats(candidate: Candidate, columns: string[]): Set<string> {
-  const driverStats = new Set(candidate.drivers.map((driver) => driver.stat.toLowerCase()));
-  return new Set(columns.filter((stat) => driverStats.has(stat.toLowerCase())).map((stat) => stat.toLowerCase()));
 }
 
 function humanizeFallbackCase(text: string): string {
@@ -313,12 +309,11 @@ function humanizeFallbackCase(text: string): string {
     .replace(/vs pool avg /, "vs pool average ");
 }
 
-function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate; columns: string[]; className?: string }) {
+function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
-  const evidenceStats = evidencedColumnStats(candidate, columns);
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
   const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
   const forFragment = parsedFor;
@@ -330,8 +325,8 @@ function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate
   if (!forFragment && !againstFragment && fallback.length === 0) return null;
   return (
     <div className={`mt-0.5 flex min-w-0 flex-col gap-0.5 whitespace-normal text-meta leading-4 text-ink-2 xl:flex-row xl:flex-nowrap xl:items-baseline xl:gap-x-3 xl:overflow-hidden ${className}`}>
-      {forFragment ? <CaseFragmentView fragment={forFragment} evidenceStats={evidenceStats} role="for" /> : null}
-      {againstFragment ? <CaseFragmentView fragment={againstFragment} evidenceStats={evidenceStats} role="against" /> : null}
+      {forFragment ? <CaseFragmentView fragment={forFragment} role="for" /> : null}
+      {againstFragment ? <CaseFragmentView fragment={againstFragment} role="against" /> : null}
       {fallback.length > 0 ? <span className="min-w-0 xl:truncate">{fallback.join(" · ")}</span> : null}
     </div>
   );
@@ -364,12 +359,12 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
   const delta = leader ? leadGap : candidate.score - leaderScore;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${LADDER_GRID} lg:gap-x-4 xl:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-l-2 px-1 transition-colors last:border-b-0 ${LADDER_GRID} lg:gap-x-4 xl:gap-x-3 ${leader ? "border-line-strong border-l-accent bg-surface py-5 hover:bg-surface" : "border-line border-l-transparent py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
       <div className="lg:row-span-2 lg:self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 48 : 40} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 56 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
@@ -383,10 +378,11 @@ function LadderRow({ candidate, columns, leaderScore, leader, leadGap }: {
             key={stat}
             stat={stat}
             driver={byStat.get(stat)}
+            leader={leader}
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
     </div>
   );
 }
@@ -484,7 +480,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
-        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:flex-col">
+        <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:max-w-5xl lg:flex-col">
           <p className="px-1 pt-2 text-meta leading-4 text-ink-3">
             <span className="font-bold text-ink-2">Pool scale</span> +1.0σ is one standard deviation above the qualified pool; −1.0σ is one below. Evidence bars span ±4σ.
           </p>
