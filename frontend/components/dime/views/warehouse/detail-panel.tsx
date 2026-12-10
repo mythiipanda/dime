@@ -5,7 +5,8 @@ import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE } from "./format";
+import { coverageText, fmtRows, fmtTime, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, TEAM_RE, PAGE_SIZE } from "./format";
+import { tableDisplayName, tableDomainLabel } from "./table-identity";
 import { SchemaDisclosure } from "./schema-disclosure";
 import { SampleSection } from "./sample-section";
 
@@ -31,6 +32,17 @@ function ProvenanceStrip({ detail }: { detail: TableDetail }) {
     <ProvenanceItem label="Coverage" value={coverageText(detail)} />
     <ProvenanceItem label="Source" value={source} />
   </dl>;
+}
+
+function WarehouseObjectIdentity({ summary }: { summary: WarehouseTableSummary }) {
+  return <div className="min-w-0">
+    <p className="text-meta font-semibold text-ink-3">Warehouse / {tableDomainLabel(summary)} / {summary.layer === "gold" ? "Gold" : "Silver"} layer</p>
+    <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <h3 className="ds-page-title font-head">{tableDisplayName(summary)}</h3>
+      <code className="font-mono text-meta text-ink-3">{summary.name}</code>
+      <span className="text-meta tabular-nums text-ink-3">{fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
+    </div>
+  </div>;
 }
 
 function DetailStatus({ state }: { state: DetailState }) {
@@ -82,9 +94,9 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="px-4 py-5 lg:px-5"><DataState tone="absent" label="Select a warehouse table" /></div>;
   return <>
-    <div className="border-b border-line px-4 py-2.5 lg:px-5">
-      <h3 className="sr-only">{selectedSummary.name}</h3>
-      {detail ? <ProvenanceStrip detail={detail} /> : null}
+    <div className="border-b border-line px-4 py-3 lg:px-5">
+      <WarehouseObjectIdentity summary={selectedSummary} />
+      {detail ? <div className="mt-2.5 border-t border-line-soft pt-2"><ProvenanceStrip detail={detail} /></div> : null}
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
