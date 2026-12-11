@@ -7,6 +7,7 @@ import { PageHeader, Panel } from "@/components/ds/Panel";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import { Tooltip } from "@/components/motion/tooltip";
 import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -81,6 +82,23 @@ function describeMove(move: ScenarioMove): string {
   if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
   if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? " · stretch provision" : ""}`;
   return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
+}
+
+function SaveStatus({ state, hasObject }: { state: SaveState; hasObject: boolean }) {
+  const saved = state === "saved" || (hasObject && state !== "saving" && state !== "error");
+  const label = state === "saving" ? "Saving…" : state === "error" ? "Save failed" : saved ? "Saved" : "Draft";
+  const live = state === "saving" || state === "error" || saved;
+  return <span className="flex items-center gap-1.5 whitespace-nowrap text-meta text-ink-3">
+    {live ? <span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${state === "error" ? "bg-red" : "bg-accent"}`} /> : null}
+    {label}
+  </span>;
+}
+
+function ShareAction({ blocked, muted, working, hint, onShare }: { blocked: boolean; muted: boolean; working: boolean; hint?: string; onShare: () => void }) {
+  const button = <Button variant="quiet" size="sm" disabled={blocked} className={`${muted ? "opacity-45" : ""} ${blocked ? "cursor-not-allowed pointer-events-none" : ""}`} onClick={() => { if (!blocked) onShare(); }}>{working ? "Sharing…" : "Share"}</Button>;
+  const control = <span className="inline-flex">{button}</span>;
+  if (!hint) return control;
+  return <Tooltip side="bottom" align="end" content={hint}>{control}</Tooltip>;
 }
 
 export default function ScenarioSimulatorView() {
@@ -308,7 +326,15 @@ export default function ScenarioSimulatorView() {
       return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
     })}</> : null}
   </> : null;
-  const capPositionPanel = !moves.length && !simulation?.steps.length ? <Panel title="Starting cap position" className="border-line-strong shadow-card">
+  const payrollBreakdown = payrollRows ? <>
+    <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
+    <details className="mt-3 border-t border-line-soft pt-2.5">
+      <summary className="cursor-pointer text-meta font-semibold text-ink-2">Full roster ledger<span className="ml-2 font-normal text-ink-3">every roster row, cap hold and dead-money charge</span></summary>
+      <div className="mt-3">{payrollRows}</div>
+    </details>
+  </> : null;
+  const showCapPosition = !moves.length && !simulation?.steps.length;
+  const capPositionPanel = showCapPosition ? <Panel title="Starting cap position" className="border-line-strong shadow-card">
     <div>
       <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
@@ -318,6 +344,7 @@ export default function ScenarioSimulatorView() {
         <ScenarioFact label={baseApronMargin?.label ?? "Room to apron 1"} value={baseApronMargin?.value ?? "–"} detail={baseApronMargin?.detail} tone={marginTone(baseApronMargin)} />
       </dl>
       {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
+      {payrollBreakdown ? <div className="mt-5 border-t border-line-soft pt-4">{payrollBreakdown}</div> : null}
     </div>
   </Panel> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
@@ -335,9 +362,14 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
+  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Largest commitments as a share of team payroll, before any moves" className="border-line-strong shadow-card">
+    {payrollBreakdown}
+  </Panel> : null;
+  const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
+  const shareHint = !objectId ? "Add a move before sharing." : saveState === "saving" ? "Available when the draft finishes saving." : undefined;
   const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
-    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-2.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-1 pl-3 pr-1.5"><span className="flex items-center gap-1.5 text-meta text-ink-3"><span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${saveState === "error" ? "bg-red" : saveState === "saving" || saveState === "saved" || objectId ? "bg-accent" : "bg-line-strong"}`} />{saveState === "saving" ? "Saving…" : saveState === "saved" || objectId && saveState !== "error" ? "Saved" : saveState === "error" ? "Save failed" : "Draft"}</span><Button variant="quiet" size="sm" onClick={makeShare} disabled={!objectId || saveState === "saving" || share.phase === "working"}>{share.phase === "working" ? "Sharing…" : "Share"}</Button></div>} />
+    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
@@ -392,9 +424,9 @@ export default function ScenarioSimulatorView() {
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
-            {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-            <div className="flex justify-end border-t border-line-soft pt-2.5">
-              <Button variant="accent" size="md" className="rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? "Add move" : "Sequence full"}</Button>
+            <div className="space-y-2 pt-1">
+              {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
+              <Button variant="accent" size="md" className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? "Add move" : "Sequence full"}</Button>
             </div>
           </div>
         </Panel>
@@ -407,15 +439,9 @@ export default function ScenarioSimulatorView() {
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
-        {payrollRows ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Largest commitments as a share of team payroll, before any moves" className="border-line-strong shadow-card">
-          <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
-          <details className="mt-3 border-t border-line-soft pt-2.5">
-            <summary className="cursor-pointer text-meta font-semibold text-ink-2">Full roster ledger<span className="ml-2 font-normal text-ink-3">every roster row, cap hold and dead-money charge</span></summary>
-            <div className="mt-3">{payrollRows}</div>
-          </details>
-        </Panel> : null}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
+      {payrollPanel ? <div className="min-w-0 xl:col-span-2">{payrollPanel}</div> : null}
     </div>
   </div>;
 }
