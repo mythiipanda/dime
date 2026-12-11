@@ -762,20 +762,21 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(host.querySelector("button[aria-label='Sort by School · club']"));
     assert.match(host.textContent!, /No college production row/);
     assert.match(host.textContent!, /Cap room equation · 2028-29/);
-    const capTable = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
-    assert.deepEqual([...capTable.querySelectorAll("tr")].map(row => row.textContent), [
-      "Cap ceiling$194.0M",
-      "−Committed salary$178.0M",
-      "−Pending options$12.0M",
-      "Counted as exercised. If not exercised, up to $12.0M of salary relief is offset by recalculated roster charges.",
-      "−Incomplete-roster charges$6.0M",
-      "=Projected room before holds−$2.0M",
-      "−Active free-agent holds$30.0M",
-      "=Room if current holds are retained−$32.0M",
-    ]);
+    const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
+    assert.ok(capBand, "the cap equation is exposed as a labeled group");
+    for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Incomplete-roster charges", "$6.0M", "Active free-agent holds", "$30.0M", "Projected room before holds", "Room if current holds are retained"]) {
+      assert.ok(capBand.textContent!.includes(fragment), `cap equation band carries ${fragment}`);
+    }
+    const roomFigure = [...capBand.querySelectorAll("p")].find(element => element.textContent === "−$2.0M");
+    assert.ok(roomFigure, "the projected room outcome is the equation's readout");
+    assert.match(roomFigure!.className, /text-2xl/, "the projected room outcome is set at display scale");
+    assert.match(roomFigure!.className, /text-red/, "a negative room outcome carries the negative tone");
+    const retainedFigure = [...capBand.querySelectorAll("p")].find(element => element.textContent === "−$32.0M");
+    assert.ok(retainedFigure, "the retained-holds outcome survives in the band");
+    assert.match(retainedFigure!.className, /text-red/);
     assert.match(host.textContent!, /Counted as exercised/);
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
-    assert.doesNotMatch(capTable.parentElement?.innerHTML ?? "", /uppercase/);
+    assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
     assert.equal(host.textContent!.match(/Ball security — 9th-worst in the league/g)?.length, 1);
