@@ -322,7 +322,8 @@ test("Matchup comparison markers position ratings on the shared signed scale", a
     assert.ok(/^83\.3/.test(plusTen!.style.left), `+10 net on the signed [-15,15] domain sits at five sixths of the scale, got ${plusTen!.style.left}`);
     const positions = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.left).filter(l => l.endsWith("%"));
     assert.ok(positions.length >= 12, `every row renders positioned markers, got ${positions.join(",")}`);
-    assert.match(host.textContent!, /pace is neutral/);
+    assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
+    assert.doesNotMatch(host.textContent!, /Higher is better/);
     assert.match(host.textContent!, /3\.0 apart/);
     assert.doesNotMatch(host.textContent!, /BBB by 3\.0/);
   });
