@@ -29,6 +29,7 @@ type RosterAssetsProps = {
 };
 
 const MORE_CUE_HEIGHT = 24;
+const BELOW_ROSTER_ALLOWANCE = 120;
 
 const SORT_OPTIONS = [
   { value: "salary-desc", label: "Salary high–low" },
@@ -40,7 +41,7 @@ function rosterScrollEl(wrap: HTMLDivElement | null) {
   return wrap?.querySelector<HTMLElement>('[role="region"]') ?? null;
 }
 
-function snapRosterPeek(wrap: HTMLDivElement | null, footerHeight: number) {
+function snapRosterPeek(wrap: HTMLDivElement | null) {
   if (!wrap) return;
   const scrollEl = rosterScrollEl(wrap);
   if (!scrollEl) return;
@@ -50,7 +51,7 @@ function snapRosterPeek(wrap: HTMLDivElement | null, footerHeight: number) {
   const rowH = row.getBoundingClientRect().height;
   if (!rowH) return;
   const top = scrollEl.getBoundingClientRect().top;
-  const budget = Math.max(224, window.innerHeight - top - footerHeight - 24);
+  const budget = Math.max(224, window.innerHeight - top - BELOW_ROSTER_ALLOWANCE);
   const overflows = rows.length * rowH > budget;
   const cueH = overflows ? MORE_CUE_HEIGHT : 0;
   const visible = budget - cueH;
@@ -71,7 +72,6 @@ function countHiddenPlayers(scrollEl: HTMLElement) {
 
 function useRosterContinuationCounts(
   scrollWrapRef: RefObject<HTMLDivElement | null>,
-  cardRef: RefObject<HTMLDivElement | null>,
   abbr: string,
   playerCount: number,
   pickCount: number,
@@ -80,12 +80,8 @@ function useRosterContinuationCounts(
   useEffect(() => {
   const wrap = scrollWrapRef.current;
   if (!wrap || playerCount === 0) return;
-  const footer = cardRef.current?.nextElementSibling;
-  const footerHeight = footer instanceof HTMLElement ? footer.getBoundingClientRect().height : 0;
   const apply = () => {
-    const currentFooter = cardRef.current?.nextElementSibling;
-    const currentFooterHeight = currentFooter instanceof HTMLElement ? currentFooter.getBoundingClientRect().height : footerHeight;
-    snapRosterPeek(wrap, currentFooterHeight);
+    snapRosterPeek(wrap);
     const scrollEl = rosterScrollEl(wrap);
     if (scrollEl) setMoreCount(countHiddenPlayers(scrollEl));
   };
@@ -105,14 +101,11 @@ function useRosterContinuationCounts(
   wrap.addEventListener("scroll", onScroll, true);
   const mutations = new MutationObserver(schedule);
   mutations.observe(wrap, { childList: true, subtree: true });
-  const footerResize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
-  if (footer instanceof HTMLElement) footerResize?.observe(footer);
   return () => {
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", schedule);
     wrap.removeEventListener("scroll", onScroll, true);
     mutations.disconnect();
-    footerResize?.disconnect();
   };
 
   }, [abbr, playerCount, pickCount]);
@@ -132,10 +125,9 @@ export function RosterAssets({
   addPick,
 }: RosterAssetsProps) {
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
   const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
-  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount);
+  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, abbr, playerCount, pickCount);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -178,7 +170,7 @@ export function RosterAssets({
     return filtered;
   }, [roster, query, sort]);
   return (
-    <div ref={cardRef} className="rounded-card border border-line-soft bg-surface">
+    <div className="rounded-card border border-line-soft bg-surface">
       <div role="region" aria-label={`${abbr} roster`}>
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
@@ -336,7 +328,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
             strokeWidth={2.5}
           />
         )}

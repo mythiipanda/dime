@@ -29,7 +29,7 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className={`flex h-10 items-center justify-between gap-2 rounded-lg border border-dashed px-3 transition-colors ${
+      className={`flex h-14 items-center justify-between gap-2 rounded-lg border border-dashed px-3 transition-colors ${
         active ? "border-accent bg-accent-tint" : "border-line-strong bg-field"
       }`}
     >
@@ -37,7 +37,7 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
       {active ? (
         <span className="truncate text-meta font-medium text-accent-ink">Release to add</span>
       ) : (
-        <span className="truncate text-meta text-ink-3">Drop players or picks here</span>
+        <span className="truncate text-meta text-ink-3">Click or drag players and picks here</span>
       )}
     </div>
   );
