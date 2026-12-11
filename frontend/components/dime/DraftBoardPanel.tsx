@@ -474,9 +474,8 @@ function ProspectBoardTable({
 
 function CompareStatus({ count, onClear }: { count: number; onClear: () => void }) {
   return (
-    <div aria-live="polite" className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-meta shadow-hairline">
-      <span className="font-semibold text-ink">Compare</span>
-      <span className="tabular-nums text-ink-3">{count ? <><span className="font-semibold text-ink">{count} of 4</span> selected</> : "Select two to four prospects"}</span>
+    <div aria-live="polite" className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 py-1 text-meta text-ink-3">
+      <span className="tabular-nums">{count ? <><span className="font-semibold text-ink">{count} of 4</span> selected</> : "Select two to four prospects to compare."}</span>
       {count >= 2 ? (
         <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
       ) : null}
