@@ -8,14 +8,13 @@ import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
-import { AnswerVerification, OmittedNote, StoppedNote } from "../site/harness/AnswerView";
+import { AnswerVerification, OmittedNote, StoppedNote, TurnFailure } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
 import { citationDetails } from "../../lib/citation-details";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
-import { failureCopy } from "../../lib/stream/labels";
 import { normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
@@ -79,22 +78,6 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
   </div>)}</>;
-}
-
-function FailureNotice({ failure, partial, onRetry }: { failure: { kind: string; message: string }; partial?: boolean; onRetry?: () => void }) {
-  const copy = failureCopy(failure.kind);
-  const body = partial && failure.kind === "timeout"
-    ? "The analysis ran past the time limit. The answer below is partial — it may be incomplete or unverified."
-    : copy.body;
-  return (
-    <div role="alert" className="my-4 flex items-center gap-3 rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-meta">
-      <div className="flex-1">
-        <div className="font-bold text-ink">{copy.title}</div>
-        <p className="mt-0.5 leading-relaxed text-ink-2">{body}</p>
-      </div>
-      {onRetry && <button className="failure-retry" onClick={onRetry}>Try again</button>}
-    </div>
-  );
 }
 
 function PayloadNoiseNote({ empty }: { empty: boolean }) {
@@ -167,17 +150,20 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
 
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
   const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
+  const omitted = message.carry?.submission?.omitted ?? [];
+  const emptyContent = !message.text.trim() && !message.carry?.submission?.blocks.length && !message.artifacts.length;
+  const figuresInAnswer = /\d/.test(message.text) || message.artifacts.length > 0;
   return <Message from="assistant" className="assistant-turn">
     <MessageContent className="gap-0">
-      {turnMeta && <MessageHeader className="turn-meta">{turnMeta}</MessageHeader>}
+      {turnMeta && !message.failure && <MessageHeader className="turn-meta">{turnMeta}</MessageHeader>}
       <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
-      {message.failure && <FailureNotice failure={message.failure} partial={!!(message.text.trim() || message.artifacts.length)} onRetry={onRetry} />}
+      {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} />}
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
-      {message.payloadNoise ? <PayloadNoiseNote empty={!message.text.trim() && !message.carry?.submission?.blocks.length && !message.artifacts.length} /> : null}
-      {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
+      {!message.failure && message.payloadNoise ? <PayloadNoiseNote empty={emptyContent} /> : null}
+      {!message.failure && omitted.length ? <OmittedNote omitted={omitted} figuresInAnswer={figuresInAnswer} /> : null}
       {message.stopped ? <StoppedNote /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
       <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">

@@ -82,3 +82,33 @@ test("prose quoting braces without keys is not treated as a payload", () => {
   const prose = "The shape of the deal { salary in, salary out } stays legal.";
   assert.equal(cleanseAnswerText(prose).text, prose);
 });
+
+test("a bare JSON payload with quoted keys at line start is quarantined even without envelope keys", () => {
+  const raw = 'The Celtics lead the East.\n\n{"rows": [{"player": "Jayson Tatum", "pts": 27.1}, {"player": "Jaylen Brown", "pts": 23.4}]}';
+  const out = cleanseAnswerText(raw);
+  assert.equal(out.text, "The Celtics lead the East.");
+  assert.equal(out.noiseSuppressed, true);
+  assert.ok(!out.text.includes('"rows"'), "no raw JSON keys in visible text");
+});
+
+test("a bare JSON array dump at line start is quarantined", () => {
+  const raw = 'Summary line.\n\n[{"player": "Tatum", "pts": 27.1}, {"player": "Brown", "pts": 23.4}]';
+  const out = cleanseAnswerText(raw);
+  assert.equal(out.text, "Summary line.");
+  assert.ok(!out.text.includes('"player"'), "array payload hidden");
+});
+
+test("inline brace mentions inside a sentence are not quarantined", () => {
+  const prose = "The shape of the deal { salary in, salary out } stays legal.";
+  assert.equal(cleanseAnswerText(prose).text, prose);
+});
+
+test("a noisy mixed payload leaks no machine syntax: escapes, envelopes, and bare dumps all stripped", () => {
+  const raw = 'Verdict: the deal works.\\n\\n{"kind": "compare", "title": "A vs B", "rows": []}\\n\\n{"unexpected": {"nested": "machine output", "more": [1, 2, 3]}}';
+  const out = cleanseAnswerText(raw);
+  assert.ok(!/\\n/.test(out.text), "no escaped newlines survive");
+  assert.ok(!out.text.includes('"kind"'), "no envelope keys");
+  assert.ok(!out.text.includes('"unexpected"'), "no bare payload keys");
+  assert.ok(!out.text.includes("{"), "no braces leak");
+  assert.ok(out.text.includes("Verdict: the deal works."), "prose survives");
+});
