@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
@@ -284,8 +284,8 @@ function ScoreValue({ score }: { score: number }) {
   );
 }
 
-const LADDER_GRID_THREE = "lg:grid-cols-[1.25rem_3.5rem_minmax(9.5rem,15rem)_7rem_7rem_7rem_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_9rem_9rem_9rem_5rem]";
-const LADDER_GRID_FOUR = "lg:grid-cols-[1.25rem_3.5rem_minmax(10rem,15rem)_7.5rem_7.5rem_7.5rem_7.5rem_5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_9rem_9rem_9rem_9rem_5.5rem]";
+const LADDER_GRID_THREE = "lg:grid-cols-[1.25rem_3.5rem_minmax(9.5rem,15rem)_minmax(6.5rem,1fr)_minmax(6.5rem,1fr)_minmax(6.5rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_5rem]";
+const LADDER_GRID_FOUR = "lg:grid-cols-[1.25rem_3.5rem_minmax(10rem,15rem)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5.5rem]";
 
 function ladderGridClass(evidenceCount: number) {
   return evidenceCount === 4 ? LADDER_GRID_FOUR : LADDER_GRID_THREE;
@@ -318,8 +318,8 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
       tone={leader ? "accent" : "ink"}
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
       className="w-16 flex-none lg:w-full"
-      trackClassName="h-1 bg-line/70"
-      baselineClassName="bg-ink-3"
+      trackClassName="h-1.5 bg-line-strong"
+      baselineClassName="bg-ink-2"
       barClassName={leader ? "opacity-90" : "opacity-70"}
     />
   );
@@ -328,7 +328,11 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
 function DriverEvidence({ evidence, stat, leader = false }: { evidence?: EvidenceDatum; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
   if (!evidence) {
-    return <span aria-hidden="true" className="lg:block lg:min-h-9 lg:w-full lg:min-w-0" />;
+    return (
+      <span aria-hidden="true" className="hidden lg:block lg:min-h-9 lg:w-full lg:min-w-0 lg:self-center lg:text-right">
+        <span className="text-ui tabular-nums leading-none text-ink-3">—</span>
+      </span>
+    );
   }
   const valueTone = evidence.driver
     ? leader ? "font-bold text-ink" : "font-semibold text-ink-2"
@@ -342,6 +346,11 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
       </span>
     </span>
   );
+}
+
+function sigmaScaleTick(value: number): string {
+  if (value === 0) return "pool avg";
+  return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
 }
 
 function caseQualifierLabel(qualifier: string): string {
@@ -581,6 +590,9 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
               title="Weighted composite of the evidence, in standard deviations from the pool average"
             >
               Index
+            </span>
+            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} grid min-w-0 gap-x-3`}>
+              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 min-w-0" />
             </span>
           </div>
           <LadderRow
