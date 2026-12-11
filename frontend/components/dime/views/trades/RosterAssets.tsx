@@ -4,6 +4,7 @@ import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
+import { nbaTeams } from "@/lib/dime-data-trades";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
@@ -169,79 +170,165 @@ export function RosterAssets({
     else filtered.sort((a, b) => b.salary - a.salary || a.name.localeCompare(b.name));
     return filtered;
   }, [roster, query, sort]);
+  const teamName = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
+  const payrollTotal = roster?.state === "ready" && roster.players.length > 0
+    ? roster.players.reduce((sum, player) => sum + player.salary, 0)
+    : null;
+  const totals = [
+    payrollTotal != null ? money(payrollTotal) : null,
+    pickCount > 0 ? `${pickCount} ${pickCount === 1 ? "pick" : "picks"}` : null,
+  ].filter(Boolean).join(" · ");
   return (
     <div className="rounded-card border border-line-soft bg-surface">
       <div role="region" aria-label={`${abbr} roster`}>
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-t-card border-b border-line-soft bg-surface px-3 py-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {color ? (
+              <span
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: color }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="truncate text-ui font-semibold text-ink">{teamName}</span>
+          </span>
+          {totals ? (
+            <span className="shrink-0 text-meta tabular-nums text-ink-3">{totals}</span>
+          ) : null}
+        </div>
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
-          <div ref={scrollWrapRef}>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
-            <span className="shrink-0 text-meta font-medium text-ink-2">
-              Available players
-              <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="relative">
-                <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-                <TextField
-                  aria-label={`Filter ${abbr} players`}
-                  placeholder="Filter players"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="h-8 w-32 rounded-control pl-7 pr-2 text-ui sm:w-36"
-                />
-              </span>
-              <Select
-                aria-label={`Sort ${abbr} players`}
-                value={sort}
-                onValueChange={setSort}
-                options={SORT_OPTIONS}
-                className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
-                contentClassName="w-40"
-              />
-            </span>
-          </div>
-          <ScrollContinuation
-            label={`${abbr} player salaries`}
-            className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-          >
-            <div className="relative">
-              {visiblePlayers.length === 0 ? (
-                <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
-              ) : visiblePlayers.map((player) => (
-                <RosterPlayerRow
-                  key={player.name}
-                  player={player}
-                  side={side}
-                  pkg={pkg}
-                  playerIds={playerIds}
-                  color={color}
-                  pickedRowStyle={pickedRowStyle}
-                  pickedIconStyle={pickedIconStyle}
-                  onAssetDrag={onAssetDrag}
-                  removeItem={removeItem}
-                  addPlayer={addPlayer}
-                />
-              ))}
-            </div>
-          </ScrollContinuation>
-          {moreCount > 0 && (
-            <button
-              type="button"
-              className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-              onClick={() => {
-                const scrollEl = rosterScrollEl(scrollWrapRef.current);
-                if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
-              }}
-            >
-              <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
-              {continuationLabel}
-            </button>
-          )}
-          </div>
+          <AvailablePlayersSection
+            side={side}
+            abbr={abbr}
+            pkg={pkg}
+            playerIds={playerIds}
+            color={color}
+            visiblePlayers={visiblePlayers}
+            query={query}
+            setQuery={setQuery}
+            sort={sort}
+            setSort={setSort}
+            moreCount={moreCount}
+            continuationLabel={continuationLabel}
+            scrollWrapRef={scrollWrapRef}
+            pickedRowStyle={pickedRowStyle}
+            pickedIconStyle={pickedIconStyle}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPlayer={addPlayer}
+          />
         )}
       </div>
+    </div>
+  );
+}
+
+function AvailablePlayersSection({
+  side,
+  abbr,
+  pkg,
+  playerIds,
+  color,
+  visiblePlayers,
+  query,
+  setQuery,
+  sort,
+  setSort,
+  moreCount,
+  continuationLabel,
+  scrollWrapRef,
+  pickedRowStyle,
+  pickedIconStyle,
+  onAssetDrag,
+  removeItem,
+  addPlayer,
+}: {
+  side: RosterAssetsProps["side"];
+  abbr: string;
+  pkg: RosterAssetsProps["pkg"];
+  playerIds: RosterAssetsProps["playerIds"];
+  color: string | null;
+  visiblePlayers: RosterPlayer[];
+  query: string;
+  setQuery: (value: string) => void;
+  sort: string;
+  setSort: (value: string) => void;
+  moreCount: number;
+  continuationLabel: string;
+  scrollWrapRef: RefObject<HTMLDivElement | null>;
+  pickedRowStyle: { backgroundColor: string } | undefined;
+  pickedIconStyle: { color: string } | undefined;
+  onAssetDrag: RosterAssetsProps["onAssetDrag"];
+  removeItem: RosterAssetsProps["removeItem"];
+  addPlayer: RosterAssetsProps["addPlayer"];
+}) {
+  return (
+    <div ref={scrollWrapRef}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
+        <span className="shrink-0 text-meta font-medium text-ink-2">
+          Available players
+          <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+            <TextField
+              aria-label={`Filter ${abbr} players`}
+              placeholder="Filter players"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-8 w-32 rounded-control pl-7 pr-2 text-ui sm:w-36"
+            />
+          </span>
+          <Select
+            aria-label={`Sort ${abbr} players`}
+            value={sort}
+            onValueChange={setSort}
+            options={SORT_OPTIONS}
+            className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
+            contentClassName="w-40"
+          />
+        </span>
+      </div>
+      <ScrollContinuation
+        label={`${abbr} player salaries`}
+        className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      >
+        <div className="relative">
+          {visiblePlayers.length === 0 ? (
+            <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
+          ) : visiblePlayers.map((player) => (
+            <RosterPlayerRow
+              key={player.name}
+              player={player}
+              side={side}
+              pkg={pkg}
+              playerIds={playerIds}
+              color={color}
+              pickedRowStyle={pickedRowStyle}
+              pickedIconStyle={pickedIconStyle}
+              onAssetDrag={onAssetDrag}
+              removeItem={removeItem}
+              addPlayer={addPlayer}
+            />
+          ))}
+        </div>
+      </ScrollContinuation>
+      {moreCount > 0 && (
+        <button
+          type="button"
+          className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          onClick={() => {
+            const scrollEl = rosterScrollEl(scrollWrapRef.current);
+            if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
+          }}
+        >
+          <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
+          {continuationLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -340,11 +427,6 @@ function RosterPlayerRow({
   );
 }
 
-function roundNoun(round: number, count: number) {
-  const base = round === 1 ? "first" : round === 2 ? "second" : round === 3 ? "third" : `${round}th-round`;
-  return count === 1 ? base : `${base}s`;
-}
-
 function groupByRoundAndYear(sorted: DraftPick[]) {
   const rounds: { round: number; count: number; groups: DraftPick[][] }[] = [];
   for (const pick of sorted) {
@@ -395,7 +477,7 @@ function PickGroupChip({
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-1.5 text-meta leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+      className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-control border px-1.5 text-meta leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
         first.round === 1
           ? "border-line-strong bg-field font-medium text-ink hover:border-ink-3 hover:bg-hover"
           : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-field"
@@ -431,8 +513,7 @@ function yearSpanLabel(groups: DraftPick[][]) {
     }
   if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
   if (min === max) return String(min);
-  const sameCentury = Math.floor(min / 100) === Math.floor(max / 100);
-  return sameCentury ? `${min}–${String(max).slice(2)}` : `${min}–${max}`;
+  return `${min}–${max}`;
 }
 
 function roundName(round: number) {
@@ -465,7 +546,7 @@ function PickRoundRow({
   return (
     <div data-pick-round={row.round} className="flex items-start gap-2">
       <span className="flex h-7 w-14 shrink-0 items-center whitespace-nowrap text-meta text-ink-3">
-        {roundNoun(row.round, row.count)}
+        {roundName(row.round)}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         {collapsible ? (
@@ -476,9 +557,14 @@ function PickRoundRow({
             aria-label={open
               ? `Hide ${row.count} ${noun}-round picks`
               : `Show ${row.count} ${noun}-round picks`}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-1.5 text-meta leading-none text-ink-3 transition-colors hover:border-line-strong hover:bg-field hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => onToggle(row.round)}
           >
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-3 transition-transform ${open ? "rotate-180" : ""}`}
+              strokeWidth={2.5}
+            />
             <span className="tabular-nums">{yearSpanLabel(row.groups)}</span>
             {pickedInRow > 0 ? (
               <span
@@ -489,11 +575,6 @@ function PickRoundRow({
                 {pickedInRow}
               </span>
             ) : null}
-            <ChevronDown
-              aria-hidden="true"
-              className={`size-3 transition-transform ${open ? "rotate-180" : ""}`}
-              strokeWidth={2.5}
-            />
           </button>
         ) : null}
         {collapsed

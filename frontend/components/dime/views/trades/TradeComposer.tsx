@@ -121,11 +121,7 @@ export function TradeComposer({
   return (
     <section
       aria-label="Trade transaction"
-      className={
-        allEmpty
-          ? "rounded-card border border-dashed border-line-strong transition-colors"
-          : "overflow-hidden rounded-card bg-surface shadow-card"
-      }
+      className="overflow-hidden rounded-card bg-surface shadow-card"
     >
       <div className="flex flex-col md:flex-row md:items-stretch">
         {teams.map((abbr, index) => {
@@ -189,7 +185,6 @@ export function TradeComposer({
                   abbr={abbr}
                   roster={roster}
                   active={active}
-                  bare={allEmpty}
                   playerIds={playerIds}
                   removeItem={removeItem}
                 />
@@ -199,16 +194,13 @@ export function TradeComposer({
           );
         })}
       </div>
-      {allEmpty && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pb-3">
-          <span className="text-meta text-ink-3">Click or drag players and picks here</span>
-          {onExampleTrade ? (
-            <Button size="sm" variant="accent" onClick={onExampleTrade}>
-              Try an example trade
-            </Button>
-          ) : null}
+      {allEmpty && onExampleTrade ? (
+        <div className="flex justify-center border-t border-line-soft px-4 py-2">
+          <Button size="sm" variant="quiet" onClick={onExampleTrade} className="text-ink-3">
+            Use an example
+          </Button>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
