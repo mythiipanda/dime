@@ -14,7 +14,7 @@ import {
 } from "@/lib/capsheet-fixture";
 import type { ViewContext } from "@/lib/view-context";
 import type { YearTotals } from "./cap-payroll";
-import { ApronStatePanel, RestrictionsPanel, type ApronState } from "./cap-panels";
+import { CapStatusPanel, type ApronState } from "./cap-panels";
 import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
 
 function SigningForm({
@@ -286,13 +286,12 @@ export function ScenarioAside({
         <SigningForm vm={vm} bordered={moves.length > 0} />
       </section>
 
-      <ApronStatePanel
+      <CapStatusPanel
         sheet={sheet}
         totals={yearTotals(sheet.season)}
         state={state}
+        scenario={scenario}
       />
-
-      <RestrictionsPanel scenario={scenario} />
     </aside>
   );
 }
