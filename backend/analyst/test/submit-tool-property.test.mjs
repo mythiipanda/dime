@@ -284,10 +284,9 @@ test("validateAnswerSubmission leaves ordinary bracketed prose untouched", () =>
     assert.equal(validated.blocks[0].text, prose.trim());
 });
 
-test("validateAnswerSubmission leaves malformed json untouched and non-string arrays un-rewritten", () => {
+test("validateAnswerSubmission rejects malformed payload-shaped text with no rescuable prose", () => {
     const malformed = '["unclosed string without end';
-    const validated = validateAnswerSubmission({ blocks: [malformed] }, () => undefined);
-    assert.equal(validated.blocks[0].text, malformed);
+    assert.throws(() => validateAnswerSubmission({ blocks: [malformed] }, () => undefined), /no answer prose/, "payload-shaped fragments with no prose content must not ship");
     const objects = JSON.stringify([{ text: "hello" }]);
     assert.throws(() => validateAnswerSubmission({ blocks: [objects] }, () => undefined), /no answer prose/, "object payload arrays still strip as submission markup");
 });
