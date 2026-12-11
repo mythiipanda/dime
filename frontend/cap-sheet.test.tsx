@@ -877,7 +877,8 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     );
     assert.ok(apronName, "the second apron label renders on the scale");
     const apronLabel = apronName.closest("span[class*='absolute']");
-    assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M · \$10\.7M over/, "value and delta compress into one quiet label line");
+    assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
+    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the delta renders as the label detail line");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
