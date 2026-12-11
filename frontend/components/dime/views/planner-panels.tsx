@@ -152,7 +152,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
-        className="relative block h-3 bg-inset"
+        className="relative block h-2 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
         aria-valuemin={domain[0]}
@@ -164,11 +164,11 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
             className="absolute inset-y-0 left-0"
             style={{
               width: `${payPos}%`,
-              backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)",
+              backgroundColor: "color-mix(in srgb, var(--ink) 45%, transparent)",
             }}
           />
         )}
-        {payPos > 0 && payPos < 100 && <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />}
+        {payPos > 0 && payPos < 100 && <span className="absolute inset-y-0 w-px bg-ink/40" style={{ left: `${payPos}%` }} aria-hidden="true" />}
       </span>
     </div>
   );
@@ -178,12 +178,12 @@ function SeasonIdentityLine({ season }: { season: string }) {
   return <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>;
 }
 
-function PayrollHeroLine({ value, status, tone = "text-ink-3", ticks = [], tickTitle }: { value: number; status?: string | null; tone?: string; ticks?: readonly ThresholdTick[]; tickTitle?: string }) {
+function PayrollHeroLine({ value, status, tone = "text-ink-3", ticks = [], tickTitle, muted = false }: { value: number; status?: string | null; tone?: string; ticks?: readonly ThresholdTick[]; tickTitle?: string; muted?: boolean }) {
   return (
     <div className="col-span-2 min-w-0 leading-5 md:col-span-1 md:text-right">
       <div>
-        <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(value)}</span>
-        {status ? <span className={`ml-2 whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
+        <span className={`whitespace-nowrap text-ui tabular-nums ${muted ? "font-medium text-ink-2" : "font-bold text-ink"}`}>{formatMoneyCompact(value)}</span>
+        {status ? <span className={`ml-2 whitespace-nowrap text-meta ${muted ? "font-normal" : "font-semibold"} ${tone}`}>{status}</span> : null}
       </div>
       {ticks.length > 0 && <ThresholdTickLabels ticks={ticks} format={formatMoneyCompact} title={tickTitle} className="mt-1 gap-x-2.5 gap-y-0.5 md:justify-end" />}
     </div>
@@ -196,7 +196,7 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
       <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} />
         <PayrollContinuationRail block={block} domain={domain} />
-        <PayrollHeroLine value={block.pay_after} />
+        <PayrollHeroLine value={block.pay_after} muted status="payroll only" />
       </div>
     </div>
   );
@@ -284,7 +284,7 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
 
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   const projectedSeasons = covered.filter((block) => block.lines_projected).map((block) => block.season);
-  const hasFigureNotes = projectedSeasons.length > 0 || beyond.length > 0;
+  const hasFigureNotes = projectedSeasons.length > 0;
   return (
     <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -294,8 +294,13 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         {covered.map((block, index) => (
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} priorLines={index > 0 ? covered[index - 1]?.lines ?? null : null} />
         ))}
+        {beyond.length > 0 && (
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 pb-0.5 pt-1.5 ${covered.length > 0 ? "border-t border-line-strong/60" : ""}`}>
+            <CoverageGapNote lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />
+          </div>
+        )}
         {beyond.map((block, index) => (
-          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
+          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0} />
         ))}
       </div>
       {(covered.length > 0 || beyond.length > 0) && (
@@ -318,7 +323,6 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
           {hasFigureNotes && (
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${covered.length > 0 ? "mt-1" : ""}`}>
               <ProjectedLinesNote seasons={projectedSeasons} />
-              {beyond.length > 0 && <CoverageGapNote lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />}
             </div>
           )}
         </div>
