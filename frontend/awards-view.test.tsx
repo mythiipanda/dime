@@ -126,12 +126,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 4, "sigma numerals are reserved for projection index values while the scale range lives in the methodology popover");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 12, "sigma numerals belong to projection index values and the per-column scale endpoints anchored in the evidence header");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
-    assert.equal(host.querySelector('[data-zero-tick]'), null, "no shared scale floats across the evidence columns");
+    const ladderHead = host.querySelector('[aria-label="Evidence"]');
+    assert.ok(ladderHead && ladderHead.querySelector('[data-zero-tick]'), "each evidence column header anchors its own signed scale marks");
     assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
-    assert.match(text, /10\.0 · pool average 8\.0/, "a weakness outside the fixed evidence columns still surfaces in the case line");
+    assert.doesNotMatch(text, /10\.0 · pool average 8\.0/, "the mechanical weakest-edge template no longer repeats down every row");
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
@@ -165,7 +166,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the leader's pool-best stat lives in its evidence cell without a verbatim repeat underneath");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "the leader row drops the case fragment that duplicates a visible evidence column");
-    assert.match(leaderRow.textContent ?? "", /Relative weakness\s*RPG\s*10\.0/, "the leader keeps the non-duplicative counterpoint as its curated case");
+    assert.doesNotMatch(leaderRow.textContent ?? "", /Relative weakness/, "the leader row drops the templated weakness fragment that read as generated slop");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
     assert.ok(meter?.parentElement?.className.includes("lg:w-full"), "evidence meters own their full column width instead of floating as fixed-width micro-tracks");
     assert.ok(chasePack?.textContent?.includes("+1.1σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
@@ -189,9 +190,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Bold values are a player's three strongest drivers/, "the ladder no longer narrates its own visual language in a prose legend");
     assert.doesNotMatch(text, /Index is the weighted composite in standard deviations/, "the index key is not stated as instructional prose");
     assert.doesNotMatch(text, /Bars show z-scores: each stat's distance from the pool average in standard deviations/, "the full methodology no longer sits in a persistent prose strip");
-    assert.match(text, /center tick = pool average/, "the compressed legend names the center tick where the ladder is read");
-    assert.match(text, /blank = outside the top three/, "the compressed legend labels blank evidence cells as driver-scope absence");
-    assert.match(text, /Bars: z-score vs pool average/, "the compressed legend anchors the bar meaning in one line");
+    assert.doesNotMatch(text, /center tick = pool average/, "the pinned decoder legend is deleted; the track carries its own scale");
+    assert.doesNotMatch(text, /blank = outside the top three/, "blank-cell meaning lives only in the methodology popover");
+    assert.doesNotMatch(text, /Bars: z-score vs pool average/, "no persistent instruction strip sits above the ladder");
     assert.ok(![...host.querySelectorAll("span")].some((node) => node.textContent === "Team win rate" && node.hasAttribute("title")), "no hover-only title attribute carries the methodology anymore");
     assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
     const infoButton = host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
