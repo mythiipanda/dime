@@ -207,7 +207,9 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <span className="block text-ui font-bold leading-4 text-ink-2">
             Player
           </span>
-          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3" />
+          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3">
+            {sheet.players.length} players
+          </span>
         </th>
         {seasons.map((season) => (
           <th
@@ -649,12 +651,16 @@ function ProvenanceDetail({
             apron team salary.
           </p>
         )}
-        {(sheet.meta.salary_basis || sheet.meta.ats_exact === false) && (
+        {(sheet.meta.salary_basis || sheet.meta.ats_exact === false || partialData) && (
           <p>
-            Payroll figures are estimates built from the declared salary
-            ledger, not exact apron team salary.
+            Screening estimate from the salary ledger, not exact apron team
+            salary or a final CBA legality determination.
           </p>
         )}
+        <p>
+          Select a cell with a round option badge to exercise or decline
+          that option in the scenario.
+        </p>
         {sheet.meta.payroll_proxy_disclosure && (
           <p>{sheet.meta.payroll_proxy_disclosure}</p>
         )}
@@ -739,42 +745,27 @@ function KeyEntry({
   );
 }
 
-function OptionCellSwatch() {
-  return (
-    <span className="flex h-5 w-9 items-center justify-end rounded-sm border border-line-strong/60 bg-page py-px pl-1 pr-0.5">
-      <OptionBadge letter="P" actionable />
-    </span>
-  );
-}
-
 function AnnotationKey() {
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-ink-2"
+    <span
+      className="inline-flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-2"
       aria-label="Grid annotation key"
     >
       <KeyEntry
         glyph={
-          <span className="flex h-5 items-center text-ink">
-            salary
-            <sup className="ml-px text-[0.7em] font-bold leading-none text-ink-3">*</sup>
-          </span>
+          <span className="text-ui font-bold leading-none text-ink-3">*</span>
         }
         meaning="not fully guaranteed or undeclared"
       />
       <KeyEntry
-        glyph={
-          <span className="flex h-5 items-center">
-            <ExcludedTag />
-          </span>
-        }
+        glyph={<ExcludedTag />}
         meaning="excluded from roster payroll"
       />
       <KeyEntry
-        glyph={<OptionCellSwatch />}
-        meaning="player or team option — select the cell to exercise or decline it"
+        glyph={<OptionBadge letter="P" actionable />}
+        meaning="player or team option"
       />
-    </div>
+    </span>
   );
 }
 
@@ -794,13 +785,15 @@ function GridLegend({
     return payrollPartial(totals) || committedPartial(totals);
   });
   return (
-    <div className="space-y-2 border-t border-line-soft pt-2.5">
-      <ProvenanceLine
-        sheet={sheet}
-        partialData={partialData}
-        unavailableTypeCount={unavailableTypeCount}
-      />
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft pt-2">
       <AnnotationKey />
+      <span className="ml-auto inline-flex min-w-0">
+        <ProvenanceLine
+          sheet={sheet}
+          partialData={partialData}
+          unavailableTypeCount={unavailableTypeCount}
+        />
+      </span>
     </div>
   );
 }

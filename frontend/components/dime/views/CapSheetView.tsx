@@ -408,59 +408,17 @@ function CapSheetWorkspace({
       aria-busy={loading}
     >
       <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
-        <div className="border-b border-line-strong pb-2">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <h2 id="cap-grid-title" className="min-w-0 font-head text-body font-bold text-ink">
-              <span className="sr-only">{sheet.team} </span>
-              payroll estimate by season
-              <span className="ml-2 text-meta font-normal text-ink-3">
-                {sheet.players.length} players
-              </span>
-            </h2>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
-              {moves.length === 0 && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="font-medium max-md:min-h-11"
-                    aria-expanded={vm.signingOpen}
-                    onClick={() => vm.setSigningOpen((open) => !open)}
-                  >
-                    <Plus aria-hidden="true" className="size-3.5" />
-                    Add signing
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
-                    onClick={vm.loadFromBoard}
-                  >
-                    Load saved scenario
-                  </Button>
-                </>
-              )}
-              <ViewOptionsControl
-                includePending={includePending}
-                setIncludePending={setIncludePending}
-              />
-            </div>
-          </div>
-          {moves.length === 0 && vm.signingOpen && (
-            <div className="mt-3 max-w-xs"><SigningForm vm={vm} bordered={false} /></div>
-          )}
-          {moves.length === 0 && vm.saveState && (
-            <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
-          )}
-          <CapOrientation
-            sheet={sheet}
-            totals={yearTotals(sheet.season)}
-            lines={sheet.lines[sheet.season]}
-            state={state}
-            showStatus={moves.length === 0}
-            includePending={includePending}
-          />
-        </div>
+        <h2 id="cap-grid-title" className="sr-only">
+          {sheet.team} payroll estimate by season
+        </h2>
+        <CapOrientation
+          sheet={sheet}
+          totals={yearTotals(sheet.season)}
+          lines={sheet.lines[sheet.season]}
+          state={state}
+          showStatus={moves.length === 0}
+          includePending={includePending}
+        />
         <CapGrid
           sheet={sheet}
           seasons={seasons}
@@ -525,7 +483,7 @@ export default function CapSheetView({
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-3 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="sr-only">Cap sheet</h1>
           <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
@@ -535,7 +493,44 @@ export default function CapSheetView({
             </p>
           )}
         </div>
+        {sheet && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
+            {moves.length === 0 && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="font-medium max-md:min-h-11"
+                  aria-expanded={vm.signingOpen}
+                  onClick={() => vm.setSigningOpen((open) => !open)}
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add signing
+                </Button>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
+                  onClick={vm.loadFromBoard}
+                >
+                  Load saved scenario
+                </Button>
+              </>
+            )}
+            <ViewOptionsControl
+              includePending={includePending}
+              setIncludePending={setIncludePending}
+            />
+          </div>
+        )}
       </header>
+
+      {sheet && moves.length === 0 && vm.signingOpen && (
+        <div className="mt-3 max-w-xs"><SigningForm vm={vm} bordered={false} /></div>
+      )}
+      {sheet && moves.length === 0 && vm.saveState && (
+        <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
+      )}
 
       {sheet && (loading || error) && (
         <UpdateStatus team={team} loading={loading} error={error} retry={retry} />

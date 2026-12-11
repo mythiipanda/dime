@@ -12,7 +12,7 @@ for (const entry of matrix) {
     await installBackendStub(page);
     await page.goto("/?tab=cap&fixture=cap");
     await expect(page.getByRole("combobox", { name: "Team" })).toHaveValue("BOS");
-    await expect(page.getByRole("heading", { name: /payroll estimate by season/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
     if (entry.width > 400) await expect(page.getByRole("button", { name: "Add signing", exact: true })).toBeVisible();
     await expect(page.getByText(/fetched Nov 20, 2026/)).toBeVisible();
