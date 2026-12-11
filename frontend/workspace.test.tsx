@@ -697,10 +697,10 @@ test("Compare view empty state offers direct slot search and examples", async ()
     }
     return Response.json({ ok: true });
   }, async host => {
-    assert.match(host.textContent!, /Player 1/);
+    assert.doesNotMatch(host.textContent!, /Player 1/);
     assert.doesNotMatch(host.textContent!, /Player 4/);
     assert.doesNotMatch(host.textContent!, /0 of 4/);
-    assert.match(host.textContent!, /Choose two players\./);
+    assert.match(host.textContent!, /Choose two players to see season lines, impact, contracts, shooting zones, and age curves\./);
     const title = host.querySelector("#compare-composer-title");
     assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
@@ -714,23 +714,23 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
     assert.equal(firstExample?.children.length, 3);
-    assert.equal(firstExample?.children[1]?.textContent, "");
+    assert.equal(firstExample?.children[1]?.textContent, "vs");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /\+0\.8/);
     assert.match(firstExample?.children[2]?.textContent ?? "", /PHI/);
     assert.match(firstExample?.children[2]?.textContent ?? "", /26\.9/);
+    assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
+    assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
     assert.equal(firstExample?.querySelector("svg"), null);
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
-    assert.equal(searchInput?.placeholder, "Search players…");
+    assert.equal(searchInput?.placeholder, "First player…");
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
-    let slotRoot = searchInput?.parentElement ?? null;
-    while (slotRoot && !slotRoot.textContent?.includes("Player 1")) slotRoot = slotRoot.parentElement;
-    assert.ok(slotRoot, "the search input is part of the first player slot");
+    assert.ok(searchInput?.closest("section")?.textContent?.includes("Compare players"), "the search input is part of the composer");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
+    assert.equal(compareButton?.className.includes("bg-inset"), false);
     assert.equal(compareCalls.length, 3);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
@@ -748,10 +748,10 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={twoPicks} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.match(host.textContent!, /Player 3/);
+      assert.doesNotMatch(host.textContent!, /Player 3/);
       assert.doesNotMatch(host.textContent!, /2 of 4 players/);
       assert.doesNotMatch(host.textContent!, /Player 4/);
-      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search players…");
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
     },
   );
@@ -759,8 +759,8 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.match(host.textContent!, /Player 4/);
-      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search players…");
+      assert.doesNotMatch(host.textContent!, /Player 4/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Fourth player…");
     },
   );
 });
