@@ -478,3 +478,72 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
     dom.window.document.body.innerHTML = "";
   }
 });
+
+test("first-run cap position titles the payroll concentration, expands the ledger and marks the scale without a continuous fill", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/cap/projection")) {
+      return Response.json({
+        ok: true,
+        seasons: [{
+          season: "2026-27",
+          pay_before: 190_000_000,
+          pay_after: 190_000_000,
+          cap_room: null,
+          players: [
+            { player: "Jayson Tatum", salary: 54_000_000, option: "none" },
+            { player: "Jaylen Brown", salary: 49_000_000, option: "none" },
+            { player: "Jrue Holiday", salary: 30_000_000, option: "none" },
+            { player: "Kristaps Porzingis", salary: 29_000_000, option: "none" },
+            { player: "Derrick White", salary: 28_000_000, option: "none" },
+            { player: "Sam Hauser", salary: 10_000_000, option: "none" },
+          ],
+          roster_before: 14,
+          roster_after: 14,
+          roster_issues: [],
+          hard_cap: "none",
+          hard_cap_violation: null,
+          exception_usage: null,
+          effects: [],
+          moves_in_season: 0,
+          ordering_notes: [],
+          lines: { cap: 154_000_000, tax: 187_000_000, apron1: 195_000_000, apron2: 207_000_000 },
+          lines_projected: false,
+          cap_hold_details: [],
+          dead_money_players: [],
+        }],
+        errors: [],
+        warnings: [],
+        disclosures: [],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<ScenarioSimulatorView />);
+      await new Promise(resolve => setTimeout(resolve, 120));
+    });
+    assert.match(host.textContent!, /Payroll concentration/);
+    const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
+    assert.ok(distribution, "distribution is a titled, labelled section");
+    const firstRow = distribution.querySelector("li")!;
+    assert.match(firstRow.className, /minmax\(0,12\.5rem\)/, "name column is capped so bars sit beside names");
+    const details = host.querySelector("details");
+    assert.ok(details, "roster ledger present in first-run");
+    assert.equal(details!.open, true, "ledger expanded by default before moves");
+    const scaleTrack = [...host.querySelectorAll("div")].find(element => element.className.includes("top-[28px]"));
+    assert.ok(scaleTrack, "threshold scale track present");
+    const continuousFill = [...scaleTrack!.querySelectorAll("div")].find(element => element.style.width.endsWith("%"));
+    assert.equal(continuousFill, undefined, "no continuous fill encodes a proportion from a nonzero hidden domain");
+    const payrollMarker = [...scaleTrack!.querySelectorAll("span")].find(element => element.className.includes("-bottom-[5px]"));
+    assert.ok(payrollMarker, "a precise full-height payroll marker remains");
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
