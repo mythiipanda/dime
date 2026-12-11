@@ -39,13 +39,14 @@ export interface BoardSeed extends BoardFill { player_ids: number[] }
 export interface BoardTemplate {
   id: string; title: string; summary: string; columns: string[];
   seed?: { metric_id: string; n: number; min_mpg?: number; min_gp?: number };
+  cost_metric_id?: string;
 }
 export const boardStatsSeason = "2025-26";
 export const boardTemplates: readonly BoardTemplate[] = [
   { id: "scoring-guards", title: "Scoring guards", summary: "Judge whether a high-volume guard is efficient enough to build an offense around.", seed: { metric_id: "ppg", n: 10, min_mpg: 20 }, columns: ["ppg", "ts_pct", "usg_pct", "ast_pct", "fg3_pct", "salary_2026_27"] },
   { id: "rim-protectors", title: "Rim protectors", summary: "Price out the league's best rim protection before committing cap space to a big.", seed: { metric_id: "bpg", n: 10, min_mpg: 15 }, columns: ["bpg", "reb_pct", "def_rating", "mpg", "salary_2026_27"] },
   { id: "playmakers", title: "Playmakers", summary: "Find creators who keep the ball moving without giving it away.", seed: { metric_id: "apg", n: 10, min_mpg: 20 }, columns: ["apg", "ast_pct", "ast_to", "tov_pct", "usg_pct"] },
-  { id: "value-contracts", title: "Value contracts", summary: "Spot rotation players outproducing their pay before the rest of the league does.", seed: { metric_id: "pie", n: 10, min_mpg: 15 }, columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
+  { id: "value-contracts", title: "Value contracts", summary: "Spot rotation players outproducing their pay before the rest of the league does.", seed: { metric_id: "pie", n: 10, min_mpg: 15 }, cost_metric_id: "salary_2026_27", columns: ["salary_2026_27", "net_rating", "pie", "gp", "mpg"] },
   { id: "blank", title: "Blank board", summary: "Choose the players and metrics that answer your roster question.", columns: [] },
 ];
 
