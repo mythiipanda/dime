@@ -17,7 +17,7 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
         setFillHeight(available);
         return;
       }
-      const headerRect = el.querySelector("thead tr")?.getBoundingClientRect();
+      const headerRect = el.querySelector("thead")?.getBoundingClientRect();
       const rowHeight = el.querySelector("tbody tr")?.getBoundingClientRect().height ?? 0;
       if (!headerRect?.height || !rowHeight) {
         setFillHeight(available);

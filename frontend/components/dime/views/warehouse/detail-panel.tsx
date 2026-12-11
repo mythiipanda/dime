@@ -29,12 +29,12 @@ function provenanceItems(detail: TableDetail, omitSeasonSpan: boolean): string[]
   const items: string[] = [];
   if (detail.sources.length) items.push(detail.sources.map(sourceLabel).join(", "));
   const fetched = detail.freshness.last_fetch ? fmtDateOrRaw(detail.freshness.last_fetch) : "";
-  if (fetched) items.push(`Fetched ${fetched}`);
+  if (fetched) items.push(`fetched ${fetched}`);
   if (!omitSeasonSpan && detail.coverage.season_count && detail.coverage.season_max) {
     items.push(!detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`);
   }
   const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
-  if (dataThroughValue) items.push(`Data through ${fmtDateOrRaw(dataThroughValue)}`);
+  if (dataThroughValue) items.push(`data through ${fmtDateOrRaw(dataThroughValue)}`);
   return items;
 }
 
@@ -84,11 +84,19 @@ function unbreakable(item: string): string {
   return item.replace(/(?<=\d)-(?=\d)/g, "\u2011");
 }
 
+function capitalizeFirst(text: string): string {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSummary; detail: TableDetail | null; season: string }) {
   const scoped = Boolean(season) && !!detail;
   const rowsItem = scoped && detail ? `${fmtRows(detail.count)} rows in ${season}` : `${fmtRows(summary.row_count)} rows`;
-  const items = [tableDomainLabel(summary), rowsItem, `${summary.column_count} columns`, ...(detail ? provenanceItems(detail, Boolean(season)) : [])];
-  return <p aria-label="Table shape and provenance" className="mt-0.5 max-w-full text-meta leading-5 text-ink-3">{items.map(unbreakable).join(" · ")}</p>;
+  const shapeItems = [tableDomainLabel(summary), rowsItem, `${summary.column_count} columns`];
+  const provenance = detail ? provenanceItems(detail, Boolean(season)) : [];
+  return <div className="mt-0.5 flex max-w-full flex-wrap items-baseline gap-x-5 gap-y-0.5">
+    <p aria-label="Table shape" className="text-meta leading-5 text-ink-2">{shapeItems.map(unbreakable).join(" · ")}</p>
+    {provenance.length ? <p aria-label="Source and freshness" className="text-meta leading-5 text-ink-3">{capitalizeFirst(provenance.map(unbreakable).join(" · "))}</p> : null}
+  </div>;
 }
 
 function DetailStatus({ state }: { state: DetailState }) {

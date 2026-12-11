@@ -5,7 +5,7 @@ import { TableScrollRegion } from "./scroll-region";
 
 export function SchemaDisclosure({ detail, schemaColumns, schemaHasNotes, query }: { detail: TableDetail; schemaColumns: WarehouseColumn[]; schemaHasNotes: boolean; query: string }) {
   return <details className="group relative">
-    <summary className="flex h-8 cursor-pointer select-none list-none items-center gap-1.5 rounded-control px-3 text-ui font-bold text-ink transition-colors duration-100 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+    <summary className="flex h-8 cursor-pointer select-none list-none items-center gap-1.5 rounded-control px-3 text-ui font-medium text-ink-2 transition-colors duration-100 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
       <span>Schema</span>
       {query.trim() ? <span className="font-normal tabular-nums text-ink-3">{schemaColumns.length} of {detail.columns.length} match</span> : null}
       <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
