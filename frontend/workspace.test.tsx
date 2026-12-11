@@ -652,7 +652,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const gapItems = [...host.querySelectorAll("li")].map(item => item.textContent).filter(text => text === "Ball security" || text === "Shooting");
     assert.deepEqual(gapItems, ["Ball security", "Shooting"]);
     const committed = [...host.querySelectorAll("dt")].find(term => term.textContent === "Committed");
-    assert.equal(committed?.parentElement?.querySelector("dd")?.textContent, "$178M");
+    assert.equal(committed?.parentElement?.querySelector("dd")?.textContent, "$178.0M");
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
     assert.doesNotMatch(boardRegion.parentElement?.className ?? "", /border|rounded|overflow-hidden/);
