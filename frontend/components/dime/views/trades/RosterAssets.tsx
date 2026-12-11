@@ -199,73 +199,136 @@ export function RosterAssets({
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
-          <div ref={scrollWrapRef}>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
-            <span className="shrink-0 text-meta font-medium text-ink-2">
-              Available players
-              <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="relative">
-                <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-                <TextField
-                  aria-label={`Filter ${abbr} players`}
-                  placeholder="Filter players"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="h-8 w-32 rounded-control pl-7 pr-2 text-ui sm:w-36"
-                />
-              </span>
-              <Select
-                aria-label={`Sort ${abbr} players`}
-                value={sort}
-                onValueChange={setSort}
-                options={SORT_OPTIONS}
-                className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
-                contentClassName="w-40"
-              />
-            </span>
-          </div>
-          <ScrollContinuation
-            label={`${abbr} player salaries`}
-            className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-          >
-            <div className="relative">
-              {visiblePlayers.length === 0 ? (
-                <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
-              ) : visiblePlayers.map((player) => (
-                <RosterPlayerRow
-                  key={player.name}
-                  player={player}
-                  side={side}
-                  pkg={pkg}
-                  playerIds={playerIds}
-                  color={color}
-                  pickedRowStyle={pickedRowStyle}
-                  pickedIconStyle={pickedIconStyle}
-                  onAssetDrag={onAssetDrag}
-                  removeItem={removeItem}
-                  addPlayer={addPlayer}
-                />
-              ))}
-            </div>
-          </ScrollContinuation>
-          {moreCount > 0 && (
-            <button
-              type="button"
-              className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-              onClick={() => {
-                const scrollEl = rosterScrollEl(scrollWrapRef.current);
-                if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
-              }}
-            >
-              <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
-              {continuationLabel}
-            </button>
-          )}
-          </div>
+          <AvailablePlayersSection
+            side={side}
+            abbr={abbr}
+            pkg={pkg}
+            playerIds={playerIds}
+            color={color}
+            visiblePlayers={visiblePlayers}
+            query={query}
+            setQuery={setQuery}
+            sort={sort}
+            setSort={setSort}
+            moreCount={moreCount}
+            continuationLabel={continuationLabel}
+            scrollWrapRef={scrollWrapRef}
+            pickedRowStyle={pickedRowStyle}
+            pickedIconStyle={pickedIconStyle}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPlayer={addPlayer}
+          />
         )}
       </div>
+    </div>
+  );
+}
+
+function AvailablePlayersSection({
+  side,
+  abbr,
+  pkg,
+  playerIds,
+  color,
+  visiblePlayers,
+  query,
+  setQuery,
+  sort,
+  setSort,
+  moreCount,
+  continuationLabel,
+  scrollWrapRef,
+  pickedRowStyle,
+  pickedIconStyle,
+  onAssetDrag,
+  removeItem,
+  addPlayer,
+}: {
+  side: RosterAssetsProps["side"];
+  abbr: string;
+  pkg: RosterAssetsProps["pkg"];
+  playerIds: RosterAssetsProps["playerIds"];
+  color: string | null;
+  visiblePlayers: RosterPlayer[];
+  query: string;
+  setQuery: (value: string) => void;
+  sort: string;
+  setSort: (value: string) => void;
+  moreCount: number;
+  continuationLabel: string;
+  scrollWrapRef: RefObject<HTMLDivElement | null>;
+  pickedRowStyle: { backgroundColor: string } | undefined;
+  pickedIconStyle: { color: string } | undefined;
+  onAssetDrag: RosterAssetsProps["onAssetDrag"];
+  removeItem: RosterAssetsProps["removeItem"];
+  addPlayer: RosterAssetsProps["addPlayer"];
+}) {
+  return (
+    <div ref={scrollWrapRef}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
+        <span className="shrink-0 text-meta font-medium text-ink-2">
+          Available players
+          <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+            <TextField
+              aria-label={`Filter ${abbr} players`}
+              placeholder="Filter players"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-8 w-32 rounded-control pl-7 pr-2 text-ui sm:w-36"
+            />
+          </span>
+          <Select
+            aria-label={`Sort ${abbr} players`}
+            value={sort}
+            onValueChange={setSort}
+            options={SORT_OPTIONS}
+            className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
+            contentClassName="w-40"
+          />
+        </span>
+      </div>
+      <ScrollContinuation
+        label={`${abbr} player salaries`}
+        className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      >
+        <div className="relative">
+          {visiblePlayers.length === 0 ? (
+            <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
+          ) : visiblePlayers.map((player) => (
+            <RosterPlayerRow
+              key={player.name}
+              player={player}
+              side={side}
+              pkg={pkg}
+              playerIds={playerIds}
+              color={color}
+              pickedRowStyle={pickedRowStyle}
+              pickedIconStyle={pickedIconStyle}
+              onAssetDrag={onAssetDrag}
+              removeItem={removeItem}
+              addPlayer={addPlayer}
+            />
+          ))}
+        </div>
+      </ScrollContinuation>
+      {moreCount > 0 && (
+        <button
+          type="button"
+          className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          onClick={() => {
+            const scrollEl = rosterScrollEl(scrollWrapRef.current);
+            if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
+          }}
+        >
+          <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
+          {continuationLabel}
+        </button>
+      )}
     </div>
   );
 }
