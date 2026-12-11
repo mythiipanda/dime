@@ -7,7 +7,7 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { Info } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const BASE_SEASON = "2026-27";
@@ -69,22 +69,12 @@ function formatDelta(delta: number): string {
   return `${delta >= 0 ? "+" : "\u2212"}${formatMoneyCompact(Math.abs(delta))}`;
 }
 
-function activeConstraintKey(block: ProjectionSeason, ticks: ReturnType<typeof thresholdTicks>): string {
-  const hardCap = block.hard_cap ? hardCapLabel(block.hard_cap) : "";
-  if (hardCap === "first apron") return "apron1";
-  if (hardCap === "second apron") return "apron2";
-  const crossed = ticks.filter((tick) => block.pay_after >= tick.value);
-  return crossed.length > 0 ? crossed[crossed.length - 1].key : "cap";
-}
-
 function thresholdDisplay(block: ProjectionSeason, priorLines: LinesShape | null) {
   const lines = block.lines;
   if (!lines) return null;
   const ticks = thresholdTicks(lines);
-  const activeKey = activeConstraintKey(block, ticks);
   return {
     ticks,
-    labelTicks: ticks.filter((tick) => tick.key === "cap" || tick.key === activeKey),
     annotationTitle: thresholdAnnotations(lines, priorLines)
       .map((annotation) => `${annotation.name} ${formatMoneyCompact(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
       .join(" · "),
@@ -104,7 +94,6 @@ function PayrollThresholdBar({ block, domain, display, className = "" }: { block
   const underCapWidth = payPos - overCapWidth;
   const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = display.ticks;
-  const activeKeys = new Set(display.labelTicks.map((tick) => tick.key));
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
@@ -134,13 +123,14 @@ function PayrollThresholdBar({ block, domain, display, className = "" }: { block
             }}
           />
         )}
-        {ticks.map((tick) =>
-          activeKeys.has(tick.key) ? <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} /> : null,
-        )}
+        {ticks.map((tick) => (
+          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
+        ))}
         {payPos > 0 && payPos < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
+      <ThresholdPositionedLabels className="mt-1.5" ticks={ticks} positionOf={pos} format={formatMoneyCompact} title={display.annotationTitle} />
     </div>
   );
 }
@@ -178,14 +168,11 @@ function SeasonIdentityLine({ season }: { season: string }) {
   return <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>;
 }
 
-function PayrollHeroLine({ value, status, tone = "text-ink-3", ticks = [], tickTitle, muted = false }: { value: number; status?: string | null; tone?: string; ticks?: readonly ThresholdTick[]; tickTitle?: string; muted?: boolean }) {
+function PayrollHeroLine({ value, status, tone = "text-ink-3", muted = false }: { value: number; status?: string | null; tone?: string; muted?: boolean }) {
   return (
-    <div className="col-span-2 min-w-0 leading-5 md:col-span-1 md:text-right">
-      <div>
-        <span className={`whitespace-nowrap text-ui tabular-nums ${muted ? "font-medium text-ink-2" : "font-bold text-ink"}`}>{formatMoneyCompact(value)}</span>
-        {status ? <span className={`ml-2 whitespace-nowrap text-meta ${muted ? "font-normal" : "font-semibold"} ${tone}`}>{status}</span> : null}
-      </div>
-      {ticks.length > 0 && <ThresholdTickLabels ticks={ticks} format={formatMoneyCompact} title={tickTitle} className="mt-1 gap-x-2.5 gap-y-0.5 md:justify-end" />}
+    <div className="col-span-2 min-w-0 self-center leading-5 md:col-span-1 md:text-right">
+      <span className={`whitespace-nowrap text-ui tabular-nums ${muted ? "font-medium text-ink-2" : "font-bold text-ink"}`}>{formatMoneyCompact(value)}</span>
+      {status ? <span className={`ml-2 whitespace-nowrap text-meta ${muted ? "font-normal" : "font-semibold"} ${tone}`}>{status}</span> : null}
     </div>
   );
 }
@@ -255,7 +242,7 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
       <div className={`${SUMMARY_GRID} py-2`}>
         <SeasonIdentityLine season={block.season} />
         {display ? <PayrollThresholdBar block={block} domain={domain} display={display} /> : <span />}
-        <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} ticks={display?.labelTicks ?? []} tickTitle={display?.annotationTitle} />
+        <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
       </div>
       {hasConstraintDetails && (
         <div className="flex flex-wrap gap-1 pb-1.5 md:pl-[7.5rem]">

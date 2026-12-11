@@ -254,7 +254,7 @@ export default function PlannerView() {
               )}
             </div>
 
-            <div className="min-w-0 xl:flex-1">
+            <div className="w-full min-w-0 max-w-[24rem] xl:shrink-0">
               <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
               <ExceptionsTable seasons={projection.seasons} />
