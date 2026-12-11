@@ -166,7 +166,6 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
       </span>
       <ThresholdTickLabels
         ticks={labelTicks}
-        pos={pos}
         format={formatMoneyTenth}
         title={annotations
           .map((annotation) => `${annotation.name} ${formatMoneyTenth(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
