@@ -361,7 +361,7 @@ function ProjectionInfo() {
           aria-label="About the projection index and evidence columns"
           className="group min-w-0 whitespace-normal text-right text-meta font-bold leading-tight text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          Projection index
+          Index
           <Info size={10} aria-hidden="true" className="mb-0.5 ml-1 inline-block text-ink-3 transition-colors group-hover:text-ink" />
         </button>
       </PopoverTrigger>
@@ -618,8 +618,8 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right`}>
               <ProjectionInfo />
             </span>
-            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4" : "col-span-3"} flex min-w-0 justify-end`}>
-              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 w-28 flex-none" />
+            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4" : "col-span-3"} flex min-w-0`}>
+              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 w-full" />
             </span>
           </div>
           <LadderRow
@@ -642,31 +642,32 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
           </section>
         </section>
       ) : null}
-      {action ? (
-        <div className="flex min-h-10 items-center justify-end gap-3 px-1">
-          {action}
-        </div>
-      ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {winners.length > 0 ? (
-        <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
-          <p className="min-w-0 break-words text-meta leading-5 text-ink-3">
-            <span className="font-semibold text-ink-2">Recent winners</span>
-            {groupWinnersByPlayer(winners).map((group, groupIndex) => (
-              <span key={`${group.player}-${groupIndex}`}>
-                {" · "}
-                <span className="text-ink-2">{group.player}</span>
-                {group.entries.map((entry, entryIndex) => (
-                  <span key={entry.season}>
-                    {entryIndex > 0 ? ", " : " "}
-                    <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
-                    {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
-                  </span>
-                ))}
-              </span>
-            ))}
-            {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
-          </p>
+      {action || winners.length > 0 ? (
+        <section
+          aria-label={winners.length > 0 ? "Historical award reference" : undefined}
+          className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-line px-1 py-2"
+        >
+          {winners.length > 0 ? (
+            <p className="mr-auto min-w-0 flex-1 basis-72 break-words text-meta leading-5 text-ink-3">
+              <span className="font-semibold text-ink-2">Recent winners</span>
+              {groupWinnersByPlayer(winners).map((group, groupIndex) => (
+                <span key={`${group.player}-${groupIndex}`}>
+                  {" · "}
+                  <span className="text-ink-2">{group.player}</span>
+                  {group.entries.map((entry, entryIndex) => (
+                    <span key={entry.season}>
+                      {entryIndex > 0 ? ", " : " "}
+                      <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
+                      {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
+                    </span>
+                  ))}
+                </span>
+              ))}
+              {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
+            </p>
+          ) : null}
+          {action ? <div className="shrink-0">{action}</div> : null}
         </section>
       ) : null}
     </div>
@@ -774,11 +775,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
-        {data?.season ? (
-          <span className="shrink-0 whitespace-nowrap text-ui font-semibold text-ink-2">
-            {data.season}
-          </span>
-        ) : null}
         {!loading && !error && boards.length > 0 ? (
           <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 flex-1 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
             <RadioGroup.Root
@@ -800,6 +796,11 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             </RadioGroup.Root>
           </div>
         ) : <span className="flex-1" />}
+        {data?.season ? (
+          <span className="ml-auto shrink-0 whitespace-nowrap border-l border-line py-0.5 pl-3 text-meta font-normal tabular-nums leading-none text-ink-3">
+            {data.season}
+          </span>
+        ) : null}
       </div>
 
       {loading && (
