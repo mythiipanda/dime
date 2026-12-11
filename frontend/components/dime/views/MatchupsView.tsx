@@ -353,15 +353,13 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
 function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; children: ReactNode }) {
   return (
     <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
-      <div className="sticky top-0 z-30 rounded-t-3xl border-b border-material-line bg-material-raised px-4 py-3 sm:px-5">
+      <div className="border-b border-material-line px-4 py-3 sm:px-5">
         <MatchupMasthead game={game} />
       </div>
-      <div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
-        <div className="rounded-2xl bg-material-inset px-3 py-3 shadow-inset-field sm:px-4 sm:py-4">
-          <MatchupEvidenceContext key={game.id} game={game} />
-        </div>
+      <div className="px-4 py-3 sm:px-5">
+        <MatchupEvidenceContext key={game.id} game={game} />
       </div>
-      <div className="border-t border-material-line px-4 py-4 sm:px-5 sm:py-5">
+      <div className="border-t border-material-line px-4 py-4 sm:px-5">
         {children}
       </div>
     </article>
@@ -384,12 +382,10 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
       <div className="min-w-0 whitespace-nowrap">
         {away ? <>{name} {abbr}</> : <>{abbr} {name}</>}
       </div>
-      <div className="mt-0.5 whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</div>
-      {team.form.length ? (
-        <div className="mt-1">
-          <FormResults form={team.form} abbr={team.abbr} align={away ? "right" : "left"} />
-        </div>
-      ) : null}
+      <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "justify-end" : ""}`}>
+        <span className="whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</span>
+        {team.form.length ? <FormResults form={team.form} abbr={team.abbr} align={away ? "right" : "left"} /> : null}
+      </div>
     </div>
   );
 }

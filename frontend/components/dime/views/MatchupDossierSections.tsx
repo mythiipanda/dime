@@ -103,11 +103,21 @@ function sourceCoverage(source: TeamMatchupSource): string | null {
   return `${humanList(labels)}${asOf ? ` as of ${asOf}` : ""}`;
 }
 
-function SectionShell({ title, subtitle, children, unavailable, detail }: { title: string; subtitle: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
-  return (
-    <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
+function SectionShell({ title, subtitle, children, unavailable, detail, accessory }: { title: string; subtitle: string; children: ReactNode; unavailable?: boolean; detail?: string; accessory?: ReactNode }) {
+  const heading = (
+    <>
       <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
       <p className="mt-0.5 text-meta text-ink-3">{subtitle}</p>
+    </>
+  );
+  return (
+    <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
+      {accessory ? (
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">{heading}</div>
+          <div className="shrink-0">{accessory}</div>
+        </div>
+      ) : heading}
       {unavailable ? <DataState tone="absent" label="No usable evidence was returned for this matchup." detail={detail ?? "The data source did not return usable rows. No substitute values are shown."} /> : <div className="mt-3">{children}</div>}
     </section>
   );
@@ -164,9 +174,6 @@ function FactorDirectionTable({ attackTeam, defenseTeam, attack, defense, domain
   return (
     <div className="min-w-0 overflow-x-auto" role="region" aria-label={`${attackTeam} attack against ${defenseTeam} defense`} tabIndex={0}>
       <div className="w-full min-w-[420px] sm:min-w-[460px]">
-        <div className="flex justify-end pb-1">
-          <DataBarScale domain={domain} signed staggerZero format={value => formatSignedNumber(value, 1).replace(/\.0$/, "")} unit="pp" className="w-20 sm:w-28" />
-        </div>
         <table className="w-full border-collapse">
         <caption className="sr-only">Four factors for {attackTeam} attacking the {defenseTeam} defense</caption>
         <thead>
@@ -190,7 +197,7 @@ function FactorDirectionTable({ attackTeam, defenseTeam, attack, defense, domain
                 <td className="py-2.5 pl-3 text-right text-body tabular-nums leading-snug">
                   <span className="flex items-center justify-end gap-2">
                     <DirectionalEdge edge={edge} attackTeam={attackTeam} defenseTeam={defenseTeam} />
-                    <DataBar value={edgePoints} domain={domain} signed tone={meterTeam ? "team" : "ink"} team={meterTeam} color={meterTeam ? colorFor(meterTeam) : null} className="w-20 shrink-0 sm:w-28" labelPosition="hidden" trackClassName="h-1.5 bg-material-panel" baselineClassName="bg-ink-3" ariaLabel={`${label} edge ${edgePoints == null ? "unavailable" : `${edgePoints.toFixed(1)} percentage points`}`} />
+                    <DataBar value={edgePoints} domain={domain} signed tone={meterTeam ? "team" : "ink"} team={meterTeam} color={meterTeam ? colorFor(meterTeam) : null} className="w-20 shrink-0 sm:w-28" labelPosition="hidden" trackClassName="h-1.5 bg-material-inset" baselineClassName="bg-ink-3" ariaLabel={`${label} edge ${edgePoints == null ? "unavailable" : `${edgePoints.toFixed(1)} percentage points`}`} />
                   </span>
                 </td>
               </tr>
@@ -213,14 +220,17 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   ];
   const domain = edgeDomain(directions);
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
+  const sharedScale = !unavailable ? (
+    <DataBarScale domain={domain} signed format={value => formatSignedNumber(value, 1).replace(/\.0$/, "")} className="w-44 sm:w-56" />
+  ) : undefined;
   return (
-    <SectionShell title="Four factors" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined} accessory={sharedScale}>
       {!unavailable && (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {directions.map((direction) => (
-            <article key={direction.id} className={insetGroupClass}>
+        <div className="grid gap-x-6 gap-y-5 xl:grid-cols-2">
+          {directions.map((direction, index) => (
+            <div key={direction.id} className={index ? "border-t border-line pt-4 xl:border-t-0 xl:pt-0" : ""}>
               <FactorDirectionTable attackTeam={direction.attackTeam} defenseTeam={direction.defenseTeam} attack={direction.attack} defense={direction.defense} domain={domain} colors={colors} />
-            </article>
+            </div>
           ))}
         </div>
       )}
