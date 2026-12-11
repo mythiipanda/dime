@@ -16,6 +16,7 @@ import TradesView from "./components/dime/views/TradesView";
 import MorningPage from "./components/dime/views/MorningPage";
 import MatchupsView from "./components/dime/views/MatchupsView";
 import CompareView from "./components/dime/views/CompareView";
+import { CompareEmptyState } from "./components/dime/views/compare-starter";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
@@ -493,17 +494,48 @@ test("Compare view renders cited sections for two players", async () => {
   });
 });
 
-test("Compare view empty state offers examples", async () => {
+test("Compare view empty state offers direct slot search and examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
-    assert.match(host.textContent!, /Player 1/);
-    assert.match(host.textContent!, /Player 4/);
-    assert.match(host.textContent!, /0 of 4 selected/);
+    assert.match(host.textContent!, /First player/);
+    assert.doesNotMatch(host.textContent!, /Fourth player/);
+    assert.match(host.textContent!, /0 of 4/);
     assert.match(host.textContent!, /Start with a matchup/);
-    assert.match(host.textContent!, /Nikola Jokić/);
-    assert.match(host.textContent!, /Joel Embiid/);
-    const compareButton = [...host.querySelectorAll("button")].find(button => button.textContent === "Compare");
+    assert.match(host.textContent!, /Jokić vs Embiid/);
+    const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
+    assert.equal(searchInput?.placeholder, "Search first player…");
+    assert.equal(searchInput?.getAttribute("aria-label"), "Search first player");
+    let slotRoot = searchInput?.parentElement ?? null;
+    while (slotRoot && !slotRoot.textContent?.includes("First player")) slotRoot = slotRoot.parentElement;
+    assert.ok(slotRoot, "the search input is part of the first player slot");
+    const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
+    assert.equal(compareButton?.textContent, "Compare players");
     assert.equal(compareButton?.disabled, true);
   });
+});
+
+test("Compare composer reveals optional slots progressively", async () => {
+  const twoPicks = [
+    { id: 2544, name: "LeBron James", season: "2025-26" },
+    { id: 201939, name: "Stephen Curry", season: "2025-26" },
+  ];
+  await mount(
+    <CompareEmptyState picks={twoPicks} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
+    async () => Response.json({ ok: true }),
+    async host => {
+      assert.match(host.textContent!, /Third player/);
+      assert.doesNotMatch(host.textContent!, /Fourth player/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search third player…");
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
+    },
+  );
+  await mount(
+    <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
+    async () => Response.json({ ok: true }),
+    async host => {
+      assert.match(host.textContent!, /Fourth player/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search fourth player…");
+    },
+  );
 });
 
 test("Compare view surfaces the backend error", async () => {

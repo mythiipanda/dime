@@ -48,7 +48,7 @@ export const Button = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"bu
   ...props
 }, ref) {
   const Component = asChild ? Slot : "button";
-  return <Component {...props} ref={ref} {...(!asChild && { type, disabled })} aria-disabled={disabled || loading || undefined} aria-busy={loading || undefined} data-loading={loading || undefined} onClickCapture={event => {
+  return <Component {...props} ref={ref} {...(!asChild && { type, disabled })} aria-disabled={disabled || loading || undefined} aria-busy={loading || undefined} data-loading={loading || undefined} data-variant={variant ?? "secondary"} data-unavailable={disabled || undefined} onClickCapture={event => {
     if (disabled || loading) { event.preventDefault(); event.stopPropagation(); return; }
     onClickCapture?.(event);
   }} onClick={event => {

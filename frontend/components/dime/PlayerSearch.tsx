@@ -19,13 +19,16 @@ import { cn } from "@/lib/utils";
 
 export type ResolvedPlayer = { id: number; full_name: string; is_active?: boolean };
 
-export default function PlayerSearch({ id, label, onPick, disabled, wide, placeholder }: {
+export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, wide, placeholder, triggerClassName, inputClassName }: {
   id: string;
   label?: string;
+  inputLabel?: string;
   onPick: (player: ResolvedPlayer) => void;
   disabled?: boolean;
   wide?: boolean;
   placeholder?: string;
+  triggerClassName?: string;
+  inputClassName?: string;
 }) {
   const [results, setResults] = useState<ResolvedPlayer[]>([]);
   const resultsRef = useRef<ResolvedPlayer[]>([]);
@@ -107,19 +110,21 @@ export default function PlayerSearch({ id, label, onPick, disabled, wide, placeh
             "focus-within:ring-2 focus-within:ring-ink/20",
             "rounded-2xl border-line bg-field shadow-inset-field",
             disabled && "pointer-events-none opacity-50",
+            triggerClassName,
           )}
         >
           <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
             <Search aria-hidden className="size-4 shrink-0 text-ink-2" />
             <ComboboxInput
               id={id}
-              aria-label={label ?? "Search players"}
+              aria-label={label ?? inputLabel ?? "Search players"}
               placeholder={placeholder ?? "Search a player…"}
               className={cn(
                 "h-10 min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-2 disabled:cursor-not-allowed",
                 "text-[length:var(--combobox-input-size,--theme(--text-sm,inherit))]/[--theme(--text-sm--line-height,inherit)]",
                 "any-pointer-coarse:[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
                 canTouch && "[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
+                inputClassName,
               )}
             />
           </span>
@@ -142,7 +147,7 @@ export default function PlayerSearch({ id, label, onPick, disabled, wide, placeh
           )}
         >
           <ComboboxList
-            aria-label={label ?? "Search players"}
+            aria-label={label ?? inputLabel ?? "Search players"}
             className="relative isolate max-h-64 overflow-y-auto overscroll-contain p-2 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             {results.map(player => (
