@@ -31,42 +31,34 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-8 sm:py-4">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <h1 className="font-head text-xl font-semibold tracking-tight text-ink">Opponent prep · {shownOpponent}</h1>
-          {onAsk && model && (
-            <div className="mt-2">
-              <AskAction
-                onAsk={onAsk}
-                label="Ask Dime for a game plan"
-                text={`Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`}
-                context={{
-                  kind: "scout_dossier",
-                  summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
-                  entities: {
-                    team: shownTeam,
-                    opponent: shownOpponent,
-                    ...(model.form?.last10_record ? { opponent_last10: model.form.last10_record } : {}),
-                    ...(model.h2h?.record ? { head_to_head: model.h2h.record } : {}),
-                    injuries: model.injuries.slice(0, 8),
-                    top_lineups: model.lineups,
-                  },
-                }}
-              />
-            </div>
-          )}
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <h1 className="sr-only">Opponent prep · {shownTeam} vs {shownOpponent}</h1>
+        <div className="flex h-9 items-center rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3">
+          <TeamSelect id="scout-team" label="Our team" value={team} onChange={changeTeam} />
+          <span className="px-0.5 text-meta font-bold text-ink-3" aria-hidden="true">vs</span>
+          <TeamSelect id="scout-opponent" label="Opponent" value={opponent} onChange={changeOpponent} />
         </div>
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="grid grid-cols-2 gap-y-1 text-meta font-bold leading-none text-ink-3">
-            <label htmlFor="scout-team">Our team</label>
-            <label htmlFor="scout-opponent">Opponent</label>
-            <div className="col-span-2 flex h-10 w-64 rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-9">
-              <TeamSelect id="scout-team" value={team} onChange={changeTeam} />
-              <span className="w-px bg-line" aria-hidden="true" />
-              <TeamSelect id="scout-opponent" value={opponent} onChange={changeOpponent} />
-            </div>
-          </div>
-        </div>
+        {onAsk && model && (
+          <AskAction
+            onAsk={onAsk}
+            size="md"
+            variant="primary"
+            label="Ask Dime for a game plan"
+            text={`Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`}
+            context={{
+              kind: "scout_dossier",
+              summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
+              entities: {
+                team: shownTeam,
+                opponent: shownOpponent,
+                ...(model.form?.last10_record ? { opponent_last10: model.form.last10_record } : {}),
+                ...(model.h2h?.record ? { head_to_head: model.h2h.record } : {}),
+                injuries: model.injuries.slice(0, 8),
+                top_lineups: model.lineups,
+              },
+            }}
+          />
+        )}
       </header>
 
       {loading && !data && team !== opponent && (

@@ -20,8 +20,8 @@ export function AskAction({
   text: string;
   context: ViewContext | undefined;
   label: string;
-  size?: "xs" | "sm";
-  variant?: "secondary" | "quiet";
+  size?: "xs" | "sm" | "md";
+  variant?: "secondary" | "quiet" | "primary" | "accent";
   className?: string;
   disabled?: boolean;
   testId?: string;

@@ -37,6 +37,11 @@ export function readScoutModel(data: Dossier) {
     zones: (sections.shot_profile?.rows as ShotZone[] | undefined) ?? [],
     lineups: (sections.top_lineups?.rows as LineupRow[] | undefined) ?? [],
     rotationPlayers: [...(tiers?.core ?? []), ...(tiers?.bench ?? []), ...(tiers?.fringe ?? [])],
+    rotationTiers: {
+      core: tiers?.core ?? [],
+      bench: tiers?.bench ?? [],
+      fringe: tiers?.fringe ?? [],
+    },
     injuries: (sections.injuries?.rows as Record<string, unknown>[] | undefined) ?? [],
     h2h: sections.head_to_head?.rows as H2HRows | undefined,
   };

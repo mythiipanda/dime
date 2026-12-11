@@ -79,9 +79,11 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
     assert.doesNotMatch(host.textContent!, /updated Sep 7/, "provenance no longer leads with updated");
     assert.doesNotMatch(host.textContent!, /Team games/, "source names stay out of section headers");
-    const factorHeaders = Array.from(host.querySelectorAll("th")).filter((cell) => cell.textContent === "Offense" || cell.textContent === "Defense");
-    assert.equal(factorHeaders.length, 2, "four-factor headers use plain offensive and defensive labels");
-    assert.equal(factorHeaders.every((cell) => cell.querySelector("span") === null), true, "four-factor headers do not carry decorative team dots");
+    assert.match(host.textContent!, /Offense/, "four-factor legend labels the offense series");
+    assert.match(host.textContent!, /Defense/, "four-factor legend labels the defense series");
+    const dumbbell = host.querySelector('[role="img"][aria-label*="eFG%"]');
+    assert.ok(dumbbell, "four factors render as comparative dumbbells");
+    assert.match(dumbbell?.getAttribute("aria-label") ?? "", /offense 55\.0%, defense 52\.0%/, "dumbbell exposes both values to assistive tech");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
