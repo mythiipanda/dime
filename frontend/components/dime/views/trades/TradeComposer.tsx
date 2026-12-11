@@ -36,7 +36,7 @@ type TradeComposerProps = {
 };
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
-  if (roster?.state !== "ready") return null;
+  if (pkg.players.length === 0 || roster?.state !== "ready") return null;
   let total = 0;
   for (const name of pkg.players)
     total += roster.players.find((player) => player.name === name)?.salary ?? 0;
@@ -113,7 +113,7 @@ export function TradeComposer({
   onSwapSides,
 }: TradeComposerProps) {
   return (
-    <section aria-label="Trade transaction">
+    <section aria-label="Trade transaction" className="overflow-hidden rounded-card bg-surface shadow-card">
       <div className="flex flex-col md:flex-row md:items-stretch">
         {teams.map((abbr, index) => {
           const pkg = pkgs[index] ?? emptyPackage();
@@ -121,13 +121,6 @@ export function TradeComposer({
           const total = outgoingTotal(pkg, roster);
           const color = teamColor(abbr);
           const active = dragOver === index;
-          const edgePadding = teams.length === 1
-            ? ""
-            : index === 0
-              ? "md:pe-3"
-              : index === teams.length - 1
-                ? "md:ps-3"
-                : "md:px-3";
           return (
             <Fragment key={`${index}-${abbr}`}>
               {index > 0 && (
@@ -136,7 +129,7 @@ export function TradeComposer({
                 </div>
               )}
               <div
-                className={`flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 transition-colors ${edgePadding} ${
+                className={`flex min-w-0 flex-1 flex-col gap-1.5 px-3 py-3 transition-colors ${
                   active ? "bg-accent-tint" : ""
                 }`}
                 onDragOver={(event) => {
