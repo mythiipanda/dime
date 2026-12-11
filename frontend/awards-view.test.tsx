@@ -126,9 +126,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 12, "sigma numerals are reserved for projection index values and the per-column evidence scale keys");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 6, "sigma numerals are reserved for projection index values and the single shared evidence scale key");
     assert.match(text, /−3σ[\s\S]*pool avg[\s\S]*\+3σ/, "the evidence header carries a compact sigma scale key");
-    assert.equal((text.match(/pool avg/g) ?? []).length, 4, "every evidence column carries its own aligned sigma scale rather than one orphaned PPG axis");
+    assert.equal((text.match(/pool avg/g) ?? []).length, 1, "one shared sigma scale keys every evidence column instead of repeating per-column rulers");
     assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
     assert.match(text, /10\.0 · pool average 8\.0/, "a weakness outside the fixed evidence columns still surfaces in the case line");
@@ -190,8 +190,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const popoverText = dom.window.document.body.textContent ?? "";
     assert.match(popoverText, /combines each candidate's evidence into one number in standard deviations/, "the popover states the index methodology in plain words");
-    assert.match(popoverText, /context only, not leading drivers/, "the popover decodes the context-only evidence state");
+    assert.doesNotMatch(popoverText, /italic/, "no third visual language needs decoding now that the matrix holds drivers only");
     assert.match(popoverText, /no evidence in that column/, "the popover decodes the em-dash absence state");
+    assert.match(popoverText, /adds a decimal/, "the popover states the tie-precision rule in plain words");
     const evidenceHeader = [...host.querySelectorAll("span")].find((node) => node.textContent === "Team win rate" && node.hasAttribute("title"));
     assert.ok(evidenceHeader?.getAttribute("title")?.includes("strongest drivers"), "the driver encoding folds into evidence column-header tooltips");
     assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
@@ -199,5 +200,86 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
     dom.window.close();
+  }
+});
+
+function tiedPayload(scores: number[]) {
+  return {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: scores.map((score, index) => ({
+          rank: index + 1,
+          player: `Candidate ${index + 1}`,
+          team: "MIL",
+          score,
+          drivers: [{ stat: "PPG", value: 25 + index, z: 1 + index * 0.1 }],
+          case_for: "",
+          case_against: "",
+        })),
+      },
+    ],
+  };
+}
+
+async function renderAwards(payload: unknown) {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=awards" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    HTMLInputElement: dom.window.HTMLInputElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    NodeFilter: dom.window.NodeFilter,
+    MutationObserver: dom.window.MutationObserver,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
+    KeyboardEvent: dom.window.KeyboardEvent,
+    MouseEvent: dom.window.MouseEvent,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/awards")) return Response.json(payload);
+    if (url.includes("/api/warehouse/tables/silver_bbref_awards")) return Response.json({ ok: true, rows: [] });
+    throw new Error(`Unexpected fetch ${url}`);
+  };
+  const { default: AwardsView } = await import("./components/dime/views/AwardsView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  await act(async () => root.render(<AwardsView onAsk={() => {}} />));
+  await flush();
+  return { host, root, dom, previousFetch };
+}
+
+test("awards adds precision when one-decimal scores collide and shares rank on level scores", async () => {
+  const close = await renderAwards(tiedPayload([2.31, 2.34]));
+  try {
+    const text = close.host.textContent ?? "";
+    assert.match(text, /\+2\.31σ/, "a collision at one decimal reveals the precision the ordering depends on");
+    assert.match(text, /\+2\.34σ/, "both sides of the collision carry the added precision");
+  } finally {
+    await act(async () => close.root.unmount());
+    globalThis.fetch = close.previousFetch;
+    close.dom.window.close();
+  }
+  const level = await renderAwards(tiedPayload([1.5, 1.5]));
+  try {
+    const ladder = level.host.querySelector('[aria-label="Award race ladder"]');
+    const ranks = [...(ladder?.querySelectorAll("[class*='tabular-nums']") ?? [])]
+      .map((node) => node.textContent)
+      .filter((value) => value === "1" || value === "2");
+    assert.deepEqual(ranks.slice(0, 2), ["1", "1"], "candidates level at display precision share one rank instead of an arbitrary ordering");
+  } finally {
+    await act(async () => level.root.unmount());
+    globalThis.fetch = level.previousFetch;
+    level.dom.window.close();
   }
 });
