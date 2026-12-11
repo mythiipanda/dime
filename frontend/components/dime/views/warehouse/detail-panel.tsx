@@ -8,7 +8,7 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, defaultSortColumn, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_ID_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
+import { analyticalRank, defaultSortColumn, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
@@ -149,12 +149,11 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   }, [detail, query]);
   const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
   const sampleShape = useMemo(() => {
-    if (!detail) return { playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>(), seasonCol: null as string | null };
-    const playerIdCol = detail.columns.find(column => PLAYER_ID_RE.test(column.name))?.name ?? null;
+    if (!detail) return { playerNameCol: null as string | null, teamCols: new Set<string>(), seasonCol: null as string | null };
     const playerNameCol = detail.columns.find(column => PLAYER_NAME_RE.test(column.name))?.name ?? null;
     const teamCols = new Set(detail.columns.filter(column => TEAM_RE.test(column.name)).map(column => column.name));
     const seasonCol = detail.columns.find(column => SEASON_RE.test(column.name))?.name ?? null;
-    return { playerIdCol, playerNameCol, teamCols, seasonCol };
+    return { playerNameCol, teamCols, seasonCol };
   }, [detail]);
   const sampleNoise = useMemo(() => {
     if (!detail) return new Set<string>();
