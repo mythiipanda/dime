@@ -136,7 +136,7 @@ test("streamed chart artifacts render a chart", () => {
     footnote: "points per game",
   });
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 120));
-  assert.ok(html.includes("View chart data"), html);
+  assert.ok(html.includes("Chart data"), html);
   assert.match(html, />24</);
   assert.ok(html.includes("Gilgeous-Alexander"), html);
 });
@@ -263,7 +263,7 @@ test("streamed scatter artifacts expose the chart frame and full point data", ()
   });
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 180));
   assert.ok(html.includes("Highlighted"), html);
-  assert.ok(html.includes("View chart data"), html);
+  assert.ok(html.includes("Chart data"), html);
   assert.ok(html.includes("Nikola Jokic"), html);
   assert.ok(html.includes("Shai Gilgeous-Alexander"), html);
   assert.ok(html.includes("True Shooting %"), html);

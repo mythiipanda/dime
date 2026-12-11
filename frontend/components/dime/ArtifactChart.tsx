@@ -56,7 +56,7 @@ type PercentileShapeProps = {
   };
 };
 
-const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--ink-3)", accent: "var(--ink)", good: "var(--ink)", warn: "var(--orange)" };
+const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--ink-3)", accent: "var(--accent-ink)", good: "var(--green)", warn: "var(--orange)" };
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" };
 
@@ -227,14 +227,37 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
   };
 }
 
-function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: string) {
+function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: string, activeIndex?: number, onPointClick?: (index: number) => void) {
   return function ObservationDot(props: DotItemDotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
     const index = props.index;
     if (index === undefined || cx === undefined || cy === undefined) return <g />;
     if (typeof rows[index]?.[seriesKey] !== "number") return <g />;
-    return <circle cx={cx} cy={cy} r={2.4} fill={color} stroke="var(--surface)" strokeWidth={0.8} />;
+    const isActive = index === activeIndex;
+    const radius = isActive ? 4.5 : 2.4;
+    const fill = isActive ? "var(--accent-ink)" : color;
+    const label = String(rows[index]?.label ?? "");
+    if (!onPointClick) {
+      return <g>
+        {isActive ? <circle cx={cx} cy={cy} r={radius + 3.5} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.4} strokeWidth={1.5} /> : null}
+        <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={isActive ? 1.8 : 0.8} />
+      </g>;
+    }
+    const activate = () => onPointClick(index);
+    return <g
+      role="button"
+      aria-label={`${label}: select season`}
+      aria-pressed={isActive}
+      tabIndex={0}
+      style={{ cursor: "pointer", outline: "none" }}
+      onClick={activate}
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); } }}
+    >
+      <circle cx={cx} cy={cy} r={12} fill="transparent" />
+      {isActive ? <circle cx={cx} cy={cy} r={radius + 3.5} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.4} strokeWidth={1.5} /> : null}
+      <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={isActive ? 1.8 : 0.8} />
+    </g>;
   };
 }
 
@@ -364,7 +387,7 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   return offsets;
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -384,6 +407,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   anchoredAnnotations?: boolean;
   includeZeroY?: boolean;
   fitYDomain?: boolean;
+  activeIndex?: number;
+  onPointClick?: (index: number) => void;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -551,12 +576,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => {
                 const baseline = m.value === 0;
-                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.72 : anchoredAnnotations ? 0.52 : undefined} strokeWidth={baseline ? 1.1 : anchoredAnnotations ? 1 : lineInlineMarkLabels ? 1.25 : undefined} strokeDasharray={baseline ? undefined : anchoredAnnotations ? "3 3" : lineInlineMarkLabels ? "2 3" : "4 3"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0) : undefined} />;
+                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.6 : 0.45} strokeWidth={baseline ? 1.1 : 1} strokeDasharray={baseline ? undefined : "2 4"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0) : undefined} />;
               })}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
-                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : 2.25} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={anchoredAnnotations ? renderObservationDots(rows, `series${i}`, color) : count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
+                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : 2.25} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={(anchoredAnnotations || onPointClick) ? renderObservationDots(rows, `series${i}`, color, activeIndex, onPointClick) : count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
                   {labelValues
                     ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
                     : legendInEndLabels ? <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} /> : null}
@@ -579,10 +604,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     {!anchoredAnnotations && annotationRows.length > 0 && <ul className="mt-2 space-y-1">
       {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
-    {missingCount > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
-    {footnote && <EvidenceFootnote text={footnote} />}
-    <QuietDetails label="View chart data">
-      <ArtifactTable title={`${title} data`} columns={dataColumns} rows={dataRows} />
-    </QuietDetails>
+    <div className="mt-3 border-t border-line/60 pt-1">
+      {missingCount > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
+      {footnote && <EvidenceFootnote text={footnote} />}
+      <QuietDetails className="mt-0" label="Chart data">
+        <ArtifactTable title={`${title} data`} columns={dataColumns} rows={dataRows} />
+      </QuietDetails>
+    </div>
   </figure>;
 }

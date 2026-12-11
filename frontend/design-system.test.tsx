@@ -311,7 +311,7 @@ test("chart threshold marks keep the collision-safe legend by default and opt in
 
 test("valid line observations use one filled marker treatment", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes("r={2.4} fill={color}"), "valid observations render as filled evidence points");
+  assert.ok(source.includes('const fill = isActive ? "var(--accent-ink)" : color;'), "valid observations render as filled evidence points, accenting only the active selection");
   assert.ok(!source.includes("fill=\"var(--surface)\" stroke={color}"), "valid endpoints never borrow the hollow missing-state reading");
 });
 
