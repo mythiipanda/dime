@@ -3,7 +3,7 @@ import { mintGroupId } from "@/lib/move-groups";
 import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, Play, Plus } from "lucide-react";
+import { FolderOpen, Plus } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
@@ -233,12 +233,6 @@ export default function TradesView({
               <FolderOpen size={13} aria-hidden="true" />
               Load saved
             </OverflowMenuItem>
-            {exampleReady && (
-              <OverflowMenuItem onSelect={loadExample}>
-                <Play size={13} aria-hidden="true" />
-                Try an example trade
-              </OverflowMenuItem>
-            )}
           </OverflowMenu>
           {pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
             <AskAction
@@ -298,6 +292,7 @@ export default function TradesView({
         setTeamAt={setTeamAt}
         removeTeam={removeTeam}
         onSwapSides={teams.length === 2 ? swapSides : undefined}
+        onExampleTrade={exampleReady ? loadExample : undefined}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">

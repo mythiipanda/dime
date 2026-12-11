@@ -4,7 +4,7 @@ import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -176,25 +176,28 @@ export function RosterAssets({
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
           <div ref={scrollWrapRef}>
-          <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
             <span className="shrink-0 text-meta font-medium text-ink-2">
               Available players
               <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
             </span>
-            <span className="flex min-w-0 items-center gap-1">
-              <TextField
-                aria-label={`Filter ${abbr} players`}
-                placeholder="Filter"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="h-6 w-20 rounded-control px-1.5 text-meta"
-              />
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="relative">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+                <TextField
+                  aria-label={`Filter ${abbr} players`}
+                  placeholder="Filter players"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="h-8 w-32 rounded-control pl-7 pr-2 text-ui sm:w-36"
+                />
+              </span>
               <Select
                 aria-label={`Sort ${abbr} players`}
                 value={sort}
                 onValueChange={setSort}
                 options={SORT_OPTIONS}
-                className="h-6 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
+                className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
                 contentClassName="w-40"
               />
             </span>
