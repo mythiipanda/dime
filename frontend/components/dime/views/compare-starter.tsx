@@ -132,9 +132,9 @@ function ExamplePlayerColumn({ player, index, line, pending, metric, reverse }: 
       </span>
     </span>
   );
-  const stat = <span className={`inline-block min-w-8 shrink-0 whitespace-nowrap text-ui font-semibold tabular-nums leading-none text-ink ${reverse ? "text-left" : "text-right"}`}>{value}</span>;
+  const stat = <span className={`inline-block w-10 shrink-0 whitespace-nowrap text-ui font-semibold tabular-nums leading-none text-ink ${reverse ? "text-left" : "text-right"}`}>{value}</span>;
   return (
-    <span className={`flex min-w-0 items-center gap-2 ${reverse ? "justify-start" : "justify-end"}`}>
+    <span className="flex min-w-0 items-center justify-between gap-2">
       {reverse ? <>{stat}{identity}</> : <>{identity}{stat}</>}
     </span>
   );
@@ -274,7 +274,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const status = compareStatus(picks.length);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="mx-auto w-full max-w-6xl min-w-0 pb-8 pt-1">
+      <div className="mx-auto my-auto w-full max-w-6xl min-w-0 py-8">
         <section aria-labelledby="compare-composer-title" className="min-w-0">
           <h1 id="compare-composer-title" className="font-head text-xl font-semibold tracking-tight text-ink">Compare players</h1>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -284,12 +284,12 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             <p id="compare-composer-status" role="status" className="max-w-md text-ui leading-normal text-ink-2">{status}</p>
             <Button
               id="compare-composer-submit"
-              variant="primary"
+              variant={canCompare ? "primary" : "quiet"}
               size="md"
               onClick={onCompare}
               disabled={!canCompare}
               aria-describedby={status ? "compare-composer-status" : undefined}
-              className="h-12 shrink-0 max-sm:w-full sm:min-w-36 sm:px-6"
+              className={`h-12 shrink-0 transition-[background-color,color,box-shadow,border-color] duration-200 max-sm:w-full sm:min-w-36 sm:px-6${canCompare ? "" : " border border-line"}`}
             >Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}

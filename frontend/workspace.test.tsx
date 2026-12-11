@@ -730,7 +730,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
+    assert.equal(compareButton?.getAttribute("data-variant"), "quiet");
     assert.equal(compareButton?.className.includes("bg-inset"), false);
+    assert.equal(compareButton?.className.includes("bg-ink"), false);
     assert.equal(compareCalls.length, 3);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
@@ -753,6 +755,7 @@ test("Compare composer reveals optional slots progressively", async () => {
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "primary");
     },
   );
   await mount(
