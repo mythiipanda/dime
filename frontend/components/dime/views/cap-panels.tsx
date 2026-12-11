@@ -33,13 +33,6 @@ function deltaCopy(delta: number): string {
   return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
-function scaleTickLabel(value: number, payroll: number): string {
-  const exact = formatMoneyCompact(value);
-  const delta = value - payroll;
-  if (delta === 0) return exact;
-  return `${exact} · ${deltaCopy(delta)}`;
-}
-
 function payrollAdditionParts(
   totals: YearTotals,
   includePending: boolean,
@@ -150,7 +143,15 @@ function ThresholdScale({
         quiet
         ticks={ticks}
         positionOf={positionOf}
-        format={(value) => scaleTickLabel(value, payroll)}
+        format={(value) => formatMoneyCompact(value)}
+        detailOf={(tick) => {
+          const delta = tick.value - payroll;
+          if (delta === 0) return null;
+          return {
+            text: deltaCopy(delta),
+            color: delta < 0 ? "var(--red)" : undefined,
+          };
+        }}
       />
     </div>
   );
@@ -260,9 +261,11 @@ export function ApronStatePanel({
               className="flex items-baseline justify-between gap-3"
             >
               <span className="text-ink-2">{label}</span>
-              <StatusPill tone={over ? "red" : "neutral"}>
-                {over ? "over" : "under"}
-              </StatusPill>
+              {over ? (
+                <StatusPill tone="red">over</StatusPill>
+              ) : (
+                <span className="text-ink-3">under</span>
+              )}
             </div>
           ))}
         </div>

@@ -121,6 +121,23 @@ export function ThresholdPositionedLabels({
   return (
     <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: `${rows * step + step + 5}px` }} title={title}>
       {ordered.map((tick) => {
+        const entry = layout[tick.key];
+        if (!entry || (entry.row === 0 && Math.abs(entry.shift) <= 4)) return null;
+        return (
+          <span
+            key={`leader-${tick.key}`}
+            aria-hidden="true"
+            className="absolute w-px -translate-x-1/2 opacity-50"
+            style={{
+              left: `${positionOf(tick.value)}%`,
+              top: 0,
+              height: `${entry.row * step + 4}px`,
+              backgroundColor: tick.color,
+            }}
+          />
+        );
+      })}
+      {ordered.map((tick) => {
         const entry = layout[tick.key] ?? { shift: 0, row: 0 };
         const detail = detailOf?.(tick) ?? null;
         return (

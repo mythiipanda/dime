@@ -1,8 +1,8 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
+import { TextField } from "@/components/ds/TextField";
 import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
@@ -32,43 +32,39 @@ function SigningForm({
         vm.addSigning();
       }}
     >
-      <div className="overflow-hidden rounded-[var(--radius-control)] border border-[color:var(--control-edge)] bg-surface transition-colors focus-within:border-ink-3 hover:border-ink-3">
-        <label className="flex items-center gap-2 border-b border-line-soft px-3">
-          <span className="w-11 shrink-0 text-meta text-ink-3">
+      <div className="grid gap-3">
+        <label className="block">
+          <span className="mb-1 block text-meta font-semibold text-ink-2">
             Player
           </span>
-          <input
+          <TextField
             value={vm.signingLabel}
             onChange={(e) => vm.setSigningLabel(e.target.value)}
-            placeholder="Name"
+            placeholder="Free agent name"
             aria-label="Signing name"
-            className="h-10 min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+            className="w-full"
           />
         </label>
-        <label className="flex items-center gap-2 px-3">
-          <span className="w-11 shrink-0 text-meta text-ink-3">
-            Salary
+        <label className="block">
+          <span className="mb-1 block text-meta font-semibold text-ink-2">
+            Salary ($M/yr)
           </span>
-          <input
+          <TextField
             value={vm.signingAmount}
             onChange={(e) => vm.setSigningAmount(e.target.value)}
-            placeholder="0.0"
+            placeholder="12"
             aria-label="Signing amount in millions of dollars per year"
             inputMode="decimal"
-            className="h-10 min-w-0 flex-1 bg-transparent text-right text-ui tabular-nums text-ink placeholder:text-ink-3 focus:outline-none max-md:min-h-11 max-md:text-base"
+            className="w-full tabular-nums"
           />
-          <span className="shrink-0 text-meta text-ink-3">
-            $M/yr
-          </span>
         </label>
         <Button
           type="submit"
-          variant="quiet"
+          variant={vm.canAddSigning ? "accent" : "secondary"}
           aria-label="Add signing"
           disabled={!vm.canAddSigning}
-          className="h-10 w-full justify-center gap-1.5 rounded-none border-t border-line-soft font-medium text-ink-2 hover:bg-inset hover:text-ink disabled:opacity-50 max-md:min-h-11"
+          className="w-full justify-center"
         >
-          <Plus aria-hidden="true" className="size-4" />
           Add signing
         </Button>
       </div>
