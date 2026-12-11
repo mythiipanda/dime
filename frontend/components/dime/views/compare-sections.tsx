@@ -1,9 +1,9 @@
 import { contractLabel } from "@/lib/contract-labels";
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 import type { ComparePlayer } from "./compare-types";
 import { PlayerSlotDot } from "./compare-slots";
 
-const money = moneyMillions;
+const money = formatMoneyCompact;
 
 export function CompareImpactRows({ players }: { players: ComparePlayer[] }) {
   return (

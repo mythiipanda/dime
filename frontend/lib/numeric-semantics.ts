@@ -138,6 +138,17 @@ export function formatSignedNumber(value: number, precision = 1): string {
   return `${sign}${Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}`;
 }
 
+export function formatMoneyCompact(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "-";
+  const sign = value < 0 ? "−" : "";
+  const absolute = Math.abs(value);
+  if (absolute >= 1_000_000 || Math.round(absolute / 1_000) >= 1_000) {
+    return `${sign}$${(absolute / 1_000_000).toFixed(1)}M`;
+  }
+  if (absolute >= 1_000) return `${sign}$${Math.round(absolute / 1_000)}K`;
+  return `${sign}$${Math.round(absolute).toLocaleString("en-US")}`;
+}
+
 export function measureHeaderLabel(label: string, profile: MeasureColumnProfile): string {
   if (!profile.numeric || !profile.unit || profile.unit === "%" || profile.currency) return label;
   if (label.toLowerCase().includes(profile.unit.toLowerCase())) return label;

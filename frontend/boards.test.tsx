@@ -20,7 +20,8 @@ test("compact salary formatting keeps one decimal in millions", async () => {
   assert.equal(formatBoardValue(58500000, presentation), "$58.5M");
   assert.equal(formatBoardValue(59000000, presentation), "$59.0M");
   assert.equal(formatBoardValue(16900000, presentation), "$16.9M");
-  assert.equal(formatBoardValue(575000, presentation), "$0.6M");
+  assert.equal(formatBoardValue(575000, presentation), "$575K");
+  assert.equal(formatBoardValue(-45000000, presentation), "−$45.0M");
   assert.equal(formatBoardValue(4.2, { label: "Net rating", unit: "rating", format: "decimal" }, true), "+4.2");
   assert.equal(formatBoardValue(-1.8, { label: "Net rating", unit: "rating", format: "decimal" }, true), "−1.8");
 });

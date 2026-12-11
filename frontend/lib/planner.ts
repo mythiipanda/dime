@@ -100,19 +100,3 @@ export async function fetchProjection(team: string, season: string, moves: Scena
   }
 }
 
-export function formatMoney(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000) {
-    const rounded = (value / 1_000_000).toFixed(1);
-    return `$${rounded.endsWith(".0") ? rounded.slice(0, -2) : rounded}M`;
-  }
-  if (abs >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
-  return `$${value}`;
-}
-
-export function formatMoneyFixed(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 100_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
-  return `$${value}`;
-}

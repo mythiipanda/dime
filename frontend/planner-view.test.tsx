@@ -107,7 +107,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const exceptionsRegion = host.querySelector('[role="region"][aria-label="Exception usage by season"]')!;
     const exceptionsText = exceptionsRegion.textContent ?? "";
     assert.match(exceptionsText, /\$12\.9M/, "exception amounts use the surface's fixed-tenth money precision");
-    assert.match(exceptionsText, /\$0\.9M left/, "partially used exceptions keep fixed-tenth precision on the remainder");
+    assert.match(exceptionsText, /\$900K left/, "sub-million exception remainders degrade to compact thousands");
     assert.doesNotMatch(exceptionsText, /\$13M|\$5M(?! left)/, "exception amounts never strip trailing zeros");
     const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
     assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");

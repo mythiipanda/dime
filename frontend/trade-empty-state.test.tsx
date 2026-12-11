@@ -132,7 +132,7 @@ test("empty trades surface teaches package construction and legible draft capita
     const scale = host.querySelector("[data-salary-scale] span.relative");
     assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
     assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
-    assert.equal(scale?.textContent?.includes("$20M"), false, "the narrow roster scale collapses to endpoint labels");
+    assert.equal(scale?.textContent?.includes("$20.0M"), false, "the narrow roster scale collapses to endpoint labels");
     const row = host.querySelector("[data-roster-row]")!;
     const meter = row.querySelector("[role='meter']");
     assert.match(meter?.getAttribute("class") ?? "", /\bh-1\b/, "salary bars use the dense geometry");

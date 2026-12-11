@@ -1,6 +1,6 @@
 "use client";
 
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
@@ -49,11 +49,10 @@ function thresholdLabel(key: ThresholdDelta["key"]): string {
   return fullName.charAt(0).toUpperCase() + fullName.slice(1);
 }
 
-const stripMoney = { fixedDecimals: true } as const;
 
 function deltaCopy(delta: number): string {
   if (delta === 0) return "at threshold";
-  const amount = moneyMillions(Math.abs(delta), stripMoney);
+  const amount = formatMoneyCompact(Math.abs(delta));
   return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
@@ -85,15 +84,15 @@ function payrollAdditionParts(
 ): string[] {
   const parts: string[] = [];
   if (totals.base.cap_holds > 0) {
-    parts.push(`+${moneyMillions(totals.base.cap_holds, stripMoney)} cap holds`);
+    parts.push(`+${formatMoneyCompact(totals.base.cap_holds)} cap holds`);
   }
   if (totals.base.incomplete_roster_charges > 0) {
     parts.push(
-      `+${moneyMillions(totals.base.incomplete_roster_charges, stripMoney)} roster charges`,
+      `+${formatMoneyCompact(totals.base.incomplete_roster_charges)} roster charges`,
     );
   }
   if (includePending && totals.pending > 0) {
-    parts.push(`+${moneyMillions(totals.pending, stripMoney)} team options`);
+    parts.push(`+${formatMoneyCompact(totals.pending)} team options`);
   }
   return parts;
 }
@@ -179,13 +178,13 @@ export function CapOrientation({
               {cur} payroll
             </dt>
             <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-              {moneyMillions(totals.payroll, stripMoney)}
+              {formatMoneyCompact(totals.payroll)}
             </dd>
             {payrollDiverges && (
               <dd className="mt-1 text-pretty text-meta leading-4 text-ink-3">
-                Committed salary {moneyMillions(totals.committed, stripMoney)}
+                Committed salary {formatMoneyCompact(totals.committed)}
                 {totals.base.dead_money > 0
-                  ? ` including ${moneyMillions(totals.base.dead_money, stripMoney)} dead money`
+                  ? ` including ${formatMoneyCompact(totals.base.dead_money)} dead money`
                   : ""}
                 {payrollAdditions.length > 0
                   ? ` · ${payrollAdditions.join(" · ")}`
