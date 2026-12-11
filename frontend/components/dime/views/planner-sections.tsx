@@ -340,21 +340,21 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const rows = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
   if (rows.length === 0) return null;
   return (
-    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 w-fit max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${8 + visible.length * 6}rem` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: `${7.5 + visible.length * 6}rem`, minWidth: `${7.5 + visible.length * 6}rem` }}>
           <colgroup>
-            <col className="w-[8rem]" />
+            <col className="w-[7.5rem]" />
             {visible.map((block) => (
               <col key={block.season} className="w-[6rem]" />
             ))}
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="py-2 pr-3 text-ui font-medium text-ink-3">Exception</th>
+              <th scope="col" className="py-2 pr-3 text-ui font-medium text-ink-3"><span className="sr-only">Exception</span></th>
               {visible.map((block) => (
-                <th key={block.season} className="whitespace-nowrap px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right text-meta font-semibold tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -363,7 +363,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           <tbody>
             {rows.map((name) => (
               <tr key={name} className="border-t border-line/70 first:border-t-0">
-                <td className="whitespace-nowrap py-2.5 pr-3 text-ui font-medium text-ink">{exceptionRowLabel(name)}</td>
+                <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left text-ui font-medium text-ink">{exceptionRowLabel(name)}</th>
                 {visible.map((block) => {
                   const row = (block.exceptions ?? []).find((e) => e.exception === name);
                   if (!row)
@@ -424,7 +424,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
   const rows = capHoldRows(withHolds);
   const fadeRight = overflowX && !scrolled;
   return (
-    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 w-fit max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Cap holds</h2>
       <div className="relative">
       <div
@@ -438,7 +438,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         }}
         className="mt-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${10 + withHolds.length * 5}rem` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: `${10.5 + withHolds.length * 5}rem`, minWidth: `${10.5 + withHolds.length * 5}rem` }}>
           <colgroup>
             <col />
             {withHolds.map((block) => (
@@ -447,9 +447,9 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="py-2 pr-3 align-bottom text-ui font-medium text-ink-3">Player</th>
+              <th scope="col" className="py-2 pr-3 align-bottom text-ui font-medium text-ink-3"><span className="sr-only">Player</span></th>
               {withHolds.map((block) => (
-                <th key={block.season} className="whitespace-nowrap px-2 py-2 text-right align-bottom text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right align-bottom text-meta font-semibold tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
