@@ -47,21 +47,21 @@ function ExcludedTag() {
 
 function OptionMark({
   letter,
-  actionable = false,
+  active = false,
   title,
 }: {
   letter: string;
-  actionable?: boolean;
+  active?: boolean;
   title?: string;
 }) {
   return (
     <span
       aria-hidden="true"
       title={title}
-      className={`flex size-4 items-center justify-center text-meta font-semibold uppercase leading-none ${
-        actionable
-          ? "text-accent-ink underline decoration-accent/50 underline-offset-[3px] transition-colors group-hover/cell:decoration-accent"
-          : "text-ink-3"
+      className={`flex size-4 items-center justify-center rounded border text-meta font-semibold uppercase leading-none transition-colors ${
+        active
+          ? "border-accent/60 bg-accent-tint text-accent-ink"
+          : "border-line-strong text-ink-2 group-hover/cell:border-accent/60 group-hover/cell:text-accent-ink group-focus-visible/cell:border-accent/60 group-focus-visible/cell:text-accent-ink"
       }`}
     >
       {letter}
@@ -74,13 +74,15 @@ function MoneyWithOption({
   option,
   guaranteeCaveat = false,
   excluded = false,
-  actionable = false,
+  active = false,
+  titlePrefix,
 }: {
   salary: number | null | undefined;
   option?: string | null;
   guaranteeCaveat?: boolean;
   excluded?: boolean;
-  actionable?: boolean;
+  active?: boolean;
+  titlePrefix?: string;
 }) {
   if (salary == null) {
     return (
@@ -117,8 +119,8 @@ function MoneyWithOption({
         ) : letter ? (
           <OptionMark
             letter={letter}
-            actionable={actionable}
-            title={actionable ? `${option} option — click the cell to exercise or decline it in the scenario` : `${option} option`}
+            active={active}
+            title={titlePrefix ? `${option} option — ${titlePrefix}` : `${option} option`}
           />
         ) : null}
       </span>
@@ -280,7 +282,8 @@ function PlayerSeasonCell({
             salary={year.salary}
             option={year.option}
             guaranteeCaveat={guaranteeCaveat}
-            actionable
+            active={decision?.exercise === true}
+            titlePrefix="click the cell to exercise or decline it in the scenario"
           />
         </button>
       ) : (
@@ -315,7 +318,7 @@ function PlayerRow({
           <span className="block whitespace-nowrap text-ui font-medium leading-4 text-ink">
             {player.player}
           </span>
-          <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
+          <span className="block min-h-3 whitespace-nowrap text-meta leading-3 text-ink-3">
             {compactContractType(player.contract_type)}
           </span>
         </span>
@@ -838,14 +841,19 @@ export function CapGrid({
         16;
       const headerHeight =
         node.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
-      const rowHeight =
-        node.querySelector<HTMLElement>("tbody tr")?.offsetHeight || 34;
       const horizontalScrollbar = node.offsetHeight - node.clientHeight;
-      const rows = Math.max(
-        5,
-        Math.floor((available - headerHeight - horizontalScrollbar) / rowHeight),
+      const rowNodes = Array.from(
+        node.querySelectorAll<HTMLElement>("tbody tr"),
       );
-      const next = `${Math.floor(headerHeight + rows * rowHeight + horizontalScrollbar) + 1}px`;
+      let used = headerHeight + horizontalScrollbar;
+      let counted = 0;
+      for (const row of rowNodes) {
+        const height = row.offsetHeight || 34;
+        if (counted >= 5 && used + height > available) break;
+        used += height;
+        counted += 1;
+      }
+      const next = `${Math.floor(used) + 1}px`;
       if (node.style.maxHeight !== next) node.style.maxHeight = next;
       syncFooterScroll();
     };
