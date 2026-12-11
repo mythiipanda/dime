@@ -69,10 +69,16 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 0, "the duplicated per-slot instruction copy is gone");
     assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 0, "the detached centered instruction strip is gone");
     assert.equal((composerText.match(/Click or drag from the roster below/g) ?? []).length, 0, "the duplicated per-slot caption is gone");
-    assert.equal((composerText.match(/Click players or picks in the rosters below, or drag them onto a team\./g) ?? []).length, 1, "one composed empty-state hint serves the whole composer");
-    const exampleAction = [...composer.querySelectorAll("button")].find((button) => button.textContent?.includes("Try an example trade"));
-    assert.ok(exampleAction, "the example trade is a secondary action inside the composed empty state");
-    assert.equal(exampleAction?.closest("section"), composer, "the example action leaves the page header");
+    assert.equal((composerText.match(/Click players or picks in the rosters below, or drag them onto a team\./g) ?? []).length, 0, "the instruction strip is gone — the wells explain themselves");
+    assert.equal([...composer.querySelectorAll("button")].some((button) => button.textContent?.includes("Try an example trade")), false, "the composer carries no bolted-on example strip");
+    const menuTrigger = host.querySelector("button[aria-label='Trade builder actions']") as HTMLButtonElement | null;
+    assert.ok(menuTrigger, "the builder overflow menu renders");
+    await act(async () => menuTrigger.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+    const exampleAction = [...dom.window.document.querySelectorAll("button")].find((button) => button.textContent?.includes("Try an example trade"));
+    assert.ok(exampleAction, "the example trade is demoted to the overflow menu");
+    await act(async () => exampleAction?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
@@ -87,8 +93,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the package slots do not repeat the old hint");
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
-    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border-dashed"), false, "resting packages drop the wireframe dashed void");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "resting packages read as quiet filled rows");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bborder-dashed\b/, "resting wells read as drop targets before the drag starts");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Players or picks/, "resting wells carry a muted placeholder");
+    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the placeholder stays a noun phrase, not a tutorial");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "resting packages read as quiet inset rows");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-8\b/, "empty packages collapse to slim one-line strips");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click"), false, "resting slots carry no instruction copy — the composed hint speaks once");
@@ -134,12 +142,19 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
     assert.equal(host.querySelectorAll("[data-salary-scale]").length, 0, "the redundant floating salary scale legend is removed — rows print exact salaries");
+    const rosterRegions = [...host.querySelectorAll("[role='region']")].filter((el) => el.getAttribute("aria-label")?.includes("roster"));
+    assert.equal(rosterRegions.length, 2, "each roster column renders");
+    const dalHeader = rosterRegions[0]?.firstElementChild;
+    const nykHeader = rosterRegions[1]?.firstElementChild;
+    assert.match(dalHeader?.textContent ?? "", /^DAL/, "the first roster column names its team");
+    assert.match(dalHeader?.textContent ?? "", /12 picks$/, "the first roster column summarizes its pick inventory");
+    assert.match(nykHeader?.textContent ?? "", /^NYK/, "the second roster column names its team");
+    assert.match(dalHeader?.getAttribute("class") ?? "", /\bborder-b\b/, "the roster identity header anchors the column");
     const row = host.querySelector("[data-roster-row]")!;
     const meter = row.querySelector("[role='meter']");
     assert.match(meter?.getAttribute("class") ?? "", /\bh-1\b/, "salary bars use the dense geometry");
     assert.equal((meter?.getAttribute("class") ?? "").includes("border-line-soft"), false, "salary bars drop the boxed track");
-    assert.match(meter?.getAttribute("class") ?? "", /\bbg-inset\b/, "the salary bar sits on a subtle scale track");
-    assert.equal((meter?.getAttribute("class") ?? "").includes("bg-transparent"), false, "small salaries no longer float without a baseline");
+    assert.equal((meter?.getAttribute("class") ?? "").includes("bg-inset"), false, "the salary rail no longer dominates the row — the bar itself is the data");
     const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft") && el.getAttribute("class")?.includes("opacity-40"));
     assert.equal(affordance, undefined, "the per-row plus pseudo-button is gone — the whole row is the control");
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
