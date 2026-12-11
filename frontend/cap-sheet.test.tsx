@@ -629,10 +629,17 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
       /partial/,
       "the table itself carries the partial-state marker before any popover opens",
     );
+    const methodologyTrigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) =>
+        button.getAttribute("aria-label") ===
+        "Cap sheet methodology and provenance",
+    );
+    assert.ok(methodologyTrigger, "methodology trigger renders");
+    await click(methodologyTrigger);
     assert.match(
-      mounted.host.textContent ?? "",
+      mounted.host.ownerDocument.body.textContent ?? "",
       /Screening estimate from the salary ledger/,
-      "apron position is not presented as final legality",
+      "the methodology disclosure owns the screening-estimate caveat",
     );
     assert.match(
       mounted.host.textContent ?? "",

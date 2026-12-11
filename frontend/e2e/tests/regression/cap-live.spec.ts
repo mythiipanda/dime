@@ -15,7 +15,7 @@ test("live cap sheet loads warehouse data and reprices an option", async ({ page
   await installTheme(page, "light");
   await page.goto("/?tab=cap");
   await expect(page.getByText(firstPlayer ?? "")).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(/payroll estimate by season/)).toBeVisible();
+  await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
   const optionButton = page.locator("button[title$='in the scenario']").first();
   await expect(optionButton).toBeVisible();
   await optionButton.click();
