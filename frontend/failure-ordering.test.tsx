@@ -26,7 +26,7 @@ test("failure notice frames the answer — renders before the answer text, not a
       onFollowUp={() => {}}
     />,
   );
-  const noticeAt = html.indexOf("This took too long");
+  const noticeAt = html.indexOf("The analysis ran past the time limit");
   const answerAt = html.indexOf("The Celtics are deep over the cap");
   assert.ok(noticeAt > -1, "failure notice renders");
   assert.ok(answerAt > -1, "answer text renders");
@@ -52,12 +52,13 @@ test("timeout without content offers a single recovery action", () => {
       prefix="fo-test3-"
       thread="t"
       onFollowUp={() => {}}
+      onRetry={() => {}}
     />,
   );
-  assert.match(html, /The analysis ran past the time limit\./);
-  assert.match(html, /The question is still unanswered\./);
-  assert.equal(html.includes("Try a narrower question or try again"), false);
-  assert.match(html, /Try a narrower version/);
+  assert.match(html, /The analysis ran past the time limit, so no answer came through\./);
+  assert.equal(html.includes("The question is still unanswered"), false, "no stacked restatement of the outcome");
+  assert.equal((html.match(/Try again/g) ?? []).length, 1, "exactly one primary recovery action");
+  assert.equal(html.includes("Try a narrower version"), false, "no static canned pills");
   assert.equal(html.includes("the answer below is partial"), false);
 });
 
@@ -70,6 +71,6 @@ test("non-timeout failures keep their catalog copy regardless of content", () =>
       onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /out of quota/);
+  assert.match(html, /hit its usage limit/);
   assert.equal(html.includes("the answer below is partial"), false);
 });

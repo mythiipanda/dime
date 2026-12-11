@@ -125,18 +125,11 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   );
 }
 
-const recoveryPrompts = [
-  "Try a narrower version",
-  "Answer in a short paragraph",
-  "Use a simple table if it helps",
-];
-
-export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
+export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, onEditQuestion, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; onEditQuestion?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
   const omitted = message.carry?.submission?.omitted ?? [];
   const emptyContent = answerContentEmpty(message.text, message.carry, message.artifacts);
   const figuresInAnswer = /\d/.test(message.text) || message.artifacts.length > 0;
   const contentlessRecovery = emptyContent && !message.inFlight;
-  const recovery = contentlessRecovery ? <div className="turn-issue-recovery"><FollowUpPills suggestions={recoveryPrompts} onFollowUp={onFollowUp} /></div> : null;
   const degraded = !message.failure && (!!message.payloadNoise || omitted.length > 0 || contentlessRecovery);
   const suggestedFollowUps = message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? []);
   const followUps = contentlessRecovery ? [] : suggestedFollowUps;
@@ -144,8 +137,8 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
     <MessageContent className="gap-0">
       <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
-      {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry}>{recovery}</TurnFailure>}
-      {degraded ? <TurnIssue payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} stopped={!!message.stopped} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry}>{recovery}</TurnIssue> : null}
+      {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} />}
+      {degraded ? <TurnIssue payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} stopped={!!message.stopped} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
@@ -372,7 +365,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     const message = chat.messages[index];
     if (message.role === "assistant" && message.superseded) continue;
     if (message.role === "assistant") {
-      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
+      let userIndex = -1;
+      for (let back = index - 1; back >= 0; back -= 1) {
+        if (chat.messages[back].role === "user") { userIndex = chat.messages[back].superseded ? -1 : back; break; }
+      }
+      const canEdit = userIndex >= 0 && !busy && !chat.historyLoading;
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {
