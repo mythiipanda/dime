@@ -68,7 +68,8 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
-    assert.match(host.textContent!, /Net edgeBOS \+1\.9/);
+    assert.match(host.textContent!, /Net edge/);
+    assert.match(host.textContent!, /BOS \+1\.9/);
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
     assert.match(host.textContent!, /Recent form/);
@@ -87,7 +88,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
     assert.match(factorLabel, /offense 55\.0%, defense 52\.0%/, "the factor meter exposes both values to assistive tech");
     assert.match(factorLabel, /offense stronger by 3\.0 percentage points/, "the factor meter declares the directional gap");
-    assert.match(host.textContent!, /right of zero always favors the offense/, "one legend explains the diverging gap direction");
+    assert.doesNotMatch(host.textContent!, /right of zero always favors the offense/, "the defense-offense column pairing encodes the gap direction spatially, not in prose");
     assert.doesNotMatch(host.textContent!, /Offense \+3\.0 pp/, "rows no longer repeat verdict fragments beside every bar");
     assert.doesNotMatch(host.textContent!, /Arrows point in the better direction/, "the factor chart needs no instruction line");
     assert.doesNotMatch(host.textContent!, /→55\.0%|←52\.0%/, "factor values no longer carry repeated direction arrows");

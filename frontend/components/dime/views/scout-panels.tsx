@@ -183,8 +183,8 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
     const def = finiteFactor(defense[key]);
     return { key, label: FACTOR_LABELS[key], offense: off, defense: def, delta: directionalFactorDelta(key, off, def) };
   });
-  const largestDelta = rows.reduce((largest, row) => Math.max(largest, Math.abs(row.delta ?? 0)), 5);
-  const limit = Math.ceil(largestDelta);
+  const largestDelta = rows.reduce((largest, row) => Math.max(largest, Math.abs(row.delta ?? 0)), 0);
+  const limit = Math.max(5, Math.ceil(largestDelta * 1.25));
   const domain: DataBarDomain = [-limit, limit];
   return (
     <div role="group" aria-label={`Four factors for ${team} on defense and offense, with the gap between the two`}>
@@ -207,7 +207,8 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
                 value={row.delta}
                 domain={domain}
                 signed
-                tone="ink"
+                tone="team"
+                team={team}
                 size="dense"
                 trackClassName="h-2 bg-line"
                 baselineClassName="w-[2px] -translate-x-1/2"
@@ -221,7 +222,6 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
           </div>
         ))}
       </div>
-      <p className="mt-3 text-meta leading-5 text-ink-3">Gap in percentage points, adjusted so right of zero always favors the offense.</p>
     </div>
   );
 }
@@ -466,38 +466,53 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
   );
 }
 
-function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
-  const shareColumns = "grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)_3.25rem] sm:grid-cols-[9rem_minmax(0,1fr)_3.25rem_auto] xl:grid-cols-[9rem_minmax(0,1fr)_3.25rem]";
+function zoneFill(color: string | null, zones: ShotZone[]) {
+  const lastIndex = Math.max(zones.length - 1, 1);
+  const base = color ?? "var(--ink)";
+  return zones.map((zone, index) => {
+    const strength = Math.round(100 - (index / lastIndex) * 55);
+    return `color-mix(in srgb, ${base} ${strength}%, white)`;
+  });
+}
+
+function ShotCompositionBar({ zones, fills }: { zones: ShotZone[]; fills: string[] }) {
+  const visible = zones.some((zone) => Number.isFinite(zone.share) && zone.share > 0);
+  if (!visible) return null;
+  const summary = zones.map((zone) => `${zone.zone} ${pct1(zone.share)}`).join(", ");
   return (
-    <div className="grid gap-y-3">
-      <div className={cn("grid items-end gap-x-3", shareColumns)}>
-        <span aria-hidden="true" />
-        <DataBarScale
-          domain={[0, 1]}
-          format={(value) => `${(value * 100).toFixed(0)}%`}
-          className="w-full"
+    <div role="img" aria-label={`Shot frequency composition: ${summary}`} className="flex h-3 w-full overflow-hidden">
+      {zones.map((zone, index) => (
+        <span
+          key={zone.zone}
+          aria-hidden="true"
+          className="block h-full border-r border-surface last:border-r-0"
+          style={{ width: `${Math.min(Math.max(zone.share, 0), 1) * 100}%`, backgroundColor: fills[index] }}
         />
-        <span className="text-right text-meta font-bold leading-none text-ink-3">Share</span>
-        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block xl:hidden">Volume</span>
-      </div>
-      {zones.map((zone) => (
-        <div key={zone.zone} className={cn("grid items-center gap-x-3", shareColumns)}>
-          <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
-          <DataBar
-            value={zone.share}
-            domain={[0, 1]}
-            tone="team"
-            team={opponent}
-            trackClassName="h-2 bg-line-strong"
-            labelPosition="hidden"
-            format={(value) => `${(value * 100).toFixed(0)}%`}
-            className="w-full"
-            ariaLabel={`${zone.zone} shot-frequency share`}
-          />
-          <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
-          <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block xl:hidden">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
-        </div>
       ))}
+    </div>
+  );
+}
+
+function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
+  const fills = zoneFill(teamColor(opponent), zones);
+  return (
+    <div>
+      <ShotCompositionBar zones={zones} fills={fills} />
+      <div className="mt-3 grid gap-y-2">
+        {zones.map((zone, index) => {
+          const fill = fills[index];
+          return (
+            <div key={zone.zone} className="grid grid-cols-[minmax(0,1fr)_3.25rem] items-baseline gap-x-3 sm:grid-cols-[minmax(0,1fr)_3.25rem_auto]">
+              <span className="flex min-w-0 items-center gap-2">
+                <span aria-hidden="true" className="size-2.5 shrink-0" style={{ backgroundColor: fill }} />
+                <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
+              </span>
+              <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
+              <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -711,7 +726,7 @@ function NetEdgeBar({ a, b }: { a: PackTeam; b: PackTeam }) {
   if (!Number.isFinite(aRating) || !Number.isFinite(bRating)) return null;
   const gap = aRating - bRating;
   const leader = gap > 0 ? a : gap < 0 ? b : null;
-  const extent = Math.max(10, Math.ceil(Math.abs(gap)));
+  const extent = Math.max(2, Math.ceil(Math.abs(gap) * 1.5));
   const domain: DataBarDomain = [-extent, extent];
   const magnitude = Math.abs(gap);
   const rounded = Math.round(magnitude * 10) / 10;
@@ -757,7 +772,11 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
         </div>
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <span className="text-meta font-bold text-ink-3">Net edge</span>
+            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-meta font-bold text-ink-3">Net edge</span>
+              {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">as of {canonicalDate}</span> : null}
+              {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
+            </span>
             <span className="flex items-center gap-2 font-head text-xl font-bold leading-tight tracking-tight text-ink">
               {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
               <span className="tabular-nums">{tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
@@ -768,12 +787,6 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
           </div>
         </div>
       </div>
-      {canonicalDate || provenance ? (
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-          {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Dossier as of {canonicalDate}</span> : null}
-          {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
-        </div>
-      ) : null}
     </div>
   );
 }
