@@ -319,7 +319,7 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
       signed
       tone={leader ? "accent" : "ink"}
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-16 flex-none lg:w-20"
+      className="w-16 flex-none lg:w-full"
       trackClassName="h-1"
       barClassName={leader ? "opacity-90" : "opacity-70"}
     />
@@ -408,7 +408,7 @@ function humanizeFallbackCase(text: string): string {
     .replace(/vs pool avg /, "vs pool average ");
 }
 
-function CaseLine({ candidate, columns = [], className = "" }: { candidate: Candidate; columns?: string[]; className?: string }) {
+function CaseLine({ candidate, columns = [], className = "", dedupeColumns = true }: { candidate: Candidate; columns?: string[]; className?: string; dedupeColumns?: boolean }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
   const duplicated = (fragment: CaseFragment | null) => fragment !== null && visibleStats.has(fragment.stat.trim().toLowerCase());
@@ -417,8 +417,8 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
   const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
-  const forFragment = duplicated(parsedFor) ? null : parsedFor;
-  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" || duplicated(parsedAgainst) ? null : parsedAgainst;
+  const forFragment = dedupeColumns && duplicated(parsedFor) ? null : parsedFor;
+  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" || (dedupeColumns && duplicated(parsedAgainst)) ? null : parsedAgainst;
   const fallback = [
     parsedFor || !candidate.case_for ? "" : humanizeFallbackCase(candidate.case_for),
     parsedAgainst || !candidate.case_against || repeatAverage ? "" : humanizeFallbackCase(candidate.case_against),
@@ -476,7 +476,7 @@ function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
   const fourColumns = columns.length === 4;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 border-l-2 border-l-accent hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 border-l-2 border-l-accent pl-0.5 pr-1 hover:bg-surface" : "border-line px-1 py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
@@ -499,7 +499,7 @@ function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={shownStats} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
+      <CaseLine candidate={candidate} columns={shownStats} dedupeColumns={!leader} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
     </div>
   );
 }
@@ -618,8 +618,8 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right`}>
               <ProjectionInfo />
             </span>
-            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4" : "col-span-3"} flex min-w-0`}>
-              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 w-full" />
+            <span className="col-start-4 row-start-2 flex min-w-0">
+              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} showMidpoint={false} className="mt-0.5 w-full" />
             </span>
           </div>
           <LadderRow

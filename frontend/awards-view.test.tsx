@@ -163,7 +163,14 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("+1.4σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
-    assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the case line never repeats a stat already rendered as an evidence column");
+    assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 2, "the leader keeps the pool-best qualifier attached to the evidence it interprets");
+    assert.match(leaderRow.textContent ?? "", /Pool best\s*Team win rate\s*78\.0%/, "the leader's editorial qualifier remains visible when its stat is already a column");
+    const meter = host.querySelector<HTMLElement>('[role="meter"]');
+    assert.ok(meter?.parentElement?.className.includes("lg:w-full"), "evidence meters own their full column width instead of floating as fixed-width micro-tracks");
+    const scaleStart = [...host.querySelectorAll("span")].find((node) => node.textContent === "−3σ");
+    const scaleShell = scaleStart?.parentElement?.parentElement;
+    assert.ok(scaleShell?.className.includes("col-start-4"), "the sigma scale sits inside one evidence column");
+    assert.equal(scaleShell?.className.includes("col-span-4"), false, "the sigma scale never spans across the evidence columns it cannot align with");
     assert.ok(chasePack?.textContent?.includes("+1.1σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
     assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 2, "a statistic outside a player's strongest drivers renders an em-dash, not a void");
