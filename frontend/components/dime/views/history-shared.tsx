@@ -111,7 +111,7 @@ export const CHART_LEGIBILITY = [
   "[&_figcaption]:mb-2 [&_figcaption]:gap-x-3 [&_figcaption]:gap-y-1 [&_figcaption]:text-meta [&_figcaption]:font-normal [&_figcaption]:text-ink-3",
   "[&_details]:mt-1.5",
   "[&_details>summary]:gap-1 [&_details>summary]:px-1 [&_details>summary]:py-0.5 [&_details>summary]:font-medium [&_details>summary]:text-ink-3",
-  "[&_.recharts-cartesian-axis-tick-value]:fill-ink-2 [&_.recharts-cartesian-axis-tick-value]:text-ui [&_.recharts-cartesian-axis-tick-value]:[font-weight:600]",
+  "[&_.recharts-cartesian-axis-tick-value]:fill-ink-3 [&_.recharts-cartesian-axis-tick-value]:text-meta [&_.recharts-cartesian-axis-tick-value]:font-normal",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-reference-line-line]:[stroke-dasharray:3px_3px]",
   "[&_.recharts-label-list_text]:[stroke:var(--surface)] [&_.recharts-label-list_text]:[stroke-width:3px] [&_.recharts-label-list_text]:[paint-order:stroke]",

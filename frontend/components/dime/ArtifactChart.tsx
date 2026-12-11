@@ -224,23 +224,13 @@ function renderAnnotationMarker(text?: string, containerWidth = 640) {
 }
 
 function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: string) {
-  let firstIndex = -1;
-  let lastIndex = -1;
-  rows.forEach((row, index) => {
-    if (typeof row[seriesKey] !== "number") return;
-    if (firstIndex < 0) firstIndex = index;
-    lastIndex = index;
-  });
   return function ObservationDot(props: DotItemDotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
     const index = props.index;
     if (index === undefined || cx === undefined || cy === undefined) return <g />;
     if (typeof rows[index]?.[seriesKey] !== "number") return <g />;
-    if (index === firstIndex || index === lastIndex) {
-      return <circle cx={cx} cy={cy} r={3.2} fill="var(--surface)" stroke={color} strokeWidth={1.5} />;
-    }
-    return <circle cx={cx} cy={cy} r={2} fill={color} stroke="var(--surface)" strokeWidth={0.75} />;
+    return <circle cx={cx} cy={cy} r={2.4} fill={color} stroke="var(--surface)" strokeWidth={0.8} />;
   };
 }
 
@@ -328,32 +318,63 @@ type InlineReferenceLabelProps = {
 function renderInlineReferenceLabel(text: string, dy: number) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
-    const x = viewBox.x + viewBox.width + 8;
-    return <text x={x} y={viewBox.y + dy} textAnchor="start" dominantBaseline="central" fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    const x = viewBox.x + viewBox.width - 6;
+    return <text x={x} y={viewBox.y + dy} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {text}
     </text>;
   };
 }
 
-function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number): number[] {
+function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number, trailingValues: number[]): number[] {
   const offsets = marks.map(() => 0);
-  if (!lineYDomain || marks.length < 2) return offsets;
+  if (!lineYDomain || !marks.length) return offsets;
   const [domainMin, domainMax] = lineYDomain;
   const span = Math.max(domainMax - domainMin, 1e-9);
-  const baseYs = marks.map((mark) => plotTop + ((domainMax - mark.value) / span) * plotHeight);
-  const order = baseYs.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
-  const minGap = 19;
+  const valueY = (value: number) => plotTop + ((domainMax - value) / span) * plotHeight;
+  const lineYs = marks.map((mark) => valueY(mark.value));
+  const obstacleYs = trailingValues.map(valueY);
+  const top = plotTop + 8;
+  const bottom = Math.max(top, plotTop + plotHeight - 8);
+  const clampCenter = (y: number) => Math.min(bottom, Math.max(top, y));
+  const centers = lineYs.map((lineY) => {
+    let bestCenter = clampCenter(lineY - 13);
+    let bestScore = -Infinity;
+    for (const direction of [-13, 13]) {
+      const center = clampCenter(lineY + direction);
+      const referenceClearance = Math.abs(center - lineY);
+      let score = Math.min(referenceClearance, 13) * 2;
+      if (referenceClearance < 11) score -= (11 - referenceClearance) * 8;
+      for (const obstacleY of obstacleYs) {
+        const clearance = Math.abs(center - obstacleY);
+        score += clearance < 17 ? (clearance - 17) * 3 : Math.min(clearance, 30) * 0.2;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestCenter = center;
+      }
+    }
+    return bestCenter;
+  });
+  const order = centers.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
+  const minGap = 18;
   for (let k = 1; k < order.length; k += 1) {
-    if (order[k].y - order[k - 1].y < minGap) order[k].y = order[k - 1].y + minGap;
+    order[k].y = Math.max(order[k].y, order[k - 1].y + minGap);
   }
-  const bottom = plotTop + plotHeight;
-  const overflow = order.length ? order[order.length - 1].y - bottom : 0;
-  if (overflow > 0) {
-    const lift = Math.min(overflow, Math.max(0, order[0].y - plotTop - 8));
-    order.forEach((entry) => { entry.y -= lift; });
+  if (order.length) {
+    const last = order.length - 1;
+    order[last].y = Math.min(order[last].y, bottom);
+    for (let k = last - 1; k >= 0; k -= 1) {
+      order[k].y = Math.min(order[k].y, order[k + 1].y - minGap);
+    }
+    if (order[0].y < top) {
+      order[0].y = top;
+      for (let k = 1; k < order.length; k += 1) {
+        order[k].y = Math.max(order[k].y, order[k - 1].y + minGap);
+      }
+    }
   }
   order.forEach((entry) => {
-    offsets[entry.index] = entry.y - baseYs[entry.index];
+    offsets[entry.index] = entry.y - lineYs[entry.index];
   });
   return offsets;
 }
@@ -408,12 +429,9 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       }), 0)
     : 0;
   const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues && containerWidth >= 520;
-  const lineGutterLabels = variant === "line" && inlineMarkLabels && containerWidth >= 400;
-  const inlineMarkGutter = lineGutterLabels && (marks ?? []).length > 0
-    ? Math.max(...(marks ?? []).map((mark) => mark.label.length)) * 6.1 + 18
-    : 0;
-  const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 42;
-  const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, inlineMarkGutter) : 42;
+  const lineInlineMarkLabels = variant === "line" && inlineMarkLabels && containerWidth >= 400 && !legendInEndLabels;
+  const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
+  const lineLabelMargin = variant === "line" ? endLabelMargin : 42;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
@@ -427,16 +445,19 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const chartHeight = percentile ? percentileHeight : variant === "bar" ? barHeight : height;
   const annotationRows = (annotations ?? []).filter(a => a.index >= 0 && a.index < count);
   const numericValues = series.flatMap(s => s.values.filter((value): value is number => typeof value === "number"));
+  const trailingLineValues = variant === "line"
+    ? series.flatMap(s => s.values.filter((value): value is number => typeof value === "number").slice(-4))
+    : [];
   const fittedYDomain = fitYDomain ? paddedLineDomain([...numericValues, ...(marks ?? []).map(mark => mark.value)]) : null;
   const zeroYDomain = !fittedYDomain && includeZeroY ? paddedLineDomain([...numericValues, 0, ...(marks ?? []).map(mark => mark.value)]) : null;
   const lineYDomain = fittedYDomain ?? zeroYDomain;
   const lineMarginTop = anchoredAnnotations ? 24 : 8;
   const lineMarginBottom = xLabel ? 16 : 8;
   const lineXAxisHeight = 30;
-  const markLabelOffsets = lineGutterLabels
-    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1))
+  const markLabelOffsets = lineInlineMarkLabels
+    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1), trailingLineValues)
     : (marks ?? []).map(() => 0);
-  const marksLabeledInChart = (variant === "line" && lineGutterLabels) || (variant !== "line" && inlineMarkLabels);
+  const marksLabeledInChart = (variant === "line" && lineInlineMarkLabels) || (variant !== "line" && inlineMarkLabels);
   const annotationValue = (index: number) => {
     for (const s of series) {
       const value = s.values[index];
@@ -545,12 +566,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => {
                 const baseline = m.value === 0;
-                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.8 : anchoredAnnotations ? 0.6 : undefined} strokeWidth={baseline ? 1.25 : anchoredAnnotations ? 1 : lineGutterLabels ? 1.5 : undefined} strokeDasharray={baseline ? undefined : anchoredAnnotations ? "3 3" : lineGutterLabels ? "2 3" : "4 3"} label={lineGutterLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0) : undefined} />;
+                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.72 : anchoredAnnotations ? 0.52 : undefined} strokeWidth={baseline ? 1.1 : anchoredAnnotations ? 1 : lineInlineMarkLabels ? 1.25 : undefined} strokeDasharray={baseline ? undefined : anchoredAnnotations ? "3 3" : lineInlineMarkLabels ? "2 3" : "4 3"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0) : undefined} />;
               })}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
-                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : anchoredAnnotations ? 1.5 : 2} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={anchoredAnnotations ? renderObservationDots(rows, `series${i}`, color) : count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
+                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : 2.25} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={anchoredAnnotations ? renderObservationDots(rows, `series${i}`, color) : count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
                   {labelValues
                     ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
                     : legendInEndLabels ? <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} /> : null}

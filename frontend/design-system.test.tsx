@@ -300,12 +300,29 @@ test("reduced motion disables animation while preserving essential color and opa
 });
 
 
-test("chart threshold marks keep the collision-safe legend by default and opt into line-end labels explicitly", () => {
+test("chart threshold marks keep the collision-safe legend by default and opt into inside-edge labels explicitly", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
   assert.ok(source.includes("mark-legend"), "mark labels ride in the legend strip by default");
   assert.ok(source.includes("!marksLabeledInChart && (marks ?? []).length > 0"), "the legend path remains the default");
-  assert.ok(source.includes("lineGutterLabels ? renderInlineReferenceLabel"), "direct line-end labels are an explicit per-chart opt-in");
-  assert.ok(source.includes("viewBox.x + viewBox.width + 8"), "line-end labels sit in the gutter outside the plot, never over the series");
+  assert.ok(source.includes("lineInlineMarkLabels ? renderInlineReferenceLabel"), "direct reference labels are an explicit per-chart opt-in");
+  assert.ok(source.includes("viewBox.x + viewBox.width - 6"), "direct reference labels sit just inside the plot edge");
+  assert.ok(!source.includes("inlineMarkGutter"), "reference copy no longer sizes a dead right-hand rail");
+});
+
+test("valid line observations use one filled marker treatment", () => {
+  const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
+  assert.ok(source.includes("r={2.4} fill={color}"), "valid observations render as filled evidence points");
+  assert.ok(!source.includes("fill=\"var(--surface)\" stroke={color}"), "valid endpoints never borrow the hollow missing-state reading");
+});
+
+test("history trajectories outrank their chrome and references", () => {
+  const chart = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
+  const career = readFileSync(new URL("./components/dime/views/history-career.tsx", import.meta.url), "utf8");
+  const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
+  assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
+  assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
+  assert.ok(career.includes('<Button variant="secondary" size="sm" onClick={analyzeArc}>'), "the agent action uses secondary emphasis");
+  assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
 });
 
 test("shot chart court strokes use a legible mid-tone, not a hairline token", () => {
