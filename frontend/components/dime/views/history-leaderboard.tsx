@@ -42,7 +42,7 @@ export function EraLeaderboard() {
 
       {leadersLoading && <p className="mt-2 text-ui text-ink-3">Ranking the pool…</p>}
       {leadersError && !leadersLoading && (
-        <DataState tone="error" label={leadersError} detail="No substitute data is shown." className="mt-2" />
+        <DataState tone="error" label={leadersError} className="mt-2" />
       )}
       {!leadersLoading && !leadersError && leaders?.rows && (
         <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
