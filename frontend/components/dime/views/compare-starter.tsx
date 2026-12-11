@@ -117,7 +117,7 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
   return typeof value === "number" && Number.isFinite(value) ? metric.fmt(value) : "—";
 }
 
-const exampleGridWithMetrics = "grid-cols-[auto_minmax(0,1fr)_repeat(3,2rem)]";
+const exampleGridWithMetrics = "grid-cols-[auto_minmax(0,1fr)_repeat(3,3.5rem)]";
 const exampleGridPlain = "grid-cols-[auto_minmax(0,1fr)]";
 
 function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
@@ -130,7 +130,7 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       onClick={onLoad}
       className="group flex w-full min-w-0 items-center gap-2.5 px-2.5 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
     >
-      <span className={`grid min-w-0 flex-1 items-center gap-x-1 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
+      <span className={`grid min-w-0 flex-1 items-center gap-x-3 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
         {example.players.map((player, index) => (
           <Fragment key={player.id}>
             <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 rounded-full" />
@@ -163,7 +163,7 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
     <div className="border-y border-line-soft">
       {showMetricKey && (
         <div aria-hidden="true" className="flex items-center gap-2.5 border-b border-line-soft px-2.5 pb-1.5 pt-2">
-          <span className={`grid min-w-0 flex-1 items-center gap-x-1 ${exampleGridWithMetrics}`}>
+          <span className={`grid min-w-0 flex-1 items-center gap-x-3 ${exampleGridWithMetrics}`}>
             <span />
             <span />
             {TEASER_METRICS.map(metric => (
@@ -285,7 +285,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="m-auto w-full min-w-0 max-w-[34rem] py-8 sm:py-10">
+      <div className="m-auto w-full min-w-0 max-w-[34rem] px-4 py-8 sm:px-6 sm:py-10 xl:grid xl:max-w-[68rem] xl:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] xl:items-center xl:gap-12">
         <section aria-labelledby="compare-composer-title" className="min-w-0">
           <h1 id="compare-composer-title" className="sr-only">Compare players</h1>
           <p id="compare-composer-status" role="status" className="font-head text-[1.375rem] font-bold leading-snug tracking-[-0.015em] text-ink">{compareStatus(picks.length)}</p>
@@ -308,17 +308,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             {visibleSlots > 2 && <p className="text-meta tabular-nums text-ink-3">{picks.length} of 4 players</p>}
             <Button
               id="compare-composer-submit"
-              variant={canCompare ? "primary" : "quiet"}
-              size={canCompare ? "md" : "sm"}
+              variant="primary"
+              size="md"
               onClick={onCompare}
               disabled={!canCompare}
               aria-describedby="compare-composer-status"
-              className={canCompare ? "max-sm:w-full sm:h-11 sm:min-w-36 sm:px-6" : "max-sm:w-full"}
+              className="max-sm:w-full sm:h-11 sm:min-w-36 sm:px-6"
             >Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
-        <aside className="mt-10 min-w-0 border-t border-line-soft pt-6" aria-labelledby="compare-examples-title">
+        <aside className="mt-10 min-w-0 border-t border-line-soft pt-6 xl:mt-0 xl:border-t-0 xl:pt-0 xl:border-l xl:pl-12" aria-labelledby="compare-examples-title">
           <div className="px-1">
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
             <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
