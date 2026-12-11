@@ -33,6 +33,8 @@ type TradeComposerProps = {
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
   onSwapSides?: () => void;
+  exampleReady?: boolean;
+  onLoadExample?: () => void;
 };
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
@@ -118,7 +120,12 @@ export function TradeComposer({
   setTeamAt,
   removeTeam,
   onSwapSides,
+  exampleReady,
+  onLoadExample,
 }: TradeComposerProps) {
+  const allEmpty = pkgs.every(
+    (pkg) => pkg.players.length === 0 && pkg.picks.length === 0,
+  );
   return (
     <section
       aria-label="Trade transaction"
@@ -197,6 +204,16 @@ export function TradeComposer({
           );
         })}
       </div>
+      {allEmpty && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-line-soft px-3 py-2 text-center text-meta text-ink-3">
+          <span>Click players or picks in the rosters below, or drag them onto a team.</span>
+          {exampleReady && onLoadExample ? (
+            <Button size="xs" variant="quiet" onClick={onLoadExample}>
+              Try an example trade
+            </Button>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }
