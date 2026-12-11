@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { DataBar, DataBarLegend } from "./components/ds/DataBar";
+import { CompositionBar } from "./components/ds/CompositionBar";
 
 async function render(ui: React.ReactElement) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -14,6 +15,27 @@ async function render(ui: React.ReactElement) {
   await act(async () => root.render(ui));
   return { host, dom, root };
 }
+
+
+test("composition bars render one labeled stacked whole with quarter references", async () => {
+  const { host, dom, root } = await render(<CompositionBar label="Illustrative shot composition" color="hsl(140 50% 40%)" segments={[
+    { key: "rim", label: "Rim", value: 0.5 },
+    { key: "mid", label: "Mid-range", value: 0.2 },
+    { key: "three", label: "Three", value: 0.3 },
+  ]} />);
+  try {
+    const meter = host.querySelector('[role="img"]')!;
+    assert.match(meter.getAttribute("aria-label") ?? "", /Rim 50\.0%.*Mid-range 20\.0%.*Three 30\.0%/);
+    assert.equal(meter.querySelectorAll("[class*='bg-material-line-strong']").length, 3, "quarter-position gridlines anchor segment lengths");
+    const widths = [...meter.querySelectorAll("span[style*='width']")].map(node => (node as HTMLElement).style.width);
+    assert.deepEqual(widths, ["50%", "20%", "30%"], "segments share one normalized composition width");
+    assert.match(host.textContent ?? "", /0%.*25%.*50%.*75%.*100%/);
+    assert.match(host.textContent ?? "", /Rim\s*50\.0%.*Mid-range\s*20\.0%.*Three\s*30\.0%/);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
 
 test("showScale preserves the row-flex track wrapper so the bar cannot collapse", async () => {
   const { host, dom, root } = await render(<DataBar value={20} domain={[0, 40]} showScale labelPosition="hidden" />);
