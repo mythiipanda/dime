@@ -20,7 +20,7 @@ const side = (team: string, player: string, out: number) => ({
   over_apron2: false,
 });
 
-test("empty trades surface compresses to one slim hint and keeps the framework with the verdict", async () => {
+test("empty trades surface presents structured package slots and legible draft capital", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   const previous = globalThis.fetch;
@@ -35,8 +35,14 @@ test("empty trades surface compresses to one slim hint and keeps the framework w
             { year: 2027, round: 1, orig: "DAL" },
             { year: 2028, round: 1, orig: "DAL" },
             { year: 2029, round: 1, orig: "DAL" },
+            { year: 2030, round: 1, orig: "DAL" },
             { year: 2027, round: 2, orig: "DAL" },
             { year: 2028, round: 2, orig: "DAL" },
+            { year: 2029, round: 2, orig: "DAL" },
+            { year: 2030, round: 2, orig: "DAL" },
+            { year: 2031, round: 1, orig: "DAL" },
+            { year: 2031, round: 2, orig: "DAL" },
+            { year: 2032, round: 1, orig: "DAL" },
           ];
       return Response.json({ ok: true, team: abbr, season: "2026-27", players, picks, meta: { source: "salary_records", season: "2026-27" } });
     }
@@ -54,7 +60,11 @@ test("empty trades surface compresses to one slim hint and keeps the framework w
     assert.ok(composer, "the transaction composer renders");
     const composerText = composer.textContent ?? "";
     const hint = "Click players or picks in a roster, or drag them onto a team";
-    assert.equal(composerText.split(hint).length - 1, 1, "the empty composer carries exactly one visible hint");
+    assert.equal(composerText.includes(hint), false, "the empty composer teaches through structure rather than prose");
+    assert.match(composerText, /Dallas sends/, "the first empty slot names its outgoing package");
+    assert.match(composerText, /New York sends/, "the second empty slot names its outgoing package");
+    assert.equal((composerText.match(/0 players/g) ?? []).length, 2, "each empty slot exposes its real zero-player state");
+    assert.equal((composerText.match(/\$0\.0M outgoing/g) ?? []).length, 2, "each empty slot exposes its real zero-salary state");
     assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
@@ -66,17 +76,20 @@ test("empty trades surface compresses to one slim hint and keeps the framework w
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the slim lanes do not repeat the hint");
-    assert.match(dropZones[0]?.textContent ?? "", /Dallas Mavericks/, "the first lane carries its team selector");
-    assert.match(dropZones[1]?.textContent ?? "", /New York Knicks/, "the second lane carries its team selector");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the package slots do not repeat the old hint");
+    assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
+    assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /border-dashed/, "empty packages read as drop zones");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
-    assert.equal(pickStrips.length, 2, "each roster reserves the same one-line pick strip");
-    for (const strip of pickStrips) assert.match(strip.getAttribute("class") ?? "", /\bh-7\b/);
-    assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 3, "only the leading pick tokens stay visible");
-    assert.match(pickStrips[0]?.textContent ?? "", /\+2/, "remaining picks collapse behind a count");
-    assert.doesNotMatch(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bborder\b/, "pick tokens use the quiet borderless treatment");
-    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 5 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
+    assert.equal(pickStrips.length, 2, "each roster carries a structured draft-pick section");
+    assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 9, "the leading pick inventory stays visible before overflow");
+    assert.match(pickStrips[0]?.textContent ?? "", /2\s*more/, "remaining picks collapse behind a descriptive count");
+    assert.match(pickStrips[0]?.textContent ?? "", /2027/, "pick chips use full years");
+    assert.match(pickStrips[0]?.textContent ?? "", /1st/, "pick chips use legible round labels");
+    assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bh-7\b/, "pick chips have real hit targets");
+    assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bborder-line\b/, "pick chips read as first-class assets");
+    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 11 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
       assert.equal(select.getAttribute("aria-label"), `Team ${side + 1}`);
@@ -90,7 +103,11 @@ test("empty trades surface compresses to one slim hint and keeps the framework w
     assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
     assert.equal(scale?.textContent?.includes("$20M"), false, "the narrow roster scale collapses to endpoint labels");
     const row = host.querySelector("[data-roster-row]")!;
-    const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft"));
+    const meter = row.querySelector("[role='meter']");
+    assert.match(meter?.getAttribute("class") ?? "", /\bh-4\b/, "salary bars use the emphasis geometry");
+    assert.match(meter?.getAttribute("class") ?? "", /\bborder-line-soft\b/, "salary bars have a visible track");
+    assert.match(meter?.firstElementChild?.getAttribute("class") ?? "", /min-w-1\.5!/, "small salaries keep a minimum visible fill");
+    const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft") && el.getAttribute("class")?.includes("opacity-0"));
     assert.match(affordance?.getAttribute("class") ?? "", /\bopacity-0\b/);
     assert.match(affordance?.getAttribute("class") ?? "", /group-hover:opacity-100/);
     const swap = host.querySelector("button[aria-label='Swap teams']") as HTMLButtonElement | null;

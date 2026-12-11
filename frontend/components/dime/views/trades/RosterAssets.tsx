@@ -302,7 +302,18 @@ function RosterPlayerRow({
         <span className="truncate font-medium">{player.name}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <DataBar value={player.salary} domain={[0, sharedMaxSalary]} anchor="left" tone="team" team={abbr} className="w-28" ariaLabel={`${player.name} salary ${money(player.salary)}`} />
+        <DataBar
+          value={player.salary}
+          domain={[0, sharedMaxSalary]}
+          anchor="left"
+          tone="team"
+          team={abbr}
+          size="emphasis"
+          className="w-28"
+          trackClassName="rounded-sm border border-line-soft bg-field"
+          barClassName="rounded-r-sm opacity-80 min-w-1.5!"
+          ariaLabel={`${player.name} salary ${money(player.salary)}`}
+        />
         <span className="w-14 text-right text-meta tabular-nums text-ink-2">
           {money(player.salary)}
         </span>
@@ -321,6 +332,37 @@ function RosterPlayerRow({
       </span>
     </button>
   );
+}
+
+function roundLabel(round: number) {
+  if (round === 1) return "1st";
+  if (round === 2) return "2nd";
+  if (round === 3) return "3rd";
+  return `${round}th`;
+}
+
+const PICK_SLOT_WIDTH = 92;
+const PICK_ROWS = 2;
+
+function usePickSlots() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [slots, setSlots] = useState(10);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const update = () => {
+      const width = node.clientWidth;
+      if (!width) return;
+      const columns = Math.max(2, Math.floor(width / PICK_SLOT_WIDTH));
+      setSlots(columns * PICK_ROWS);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, slots };
 }
 
 function PickChips({
@@ -344,10 +386,12 @@ function PickChips({
 }) {
   const sorted = picks
     .slice()
-    .sort((a, b) => a.round - b.round || a.year - b.year || a.orig.localeCompare(b.orig));
-  const visible = sorted.slice(0, 3);
-  const overflow = sorted.slice(3);
-  const renderPick = (pick: DraftPick, className = "") => {
+    .sort((a, b) => a.year - b.year || a.round - b.round || a.orig.localeCompare(b.orig));
+  const { ref: picksRef, slots } = usePickSlots();
+  const visibleCount = sorted.length > slots ? Math.max(1, slots - 1) : sorted.length;
+  const visible = sorted.slice(0, visibleCount);
+  const overflow = sorted.slice(visibleCount);
+  const renderPick = (pick: DraftPick) => {
     const id = pickKey(pick);
     const picked = pkg.picks.includes(id);
     return (
@@ -355,9 +399,10 @@ function PickChips({
         key={id}
         type="button"
         data-pick-chip
-        className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-meta leading-5 text-ink-2 transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${className}`}
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-1 text-meta leading-none text-ink-2 shadow-hairline transition-colors hover:border-line-strong hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         style={picked ? pickedRowStyle : undefined}
         aria-pressed={picked}
+        aria-label={pick.summary || pickLabel(pick)}
         draggable
         onDragStart={(event) => onAssetDrag(event, `pick:${id}`)}
         onClick={() =>
@@ -365,52 +410,48 @@ function PickChips({
         }
         title={pick.summary || pickLabel(pick)}
       >
-        <span className="tabular-nums text-ink-3">&apos;{String(pick.year).slice(2)}</span>
-        <span className={pick.round === 1 && !picked ? "font-bold text-ink" : "text-ink-3"}>R{pick.round}</span>
-        {pick.orig ? (
-          <span className="text-ink-3">
-            {pick.orig}
-          </span>
-        ) : null}
+        <span className="font-semibold tabular-nums text-ink">{pick.year}</span>
+        <span className="font-semibold text-ink">{roundLabel(pick.round)}</span>
+        {pick.orig ? <span className="text-ink-3">{pick.orig}</span> : null}
       </button>
     );
   };
   return (
     <div
       data-draft-picks
-      className={`flex h-7 items-center gap-1 px-3 max-[760px]:h-[52px] ${separated ? "border-b border-line-soft" : ""}`}
+      className={`px-3 py-2 ${separated ? "border-b border-line-soft" : ""}`}
     >
-      {sorted.length > 0 && (
-        <span className="shrink-0 pr-0.5 text-meta font-medium text-ink-3 max-[760px]:hidden">Picks</span>
-      )}
       {sorted.length === 0 ? (
         <span className="text-meta text-ink-3">No picks</span>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-0.5">
-          {visible.map((pick) => renderPick(pick, "max-[760px]:hidden"))}
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className={`h-5 shrink-0 rounded-sm px-1 text-meta font-semibold leading-5 text-ink-3 transition-colors hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${overflow.length === 0 ? "min-[761px]:hidden" : ""}`}
-                aria-label="Show draft picks"
-              >
-                {overflow.length > 0 ? (
-                  <>
-                    <span className="max-[760px]:hidden">+{overflow.length}</span>
-                    <span className="hidden max-[760px]:inline">{sorted.length} picks</span>
-                  </>
-                ) : `${sorted.length} picks`}
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-80 p-2" aria-label="More draft picks">
-              <div className="flex flex-wrap gap-0.5">
-                {visible.map((pick) => renderPick(pick, "min-[761px]:hidden"))}
-                {overflow.map((pick) => renderPick(pick))}
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
+        <>
+          <div className="flex items-baseline justify-between gap-2 pb-1.5">
+            <span className="text-meta font-semibold text-ink">Draft picks</span>
+            <span className="text-meta tabular-nums text-ink-3">{sorted.length}</span>
+          </div>
+          <div ref={picksRef} className="flex min-w-0 flex-wrap items-center gap-1">
+            {visible.map((pick) => renderPick(pick))}
+            {overflow.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex h-7 shrink-0 items-center rounded-full border border-dashed border-line-strong bg-field px-2 text-meta leading-none text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    aria-label={`Show all ${sorted.length} draft picks`}
+                  >
+                    <span className="font-semibold tabular-nums text-ink">{overflow.length}</span>
+                    <span className="ml-1">more</span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)] p-2" aria-label="All draft picks">
+                  <div className="flex max-h-80 flex-wrap gap-1 overflow-y-auto">
+                    {sorted.map((pick) => renderPick(pick))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
