@@ -20,6 +20,7 @@ import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { Select } from "../../ds/Select";
+import { StatusPill } from "../../ds/StatusPill";
 
 import { moneyMillions } from "@/lib/money";
 
@@ -59,29 +60,43 @@ function gapRankText(gap: Gap) {
   return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst in the league`;
 }
 
+function CapStat({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="min-w-0">
+      <dt className="whitespace-nowrap text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">{label}</dt>
+      <dd className="mt-0.5 text-ui font-semibold leading-5 tabular-nums text-ink">{money(value)}</dd>
+    </div>
+  );
+}
+
 function FitCapSummary({ cap, capSeason, gaps }: { cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null | undefined; capSeason: string | null; gaps: Gap[] }) {
   if (!cap && !gaps.length) return null;
-  const quietParts: string[] = [];
-  if (cap) {
-    quietParts.push(`Committed ${money(cap.committed)}`);
-    if (cap.option_salary) quietParts.push(`Options ${money(cap.option_salary)}`);
-    if (cap.fa_holds != null) quietParts.push(`Holds ${money(cap.fa_holds)}`);
-  }
   return (
     <div className="flex flex-wrap items-end gap-x-10 gap-y-3 border-b border-line pb-3">
       {cap && (
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-1.5">
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div className="min-w-0">
-            <div className="text-meta text-ink-3">Projected room{capSeason ? ` for ${capSeason}` : ""}</div>
+            <div className="text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">Projected room{capSeason ? ` for ${capSeason}` : ""}</div>
             <div className={`mt-0.5 text-[1.375rem] font-bold leading-7 tabular-nums ${cap.projected_room != null && cap.projected_room < 0 ? "text-red" : "text-ink"}`}>{money(cap.projected_room)}</div>
           </div>
-          <p className="pb-0.5 text-meta leading-5 text-ink-2">{quietParts.join(" · ")}</p>
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-2 pb-0.5 sm:grid-cols-3">
+            <CapStat label="Committed" value={cap.committed} />
+            <CapStat label="Options" value={cap.option_salary} />
+            <CapStat label="FA holds" value={cap.fa_holds} />
+          </dl>
         </div>
       )}
       {Boolean(gaps.length) && (
-        <p className="min-w-0 flex-1 basis-72 pb-0.5 text-meta leading-5 text-ink-2">
-          Roster gaps: {gaps.map(gap => gap.label).join(" · ")}
-        </p>
+        <div className="min-w-0 flex-1 basis-72 pb-0.5">
+          <div className="text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">Roster gaps</div>
+          <ul className="mt-1 flex flex-wrap gap-1.5">
+            {gaps.map(gap => (
+              <li key={gap.factor}>
+                <StatusPill dot={false} className="h-5 border border-line px-2 text-meta font-semibold">{gap.label}</StatusPill>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

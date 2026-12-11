@@ -613,7 +613,11 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
     assert.equal(host.textContent!.match(/Ball security — 9th-worst in the league/g)?.length, 1);
-    assert.match(host.textContent!, /Roster gaps: Ball security · Shooting/);
+    assert.doesNotMatch(host.textContent!, /Roster gaps: Ball security · Shooting/);
+    const gapItems = [...host.querySelectorAll("li")].map(item => item.textContent).filter(text => text === "Ball security" || text === "Shooting");
+    assert.deepEqual(gapItems, ["Ball security", "Shooting"]);
+    const committed = [...host.querySelectorAll("dt")].find(term => term.textContent === "Committed");
+    assert.equal(committed?.parentElement?.querySelector("dd")?.textContent, "$178M");
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
     assert.doesNotMatch(boardRegion.parentElement?.className ?? "", /border|rounded|overflow-hidden/);
@@ -652,18 +656,20 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
 
 test("Draft board compare selection is explicit and persistent", async () => {
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async host => {
-    assert.match(host.textContent!, /0 of 4 selected for comparison/);
+    assert.doesNotMatch(host.textContent!, /0 of 4 selected/);
     const firstCheckbox = host.querySelector<HTMLInputElement>("input[aria-label='Compare AJ Dybantsa']")!;
     assert.ok(firstCheckbox);
+    assert.match(firstCheckbox.className, /control-edge/);
     assert.doesNotMatch(firstCheckbox.className, /opacity-0/);
-    assert.equal([...host.querySelectorAll("th")].find(header => header.textContent === "Compare") != null, true);
+    const compareHeading = [...host.querySelectorAll("th")].find(header => header.textContent === "Compare");
+    assert.match(compareHeading?.querySelector("span")?.className ?? "", /\bsr-only\b/);
     const playerCell = [...firstCheckbox.closest("tr")!.querySelectorAll("td")].find(cell => cell.textContent?.includes("AJ Dybantsa"))!;
     await act(async () => { playerCell.click(); });
     assert.equal(firstCheckbox.checked, false, "the row body is not a hidden selection button");
-    assert.match(host.textContent!, /0 of 4 selected for comparison/);
+    assert.doesNotMatch(host.textContent!, /0 of 4 selected/);
     await act(async () => { firstCheckbox.click(); });
     assert.equal(firstCheckbox.checked, true);
-    assert.match(host.textContent!, /1 of 4 selected for comparison/);
+    assert.match(host.textContent!, /1 of 4 selected/);
   });
 });
 
@@ -791,6 +797,8 @@ test("Draft view formats prospect per-game stats to one decimal", async () => {
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(precision), async host => {
     assert.match(host.textContent!, /Precision Prospect[\s\S]*12\.3[\s\S]*4\.1[\s\S]*3\.0/);
+    const pointsCell = [...host.querySelectorAll("td")].find(cell => cell.textContent === "12.3");
+    assert.doesNotMatch(pointsCell?.querySelector("span")?.className ?? "", /font-semibold/);
   });
 });
 
