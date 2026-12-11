@@ -91,33 +91,30 @@ export function splitMetricVariants(columns: { name: string }[]): { canonical: S
 }
 
 const ANALYTICAL_PRIORITY: string[] = [
-  "gp", "g", "games", "games_played",
-  "min", "mpg", "minutes", "minutes_per_game",
   "net_rating", "e_net_rating", "netrtg",
   "off_rating", "e_off_rating", "ortg", "offrtg", "offensive_rating",
   "def_rating", "e_def_rating", "drtg", "defrtg", "defensive_rating",
+  "pie", "per", "ws", "bpm", "vorp",
+  "ts_pct", "ts", "true_shooting_pct",
+  "efg_pct", "efg",
+  "usg_pct", "e_usg_pct", "usg",
   "pts", "points", "ppg",
   "reb", "rpg", "rebounds",
   "ast", "apg", "assists",
   "stl", "spg", "steals",
   "blk", "bpg", "blocks",
-  "ts_pct", "ts", "true_shooting_pct",
-  "efg_pct", "efg",
-  "usg_pct", "e_usg_pct", "usg",
-  "pie", "per", "ws", "bpm", "vorp",
+  "gp", "g", "games", "games_played",
+  "min", "mpg", "minutes", "minutes_per_game",
 ];
 const PRIORITY_INDEX = new Map(ANALYTICAL_PRIORITY.map((name, index) => [name, index]));
 
 export function analyticalRank(name: string): number {
   return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
 }
-const MINUTES_COLUMN_RE = /^(min|mpg|minutes|minutes_per_game)$/i;
 const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses)$/i;
 
 export function defaultSortColumn(columns: WarehouseColumn[]): string | null {
   const numeric = columns.filter(column => isNumericType(column.type));
-  const minutes = numeric.find(column => MINUTES_COLUMN_RE.test(column.name));
-  if (minutes) return minutes.name;
   let best: string | null = null;
   let bestRank = 1000;
   numeric.forEach(column => {
