@@ -7,14 +7,12 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Select } from "@/components/ds/Select";
-import { Button } from "@/components/ds/Button";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
-import { ChevronDown } from "lucide-react";
 import { fetchProjection, type ProjectionResponse } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { BASE_SEASON, SeasonSummaries } from "./planner-panels";
-import { CapHoldsSection, EffectsSection, ExceptionsTable, ExtensionPanel, PayrollGrid, ScenarioMovesPanel, SigningForm, type ShareState } from "./planner-sections";
+import { CapHoldsSection, EffectsSection, ExceptionsTable, ExtensionPanel, PayrollGrid, ScenarioMovesPanel, type ShareState } from "./planner-sections";
 
 const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
   Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [abbr, name]),
@@ -58,7 +56,6 @@ export default function PlannerView() {
   const [syncFailed, setSyncFailed] = useState(false);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
-  const [signingOpen, setSigningOpen] = useState(false);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;
@@ -181,23 +178,15 @@ export default function PlannerView() {
             contentClassName="w-56"
           />
         </div>
-        {(refreshing || refreshFailed || (editing && projection)) && (
+        {(refreshing || refreshFailed) && (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
             <div aria-live="polite" className="text-meta">
               {refreshing && !loading && <span role="status" className="text-ink-3">Updating projection…</span>}
               {refreshFailed && !loading && <span role="alert" className="text-red">Projection update failed. Showing the last completed projection. <button type="button" className="ml-2 font-bold underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
             </div>
-            {editing && projection && (
-              <Button type="button" size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen(open => !open)}>
-                Sign a free agent
-                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-0" : "-rotate-90"}`} aria-hidden="true" />
-              </Button>
-            )}
           </div>
         )}
       </div>
-
-      {editing && projection && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
 
       {loading && (
         <div className="mt-4" role="status" aria-label={`Projecting ${team} across four seasons`}>

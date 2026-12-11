@@ -5,6 +5,13 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
+function setInputValue(input: HTMLInputElement, value: string, dom: JSDOM) {
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new dom.window.InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+  input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: value.at(-1) ?? "", bubbles: true }));
+}
+
 const PROJECTION = {
   ok: true,
   team: "BOS",
@@ -97,6 +104,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    const elementProto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+    elementProto.attachEvent ??= () => {};
+    elementProto.detachEvent ??= () => {};
     const { default: PlannerView } = await import("./components/dime/views/PlannerView");
     const host = dom.window.document.getElementById("root")!;
     const root = createRoot(host);
@@ -111,9 +121,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /over cap/);
     assert.match(text, /\$14\.0M room/);
     assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
-    assert.match(text, /Payroll only after 2027-28/, "the payroll-only group gets an explicit section heading");
-    assert.ok(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), "the coverage explanation exposes an accessible popover trigger");
-    assert.match(text, /Projected cap, tax and aprons/, "projection provenance moves to a plain-language footnote");
+    assert.match(text, /Beyond published league figures/, "the payroll-only group gets a user-centered section heading");
+    assert.match(text, /Salary cap, luxury tax and apron amounts are unavailable for these seasons/, "the coverage gap names its missing inputs inline");
+    assert.equal(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), null, "the coverage explanation no longer hides inside a detached popover");
+    assert.match(text, /Projected league figures/, "projection provenance stays adjacent to the affected seasons");
+    assert.match(text, /amounts for 2027-28 are estimates because the league has not set final figures/, "the projection note names the estimated inputs inline");
     assert.doesNotMatch(text, /projected lines/, "season identity stays free of data-model jargon");
     assert.doesNotMatch(text, /Line math|projection coverage|Cap lines aren’t projected yet/, "backend construction vocabulary stays out of the coverage copy");
     assert.match(text, /hard-capped/);
@@ -155,15 +167,34 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.doesNotMatch(minimumRow?.textContent ?? "", /\$3\.1M/, "the row total does not sum hidden pre-rounding amounts");
     assert.equal(payrollRegion.querySelector("table")?.style.width, "100%", "the ledger flexes to the available planner column");
     assert.equal(payrollRegion.querySelector("table")?.style.minWidth, "584px", "the ledger keeps its compact financial-instrument floor before horizontal scrolling");
+    const scenarioHeading = [...host.querySelectorAll("h2")].find((heading) => heading.textContent === "Scenario");
+    const scenarioPanel = scenarioHeading?.parentElement?.parentElement;
+    assert.ok(scenarioPanel, "the scenario tray renders with zero moves");
+    assert.match(scenarioPanel.textContent ?? "", /0 moves/, "the scenario tray keeps a persistent move count");
+    assert.match(scenarioPanel.textContent ?? "", /Baseline projection/, "the zero state names the baseline status");
+    const playerInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
+    const salaryInput = host.querySelector<HTMLInputElement>('input[placeholder="12"]');
+    assert.ok(playerInput && scenarioPanel.contains(playerInput), "the zero state carries the signing composer");
+    assert.ok(salaryInput && scenarioPanel.contains(salaryInput), "the composer keeps salary entry in the scenario tray");
+    const addSigning = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Add signing"));
+    assert.ok(addSigning, "the composer exposes its submit action");
+    assert.equal(addSigning.disabled, true, "the composer submit stays unavailable until the required terms exist");
+    const rowActions = [...payrollRegion.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')];
+    assert.equal(rowActions.length, 3, "each payroll row exposes its action menu");
+    assert.ok(rowActions.every((button) => !button.className.includes("opacity-0") && !button.parentElement?.className.includes("opacity-0")), "row actions do not depend on hover discovery");
+    assert.ok(rowActions.every((button) => button.getAttribute("aria-haspopup") === "dialog"), "row actions expose a keyboard-operable menu button");
+    await act(async () => {
+      playerInput.focus();
+      setInputValue(playerInput, "Harness Wing", dom);
+      salaryInput.focus();
+      setInputValue(salaryInput, "4", dom);
+    });
+    await act(async () => addSigning.click());
+    assert.match(scenarioPanel.textContent ?? "", /1 move/, "submitting the composer advances the persistent scenario count");
+    assert.match(scenarioPanel.textContent ?? "", /Harness Wing/, "the submitted signing joins the scenario tray");
     const signingTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
-    assert.ok(signingTrigger, "signing workflow is present as a planner header action");
-    assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the signing workflow starts collapsed");
-    await act(async () => signingTrigger.click());
-    assert.equal(signingTrigger.getAttribute("aria-expanded"), "true", "the header action opens the signing workflow");
-    assert.ok(host.querySelector('input[placeholder="Free agent name"]'), "the signing form renders directly below the planner header");
-    await act(async () => signingTrigger.click());
-    assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the header action collapses the signing workflow");
-    assert.ok(Boolean(signingTrigger.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "the header action precedes the payroll reference grid");
+    assert.ok(signingTrigger, "a signing action remains available after the first move");
+    assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "additional signing entry starts collapsed");
     assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
     const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
     assert.ok(meter, "payroll meters declare the salary-cap reference");
@@ -185,9 +216,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125M/g) ?? []).length, 0, "the compressed scale omits midpoint microcopy");
-    assert.equal((text.match(/\$100\.0M/g) ?? []).length, 1, "one labelled reference tick quantifies the grid interval");
-    assert.equal((text.match(/\$200\.0M/g) ?? []).length, 0, "higher intermediate tick labels stay out of the compact scale");
-    assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
+    for (const label of ["$50M", "$100M", "$150M", "$200M"]) {
+      assert.equal((text.match(new RegExp(`\\${label}(?!\\d)`, "g")) ?? []).length, 1, `${label} labels the regular major grid series`);
+    }
+    assert.equal((text.match(/\$250M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
     const meters = host.querySelectorAll('[role="meter"][aria-label*="salary cap"]');
     const secondMeterLabel = meters[1]?.getAttribute("aria-label") ?? "";
     for (const pattern of [/\$176\.0M salary cap/, /\$214\.0M tax line/, /\$223\.0M first apron/, /\$237\.0M second apron/]) {
@@ -199,7 +231,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 0, "the first season tax value leaves the visual annotation layer");
     assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 0, "the second season cap value leaves the visual annotation layer");
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
-    assert.ok(Boolean(signingTrigger.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING), "the planner header owns the signing action ahead of the projection content");
+    assert.ok(scenarioPanel.contains(signingTrigger), "the scenario tray owns the signing action");
     await act(async () => root.unmount());
   }
   finally {

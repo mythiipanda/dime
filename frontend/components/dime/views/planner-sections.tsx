@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -19,7 +20,7 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
-export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose: () => void }) {
+function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
   const [signYears, setSignYears] = useState("1");
@@ -39,22 +40,24 @@ export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) =>
     setSignName("");
     setSignAmount("");
     setSignYears("1");
-    onClose();
+    onClose?.();
   };
   return (
-    <div className="mt-2 grid max-w-5xl gap-3 rounded-control bg-surface p-3 shadow-hairline lg:grid-cols-[minmax(10rem,1fr)_7.5rem_5.5rem_11rem_auto] lg:items-end">
+    <div className="mt-3 grid gap-2.5 rounded-lg bg-inset p-3">
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
         <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
       </label>
-      <label>
-        <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
-        <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
-      </label>
-      <label>
-        <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
-        <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
-      </label>
+      <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+        <label>
+          <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
+          <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
+        </label>
+        <label>
+          <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
+          <TextField value={signYears} onChange={(event) => setSignYears(event.target.value)} inputMode="numeric" className="w-full" />
+        </label>
+      </div>
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Mechanism</span>
         <select value={signException} onChange={(event) => setSignException(event.target.value)} className="ds-field w-full">
@@ -65,12 +68,14 @@ export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) =>
           ))}
         </select>
       </label>
-      <div className="flex items-end gap-1.5">
-        <Button variant={canAdd ? "accent" : "secondary"} onClick={submit} disabled={!canAdd} className="h-[var(--control-md)]">
+      <div className="flex flex-wrap justify-end gap-1.5 pt-0.5">
+        {onClose && (
+          <Button variant="quiet" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+        )}
+        <Button variant={canAdd ? "accent" : "secondary"} size="sm" onClick={submit} disabled={!canAdd}>
           Add signing
-        </Button>
-        <Button variant="quiet" onClick={onClose} className="h-[var(--control-md)]">
-          Cancel
         </Button>
       </div>
     </div>
@@ -208,10 +213,10 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
               <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
-                <span className="flex min-w-0 items-center group-hover:pr-10 focus-within:pr-10 sm:pointer-fine:group-hover:pr-5 sm:pointer-fine:focus-within:pr-5">
+                <span className="flex min-w-0 items-center justify-between gap-1">
                   <span className="min-w-0 truncate">{row.player}</span>
                   {editing && (
-                    <span className="absolute right-1 top-1/2 -translate-y-1/2 rounded bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:bg-surface-2 group-hover:opacity-100 sm:pointer-fine:[&>button]:h-7 sm:pointer-fine:[&>button]:min-h-7 sm:pointer-fine:[&>button]:w-7 sm:pointer-fine:[&>button]:px-0">
+                    <span className="flex shrink-0 items-center rounded transition-colors group-hover:bg-surface-2 sm:pointer-fine:[&>button]:h-7 sm:pointer-fine:[&>button]:min-h-7 sm:pointer-fine:[&>button]:w-7 sm:pointer-fine:[&>button]:px-0">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -264,7 +269,11 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
 export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" };
 
 export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
-  if (moves.length === 0) return null;
+  const [signingOpen, setSigningOpen] = useState(false);
+
+  function addMove(move: ScenarioMove) {
+    onChange([...moves, move]);
+  }
 
   function mintShare() {
     if (moves.length === 0 || share.phase === "minting") return;
@@ -290,18 +299,42 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
     copyToClipboard(link, () => setShare((current) => (current.phase === "minted" ? { ...current, copied: true } : current)));
   }
 
+  const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
+
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-      <h2 className="text-ui font-bold text-ink">Scenario moves · {moves.length}</h2>
-      <div className="mt-2 space-y-1.5">
-        <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-ui font-bold text-ink">Scenario</h2>
+        <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>
       </div>
-      {editing && (share.phase !== "minted" || JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
-        <button type="button" className="mt-3 h-7 rounded-lg border border-line px-2 text-meta text-ink-2 hover:bg-field disabled:opacity-50" onClick={mintShare} disabled={share.phase === "minting"}>
-          {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
-        </button>
+      {moves.length === 0 ? (
+        <div className="mt-2">
+          <p className="text-ui font-medium text-ink">Baseline projection</p>
+          <p className="mt-0.5 text-meta leading-[1.45] text-ink-3">The current roster is unchanged.</p>
+          {editing && <SigningForm onAdd={addMove} />}
+        </div>
+      ) : (
+        <>
+          <div className="mt-2 space-y-1.5">
+            <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
+          </div>
+          {editing && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
+                Sign a free agent
+                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </Button>
+              {(share.phase !== "minted" || shareChanged) && (
+                <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
+                  {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
+                </Button>
+              )}
+            </div>
+          )}
+          {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
+        </>
       )}
-      {share.phase === "minted" && (
+      {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink
             link={share.link}
@@ -310,7 +343,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
             note={
               <>
                 Recipients see these moves projected when they open the link.
-                {JSON.stringify(moves) !== JSON.stringify(share.moves)
+                {shareChanged
                   ? " This link keeps the earlier moves. Share again for a new link."
                   : " Later edits here are not included."}
               </>
@@ -318,7 +351,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           />
         </div>
       )}
-      {share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. Your moves are untouched; try again.</p>}
+      {moves.length > 0 && share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. Your moves are untouched; try again.</p>}
     </div>
   );
 }
