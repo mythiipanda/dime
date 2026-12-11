@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { getTableDetail, type TableDetail } from "@/lib/warehouse";
 
-export const DETAIL_CHUNK = 100;
-export const HARD_ROW_CAP = 3000;
+const DETAIL_CHUNK = 100;
+const HARD_ROW_CAP = 3000;
 
 export type DetailRowsState =
   | { status: "idle" }

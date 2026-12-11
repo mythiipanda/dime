@@ -117,7 +117,7 @@ function compareCellValues(valueA: unknown, valueB: unknown): number {
   return String(valueA).localeCompare(String(valueB), undefined, { numeric: true, sensitivity: "base" });
 }
 
-export function sortWarehouseRows(rows: WarehouseRow[], sorting: SortingState): WarehouseRow[] {
+function sortWarehouseRows(rows: WarehouseRow[], sorting: SortingState): WarehouseRow[] {
   if (!sorting.length) return rows;
   return [...rows].sort((rowA, rowB) => {
     for (const entry of sorting) {
