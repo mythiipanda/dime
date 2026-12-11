@@ -17,7 +17,6 @@ type TradeTeamColumnProps = {
   inventory: TpeRow[];
   manualEntry: ManualEntry | null;
   checkState: CheckState["state"];
-  sharedMaxSalary: number;
   playerIds: Record<string, number>;
   setInventory: Dispatch<SetStateAction<TpeRow[]>>;
   setManualEntry: Dispatch<SetStateAction<ManualEntry | null>>;
@@ -37,7 +36,6 @@ export function TradeTeamColumn({
   inventory,
   manualEntry,
   checkState,
-  sharedMaxSalary,
   playerIds,
   setInventory,
   setManualEntry,
@@ -56,7 +54,6 @@ export function TradeTeamColumn({
         abbr={abbr}
         pkg={pkg}
         roster={roster}
-        sharedMaxSalary={sharedMaxSalary}
         playerIds={playerIds}
         loadAssets={loadAssets}
         onAssetDrag={onAssetDrag}

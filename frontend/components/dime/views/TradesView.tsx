@@ -169,14 +169,6 @@ export default function TradesView({
 
   const [dragOver, setDragOver] = useState<number | null>(null);
 
-  let sharedMaxSalary = 0;
-  for (const abbr of teams) {
-    const roster = assets[abbr];
-    if (roster?.state !== "ready") continue;
-    for (const player of roster.players)
-      if (player.salary > sharedMaxSalary) sharedMaxSalary = player.salary;
-  }
-
   const allEmpty = pkgs.every(
     (pkg) => pkg.players.length === 0 && pkg.picks.length === 0,
   );
@@ -319,7 +311,6 @@ export default function TradesView({
             inventory={inventory}
             manualEntry={manualEntry}
             checkState={check.state}
-            sharedMaxSalary={sharedMaxSalary}
             playerIds={playerIds}
             setInventory={setInventory}
             setManualEntry={setManualEntry}
