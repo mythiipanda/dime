@@ -98,11 +98,11 @@ function impliedCapCeiling(cap: FitCap) {
 
 function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
   const negative = value != null && value < 0;
-  const valueScale = final ? "font-head text-lg font-bold leading-none tracking-tight" : "text-ui font-medium leading-none";
+  const valueScale = final ? "font-head text-2xl font-bold leading-none tracking-tight" : "text-ui font-medium leading-none";
   return (
-    <div className={`flex items-baseline justify-between gap-4 py-1 ${final ? "mt-0.5 border-t border-line pt-2" : ""}`}>
+    <div className={`flex min-w-0 flex-col gap-1.5${final ? " ml-auto" : ""}`}>
       <span className={`text-meta leading-4 ${final ? "font-semibold text-ink-2" : "text-ink-3"}`}>{label}</span>
-      <span className="flex items-baseline gap-1 whitespace-nowrap">
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
         {operator ? <span aria-hidden="true" className={`${final ? "text-ui" : "text-meta"} text-ink-3`}>{operator}</span> : null}
         <span className={`tabular-nums ${valueScale} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
       </span>
@@ -118,8 +118,8 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div>
-      <p className="mb-1.5 text-meta leading-4 text-ink-3">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</p>
-      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex w-fit max-w-full flex-col">
+      <p className="mb-2 text-meta leading-4 text-ink-3">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</p>
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex max-w-full flex-wrap items-end gap-x-8 gap-y-3 border-b border-line-soft pb-4">
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
         {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
@@ -129,7 +129,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
         {retainedRoom != null ? <CapTerm operator="=" label="Room after current holds" value={retainedRoom} final /> : null}
       </div>
       {cap.option_salary != null && cap.option_salary > 0 ? (
-        <p className="mt-2 max-w-xl text-meta leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
+        <p className="mt-2 max-w-2xl text-meta leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
       ) : null}
     </div>
   );
@@ -211,20 +211,21 @@ function fitContextText(row: Target, key: FitKeyStat) {
   return pieces.filter(Boolean).join(" · ");
 }
 
-function capHoldStatus(row: Target) {
+function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown" | null {
   if (row.cap_hold == null) return null;
   const faType = String(row.fa_type ?? "");
   const dependency = row.scenario_dependency ?? (faType.includes("option") ? "option_decision_required" : faType === "ufa" || faType === "rfa" ? "active_expired_contract" : "active_type_unknown");
-  if (dependency === "option_decision_required") return "option decision required";
-  if (row.active_in_baseline === false) return "not currently counted";
-  if (dependency === "active_expired_contract" || row.active_in_baseline) return row.team ? `against ${row.team}'s cap` : "against the current team's cap";
-  return "status unavailable";
+  if (dependency === "option_decision_required") return "option";
+  if (row.active_in_baseline === false) return "uncounted";
+  if (dependency === "active_expired_contract" || row.active_in_baseline) return "counted";
+  return "unknown";
 }
 
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
   const populated = groups.filter(group => group.rows.length);
   const unaddressed = groups.filter(group => !group.rows.length && group.gap);
+  const optionPending = populated.flatMap(group => group.rows).filter(row => capHoldKind(row) === "option");
   const keyDomains = useMemo(() => {
     const domains = new Map<FitKeyStat, DataBarDomain>();
     for (const group of groups) {
@@ -270,7 +271,8 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                   {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
                     const context = fitContextText(row, group.key);
-                    const holdStatus = capHoldStatus(row);
+                    const holdKind = capHoldKind(row);
+                    const holdNote = holdKind === "uncounted" ? "not currently counted" : holdKind === "unknown" ? "status unavailable" : null;
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
@@ -287,7 +289,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums font-medium text-ink-2">{money(row.prior_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
-                          {holdStatus ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdStatus}</span> : null}
+                          {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
                         </EvidenceTd>
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 align-middle tabular-nums text-ink-2">
                           {row.gp != null ? <><span className="font-medium text-ink">{row.gp}</span> <span className="text-meta text-ink-3">games</span></> : "-"}
@@ -310,6 +312,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
           </p>
         ))}
       </div>
+      {optionPending.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
     </div>
   );
@@ -353,27 +356,6 @@ const draftWorkspaceCss = `
 .tools-view > .draft-workspace {
   min-height: max-content;
   position: relative;
-}
-.draft-fit-shell {
-  container-type: inline-size;
-}
-.draft-fit-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-}
-@container (min-width: 62rem) {
-  .draft-fit-layout.has-targets {
-    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
-    column-gap: 32px;
-    align-items: start;
-  }
-}
-.draft-fit-targets {
-  min-width: 0;
-}
-.draft-fit-targets-wide {
-  grid-column: 1 / -1;
 }
 .draft-fit-groups {
   display: grid;
@@ -497,7 +479,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const roomRows = blocks?.cap_room?.rows ?? [];
   const fit = blocks?.fit;
   const fitGrouping = useMemo(() => fit?.targets?.length ? groupFitTargets(fit.targets, fit.gaps ?? []) : null, [fit]);
-  const hasFitTargets = Boolean(fit?.targets?.length && fitGrouping);
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
   const boardKind = blocks?.board?.board;
@@ -689,17 +670,11 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             className="sm:col-span-2"
           >
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="draft-fit-shell">
-                <div className={`draft-fit-layout${fitCap && hasFitTargets ? " has-targets" : ""}`}>
-                  {fitCap ? (
-                    <div className="min-w-0">
-                      <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
-                    </div>
-                  ) : null}
-                  <div className={`draft-fit-targets space-y-3${fitCap ? "" : " draft-fit-targets-wide"}`}>
-                    {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
-                    {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
-                  </div>
+              <div className="draft-fit-layout flex min-w-0 flex-col gap-5">
+                {fitCap ? <FitCapSummary cap={fitCap} capSeason={fitCapSeason} /> : null}
+                <div className="min-w-0 space-y-3">
+                  {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
+                  {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
                 </div>
               </div>
             )}

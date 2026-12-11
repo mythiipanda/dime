@@ -838,7 +838,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(roomFigure!.className, /text-red/, "a negative room outcome carries the negative tone");
     const retainedFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$32.0M");
     assert.ok(retainedFigure, "the retained-holds outcome survives in the band");
-    assert.match(retainedFigure!.className, /text-lg/, "the retained-holds bottom line is the display-scale result");
+    assert.match(retainedFigure!.className, /text-2xl/, "the retained-holds bottom line is the display-scale anchor figure");
     assert.match(retainedFigure!.className, /text-red/);
     const equationText = capBand.textContent!;
     assert.ok(equationText.indexOf("Projected room before holds") < equationText.indexOf("Active free-agent holds"), "the holds adjustment continues below the first result");
@@ -846,10 +846,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(capBand.className, /\bflex\b/, "the cap equation renders as one wrapping summary strip");
     const fitScroll = host.querySelector<HTMLElement>("[aria-label='New York Knicks fit targets']")!;
     const fitLayout = capBand.closest(".draft-fit-layout");
-    assert.ok(fitLayout, "the cap equation and target evidence share one composed fit grid");
-    assert.match(fitLayout!.className, /\bhas-targets\b/);
-    assert.ok(fitLayout!.querySelector(".draft-fit-targets")?.contains(fitScroll), "the target evidence occupies the grid column beside the cap equation");
-    assert.match(host.textContent!, /@container \(min-width: 62rem\)/);
+    assert.ok(fitLayout, "the cap equation and target evidence share one composed fit stack");
+    assert.match(capBand.className, /\bflex-wrap\b/, "the cap equation is a horizontal ledger strip, not a fixed rail");
+    assert.doesNotMatch(host.textContent!, /@container \(min-width: 62rem\)/, "the equation no longer surrenders width to a rail column");
+    assert.ok(fitLayout!.contains(fitScroll), "the target evidence follows the full-width cap equation");
     assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation precedes the fit targets in reading order");
     assert.match(host.textContent!, /Counted as exercised/);
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
@@ -898,7 +898,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitCells?.[1]?.textContent ?? "", /25\.4 PPG · 35\.4% 3P/);
     assert.equal(fitCells?.[2]?.textContent, "$46.0M");
     assert.match(fitCells?.[3]?.textContent ?? "", /\$59\.8M/);
-    assert.match(fitCells?.[3]?.textContent ?? "", /against ATL's cap/);
+    assert.equal(fitCells?.[3]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
+    assert.doesNotMatch(host.textContent!, /against ATL's cap/);
     assert.match(fitCells?.[4]?.textContent ?? "", /76 games/);
     assert.match(host.textContent!, /silver_draft_boards/);
     assert.match(host.textContent!, /silver_free_agents/);
@@ -914,8 +915,34 @@ test("Draft cap ledger makes projected room the bottom line when holds are unava
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
-    assert.match(roomFigure?.className ?? "", /text-lg/, "the unadjusted room becomes the display-scale bottom line");
+    assert.match(roomFigure?.className ?? "", /text-2xl/, "the unadjusted room becomes the display-scale bottom line");
     assert.doesNotMatch(capBand.textContent!, /Room after current holds/);
+  });
+});
+
+test("Draft fit cap holds hoist shared option status into one footnote", async () => {
+  const target = (name: string, extra: Record<string, unknown>) => ({ name, team: "ATL", fa_type: "ufa", prior_salary: 20000000, cap_hold: 30000000, ppg: 20.1, rpg: 4.0, apg: 5.0, spg: 1.0, bpg: 0.5, fg3_pct: 0.37, gp: 70, ...extra });
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit, targets: [
+      target("Option Wing", { fa_type: "player_option" }),
+      target("Option Guard", { scenario_dependency: "option_decision_required" }),
+      target("Uncounted Big", { active_in_baseline: false }),
+      target("Standard Forward", {}),
+    ] },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    assert.doesNotMatch(host.textContent!, /against ATL's cap/, "the default counted status is not repeated per row");
+    assert.doesNotMatch(host.textContent!, /option decision required/, "the option status is not repeated per row");
+    const footnotes = host.textContent!.match(/Cap holds depend on pending option decisions: [^.]*\./g) ?? [];
+    assert.equal(footnotes.length, 1, "the shared option status is hoisted into one footnote");
+    assert.match(footnotes[0], /Option Wing/);
+    assert.match(footnotes[0], /Option Guard/);
+    assert.doesNotMatch(footnotes[0], /Standard Forward/);
+    const standardRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Standard Forward"))!;
+    const holdCell = standardRow.querySelectorAll("td")[3];
+    assert.equal(holdCell.textContent, "$30.0M", "a standard counted hold carries no status subline");
+    const uncountedRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Uncounted Big"))!;
+    assert.match(uncountedRow.querySelectorAll("td")[3].textContent ?? "", /not currently counted/, "a row whose status differs keeps its subline");
   });
 });
 
