@@ -22,7 +22,7 @@ export type ComparePlayer = {
 export type CompareData = { ok: boolean; season: string; players: ComparePlayer[]; error?: string };
 
 type ExamplePlayer = { id: number; name: string; team: string };
-export type ExampleMatchup = { key: string; names: string[]; label: string; players: ExamplePlayer[] };
+export type ExampleMatchup = { key: string; names: string[]; players: ExamplePlayer[] };
 
 export type Pick = { id: number; name: string; season: string };
 export type ResolvePlayer = { id: number; full_name: string; is_active?: boolean };

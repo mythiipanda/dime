@@ -496,12 +496,24 @@ test("Compare view renders cited sections for two players", async () => {
 });
 
 test("Compare view empty state offers direct slot search and examples", async () => {
-  await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
+  const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983];
+  const teaserFixture = {
+    ok: true, season: "2025-26",
+    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: 26.4, rpg: 12.4, apg: 9.0 } } })),
+  };
+  await mount(<CompareView initialPicks={[]} />, async input => {
+    const url = String(input);
+    if (url.includes("/compare")) return Response.json(teaserFixture);
+    return Response.json({ ok: true });
+  }, async host => {
     assert.match(host.textContent!, /First player/);
     assert.doesNotMatch(host.textContent!, /Fourth player/);
     assert.match(host.textContent!, /0 of 4/);
     assert.match(host.textContent!, /Start with a matchup/);
-    assert.match(host.textContent!, /Jokić vs Embiid/);
+    assert.match(host.textContent!, /Jokić/);
+    assert.match(host.textContent!, /Embiid/);
+    assert.match(host.textContent!, /PTS/);
+    assert.match(host.textContent!, /26\.4/);
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "Search first player…");
     assert.equal(searchInput?.getAttribute("aria-label"), "Search first player");
