@@ -34,6 +34,30 @@ const EXAMPLES: ExampleMatchup[] = [
       { id: 1628983, name: "Shai Gilgeous-Alexander", team: "OKC" },
     ],
   },
+  {
+    key: "luka-tatum",
+    names: ["Luka Dončić", "Jayson Tatum"],
+    players: [
+      { id: 1629029, name: "Luka Dončić", team: "LAL" },
+      { id: 1628369, name: "Jayson Tatum", team: "BOS" },
+    ],
+  },
+  {
+    key: "davis-giannis",
+    names: ["Anthony Davis", "Giannis Antetokounmpo"],
+    players: [
+      { id: 203076, name: "Anthony Davis", team: "WAS" },
+      { id: 203507, name: "Giannis Antetokounmpo", team: "MIL" },
+    ],
+  },
+  {
+    key: "lebron-durant",
+    names: ["LeBron James", "Kevin Durant"],
+    players: [
+      { id: 2544, name: "LeBron James", team: "LAL" },
+      { id: 201142, name: "Kevin Durant", team: "HOU" },
+    ],
+  },
 ];
 
 const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg" || metric.key === "rpg" || metric.key === "apg");
@@ -54,21 +78,27 @@ function useExampleTeasers(): Record<string, TeaserLines | null | undefined> {
     let active = true;
     const pending = EXAMPLES.filter(example => !teaserCache.has(example.key));
     if (!pending.length) return;
-    void Promise.all(pending.map(async example => {
-      const playersParam = example.players.map(player => `${player.id}:${DEFAULT_SEASON}`).join(",");
+    const groups: ExampleMatchup[][] = [];
+    for (let index = 0; index < pending.length; index += 2) groups.push(pending.slice(index, index + 2));
+    void Promise.all(groups.map(async group => {
+      const playerIds = [...new Set(group.flatMap(example => example.players.map(player => player.id)))];
+      const playersParam = playerIds.map(id => `${id}:${DEFAULT_SEASON}`).join(",");
       try {
         const response = await fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`);
         const value = (await response.json()) as CompareData;
-        if (!value?.ok || !Array.isArray(value.players)) return { key: example.key, lines: null };
-        const lines = example.players.map(player => {
-          const entry = value.players.find(candidate => candidate.player_id === player.id);
-          return entry?.season_line?.ok && entry.season_line.row ? entry.season_line.row : null;
-        });
-        return { key: example.key, lines };
+        if (!value?.ok || !Array.isArray(value.players)) return group.map(example => ({ key: example.key, lines: null }));
+        return group.map(example => ({
+          key: example.key,
+          lines: example.players.map(player => {
+            const entry = value.players.find(candidate => candidate.player_id === player.id);
+            return entry?.season_line?.ok && entry.season_line.row ? entry.season_line.row : null;
+          }),
+        }));
       } catch {
-        return { key: example.key, lines: null };
+        return group.map(example => ({ key: example.key, lines: null }));
       }
-    })).then(results => {
+    })).then(groupsResults => {
+      const results = groupsResults.flat();
       if (!active) return;
       for (const result of results) teaserCache.set(result.key, result.lines);
       setTeasers(current => {
@@ -87,7 +117,7 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
   return typeof value === "number" && Number.isFinite(value) ? metric.fmt(value) : "—";
 }
 
-const exampleGridWithMetrics = "grid-cols-[auto_minmax(0,1fr)_repeat(3,2.5rem)]";
+const exampleGridWithMetrics = "grid-cols-[auto_minmax(0,1fr)_repeat(3,2rem)]";
 const exampleGridPlain = "grid-cols-[auto_minmax(0,1fr)]";
 
 function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
@@ -98,16 +128,16 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
+      className="group flex w-full min-w-0 items-center gap-2.5 px-2.5 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
     >
-      <span className={`grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
+      <span className={`grid min-w-0 flex-1 items-center gap-x-1 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
         {example.players.map((player, index) => (
           <Fragment key={player.id}>
             <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 rounded-full" />
             <span className="flex min-w-0 items-center gap-1.5" title={`${player.name} · ${player.team}`}>
               <PlayerSlotDot index={index} />
               <span className="truncate text-ui font-semibold text-ink transition-colors duration-150 group-hover:text-accent-ink">{shortPlayerName(player.name)}</span>
-              <span className="shrink-0 text-meta text-ink-3">{player.team}</span>
+              <span className="shrink-0 text-meta text-ink-3 max-sm:hidden">{player.team}</span>
             </span>
             {lines !== null && TEASER_METRICS.map(metric => {
               const text = lines ? teaserMetricValue(lines[index] ?? null, metric) : "";
@@ -130,10 +160,10 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
 function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Record<string, TeaserLines | null | undefined>; starterLoading: string | null; onLoadExample: (key: string, names: string[]) => void }) {
   const showMetricKey = EXAMPLES.some(example => teasers[example.key] !== null);
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+    <div className="border-y border-line-soft">
       {showMetricKey && (
-        <div aria-hidden="true" className="flex items-center gap-2.5 border-b border-line-soft px-3 pb-1.5 pt-2">
-          <span className={`grid min-w-0 flex-1 items-center gap-x-1.5 ${exampleGridWithMetrics}`}>
+        <div aria-hidden="true" className="flex items-center gap-2.5 border-b border-line-soft px-2.5 pb-1.5 pt-2">
+          <span className={`grid min-w-0 flex-1 items-center gap-x-1 ${exampleGridWithMetrics}`}>
             <span />
             <span />
             {TEASER_METRICS.map(metric => (
@@ -183,7 +213,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={`Search ${label.toLowerCase()}…`}
-          triggerClassName="h-11 min-w-0 rounded-xl px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-line-strong hover:bg-field focus-within:border-accent-ink/60"
+          triggerClassName="h-11 min-w-0 rounded-xl px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-line-strong hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
           inputClassName="h-11 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
         />
       </div>
@@ -208,10 +238,11 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
 }
 
 function compareStatus(count: number): string {
-  if (count === 0) return "Choose the first player.";
-  if (count === 1) return "Choose the second player.";
-  const remaining = 4 - count;
-  return remaining > 0 ? `Compare now, or add up to ${remaining} more.` : "Compare these four players.";
+  if (count === 0) return "Choose two players.";
+  if (count === 1) return "Choose one more player.";
+  if (count === 2) return "Compare this pair, or add another player.";
+  if (count === 3) return "Compare these three, or add a fourth player.";
+  return "Compare these four players.";
 }
 
 export function CompareEmptyState({ picks, starterLoading, starterError, onAddPick, onRemovePick, onCompare, onLoadExample }: {
@@ -253,15 +284,12 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
-    <div className="mx-auto my-auto flex w-full max-w-[1180px] flex-col px-4 py-6 sm:px-6 sm:py-8">
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_384px]">
-        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5">
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <h1 id="compare-composer-title" className="font-head text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[1.625rem]">Compare players</h1>
-              <p className="mt-2 max-w-xl text-ui leading-relaxed text-ink-2">Choose two players to begin. Add up to two more before comparing.</p>
-            </div>
-            <span className="shrink-0 rounded-full border border-line bg-inset px-3 py-1.5 text-meta font-semibold tabular-nums text-ink-2">{picks.length} of 4</span>
+    <div className="flex w-full flex-col pb-12 pt-1 sm:pt-2">
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8">
+        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6">
+          <header className="max-w-xl">
+            <h1 id="compare-composer-title" className="font-head text-title font-bold leading-tight tracking-tight text-ink">Compare players</h1>
+            <p id="compare-composer-status" className="mt-2 text-ui leading-relaxed text-ink-2">{compareStatus(picks.length)}</p>
           </header>
           <div className="mt-5">
             <div className="grid sm:grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)]">
@@ -278,9 +306,9 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               </div>
             )}
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
-            <p id="compare-composer-status" className="min-w-0 flex-1 text-meta text-ink-3">{compareStatus(picks.length)}</p>
-            <Button id="compare-composer-submit" variant="primary" onClick={onCompare} disabled={!canCompare} aria-describedby="compare-composer-status" className="max-sm:w-full sm:min-w-32">Compare players</Button>
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line-soft pt-4">
+            {visibleSlots > 2 && <p className="mr-auto text-meta tabular-nums text-ink-3">{picks.length} of 4 players</p>}
+            <Button id="compare-composer-submit" variant="primary" onClick={onCompare} disabled={!canCompare} aria-describedby="compare-composer-status" className="max-sm:w-full sm:min-w-28">Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>

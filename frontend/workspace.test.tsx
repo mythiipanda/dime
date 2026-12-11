@@ -599,19 +599,24 @@ test("Compare view renders cited sections for two players", async () => {
 });
 
 test("Compare view empty state offers direct slot search and examples", async () => {
-  const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983];
+  const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983, 1629029, 1628369, 203076, 203507, 2544, 201142];
   const teaserFixture = {
     ok: true, season: "2025-26",
     players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: 26.4, rpg: 12.4, apg: 9.0 } } })),
   };
+  const compareCalls: string[] = [];
   await mount(<CompareView initialPicks={[]} />, async input => {
     const url = String(input);
-    if (url.includes("/compare")) return Response.json(teaserFixture);
+    if (url.includes("/compare")) {
+      compareCalls.push(url);
+      return Response.json(teaserFixture);
+    }
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /First player/);
     assert.doesNotMatch(host.textContent!, /Fourth player/);
-    assert.match(host.textContent!, /0 of 4/);
+    assert.doesNotMatch(host.textContent!, /0 of 4/);
+    assert.match(host.textContent!, /Choose two players\./);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.match(host.textContent!, /Jokić/);
     assert.match(host.textContent!, /Embiid/);
@@ -624,8 +629,13 @@ test("Compare view empty state offers direct slot search and examples", async ()
     while (slotRoot && !slotRoot.textContent?.includes("First player")) slotRoot = slotRoot.parentElement;
     assert.ok(slotRoot, "the search input is part of the first player slot");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
-    assert.equal(compareButton?.textContent, "Compare players");
+    assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
+    assert.equal(compareCalls.length, 3);
+    for (const call of compareCalls) {
+      const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
+      assert.ok(players.length >= 2 && players.length <= 4, "teaser requests stay within the compare endpoint contract");
+    }
   });
 });
 
@@ -639,6 +649,7 @@ test("Compare composer reveals optional slots progressively", async () => {
     async () => Response.json({ ok: true }),
     async host => {
       assert.match(host.textContent!, /Third player/);
+      assert.match(host.textContent!, /2 of 4 players/);
       assert.doesNotMatch(host.textContent!, /Fourth player/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
