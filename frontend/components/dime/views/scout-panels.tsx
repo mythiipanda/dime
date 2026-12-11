@@ -46,7 +46,7 @@ function sectionTime(asOf?: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-export function dossierFreshness(sections: Record<string, Section> | undefined) {
+function dossierFreshness(sections: Record<string, Section> | undefined) {
   const entries = Object.entries(sections ?? {});
   const times = entries.map(([, section]) => sectionTime(section?.as_of)).filter((time): time is number => time != null);
   const canonicalTime = times.length > 0 ? Math.max(...times) : null;
