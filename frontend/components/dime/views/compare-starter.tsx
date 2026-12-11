@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, LoaderCircle, UserRound, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
@@ -169,17 +169,8 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
   return (
     <div className="border-y border-line-soft">
       <div className="divide-y divide-line-soft">
-        {EXAMPLES.slice(0, 3).map(renderExample)}
+        {EXAMPLES.map(renderExample)}
       </div>
-      <details className="group border-t border-line-soft">
-        <summary className="flex h-11 cursor-pointer select-none list-none items-center justify-between gap-3 px-2.5 text-meta font-semibold text-ink-2 transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink [&::-webkit-details-marker]:hidden">
-          <span>More matchups</span>
-          <ChevronDown size={14} className="text-ink-3 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-        </summary>
-        <div className="divide-y divide-line-soft border-t border-line-soft">
-          {EXAMPLES.slice(3).map(renderExample)}
-        </div>
-      </details>
     </div>
   );
 }
@@ -198,26 +189,19 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           event.preventDefault();
           slotRef.current?.querySelector("input")?.focus({ preventScroll: true });
         }}
-        className="min-w-0 rounded-2xl border border-line bg-surface px-3 py-3 transition-colors duration-150 focus-within:border-line-strong hover:border-line-strong"
+        className="min-w-0"
       >
-        <div className="flex min-h-[5.5rem] items-center gap-3">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-line bg-inset text-ink-3">
-            <UserRound size={20} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}<span aria-hidden="true" className="font-normal">· {DEFAULT_SEASON}</span></span>
-            <PlayerSearch
-              id={activeSearch ? "compare-player-search" : `compare-player-search-slot-${index}`}
-              wide
-              inputLabel={label}
-              onPick={onAddPick}
-              disabled={picksFull}
-              placeholder="Search players…"
-              triggerClassName="mt-1.5 h-11 min-w-0! rounded-full border-line px-3.5 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-              inputClassName="h-11 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
-            />
-          </div>
-        </div>
+        <span className="flex items-center gap-1.5 px-1.5 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}<span aria-hidden="true" className="font-normal">· {DEFAULT_SEASON}</span></span>
+        <PlayerSearch
+          id={activeSearch ? "compare-player-search" : `compare-player-search-slot-${index}`}
+          wide
+          inputLabel={label}
+          onPick={onAddPick}
+          disabled={picksFull}
+          placeholder="Search players…"
+          triggerClassName="mt-1.5 h-12 min-w-0! rounded-full border-line px-4 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
+          inputClassName="h-12 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
+        />
       </div>
     );
   }
@@ -287,7 +271,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="w-full min-w-0 xl:grid xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] xl:gap-14">
+      <div className="my-auto w-full min-w-0 py-8 xl:grid xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] xl:items-center xl:gap-12">
         <section aria-labelledby="compare-composer-title" className="min-w-0">
           <h1 id="compare-composer-title" className="font-head text-xl font-semibold tracking-tight text-ink">Compare players</h1>
           <p id="compare-composer-status" role="status" className="mt-1.5 text-ui text-ink-2">{compareStatus(picks.length)}</p>
@@ -314,7 +298,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
           </div>
           {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
-        <aside className="mt-10 min-w-0 border-t border-line-soft pt-6 xl:mt-0 xl:w-full xl:max-w-lg xl:border-t-0 xl:pt-0 xl:border-l xl:pl-12" aria-labelledby="compare-examples-title">
+        <aside className="mt-10 min-w-0 border-t border-line-soft pt-6 xl:mt-0 xl:w-full xl:max-w-xl xl:border-t-0 xl:pt-0" aria-labelledby="compare-examples-title">
           <div className="px-1">
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
             <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
