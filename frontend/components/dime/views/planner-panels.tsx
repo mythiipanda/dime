@@ -1,12 +1,11 @@
 "use client";
 
-import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import type { ProjectionSeason } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdSwatch, ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -33,30 +32,11 @@ function hardCapLabel(hardCap: string): string {
   return normalized;
 }
 
-export function PlayerIdentity({ name, team, playerIds }: { name: string; team: string; playerIds: Record<string, number> }) {
-  const headshot = playerHeadshotUrl(playerIds[name.trim().toLowerCase()]);
-  const color = teamColor(team);
+export function PlayerIdentity({ name }: { name: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span
-        className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-2 shadow-hairline"
-        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--surface-2))` } : undefined}
-        aria-hidden="true"
-      >
-        <span className="font-bold tracking-[0.02em] text-ink-2" style={{ fontSize: "10px" }}>{playerInitials(name)}</span>
-        {headshot ? (
-          <img
-            src={headshot}
-            alt=""
-            loading="lazy"
-            width={28}
-            height={28}
-            className="absolute inset-0 h-full w-full rounded-full object-cover object-top"
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = "none";
-            }}
-          />
-        ) : null}
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 shadow-hairline" aria-hidden="true">
+        <span className="font-semibold tracking-[0.02em] text-ink-3" style={{ fontSize: "9px" }}>{playerInitials(name)}</span>
       </span>
       <span className="min-w-0 truncate">{name}</span>
     </span>
@@ -157,9 +137,18 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
             }}
           />
         )}
-        {ticks.map((tick) => (
-          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
-        ))}
+        {ticks.map((tick) =>
+          tick.key === "cap" || tick.key === activeKey ? (
+            <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
+          ) : (
+            <span
+              key={tick.key}
+              aria-hidden="true"
+              className="absolute inset-y-0 w-px -translate-x-1/2"
+              style={{ left: `${pos(tick.value)}%`, backgroundColor: "color-mix(in srgb, var(--ink) 28%, transparent)" }}
+            />
+          ),
+        )}
         {payPos > 0 && payPos < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
@@ -298,6 +287,12 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
               <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
               over cap
             </span>
+            {THRESHOLD_LINES.map((line) => (
+              <span key={line.key} className="flex items-center gap-1.5">
+                <ThresholdSwatch lineKey={line.key} />
+                {line.name}
+              </span>
+            ))}
           </div>
         </div>
       )}
