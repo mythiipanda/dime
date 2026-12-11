@@ -2,6 +2,7 @@
 
 import { SourceLine } from "@/components/ds/SourceLine";
 import { ChevronDown } from "lucide-react";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -597,7 +598,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
         </div>
       )}
-      {error && !loading && !blocks && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
+      {error && !loading && !blocks && (
+        <ErrorSurface
+          compact
+          level={2}
+          title="The draft workspace couldn't be loaded"
+          detail="Dime couldn't reach the board, fit and cap data for this workspace right now. Nothing was lost — retrying reloads the same workspace."
+          onRetry={() => setAttempt(current => current + 1)}
+        />
+      )}
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">

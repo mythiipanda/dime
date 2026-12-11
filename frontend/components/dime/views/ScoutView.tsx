@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ds/Button";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { cn } from "@/lib/utils";
@@ -86,10 +87,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       </div>
 
       {!loading && error && !data && team !== opponent && (
-        <div role="alert" className="mt-8 border-y border-line py-10 text-center">
-          <DataState tone="error" label={error} />
-          <Button size="sm" variant="secondary" className="mt-4" onClick={retry}>Try again</Button>
-        </div>
+        <ErrorSurface
+          compact
+          level={2}
+          title="The scouting report couldn't be assembled"
+          detail={`Dime couldn't build the dossier for ${team} against ${opponent} right now. Your selection is unchanged — retrying reloads the same matchup.`}
+          onRetry={retry}
+        />
       )}
 
       {model && team !== opponent && (

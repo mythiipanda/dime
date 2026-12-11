@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
-import { Button } from "@/components/ds/Button";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -550,12 +550,15 @@ function SlateLoading() {
   );
 }
 
-function SlateError({ error, onRetry }: { error: string; onRetry: () => void }) {
+function SlateError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div role="alert" className="mt-4 rounded-control border border-line bg-surface p-8 text-center shadow-hairline">
-      <DataState tone="error" label={error} />
-      <Button size="sm" variant="secondary" className="mt-3" onClick={onRetry}>Try again</Button>
-    </div>
+    <ErrorSurface
+      compact
+      level={2}
+      title="The matchup slate couldn't be loaded"
+      detail="Dime couldn't reach the live matchup data right now. Retrying reloads today's games and their season-long evidence."
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -676,7 +679,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
 
       {loading && <SlateLoading />}
 
-      {!loading && error && <SlateError error={error} onRetry={() => setAttempt((current) => current + 1)} />}
+      {!loading && error && <SlateError onRetry={() => setAttempt((current) => current + 1)} />}
 
       {!loading && !error && games.length === 0 && (
         <p className="mt-4 text-meta text-ink-3">No games on the current slate.</p>

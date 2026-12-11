@@ -10,6 +10,7 @@ import type { DimeArtifact } from "@/lib/dime-stream";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { AskAction } from "../AskAction";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 
 const money = formatMoneyCompact;
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -95,6 +96,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
   const [data, setData] = useState<Morning | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     try {
@@ -122,7 +124,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
       .finally(() => { if (active) setLoading(false); });
     try { window.localStorage.setItem(TEAM_KEY, team); } catch {}
     return () => { active = false; };
-  }, [team]);
+  }, [team, attempt]);
 
   const blocks = data?.blocks;
 
@@ -222,7 +224,15 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         </div>
       </div>
       {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the morning page…</p>}
-      {error && !loading && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p></div>}
+      {error && !loading && (
+        <ErrorSurface
+          compact
+          level={2}
+          title="The morning page couldn't be loaded"
+          detail={`Dime couldn't pull ${team}'s results, schedule and standing right now. Retrying reloads the same page, and you can switch teams above.`}
+          onRetry={() => setAttempt(current => current + 1)}
+        />
+      )}
       {!loading && !error && blocks && (
         <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>

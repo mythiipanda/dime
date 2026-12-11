@@ -4,8 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { getWarehouseCatalog, type WarehouseCatalog } from "@/lib/warehouse";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
-import { Button } from "@/components/ds/Button";
-import { DataState } from "@/components/ds/DataState";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { TextField } from "@/components/ds/TextField";
@@ -23,7 +22,15 @@ type CatalogState =
   | { status: "ready"; catalog: WarehouseCatalog };
 
 function CatalogError({ onRetry }: { onRetry: () => void }) {
-  return <div className="px-5 py-8"><DataState tone="error" label="Could not load the warehouse catalog" detail="No substitute inventory is shown." /><Button size="sm" onClick={onRetry}>Try again</Button></div>;
+  return (
+    <ErrorSurface
+      compact
+      level={2}
+      title="The warehouse catalog couldn't be loaded"
+      detail="This explorer reads the live catalog of tables and columns before it can render, and that catalog is unreachable right now. Retrying reconnects and reloads the explorer from the top."
+      onRetry={onRetry}
+    />
+  );
 }
 
 function CatalogLoading() {

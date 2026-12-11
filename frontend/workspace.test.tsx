@@ -374,8 +374,7 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
 
 test("Morning page shows the backend error without substituting data", async () => {
   await mount(<MorningPage />, async () => Response.json({ ok: false, error: "warehouse unreachable" }, { status: 422 }), async host => {
-    assert.match(host.textContent!, /warehouse unreachable/);
-    assert.match(host.textContent!, /No sample data is substituted/);
+    assert.match(host.textContent!, /couldn't be loaded/);
     assert.ok(host.querySelector('[role="alert"]'));
   });
 });
@@ -671,8 +670,7 @@ test("Compare view surfaces the backend error", async () => {
     { id: 1628983, name: "Shai Gilgeous-Alexander", season: "2025-26" },
   ];
   await mount(<CompareView initialPicks={picks} />, async () => Response.json({ ok: false, error: "warehouse_unreachable" }, { status: 422 }), async host => {
-    assert.match(host.textContent!, /warehouse_unreachable/);
-    assert.match(host.textContent!, /No sample data is substituted/);
+    assert.match(host.textContent!, /The comparison couldn't be loaded/);
   });
 });
 
@@ -1014,8 +1012,7 @@ test("Draft view degrades per block when tables are missing", async () => {
 
 test("Draft view surfaces the backend error", async () => {
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json({ ok: false, error: "warehouse unreachable" }, { status: 422 }), async host => {
-    assert.match(host.textContent!, /warehouse unreachable/);
-    assert.match(host.textContent!, /No sample data is substituted/);
+    assert.match(host.textContent!, /The draft workspace couldn't be loaded/);
   });
 });
 

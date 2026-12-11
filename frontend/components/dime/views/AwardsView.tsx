@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -790,12 +791,13 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       )}
 
       {!loading && error && (
-        <div className="px-4 pt-4">
-          <div role="alert" className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
-            <DataState tone="error" label={error} />
-            <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button>
-          </div>
-        </div>
+        <ErrorSurface
+          compact
+          level={2}
+          title="Award projections couldn't be loaded"
+          detail="Dime couldn't reach the live projections right now. Retrying reloads the same board."
+          onRetry={() => setAttempt(current => current + 1)}
+        />
       )}
 
       {!loading && !error && boards.length === 0 && (

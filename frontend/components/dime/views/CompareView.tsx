@@ -19,6 +19,7 @@ import { playerColumnClass, PlayerSlotDot, shortPlayerName } from "./compare-slo
 import { formatSeasonMetric, METRICS, metricComparison, metricCountNoun, MetricCompareRows } from "./compare-metrics";
 import { buildCompareReport, comparePinArtifact } from "./compare-report";
 import { CompareEmptyState } from "./compare-starter";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { ComparePlayerStrip } from "./compare-player-strip";
 import { CompareZonesPanel } from "./compare-zones-panel";
 import { CompareArcPanel } from "./compare-arc-panel";
@@ -237,7 +238,15 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         {loading && data && <span role="status" className="text-ink-3">Updating the comparison…</span>}
         {error && data && !loading && <span role="alert" className="text-red">{error}. Showing the last completed comparison; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
-      {error && !loading && !data && <div role="alert" className="rounded-xl border border-line p-5"><p className="text-ui text-red">{error}. No sample data is substituted.</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt(current => current + 1)}>Try again</Button></div>}
+      {error && !loading && !data && (
+        <ErrorSurface
+          compact
+          level={2}
+          title="The comparison couldn't be loaded"
+          detail="Dime couldn't pull the season lines for these players right now. Your picks are unchanged — retrying reloads the same comparison."
+          onRetry={() => setAttempt(current => current + 1)}
+        />
+      )}
 
       {data && (
         <div>

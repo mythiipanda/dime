@@ -268,7 +268,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
         </div>
       )}
       {compsError && !compsLoading && (
-        <DataState tone="error" label={compsError} detail="No substitute data is shown." className="mt-2" />
+        <DataState tone="error" label={compsError} className="mt-2" />
       )}
       {!compsLoading && !compsError && comps?.qualified === false && comps.qualification && (
         <UnqualifiedNotice player={player} season={season} comps={comps} onSelectSeason={onSelectSeason} />
