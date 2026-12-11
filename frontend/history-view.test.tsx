@@ -384,18 +384,35 @@ test("compare handoff: pinned pair writes compare picks and navigates; ask envel
 });
 
 
-test("career hero surfaces peak seasons and career impact instead of echoing the charts", async () => {
+test("career hero carries only the career aggregates the charts cannot say", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
     const text = host.textContent ?? "";
-    assert.doesNotMatch(text, /Career averages/, "the box-score average triple is gone from the hero");
-    assert.match(text, /Scoring peak/, "the hero names the scoring peak");
-    assert.match(text, /Career RAPTOR/, "the hero carries the product's differentiating metric");
-    assert.match(text, /Impact peak/, "the hero names the impact peak");
-    assert.match(text, /1996-97/, "the peak callouts carry the seasons the chart callouts cannot");
+    assert.doesNotMatch(text, /Scoring peak/, "the anchored chart callout already carries the scoring peak");
+    assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
+    assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
+    assert.match(text, /Career shooting/, "the hero carries the career aggregate no chart can say");
+    assert.match(text, /Games played/, "the hero carries the career games aggregate");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("the season scrubber reads as a labeled control, not axis ticks", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const group = host.querySelector("[role='group'][aria-label='Compare a season']");
+    assert.ok(group, "the scrubber carries a visible-label-matched group name");
+    const chip = group.querySelector("button[aria-pressed]");
+    assert.ok(chip, "season chips render inside the group");
+    assert.match(chip.className, /bg-field/, "a resting chip reads as a control, not bare axis text");
+    assert.match(chip.className, /border-line/, "a resting chip carries a visible ring");
   } finally {
     await act(async () => root.unmount());
     restore();

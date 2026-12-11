@@ -16,14 +16,6 @@ import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
 import type { ArcSeason, AskFn, CareerResponse } from "./history-shared";
 
 function CareerStats({ arc }: { arc: ArcSeason[] }) {
-  const peakRow = (key: "pts" | "raptor"): ArcSeason | null => {
-    let best: ArcSeason | null = null;
-    for (const row of arc) {
-      if (row[key] == null) continue;
-      if (!best || (best[key] ?? -Infinity) < (row[key] as number)) best = row;
-    }
-    return best;
-  };
   const raptorValues = arc.map((row) => row.raptor).filter((v): v is number => v != null);
   const raptorMean = raptorValues.length ? raptorValues.reduce((sum, v) => sum + v, 0) / raptorValues.length : null;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
@@ -32,13 +24,11 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   const careerFg = shootingRows.length
     ? shootingRows.reduce((sum, row) => sum + (row.fg_pct as number) * (row.gp ?? 1), 0) / (shootingGames || shootingRows.length)
     : null;
-  const ptsPeak = peakRow("pts");
-  const raptorPeak = peakRow("raptor");
+  const totalGames = arc.reduce((sum, row) => sum + (row.gp ?? 0), 0);
   const cells: { label: string; value: string; unit?: string; detail?: string }[] = [];
-  if (ptsPeak?.pts != null) cells.push({ label: "Scoring peak", value: ptsPeak.pts.toFixed(1), unit: "pts", detail: ptsPeak.season });
   if (careerFg != null) cells.push({ label: "Career shooting", value: `${(careerFg * 100).toFixed(1)}%`, detail: "field goals" });
   if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100 possessions" });
-  if (raptorPeak?.raptor != null) cells.push({ label: "Impact peak", value: signed(raptorPeak.raptor), detail: raptorPeak.season });
+  if (totalGames > 0) cells.push({ label: "Games played", value: totalGames.toLocaleString("en-US") });
   if (!cells.length) return null;
   return (
     <dl className={`mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-line/60 pt-2.5 ${cells.length >= 4 ? "sm:grid-cols-4" : cells.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -325,22 +315,27 @@ function SeasonScrubber({ arc, selectedSeason, onSelectSeason }: {
 }) {
   if (arc.length < 2) return null;
   return (
-    <div className="mt-3 flex items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]" role="group" aria-label="Select a season to compare">
-      {arc.map((row) => {
-        const active = selectedSeason === row.season;
-        return (
-          <button
-            key={row.season}
-            type="button"
-            aria-pressed={active}
-            title={row.season}
-            onClick={() => onSelectSeason(row.season)}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-meta tabular-nums transition-colors duration-100 ${active ? "bg-[var(--accent-ink)] font-semibold text-[var(--page)]" : "text-ink-3 hover:bg-hover hover:text-ink"}`}
-          >
-            {compactSeasonLabel(row.season)}
-          </button>
-        );
-      })}
+    <div className="mt-5 border-t border-line/60 pt-3">
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-meta font-medium text-ink-3" aria-hidden="true">Compare a season</span>
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]" role="group" aria-label="Compare a season">
+          {arc.map((row) => {
+            const active = selectedSeason === row.season;
+            return (
+              <button
+                key={row.season}
+                type="button"
+                aria-pressed={active}
+                title={row.season}
+                onClick={() => onSelectSeason(row.season)}
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-meta tabular-nums transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${active ? "border-transparent bg-[var(--accent-ink)] font-semibold text-[var(--page)]" : "border-line bg-field text-ink-2 hover:border-line-strong hover:text-ink"}`}
+              >
+                {compactSeasonLabel(row.season)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -386,7 +381,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
   }, [arc]);
   return (
     <>
-      <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-line/60 pt-2">
+      <div className={`flex items-baseline justify-between gap-2 ${arc.length < 2 ? "mt-3 border-t border-line/60 pt-2.5" : "mt-2.5"}`}>
         <h3 className="text-ui font-bold text-ink">Season log</h3>
         <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
       </div>
