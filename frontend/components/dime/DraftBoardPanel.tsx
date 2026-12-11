@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, GitCompareArrows } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { draftSortColumns, formatDraftValue, formatHeightInches, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
@@ -197,18 +197,6 @@ const boardScrollerStyles = `
 .draft-board-scroller.draft-board-scroller::-webkit-scrollbar-corner {
   background: transparent;
 }
-.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
-  background-color: transparent;
-  border-top: 1px solid var(--line-soft);
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
-  border-top: 0;
-}
-.draft-board-scroller.draft-board-scroller table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td:nth-child(3)::before {
-  content: none;
-}
 `;
 
 function nearestScroller(el: HTMLElement): HTMLElement | null {
@@ -265,6 +253,192 @@ function useCompareFetch(
   }, [season, selected, setCompare, setCompareError, setCompareLoading]);
 }
 
+function useBoardMeasurements(tableScrollRef: RefObject<HTMLDivElement | null>, sortedRows: DraftBoardRow[], season: string) {
+  const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
+  const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
+
+  useEffect(() => {
+    const node = tableScrollRef.current;
+    if (!node) return;
+    const compute = () => {
+      const headRow = node.querySelector("thead tr");
+      const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
+      if (!bodyRows.length) return;
+      const headerHeight = headRow?.getBoundingClientRect().height ?? 0;
+      const budget = Math.min(340, window.innerHeight - 400) - headerHeight - 2;
+      let used = 0;
+      let count = 0;
+      for (const row of bodyRows) {
+        const height = row.getBoundingClientRect().height;
+        if (count > 0 && used + height > budget) break;
+        used += height;
+        count += 1;
+      }
+      setAlignedHeight(Math.floor(headerHeight + used));
+    };
+    const updateRange = () => {
+      const bounds = node.getBoundingClientRect();
+      const bodyRows = Array.from(node.querySelectorAll("tbody tr[data-prospect-row]"));
+      let first = -1;
+      let last = -1;
+      bodyRows.forEach((row, index) => {
+        const rect = row.getBoundingClientRect();
+        const visiblePx = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
+        if (visiblePx >= Math.min(rect.height, 12)) {
+          if (first === -1) first = index + 1;
+          last = index + 1;
+        }
+      });
+      setVisibleRange(first === -1 ? null : { first, last });
+    };
+    const onScroll = () => updateRange();
+    compute();
+    updateRange();
+    node.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", compute);
+    return () => {
+      node.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", compute);
+    };
+  }, [sortedRows, season, tableScrollRef]);
+
+  return { alignedHeight, visibleRange };
+}
+
+type BoardSection = { key: string; label: string | null; rows: DraftBoardRow[] };
+
+function boardOrderValue(row: DraftBoardRow) {
+  return Math.round(row.board_order ?? row.pick);
+}
+
+function boardTierLabel(rows: DraftBoardRow[], orderLabel: string) {
+  const first = boardOrderValue(rows[0]);
+  const last = boardOrderValue(rows[rows.length - 1]);
+  const plural = orderLabel === "Pick" ? "Picks" : "Ranks";
+  return first === last ? `${orderLabel} ${first}` : `${plural} ${first}–${last}`;
+}
+
+function boardSections(rows: DraftBoardRow[], includeTiers: boolean, orderLabel: string): BoardSection[] {
+  if (!includeTiers || rows.length <= 10) return [{ key: "all", label: null, rows }];
+  const sections: BoardSection[] = [];
+  for (let start = 0; start < rows.length; start += 10) {
+    const band = rows.slice(start, start + 10);
+    const label = boardTierLabel(band, orderLabel);
+    sections.push({ key: `tier-${start}`, label, rows: band });
+  }
+  return sections;
+}
+
+function ProspectBoardTable({
+  season,
+  orderLabel,
+  sort,
+  sections,
+  selected,
+  showAllRows,
+  alignedHeight,
+  assignScroller,
+  onChooseSort,
+  onToggleProspect,
+}: {
+  season: string;
+  orderLabel: string;
+  sort: DraftSort;
+  sections: BoardSection[];
+  selected: string[];
+  showAllRows: boolean;
+  alignedHeight: number | null;
+  assignScroller: (node: HTMLDivElement | null) => void;
+  onChooseSort: (key: DraftSortKey) => void;
+  onToggleProspect: (name: string) => void;
+}) {
+  return (
+    <>
+      <style>{boardScrollerStyles}</style>
+      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
+          <thead className="text-meta text-ink-3">
+            <tr>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-16 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal">
+                <span className="flex min-h-11 items-center px-1 md:min-h-6">Compare</span>
+              </EvidenceTh>
+              {draftSortColumns.map(column => {
+                const active = sort.key === column.key;
+                const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos · size" : column.label;
+                const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
+                return (
+                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 border-b border-line bg-page py-1 font-normal ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => onChooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${active ? "text-ink" : "text-ink-3"} ${column.numeric ? "justify-end" : "justify-start"}`}>
+                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                      {label}
+                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                    </button>
+                  </EvidenceTh>
+                );
+              })}
+            </tr>
+          </thead>
+          {sections.map(section => (
+            <tbody key={section.key}>
+              {section.label ? (
+                <tr>
+                  <th scope="rowgroup" colSpan={draftSortColumns.length + 1} className="border-b border-line bg-page px-3 pb-1.5 pt-3 text-left text-meta font-semibold text-ink-3">{section.label}</th>
+                </tr>
+              ) : null}
+              {section.rows.map(row => {
+                const checked = selected.includes(row.name);
+                const disabled = !checked && selected.length >= 4;
+                return (
+                  <tr key={row.name} data-prospect-row aria-selected={checked} className={`transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
+                    <EvidenceTd className="border-b border-line-soft px-2 py-1 align-middle">
+                      <label className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                        <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} className="m-0 size-4 cursor-pointer accent-[var(--accent)] outline-none transition-opacity duration-150 [color-scheme:light] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-35 dark:[color-scheme:dark]" />
+                      </label>
+                    </EvidenceTd>
+                    {draftSortColumns.map(column => {
+                      const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
+                      const statsMissing = row.stats_available === false;
+                      if (statsMissing && ["gp", "pts", "reb", "ast", "ts_pct", "usg"].includes(column.key)) {
+                        return (
+                          <EvidenceTd numeric key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${hidden}`}>
+                            <span className="tabular-nums text-ink-3">–</span>
+                          </EvidenceTd>
+                        );
+                      }
+                      const value = column.key === "position"
+                        ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "-"
+                        : formatDraftValue(row, column.key);
+                      return (
+                        <EvidenceTd numeric={column.numeric} key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
+                          {column.numeric ? (
+                            <span className={`tabular-nums text-ink${column.key === "pts" ? " font-semibold" : ""}`}>{value}</span>
+                          ) : value}
+                        </EvidenceTd>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </>
+  );
+}
+
+function CompareStatus({ count, onClear }: { count: number; onClear: () => void }) {
+  return (
+    <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 px-1 text-meta">
+      <span className="tabular-nums text-ink-3"><span className="font-semibold text-ink-2">{count} of 4</span> selected for comparison</span>
+      {count >= 2 ? (
+        <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
+      ) : null}
+      {count ? <button type="button" onClick={onClear} className="text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button> : null}
+    </div>
+  );
+}
+
 export function DraftBoardPanel({
   rows,
   season,
@@ -292,14 +466,13 @@ export function DraftBoardPanel({
   const [compareError, setCompareError] = useState<string | null>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const continuation = useScrollContinuation();
-  const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
-  const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
   const [showAllRows, setShowAllRows] = useState(false);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
-  const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
+  const { alignedHeight, visibleRange } = useBoardMeasurements(tableScrollRef, sortedRows, season);
   const orderLabel = orderSemantics === "pick" ? "Pick" : "Rank";
+  const sections = useMemo(() => boardSections(sortedRows, sort.key === "board_order" && sort.direction === "asc", orderLabel), [sortedRows, sort, orderLabel]);
+  const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
   const compareProspects = compare?.prospects ?? [];
-  const selectionActive = selected.length > 0;
 
   useEffect(() => {
     setSelected([]);
@@ -314,51 +487,6 @@ export function DraftBoardPanel({
     tableScrollRef.current = node;
     continuation.ref(node);
   }
-
-  useEffect(() => {
-    const node = tableScrollRef.current;
-    if (!node) return;
-    const compute = () => {
-      const headRow = node.querySelector("thead tr");
-      const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
-      if (!bodyRows.length) return;
-      const headerHeight = headRow?.getBoundingClientRect().height ?? 0;
-      const budget = Math.min(340, window.innerHeight - 400) - headerHeight - 2;
-      let used = 0;
-      let count = 0;
-      for (const row of bodyRows) {
-        const height = row.getBoundingClientRect().height;
-        if (count > 0 && used + height > budget) break;
-        used += height;
-        count += 1;
-      }
-      setAlignedHeight(Math.floor(headerHeight + used));
-    };
-    const updateRange = () => {
-      const bounds = node.getBoundingClientRect();
-      const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
-      let first = -1;
-      let last = -1;
-      bodyRows.forEach((row, index) => {
-        const rect = row.getBoundingClientRect();
-        const visiblePx = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
-        if (visiblePx >= Math.min(rect.height, 12)) {
-          if (first === -1) first = index + 1;
-          last = index + 1;
-        }
-      });
-      setVisibleRange(first === -1 ? null : { first, last });
-    };
-    const onScroll = () => updateRange();
-    compute();
-    updateRange();
-    node.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", compute);
-    return () => {
-      node.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", compute);
-    };
-  }, [sortedRows, season, alignedHeight]);
 
   function chooseSort(key: DraftSortKey) {
     onSortChange(sort.key === key
@@ -394,85 +522,22 @@ export function DraftBoardPanel({
 
   return (
     <div className="space-y-2">
-      {selectionActive ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span className="flex items-center gap-2 text-meta">
-            <span className="font-semibold tabular-nums text-ink">{selected.length} selected</span>
-            {selected.length >= 2 ? (
-              <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="text-accent underline-offset-2 hover:underline">Compare</a>
-            ) : null}
-            <button type="button" onClick={() => setSelected([])} className="text-ink-3 transition-colors duration-150 hover:text-ink">Clear</button>
-          </span>
-        </div>
-      ) : null}
+      <CompareStatus count={selected.length} onClear={() => setSelected([])} />
 
       <div className="relative">
-      <style>{boardScrollerStyles}</style>
-      <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
-          <thead className="text-meta text-ink-3">
-            <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-12 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal">
-                <span className="flex min-h-11 items-center justify-center text-ink-2 md:min-h-6"><span className="sr-only">Compare</span><GitCompareArrows className="size-3.5 text-ink-3" aria-hidden /></span>
-              </EvidenceTh>
-              {draftSortColumns.map(column => {
-                const active = sort.key === column.key;
-                const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos · size" : column.label;
-                const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
-                return (
-                  <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 border-b border-line bg-page py-1 font-normal ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => chooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${active ? "text-ink" : "text-ink-3"} ${column.numeric ? "justify-end" : "justify-start"}`}>
-                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                      {label}
-                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
-                    </button>
-                  </EvidenceTh>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {sortedRows.map(row => {
-              const checked = selected.includes(row.name);
-              const disabled = !checked && selected.length >= 4;
-              return (
-                <tr key={row.name} aria-selected={checked} onClick={() => { if (!disabled) toggleProspect(row.name); }} className={`group transition-colors duration-150 ${disabled ? "" : "cursor-pointer"} ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
-                  <EvidenceTd className="px-2 py-1 align-middle">
-                    <label onClick={event => event.stopPropagation()} className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                      <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => toggleProspect(row.name)} className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
-                      <span aria-hidden="true" className="pointer-events-none flex size-4 items-center justify-center rounded-sm border border-[var(--control-edge)] bg-surface text-transparent opacity-0 transition duration-150 group-hover:border-accent/70 group-hover:opacity-100 peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-checked:opacity-100 peer-focus-visible:opacity-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent peer-disabled:opacity-40">
-                        <Check className="size-3" strokeWidth={3} />
-                      </span>
-                    </label>
-                  </EvidenceTd>
-                  {draftSortColumns.map(column => {
-                    const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
-                    const statsMissing = row.stats_available === false;
-                    if (statsMissing && ["gp", "pts", "reb", "ast", "ts_pct", "usg"].includes(column.key)) {
-                      return (
-                        <EvidenceTd numeric key={column.key} className={`px-3 py-1 align-middle ${hidden}`}>
-                          <span className="tabular-nums text-ink-3">–</span>
-                        </EvidenceTd>
-                      );
-                    }
-                    const value = column.key === "position"
-                      ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "-"
-                      : formatDraftValue(row, column.key);
-                    return (
-                      <EvidenceTd numeric={column.numeric} key={column.key} className={`px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
-                        {column.numeric ? (
-                          <span className={`tabular-nums text-ink${column.key === "pts" ? " font-semibold" : ""}`}>{value}</span>
-                        ) : value}
-                      </EvidenceTd>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <ContinuationFade edge="down" visible={!showAllRows && continuation.edges.down} tone="page" />
+        <ProspectBoardTable
+          season={season}
+          orderLabel={orderLabel}
+          sort={sort}
+          sections={sections}
+          selected={selected}
+          showAllRows={showAllRows}
+          alignedHeight={alignedHeight}
+          assignScroller={assignScroller}
+          onChooseSort={chooseSort}
+          onToggleProspect={toggleProspect}
+        />
+        <ContinuationFade edge="down" visible={!showAllRows && continuation.edges.down} tone="page" />
       </div>
       {showAllRows ? (
         <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
