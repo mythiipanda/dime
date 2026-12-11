@@ -79,6 +79,30 @@ function ExcludedTag() {
   );
 }
 
+function OptionBadge({
+  letter,
+  actionable = false,
+  title,
+}: {
+  letter: string;
+  actionable?: boolean;
+  title?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      title={title}
+      className={`flex size-4 items-center justify-center text-meta font-bold uppercase leading-none ${
+        actionable
+          ? "rounded-full bg-accent/20 text-accent-ink ring-1 ring-inset ring-accent/50 transition-colors group-hover/cell:bg-accent/30 group-hover/cell:ring-accent/70"
+          : "text-ink-3"
+      }`}
+    >
+      {letter}
+    </span>
+  );
+}
+
 function MoneyWithOption({
   salary,
   option,
@@ -118,17 +142,11 @@ function MoneyWithOption({
         {excluded ? (
           <ExcludedTag />
         ) : letter ? (
-          <span
-            aria-hidden="true"
+          <OptionBadge
+            letter={letter}
+            actionable={actionable}
             title={actionable ? `${option} option — click the cell to exercise or decline it in the scenario` : `${option} option`}
-            className={`flex size-4 items-center justify-center text-meta font-bold uppercase leading-none ${
-              actionable
-                ? "rounded-full bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/40 transition-colors group-hover/cell:bg-accent/25 group-hover/cell:ring-accent/60"
-                : "text-ink-3"
-            }`}
-          >
-            {letter}
-          </span>
+          />
         ) : null}
       </span>
       {letter ? <span className="sr-only">{option} option</span> : null}
@@ -277,7 +295,7 @@ function PlayerSeasonCell({
       {clickable ? (
         <button
           type="button"
-          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation bg-accent/[0.05] px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
+          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -712,11 +730,19 @@ function KeyEntry({
   meaning: string;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span aria-hidden="true" className="inline-flex items-center justify-center">
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center">
         {glyph}
       </span>
-      <span>{meaning}</span>
+      <span className="min-w-0">{meaning}</span>
+    </span>
+  );
+}
+
+function OptionCellSwatch() {
+  return (
+    <span className="flex h-5 w-9 items-center justify-end rounded-sm border border-line-strong/60 bg-page py-px pl-1 pr-0.5">
+      <OptionBadge letter="P" actionable />
     </span>
   );
 }
@@ -724,30 +750,29 @@ function KeyEntry({
 function AnnotationKey() {
   return (
     <div
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2"
+      className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-ink-2"
       aria-label="Grid annotation key"
     >
       <KeyEntry
         glyph={
-          <span className="text-ink">
+          <span className="flex h-5 items-center text-ink">
             salary
             <sup className="ml-px text-[0.7em] font-bold leading-none text-ink-3">*</sup>
           </span>
         }
         meaning="not fully guaranteed or undeclared"
       />
-      <KeyEntry glyph={<ExcludedTag />} meaning="excluded from roster payroll" />
       <KeyEntry
-        glyph={<span className="flex size-4 items-center justify-center text-meta font-bold uppercase leading-none text-ink-3">P</span>}
-        meaning="player option"
+        glyph={
+          <span className="flex h-5 items-center">
+            <ExcludedTag />
+          </span>
+        }
+        meaning="excluded from roster payroll"
       />
       <KeyEntry
-        glyph={<span className="flex size-4 items-center justify-center text-meta font-bold uppercase leading-none text-ink-3">T</span>}
-        meaning="team option"
-      />
-      <KeyEntry
-        glyph={<span className="flex size-4 items-center justify-center rounded-full bg-accent/15 text-meta font-bold uppercase leading-none text-accent-ink ring-1 ring-inset ring-accent/40">P</span>}
-        meaning="select the cell to exercise or decline it"
+        glyph={<OptionCellSwatch />}
+        meaning="player or team option — select the cell to exercise or decline it"
       />
     </div>
   );
@@ -769,7 +794,7 @@ function GridLegend({
     return payrollPartial(totals) || committedPartial(totals);
   });
   return (
-    <div className="space-y-1.5 border-t border-line-soft pt-2">
+    <div className="space-y-2 border-t border-line-soft pt-2.5">
       <ProvenanceLine
         sheet={sheet}
         partialData={partialData}
