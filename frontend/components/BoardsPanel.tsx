@@ -126,31 +126,31 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric): ExemplarSta
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null };
 }
 
-function TemplatePreviewTable({ rows, columns, poolSize, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolSize?: number; className?: string }) {
+function TemplatePreviewTable({ rows, columns, poolSize, onOpen, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolSize?: number; onOpen: () => void; className?: string }) {
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
     <table className="w-full border-collapse">
       <thead>
         <tr>
-          <th scope="col" className="pb-2 text-left text-meta font-medium leading-4 text-ink-3">Pool leaders</th>
+          <th scope="col" className="pb-2 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
           {columns.map(({ metric }) => <th key={metric.id} scope="col" className="whitespace-nowrap pb-2 pl-4 align-bottom text-right text-meta font-medium leading-4 text-ink-3" title={metric.label}>{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
           <td className="w-full max-w-0 py-2.5 pr-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <button type="button" title={row.name} aria-label="Open the full board" onClick={onOpen} className="group/player flex min-w-0 items-center gap-2.5 text-left">
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8" />
-              <div className="min-w-0">
-                <p className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</p>
-                <p className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</p>
-              </div>
-            </div>
+              <span className="min-w-0">
+                <span className="block truncate text-ui font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors group-hover/player:decoration-line-strong">{row.name}</span>
+                <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
+              </span>
+            </button>
           </td>
-          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 text-right tabular-nums " + (emphasis ? "font-head text-base font-semibold text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
+          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-base font-semibold text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
         </tr>)}
       </tbody>
     </table>
-    {poolSize !== undefined && poolSize > rows.length ? <p className="pt-1 text-meta text-ink-3">{poolSize - rows.length} more in the full board</p> : null}
+    {poolSize !== undefined && poolSize > rows.length ? <button type="button" onClick={onOpen} className="mt-1 inline-block text-left text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-line-strong" aria-label={`Open the full board with all ${poolSize} players`}>See {poolSize - rows.length} more in the full board</button> : null}
   </div>;
 }
 
@@ -174,7 +174,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       {pool.length ? <p className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">{pool.map((part, index) => <Fragment key={part}>{index ? " " : null}{index ? <span className="whitespace-nowrap">· {part}</span> : part}</Fragment>)}</p> : null}
       <p className="mt-2 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolSize={template.seed?.n} /> : null}
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolSize={template.seed?.n} onOpen={onCreate} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
@@ -219,6 +219,20 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
+const templateGroups: readonly { label: string; ids: readonly string[] }[] = [
+  { label: "Offense", ids: ["scoring-guards", "playmakers"] },
+  { label: "Defense", ids: ["rim-protectors"] },
+  { label: "Value", ids: ["value-contracts"] },
+];
+
+function groupedTemplates(templates: BoardTemplate[]): { label: string | null; templates: BoardTemplate[] }[] {
+  const seeded = templates.filter(template => template.seed);
+  const groups = templateGroups.map(group => ({ label: group.label, templates: group.ids.map(id => seeded.find(template => template.id === id)).filter((template): template is BoardTemplate => !!template) })).filter(group => group.templates.length);
+  const groupedIds = new Set(templateGroups.flatMap(group => group.ids));
+  const rest = seeded.filter(template => !groupedIds.has(template.id));
+  return rest.length ? [...groups, { label: null, templates: rest }] : groups;
+}
+
 function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate, creationChooser, headingHidden }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined; creationChooser?: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }; headingHidden?: boolean }) {
   return <section aria-labelledby={headingHidden ? undefined : "board-templates-heading"} className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
     {headingHidden ? null : <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -228,7 +242,13 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
-    <div className="grid gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+    <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">{groupedTemplates([...boardTemplates]).map(group => {
+      const multi = group.templates.length > 1;
+      return <div key={group.label ?? "other"} className={multi ? "min-w-0 xl:col-span-2" : "min-w-0"}>
+        {group.label ? <h3 className="mb-3 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{group.label}</h3> : null}
+        <div className={"grid gap-4" + (multi ? " xl:grid-cols-2" : "")}>{group.templates.map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+      </div>;
+    })}</div>
   </section>;
 }
 
