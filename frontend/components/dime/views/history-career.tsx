@@ -9,6 +9,7 @@ import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ArtifactChart from "../ArtifactChart";
 import PlayerSearch from "../PlayerSearch";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
 import { TeamDot } from "../TeamDot";
@@ -45,21 +46,20 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
     ? shootingRows.reduce((sum, row) => sum + (row.fg_pct as number) * (row.gp ?? 1), 0) / (shootingGames || shootingRows.length)
     : null;
   const totalGames = arc.reduce((sum, row) => sum + (row.gp ?? 0), 0);
-  const cells: { label: string; value: string; unit?: string; detail?: string }[] = [];
-  if (careerFg != null) cells.push({ label: "Career shooting", value: `${(careerFg * 100).toFixed(1)}%`, detail: "field goals" });
-  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100 possessions" });
+  const cells: { label: string; value: string; detail?: string }[] = [];
+  if (careerFg != null) cells.push({ label: "Career shooting", value: `${(careerFg * 100).toFixed(1)}%` });
+  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100" });
   if (totalGames > 0) cells.push({ label: "Games played", value: totalGames.toLocaleString("en-US") });
   if (!cells.length) return null;
   return (
-    <dl className={`mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-line/60 pt-2.5 ${cells.length >= 4 ? "sm:grid-cols-4" : cells.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-      {cells.map((cell, index) => (
-        <div key={cell.label} className={`min-w-0 py-0.5 ${index ? "sm:border-l sm:border-line/60 sm:pl-6" : ""}`}>
+    <dl className="mt-3 inline-flex max-w-full flex-wrap items-end gap-x-6 gap-y-2">
+      {cells.map((cell) => (
+        <div key={cell.label} className="min-w-0">
           <dt className="text-meta font-medium text-ink-3">{cell.label}</dt>
-          <dd className="mt-1 font-head text-lg font-bold leading-none tabular-nums text-ink sm:text-xl">
-            {cell.value}
-            {cell.unit && <span className="ml-1 text-ui font-semibold text-ink-3">{cell.unit}</span>}
+          <dd className="mt-0.5 flex items-baseline gap-1.5 font-head text-lg font-bold leading-none tabular-nums text-ink sm:text-xl">
+            <span>{cell.value}</span>
+            {cell.detail && <span className="font-sans text-meta font-medium text-ink-3">{cell.detail}</span>}
           </dd>
-          {cell.detail && <dd className="mt-1 text-meta tabular-nums text-ink-3">{cell.detail}</dd>}
         </div>
       ))}
     </dl>
@@ -106,6 +106,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
                 {arc.length} seasons · {tenure}
               </p>
             )}
+            <CareerStats arc={arc} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -127,7 +128,6 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
           />
         </div>
       </div>
-      <CareerStats arc={arc} />
     </header>
   );
 }
@@ -203,6 +203,33 @@ function exportChartStackPng(root: HTMLElement | null, fileName: string) {
   });
 }
 
+function TrajectoryDataDetails({ arc }: { arc: ArcSeason[] }) {
+  return (
+    <QuietDetails label="Chart data" className="mt-5">
+      <div role="region" aria-label="Chart data records" tabIndex={0} className="overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-accent">
+        <table className="w-full border-separate border-spacing-0 text-meta">
+          <thead>
+            <tr>
+              <EvidenceTh className="border-b border-line py-1.5 pr-3 font-medium text-ink-3">Season</EvidenceTh>
+              <EvidenceTh numeric className="border-b border-line px-3 py-1.5 font-medium text-ink-3">Points per game</EvidenceTh>
+              <EvidenceTh numeric className="border-b border-line py-1.5 pl-3 font-medium text-ink-3">RAPTOR per 100</EvidenceTh>
+            </tr>
+          </thead>
+          <tbody>
+            {arc.map((row) => (
+              <tr key={row.season}>
+                <EvidenceTd className="border-b border-line/50 py-1.5 pr-3 font-semibold text-ink">{row.season}</EvidenceTd>
+                <EvidenceTd numeric className="border-b border-line/50 px-3 py-1.5 text-ink-2">{fmt(row.pts)}</EvidenceTd>
+                <EvidenceTd numeric className="border-b border-line/50 py-1.5 pl-3 text-ink-2">{fmt(row.raptor)}</EvidenceTd>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </QuietDetails>
+  );
+}
+
 function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc: ArcSeason[]; player: string; selectedSeason: string | null; onSelectSeason: (season: string) => void }) {
   const chartsRef = useRef<HTMLDivElement | null>(null);
   const ptsRows = arc.filter((row) => row.pts != null);
@@ -239,112 +266,87 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     if (season) onSelectSeason(season);
   };
   return (
-    <div ref={chartsRef} className="space-y-5">
-      <div className={CHART_LEGIBILITY}>
-        <div className="flex items-center justify-between gap-3 px-2.5">
-          <h3 className="min-w-0 text-ui font-semibold text-ink">
-            Scoring <span className="font-normal text-ink-3">· points per game</span>
-          </h3>
-          <button
-            type="button"
-            className="icon-button -my-1 shrink-0"
-            aria-label="Download career trajectory charts as PNG"
-            title="Download charts as PNG"
-            onClick={exportTrajectory}
-          >
-            <Download size={14} aria-hidden="true" />
-          </button>
-        </div>
-        <ArtifactChart
-          series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
-          xLabels={ptsSeasons.map(compactSeasonLabel)}
-          title="Scoring trajectory"
-          height={176}
-          exportable={false}
-          hideLegend
-          inlineMarkLabels
-          anchoredAnnotations
-          fitYDomain
-          activeIndex={ptsActiveIndex}
-          onPointClick={selectPtsPoint}
-          marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
-          annotations={ptsAnnotations}
-        />
-      </div>
-      {raptorRows.length > 0 && (
-        <div className={`border-t border-line/60 pt-4 ${CHART_LEGIBILITY}`}>
-          <div className="px-2.5">
-            <h3 className="text-ui font-semibold text-ink">
-              <span className="whitespace-nowrap">
-                RAPTOR impact
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="About RAPTOR impact"
-                      className="ml-1 inline-flex size-5 translate-y-0.5 items-center justify-center rounded-full align-baseline text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                    >
-                      <Info size={12} aria-hidden="true" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="text-meta leading-relaxed text-ink-2">
-                    RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2021-22 season, so recent seasons are missing.
-                  </PopoverContent>
-                </Popover>
-              </span>{" "}
-              <span className="whitespace-nowrap font-normal tabular-nums text-ink-3">· coverage {raptorCoverageStart === raptorCoverageEnd ? raptorCoverageEnd : `${raptorCoverageStart} – ${raptorCoverageEnd}`}</span>
+    <>
+      <div ref={chartsRef} className="space-y-8">
+        <div className={CHART_LEGIBILITY}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="min-w-0 text-ui font-semibold text-ink">
+              Scoring <span className="font-normal text-ink-3">· points per game</span>
             </h3>
+            <button
+              type="button"
+              className="icon-button -my-1 shrink-0"
+              aria-label="Download career trajectory charts as PNG"
+              title="Download charts as PNG"
+              onClick={exportTrajectory}
+            >
+              <Download size={14} aria-hidden="true" />
+            </button>
           </div>
           <ArtifactChart
-            series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
-            xLabels={raptorSeasons.map(compactSeasonLabel)}
-            title="RAPTOR impact trajectory"
-            height={132}
+            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
+            xLabels={ptsSeasons.map(compactSeasonLabel)}
+            title="Scoring trajectory"
+            height={176}
             exportable={false}
             hideLegend
             inlineMarkLabels
             anchoredAnnotations
-            includeZeroY
-            activeIndex={raptorActiveIndex}
-            onPointClick={selectRaptorPoint}
-            marks={[{ value: 0, label: "League average 0" }]}
-            annotations={raptorAnnotations}
+            fitYDomain
+            flush
+            includeDataTable={false}
+            activeIndex={ptsActiveIndex}
+            onPointClick={selectPtsPoint}
+            marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
+            annotations={ptsAnnotations}
           />
         </div>
-      )}
-    </div>
-  );
-}
-
-function SeasonScrubber({ arc, selectedSeason, onSelectSeason }: {
-  arc: ArcSeason[];
-  selectedSeason: string | null;
-  onSelectSeason: (season: string) => void;
-}) {
-  if (arc.length < 2) return null;
-  return (
-    <div className="mt-5 border-t border-line/60 pt-3">
-      <div className="flex items-center gap-3">
-        <span className="shrink-0 text-meta font-medium text-ink-3" aria-hidden="true">Compare a season</span>
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]" role="group" aria-label="Compare a season">
-          {arc.map((row) => {
-            const active = selectedSeason === row.season;
-            return (
-              <button
-                key={row.season}
-                type="button"
-                aria-pressed={active}
-                title={row.season}
-                onClick={() => onSelectSeason(row.season)}
-                className={`shrink-0 rounded-full border px-2.5 py-1 text-meta tabular-nums transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${active ? "border-transparent bg-[var(--accent-ink)] font-semibold text-[var(--page)]" : "border-line bg-field text-ink-2 hover:border-line-strong hover:text-ink"}`}
-              >
-                {compactSeasonLabel(row.season)}
-              </button>
-            );
-          })}
-        </div>
+        {raptorRows.length > 0 && (
+          <div className={CHART_LEGIBILITY}>
+            <div>
+              <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-ui font-semibold text-ink">
+                <span className="inline-flex items-center whitespace-nowrap">
+                  RAPTOR impact
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="About RAPTOR impact"
+                        className="ml-1 inline-flex size-5 translate-y-0.5 items-center justify-center rounded-full align-baseline text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        <Info size={12} aria-hidden="true" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="text-meta leading-relaxed text-ink-2">
+                      RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2021-22 season, so recent seasons are missing.
+                    </PopoverContent>
+                  </Popover>
+                </span>{" "}
+                <span className="whitespace-nowrap font-normal tabular-nums text-ink-3">coverage {raptorCoverageStart === raptorCoverageEnd ? raptorCoverageEnd : `${raptorCoverageStart} – ${raptorCoverageEnd}`}</span>
+              </h3>
+            </div>
+            <ArtifactChart
+              series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
+              xLabels={raptorSeasons.map(compactSeasonLabel)}
+              title="RAPTOR impact trajectory"
+              height={132}
+              exportable={false}
+              hideLegend
+              inlineMarkLabels
+              anchoredAnnotations
+              includeZeroY
+              flush
+              includeDataTable={false}
+              activeIndex={raptorActiveIndex}
+              onPointClick={selectRaptorPoint}
+              marks={[{ value: 0, label: "League average 0" }]}
+              annotations={raptorAnnotations}
+            />
+          </div>
+        )}
       </div>
-    </div>
+      <TrajectoryDataDetails arc={arc} />
+    </>
   );
 }
 
@@ -517,7 +519,6 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
           />
           <div className="mt-5 rounded-control bg-surface px-4 py-4 shadow-hairline sm:px-5">
             <TrajectoryCharts arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
-            <SeasonScrubber arc={arc} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
           <div className="mt-8">
             <SeasonLog arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
