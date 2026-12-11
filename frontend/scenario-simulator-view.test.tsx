@@ -173,7 +173,7 @@ test("scenario simulator realigns partner after hydrating an object team", async
 });
 
 
-test("scenario composer keeps the optional date collapsed and the action unavailable until a move is viable", async () => {
+test("scenario composer keeps the optional date collapsed and validates an incomplete move in place", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = mockResolveFetch();
   const root = createRoot(host);
@@ -186,8 +186,15 @@ test("scenario composer keeps the optional date collapsed and the action unavail
     const dateInput = dateDetails!.querySelector("input[type='date']") as HTMLInputElement;
     assert.match(dateInput.value, /^\d{4}-\d{2}-\d{2}$/, "the date is explicitly today rather than an empty native placeholder");
     const addButton = [...host.querySelectorAll("button")].find(button => button.textContent === "Add move") as HTMLButtonElement;
-    assert.equal(addButton.disabled, true, "the primary action is unavailable before required players exist");
-    assert.match(host.textContent!, /Choose at least one outgoing and one incoming player\./);
+    assert.equal(addButton.disabled, false, "the primary action stays live and validates on submit");
+    assert.doesNotMatch(host.textContent!, /Choose at least one player to send\./);
+    await act(async () => {
+      addButton.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.match(host.textContent!, /Choose at least one player to send\./);
+    assert.match(host.textContent!, /Choose at least one player to receive\./);
+    assert.equal(dom.window.document.activeElement, host.querySelector("#scenario-outgoing-search"), "submit moves focus to the first field that needs input");
     await act(async () => {
       dateDetails!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -364,7 +371,7 @@ test("scenario simulator rejects non-numeric years of service instead of seriali
     await type(inputFor("Year-one salary")!, "4.0");
     await type(inputFor("Years of service")!, "abc");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
-    assert.match(host.textContent!, /whole number of years of service/);
+    assert.match(host.textContent!, /Years of service must be a whole number, zero or more\./);
     assert.doesNotMatch(host.textContent!, /sign Veteran Minimum/);
   } finally {
     globalThis.fetch = previousFetch;
@@ -564,8 +571,10 @@ test("first-run cap position composes payroll concentration and a zoomed distanc
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
     const rowGrid = distribution.querySelector("ul")!;
-    assert.match(rowGrid.className, /fit-content\(7\.5rem\)/, "name column sizes to content with a narrow cap");
-    assert.match(rowGrid.className, /sm:grid-cols-\[fit-content\(9\.5rem\)/, "wider layouts allow complete player names before truncating");
+    assert.match(rowGrid.className, /max-w-\[32rem\]/, "the ranked meter composition stays compact instead of stretching to the panel edge");
+    assert.match(rowGrid.className, /minmax\(4rem,1fr\)/, "narrow layouts keep a flexible meter column beside each value");
+    assert.match(rowGrid.className, /sm:grid-cols-\[minmax\(5rem,9\.5rem\)_minmax\(7rem,1fr\)_max-content\]/, "wider layouts cap the meter so values stay attached to their rows");
+    assert.match(distribution.textContent!, /0%30%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
     assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
     assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
     const details = host.querySelector("details");

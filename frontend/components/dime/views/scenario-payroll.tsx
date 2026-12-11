@@ -86,24 +86,32 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
   const restTotal = rest.reduce((sum, entry) => sum + entry.salary, 0);
   const rows: { key: string; name: string; amount: number; aggregate: boolean }[] = top.map(entry => ({ key: entry.player, name: entry.player, amount: entry.salary, aggregate: false }));
   if (rest.length) rows.push({ key: "rest", name: `${rest.length} other player${rest.length === 1 ? "" : "s"}`, amount: restTotal, aggregate: true });
+  const largestShare = Math.max(...rows.map(row => (row.amount / payroll) * 100));
+  const scaleEnd = Math.min(100, Math.max(20, Math.ceil(largestShare / 5) * 5));
+  const scaleEndAmount = payroll * (scaleEnd / 100);
   return <section aria-label="Payroll concentration">
     <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <h3 className="text-ui font-semibold text-ink">Payroll concentration</h3>
-      <span className="text-meta text-ink-3">share of team payroll, before moves</span>
+      <span className="text-meta text-ink-3">team payroll before moves</span>
     </div>
-    <ul className="grid grid-cols-[fit-content(7.5rem)_minmax(3rem,1fr)_max-content] items-center gap-x-2 gap-y-2 sm:grid-cols-[fit-content(9.5rem)_minmax(4.5rem,1fr)_max-content] sm:gap-x-3">
+    <ul className="grid w-full max-w-[32rem] grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
       {rows.map(row => {
         const share = (row.amount / payroll) * 100;
         const money = formatMoneyCompact(row.amount);
         return <li key={row.key} className="contents">
           <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
-          <DataBar value={row.amount} domain={[0, payroll]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className="w-full" trackClassName="h-1.5 rounded-full bg-line-soft" barClassName="rounded-full" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
+          <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
           <span className="grid shrink-0 justify-items-end gap-0.5 whitespace-nowrap leading-none">
             <span className={`text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{share.toFixed(1)}%</span>
             <span className="text-meta tabular-nums text-ink-3">{money}</span>
           </span>
         </li>;
       })}
+      <li aria-hidden="true" className="contents">
+        <span />
+        <span className="flex justify-between pt-1 text-meta tabular-nums leading-none text-ink-3"><span>0%</span><span>{scaleEnd}%</span></span>
+        <span className="pt-1 text-meta leading-none text-ink-3">of payroll</span>
+      </li>
     </ul>
   </section>;
 }
