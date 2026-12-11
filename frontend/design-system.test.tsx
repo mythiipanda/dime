@@ -11,7 +11,7 @@ import { SegmentedControl } from "./components/ds/SegmentedControl";
 import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
 import { niceAxisTicks, planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
-import ArtifactChart, { planHorizontalBarValueLabel } from "./components/dime/ArtifactChart";
+import ArtifactChart, { planHorizontalBarValueLabel, planPaddedLineScale } from "./components/dime/ArtifactChart";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -319,10 +319,21 @@ test("chart threshold marks keep the collision-safe legend by default and opt in
   assert.ok(source.includes("longestMarkLabelChars"), "the gutter sizes to its label content rather than a dead fixed rail");
 });
 
-test("valid line observations use one filled marker treatment", () => {
+test("valid line observations use filled markers with a ringed active selection", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes('const fill = isActive ? "var(--accent-ink)" : color;'), "valid observations render as filled evidence points, accenting only the active selection");
-  assert.ok(!source.includes("fill=\"var(--surface)\" stroke={color}"), "valid endpoints never borrow the hollow missing-state reading");
+  assert.ok(source.includes('const fill = isActive ? "var(--surface)" : color;'), "unselected observations render as filled evidence points");
+  assert.ok(source.includes('stroke={isActive ? "var(--accent-ink)" : "var(--surface)"}'), "the active selection carries the accent ring");
+  assert.ok(source.includes('if (typeof rows[index]?.[seriesKey] !== "number") return <g />;'), "missing observations never borrow the hollow active-marker reading");
+});
+
+
+test("line scales pad extrema inside labeled end ticks", () => {
+  const scale = planPaddedLineScale([13.9, 15.7, 23.4, 26.4, 26.9, 30.1]);
+  assert.ok(scale, "a fitted line scale exists");
+  assert.ok(scale.domain[0] < 13.9, "the lowest observation is padded off the frame");
+  assert.ok(scale.domain[1] > 30.1, "the highest observation is padded off the frame");
+  assert.equal(scale.ticks[0], scale.domain[0], "the lower frame carries a labeled tick");
+  assert.equal(scale.ticks[scale.ticks.length - 1], scale.domain[1], "the upper frame carries a labeled tick");
 });
 
 test("history trajectories outrank their chrome and references", () => {
@@ -331,11 +342,11 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.ok(career.includes('<Button variant="secondary" size="sm" onClick={analyzeArc}>'), "analyze arc is demoted to a secondary action — selecting a season is the primary analytical move");
-  assert.ok(career.includes('<Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>'), "shot chart is demoted to a quiet navigation action");
+  assert.match(career, /variant="primary" size="sm" onClick=\{analyzeArc\}/, "analyze arc carries the primary workflow weight inside the unified action group");
+  assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart stays a quiet navigation action");
   assert.ok(career.includes('aria-label="Select a season to compare eras"'), "a persistent season picker makes the era-comparison workflow explicit");
-  assert.ok(career.includes("Export PNG"), "the chart-stack export is an explicit labeled action scoped to the trajectory panel");
-  assert.ok(!career.includes('aria-label="Download career trajectory charts as PNG"'), "the mis-scoped icon-only download is gone");
+  assert.ok(!career.includes("Export PNG"), "the low-frequency export no longer competes as a labeled secondary button");
+  assert.ok(career.includes('aria-label="Download career trajectory as PNG"'), "export remains available as a quiet icon action scoped to the trajectory panel");
   assert.ok(career.includes("rowSpan={teamSpans[rowIndex]}"), "repeated teams collapse into deliberate rowspans instead of blank holes");
   assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
 });
