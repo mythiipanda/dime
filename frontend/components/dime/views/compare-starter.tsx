@@ -128,7 +128,7 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group flex w-full min-w-0 items-center gap-2.5 px-2.5 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
+      className="group flex w-full min-w-0 items-center gap-2.5 px-2.5 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
     >
       <span className={`grid min-w-0 flex-1 items-center gap-x-1 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
         {example.players.map((player, index) => (
@@ -189,7 +189,7 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
   );
 }
 
-const SLOT_LABELS = ["First player", "Second player", "Third player", "Fourth player"];
+const SLOT_LABELS = ["Player 1", "Player 2", "Player 3", "Player 4"];
 
 function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemovePick }: { pick: Pick | undefined; index: number; picksFull: boolean; activeSearch: boolean; onAddPick: (player: ResolvePlayer) => void; onRemovePick: (id: number) => void }) {
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -203,25 +203,25 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           event.preventDefault();
           slotRef.current?.querySelector("input")?.focus({ preventScroll: true });
         }}
-        className="flex min-h-[5.5rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2"
+        className="flex min-h-[6.25rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2"
       >
-        <span className="mb-1 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
+        <span className="mb-1.5 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
         <PlayerSearch
           id={activeSearch ? "compare-player-search" : `compare-player-search-slot-${index}`}
           wide
-          inputLabel={`Search ${label.toLowerCase()}`}
+          inputLabel={label}
           onPick={onAddPick}
           disabled={picksFull}
-          placeholder={`Search ${label.toLowerCase()}…`}
-          triggerClassName="h-11 min-w-0 rounded-xl px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-line-strong hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-          inputClassName="h-11 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
+          placeholder="Search players…"
+          triggerClassName="h-12 min-w-0 rounded-xl border-line-strong px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
+          inputClassName="h-12 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
         />
       </div>
     );
   }
   return (
-    <div className="relative flex min-h-[5.5rem] items-center px-3 py-2">
-      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-12 rounded-full" />
+    <div className="relative flex min-h-[6.25rem] items-center px-3 py-2">
+      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-14 rounded-full" />
       <span className="ml-3 min-w-0 pr-6">
         <span className="flex items-center gap-1.5 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
         <span className="mt-1 block truncate text-ui font-bold leading-tight text-ink">{pick.name}</span>
@@ -284,18 +284,16 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
-    <div className="flex w-full flex-col pb-12 pt-1 sm:pt-2">
-      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8">
-        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-5 sm:p-6">
-          <header className="max-w-xl">
-            <h1 id="compare-composer-title" className="font-head text-title font-bold leading-tight tracking-tight text-ink">Compare players</h1>
-            <p id="compare-composer-status" className="mt-2 text-ui leading-relaxed text-ink-2">{compareStatus(picks.length)}</p>
-          </header>
-          <div className="mt-5">
+    <div className="flex w-full flex-1 flex-col">
+      <div className="m-auto grid w-full min-w-0 items-start gap-6 py-6 sm:py-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8">
+        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-7 xl:self-center">
+          <h1 id="compare-composer-title" className="sr-only">Compare players</h1>
+          <p id="compare-composer-status" role="status" className="text-body font-semibold leading-relaxed text-ink">{compareStatus(picks.length)}</p>
+          <div className="mt-4">
             <div className="grid sm:grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)]">
               {renderSlot(0)}
               <span aria-hidden="true" className="relative flex items-center justify-center">
-                <span className="absolute inset-x-0 top-1/2 h-px bg-line-soft sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-0 sm:h-auto sm:w-px" />
+                <span className="absolute inset-x-0 top-1/2 h-px bg-line sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-0 sm:h-auto sm:w-px" />
                 <span className="relative bg-surface px-1.5 py-0.5 text-meta font-semibold text-ink-3">vs</span>
               </span>
               {renderSlot(1)}
@@ -306,9 +304,9 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               </div>
             )}
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line-soft pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-line pt-4 sm:pt-5">
             {visibleSlots > 2 && <p className="mr-auto text-meta tabular-nums text-ink-3">{picks.length} of 4 players</p>}
-            <Button id="compare-composer-submit" variant="primary" onClick={onCompare} disabled={!canCompare} aria-describedby="compare-composer-status" className="max-sm:w-full sm:min-w-28">Compare</Button>
+            <Button id="compare-composer-submit" variant="primary" onClick={onCompare} disabled={!canCompare} aria-describedby="compare-composer-status" className="max-sm:w-full sm:h-11 sm:min-w-36 sm:px-6">Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
