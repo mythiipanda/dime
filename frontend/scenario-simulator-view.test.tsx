@@ -632,9 +632,9 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(host.textContent!, /Up to three moves, evaluated in order/, "the working composer states the sequence capacity");
     assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
-    const payrollScaleLabel = host.querySelector("[data-payroll-scale-label]")!;
-    assert.ok(payrollScaleLabel, "the scale names the payroll handle directly");
-    assert.match(payrollScaleLabel.textContent!, /Payroll\$190\.0M/, "the payroll handle carries the exact value beside the scale");
+    assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label repeating the hero figure");
+    const payrollMentions = host.textContent!.match(/\$190\.0M/g) ?? [];
+    assert.ok(payrollMentions.length <= 2, "the payroll figure is stated by the hero and at most one margin context, not tripled around the scale");
     assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
     assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
     assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
