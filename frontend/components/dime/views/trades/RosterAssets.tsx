@@ -336,7 +336,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
+            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
             strokeWidth={2.5}
           />
         )}
@@ -469,8 +469,8 @@ function PickRoundRow({
   const noun = roundName(row.round);
   return (
     <div data-pick-round={row.round} className="flex items-start gap-2">
-      <span className="flex h-7 w-[4.5rem] shrink-0 items-center whitespace-nowrap text-meta tabular-nums text-ink-3">
-        {row.count} {roundNoun(row.round, row.count)}
+      <span className="flex h-7 w-14 shrink-0 items-center whitespace-nowrap text-meta text-ink-3">
+        {roundNoun(row.round, row.count)}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         {collapsible ? (

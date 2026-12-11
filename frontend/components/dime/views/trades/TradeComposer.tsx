@@ -37,7 +37,6 @@ type TradeComposerProps = {
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
   if (roster?.state !== "ready") return null;
-  if (pkg.players.length === 0 && pkg.picks.length === 0) return null;
   let total = 0;
   for (const name of pkg.players)
     total += roster.players.find((player) => player.name === name)?.salary ?? 0;
@@ -84,12 +83,6 @@ function SwapSidesButton({ onSwapSides }: { onSwapSides?: () => void }) {
   );
 }
 
-function rosterMeta(roster: Assets | undefined) {
-  return roster?.state === "ready"
-    ? `${roster.players.length} ${roster.players.length === 1 ? "player" : "players"} · ${roster.picks.length} ${roster.picks.length === 1 ? "pick" : "picks"}`
-    : null;
-}
-
 function TeamSelect({ abbr, index, setTeamAt }: { abbr: string; index: number; setTeamAt: (index: number, abbr: string) => void }) {
   return (
     <Select
@@ -126,7 +119,6 @@ export function TradeComposer({
           const pkg = pkgs[index] ?? emptyPackage();
           const roster = assets[abbr];
           const total = outgoingTotal(pkg, roster);
-          const meta = rosterMeta(roster);
           const color = teamColor(abbr);
           const active = dragOver === index;
           const edgePadding = teams.length === 1
@@ -170,7 +162,6 @@ export function TradeComposer({
                       />
                     ) : null}
                     <TeamSelect abbr={abbr} index={index} setTeamAt={setTeamAt} />
-                    {meta ? <span className="hidden shrink-0 text-meta tabular-nums text-ink-3 min-[420px]:inline">{meta}</span> : null}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {total != null && (
