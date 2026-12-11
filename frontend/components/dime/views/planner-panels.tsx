@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import { exactnessLabel } from "@/lib/contract-labels";
@@ -182,8 +182,13 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   );
 }
 
-function SeasonIdentityLine({ season }: { season: string }) {
-  return <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>;
+function SeasonIdentityLine({ season, provenance }: { season: string; provenance?: string | null }) {
+  return (
+    <span className="flex min-w-0 flex-col justify-center">
+      <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>
+      {provenance ? <span className="whitespace-nowrap text-meta leading-4 text-ink-3">{provenance}</span> : null}
+    </span>
+  );
 }
 
 function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
@@ -199,27 +204,12 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
-        <SeasonIdentityLine season={block.season} />
+        <SeasonIdentityLine season={block.season} provenance="payroll only" />
         <PayrollContinuationRail block={block} domain={domain} />
         <PayrollHeroLine value={block.pay_after} />
       </div>
     </div>
   );
-}
-
-function CoverageGroupHeader({ title, separator = false }: { title: string; separator?: boolean }) {
-  return (
-    <div className={`pb-0.5 pt-1.5 ${separator ? "border-t border-line/70" : ""}`}>
-      <h3 className="text-meta font-semibold leading-4 text-ink-3">{title}</h3>
-    </div>
-  );
-}
-
-function coverageNote(hasProjected: boolean, hasBeyond: boolean): string | null {
-  if (hasProjected && hasBeyond) return "Cap, tax and apron figures are estimated for projected seasons and unavailable for payroll-only seasons.";
-  if (hasProjected) return "Cap, tax and apron figures are estimated for projected seasons.";
-  if (hasBeyond) return "Cap, tax and apron figures are unavailable for payroll-only seasons.";
-  return null;
 }
 
 function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
@@ -231,7 +221,7 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
-        <SeasonIdentityLine season={block.season} />
+        <SeasonIdentityLine season={block.season} provenance={block.lines_projected ? "projected" : null} />
         {block.lines ? <PayrollThresholdBar block={block} domain={domain} /> : <span />}
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
       </div>
@@ -262,49 +252,24 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
 
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   const [scaleRef, scaleWidth] = useMeasuredWidth();
-  const coveredGroups: string[] = covered.map((block) => (block.lines_projected ? "Projected" : "Published"));
-  const groupNames = new Set(coveredGroups);
-  if (beyond.length > 0) groupNames.add("Payroll only");
-  const showGroupLabels = groupNames.size > 1;
-  const note = coverageNote(coveredGroups.includes("Projected"), beyond.length > 0);
+  const hasProjected = covered.some((block) => block.lines_projected);
   return (
     <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-ui font-bold text-ink">Multi-season payroll</h2>
-        {note && <p className="min-w-0 basis-full text-meta leading-[1.45] text-ink-3 sm:flex-1 sm:basis-auto sm:text-right">{note}</p>}
-      </div>
+      <h2 className="text-ui font-bold text-ink">Multi-season payroll</h2>
       <div className="mt-1 flex min-w-0 flex-col">
-        {covered.map((block, index) => {
-          const group = coveredGroups[index];
-          const groupStart = showGroupLabels && (index === 0 || coveredGroups[index - 1] !== group);
-          return (
-            <Fragment key={block.season}>
-              {groupStart && <CoverageGroupHeader title={group} separator={index > 0} />}
-              <SeasonSummary block={block} domain={domain} separator={index > 0 && !groupStart} />
-            </Fragment>
-          );
-        })}
-        {beyond.length > 0 && showGroupLabels && <CoverageGroupHeader title="Payroll only" separator={covered.length > 0} />}
+        {covered.map((block, index) => (
+          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
+        ))}
         {beyond.map((block, index) => (
-          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || (!showGroupLabels && covered.length > 0)} />
+          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
         ))}
       </div>
-      {(covered.length > 0 || beyond.length > 0) && (
+      {covered.length > 0 && (
         <div className="mt-1 border-t border-line/70 pt-1.5">
-          {covered.length > 0 && (
-            <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center">
-              <div ref={scaleRef} className="col-span-2 min-w-0 self-start md:col-span-1 md:col-start-2 md:row-start-1">
-                <DataBarScale domain={domain} format={formatPayrollScale} showMidpoint={false} scaleTicks={payrollScaleTicks(domain, scaleWidth)} className="w-full [&>span]:text-ink-2" />
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2">
-                  {THRESHOLD_LINES.map((line) => (
-                    <span key={line.key} className="flex items-center gap-1.5">
-                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: line.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
-                      {line.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2 md:col-span-1 md:col-start-3 md:row-start-1 md:justify-end">
+          <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center">
+            <div ref={scaleRef} className="col-span-2 min-w-0 self-start md:col-span-1 md:col-start-2 md:row-start-1">
+              <DataBarScale domain={domain} format={formatPayrollScale} showMidpoint={false} scaleTicks={payrollScaleTicks(domain, scaleWidth)} className="w-full [&>span]:text-ink-2" />
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
                   payroll
@@ -313,9 +278,16 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
                   <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
                   over cap
                 </span>
+                {THRESHOLD_LINES.map((line) => (
+                  <span key={line.key} className="flex items-center gap-1.5">
+                    <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: line.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
+                    {line.name}
+                  </span>
+                ))}
+                {hasProjected && <span className="text-ink-3">projected figures are estimates</span>}
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>

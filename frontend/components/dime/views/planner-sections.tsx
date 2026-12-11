@@ -127,7 +127,7 @@ export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; on
   );
 }
 
-const PLAYER_COLUMN_WIDTH = 176;
+const PLAYER_COLUMN_WIDTH = 240;
 const SEASON_COLUMN_WIDTH = 104;
 const TOTAL_COLUMN_WIDTH = 96;
 const LEDGER_STEP = 100_000;
@@ -178,6 +178,23 @@ function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
   );
 }
 
+function freeAgentContext(cells: GridRow["cells"], seasons: ProjectionSeason[]): string | null {
+  let lastIndex = -1;
+  cells.forEach((cell, index) => {
+    if (cell) lastIndex = index;
+  });
+  if (lastIndex < 0 || lastIndex >= seasons.length - 1) return null;
+  for (let index = 0; index <= lastIndex; index += 1) {
+    if (!cells[index]) return null;
+  }
+  if (cells[lastIndex]?.option) return null;
+  const finalSeason = seasons[lastIndex]?.season;
+  if (!finalSeason) return null;
+  const startYear = Number(finalSeason.slice(0, 4));
+  if (!Number.isFinite(startYear)) return null;
+  return `FA ${startYear + 1}`;
+}
+
 export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const overflowX = useHorizontalOverflow(scrollRef);
@@ -185,11 +202,12 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
   const displayRows = rows.map((row) => ({
     ...row,
     cells: row.cells.map((cell) => (cell ? { ...cell, salary: ledgerAmount(cell.salary) } : null)),
+    context: freeAgentContext(row.cells, seasons),
   }));
   const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
   const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
   return (
-    <div className="mt-2 w-full max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
+    <div className="mt-2 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
       <div
         ref={scrollRef}
         role="region"
@@ -197,10 +215,10 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         tabIndex={0}
         className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${tableWidth}px` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={`sticky left-0 top-0 z-30 w-[176px] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>
+              <th scope="col" className={`sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>
               {seasons.map((block) => (
                 <th key={block.season} scope="col" className="sticky top-0 z-20 w-[104px] border-b border-line/70 bg-surface px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
@@ -213,8 +231,9 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
               <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
-                <span className="relative block min-w-0 pr-8">
-                  <span className="block min-w-0 truncate">{row.player}</span>
+                <span className="relative flex min-w-0 items-baseline pr-8">
+                  <span className="min-w-0 truncate">{row.player}</span>
+                  {row.context && <span className="ml-auto shrink-0 pl-2 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
                     <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 motion-reduce:transition-none">
                       <OverflowMenu label={`Actions for ${row.player}`}>
@@ -300,19 +319,15 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   }
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
-  const signingPrimary = moves.length === 0 && !signingOpen;
 
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-ui font-bold text-ink">Scenario</h2>
-        <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>
+        {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
       {moves.length === 0 ? (
-        <div className="mt-2">
-          <p className="text-ui font-medium text-ink">Baseline projection</p>
-          <p className="mt-0.5 text-meta leading-[1.45] text-ink-3">The current roster is unchanged.</p>
-        </div>
+        <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">No moves yet. The projection reflects the current roster.</p>
       ) : (
         <div className="mt-2 space-y-1.5">
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
@@ -320,9 +335,9 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
       )}
       {editing && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant={signingPrimary ? "accent" : "secondary"} aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
+          <Button size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
             Sign a free agent
-            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 ${signingOpen ? "rotate-180" : ""} ${signingPrimary ? "text-page/80" : "text-ink-3"}`} aria-hidden="true" />
+            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 text-ink-3 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
           </Button>
           {moves.length > 0 && (share.phase !== "minted" || shareChanged) && (
             <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
