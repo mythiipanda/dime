@@ -119,3 +119,40 @@ def test_stale_negative_fetch_log_entries_refetch(tmp_path, capsys) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     assert "0 fresh this week, fetching 1" in out
+
+
+def _err_db(tmp_path, hours_ago, rows_val):
+    import duckdb
+    from datetime import datetime, timedelta, timezone
+
+    db = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID INTEGER, teamTricode VARCHAR, PLAYER_ID INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022600001', 1610612763, 'MEM', 1642285, '2026-27')")
+    con.execute("CREATE TABLE silver_four_factors (offense VARCHAR, defense VARCHAR, minutes_on INTEGER, minutes_off INTEGER, _source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
+    con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+    ts = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+    con.execute("INSERT INTO fetch_log VALUES ('silver_four_factors', '2026-27', 'player:1642285', 'pbpstats', ?, ?)", [ts, rows_val])
+    con.close()
+    return db
+
+
+def test_error_entries_fresh_within_a_day_skip(tmp_path, capsys) -> None:
+    db = _err_db(tmp_path, hours_ago=12, rows_val=-1)
+    rc = ff.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0", "--dry-run"])
+    assert rc == 0
+    assert "1 fresh this week, fetching 0" in capsys.readouterr().out
+
+
+def test_error_entries_stale_after_a_day_refetch(tmp_path, capsys) -> None:
+    db = _err_db(tmp_path, hours_ago=36, rows_val=-1)
+    rc = ff.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0", "--dry-run"])
+    assert rc == 0
+    assert "0 fresh this week, fetching 1" in capsys.readouterr().out
+
+
+def test_empty_entries_stay_weekly_not_daily(tmp_path, capsys) -> None:
+    db = _err_db(tmp_path, hours_ago=36, rows_val=0)
+    rc = ff.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0", "--dry-run"])
+    assert rc == 0
+    assert "1 fresh this week, fetching 0" in capsys.readouterr().out
