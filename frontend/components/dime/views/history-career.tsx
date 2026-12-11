@@ -110,23 +110,25 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             <CareerStats arc={arc} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full overflow-hidden rounded-control bg-surface shadow-btn max-md:grid max-md:w-full max-md:grid-cols-2">
           {onAsk && (
-            <Button variant="secondary" size="sm" onClick={analyzeArc}>
+            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 min-h-8 rounded-none px-3 focus-visible:-outline-offset-2! max-md:h-11 max-md:min-h-11">
               Analyze arc
             </Button>
           )}
-          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
+          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className={`h-8 min-h-8 rounded-none px-3 text-ink-2 hover:bg-hover hover:text-ink focus-visible:-outline-offset-2! max-md:h-11 max-md:min-h-11 ${onAsk ? "border-l border-line" : ""}`}>
             Shot chart
           </Button>
-          <PlayerSearch
-            id="history-player-search"
-            inputLabel="Search players"
-            placeholder="Search players"
-            onPick={(picked) => onPlayer(picked.full_name)}
-            triggerClassName="h-8 min-w-0 w-[188px] rounded-full max-sm:w-full"
-            inputClassName="h-8"
-          />
+          <div className="min-w-0 max-md:col-span-2">
+            <PlayerSearch
+              id="history-player-search"
+              inputLabel="Search players"
+              placeholder="Search players"
+              onPick={(picked) => onPlayer(picked.full_name)}
+              triggerClassName="h-8 min-h-8 min-w-0 w-[176px] rounded-none border-0 border-l border-line bg-transparent px-3 shadow-none hover:border-line focus-within:ring-inset max-md:h-11 max-md:min-h-11 max-md:w-full max-md:border-l-0 max-md:border-t"
+              inputClassName="h-8 max-md:h-11"
+            />
+          </div>
         </div>
       </div>
     </header>
@@ -143,7 +145,7 @@ function peakIndex(rows: ArcSeason[], key: "pts" | "raptor"): number {
   return best;
 }
 
-const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange"];
+const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange", "--accent-ink"];
 
 function serializeChartSvg(svg: SVGSVGElement): Promise<{ img: HTMLImageElement; width: number; height: number } | null> {
   return new Promise((resolve) => {
@@ -250,7 +252,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const raptorCoverageEnd = raptorRows[raptorRows.length - 1]?.season ?? "";
   const raptorCoverageStart = raptorRows[0]?.season ?? "";
   const raptorAnnotations = raptorPeakIdx >= 0
-    ? [{ index: raptorPeakIdx, text: `Peak ${fmt(raptorRows[raptorPeakIdx]?.raptor)} through ${raptorCoverageEnd}` }]
+    ? [{ index: raptorPeakIdx, text: `Peak ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
     : [];
   const exportTrajectory = () => {
     const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
@@ -271,18 +273,17 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-md:w-full">
           <Select
             value={selectedSeason ?? ""}
             onValueChange={onSelectSeason}
             options={seasonOptions}
             placeholder="Compare a season"
             aria-label="Select a season to compare eras"
-            className="h-8 w-auto min-w-40 max-w-full"
+            className="h-8 w-auto min-w-40 max-w-full max-md:flex-1"
           />
-          <Button variant="secondary" size="sm" onClick={exportTrajectory}>
-            <Download size={13} aria-hidden="true" />
-            Export PNG
+          <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 max-md:h-11 max-md:w-11">
+            <Download size={14} aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -292,7 +293,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
             Scoring <span className="font-normal text-ink-3">· points per game</span>
           </h3>
           <ArtifactChart
-            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
+            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts), tone: "accent" }]}
             xLabels={ptsSeasons.map(compactSeasonLabel)}
             title="Scoring trajectory"
             height={176}
@@ -326,7 +327,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="text-meta leading-relaxed text-ink-2">
-                      RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2021-22 season, so recent seasons are missing.
+                      RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0).
                     </PopoverContent>
                   </Popover>
                 </span>{" "}
@@ -334,7 +335,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               </h3>
             </div>
             <ArtifactChart
-              series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
+              series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10), tone: "accent" }]}
               xLabels={raptorSeasons.map(compactSeasonLabel)}
               title="RAPTOR impact trajectory"
               height={132}
