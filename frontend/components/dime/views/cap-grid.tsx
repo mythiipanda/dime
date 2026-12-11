@@ -16,6 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ds/Button";
+import { thresholdColor } from "@/components/ds/ThresholdAxis";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
 import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
 
@@ -79,19 +80,19 @@ function MoneyWithOption({
   const letter = option?.[0] ?? "";
   return (
     <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
-      <span>{moneyMillions(salary)}</span>
-      {letter ? (
-        <>
+      <span className="min-w-0 flex-1 text-right">{moneyMillions(salary)}</span>
+      <span className="ml-1 flex size-4 shrink-0 items-center justify-center">
+        {letter ? (
           <span
             aria-hidden="true"
             title={`${option} option`}
-            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent/10 px-1 text-meta font-bold uppercase leading-none text-accent-ink"
+            className="flex size-4 items-center justify-center rounded-full bg-accent/10 text-meta font-bold uppercase leading-none text-accent-ink"
           >
             {letter}
           </span>
-          <span className="sr-only">{option} option</span>
-        </>
-      ) : null}
+        ) : null}
+      </span>
+      {letter ? <span className="sr-only">{option} option</span> : null}
     </span>
   );
 }
@@ -169,7 +170,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-20 whitespace-nowrap bg-page pl-2 pr-2 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
+            className={`sticky top-0 z-20 whitespace-nowrap bg-page pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
@@ -351,7 +352,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`px-2 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t-2 border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`pl-2 pr-7 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t-2 border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -452,7 +453,10 @@ function ThresholdRows({
       </tr>
       {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
         <tr key={line}>
-          <td className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4 text-ink-2">
+          <td
+            className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4"
+            style={{ color: thresholdColor(line) }}
+          >
             {line === "cap"
               ? "Salary cap"
               : line === "tax"
@@ -473,7 +477,8 @@ function ThresholdRows({
             return (
               <td
                 key={season}
-                className={`border-t border-line px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${breached ? "font-semibold text-red" : "text-ink-3"}`}
+                className={`border-t border-line pl-2 pr-7 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${breached ? "font-semibold" : "text-ink-3"}`}
+                style={breached ? { color: thresholdColor(line) } : undefined}
               >
                 <span className="flex items-baseline justify-end whitespace-nowrap">
                   <span>{moneyMillions(threshold)}</span>
@@ -501,7 +506,7 @@ function TotalsFooter({
   includePending: boolean;
 }) {
   return (
-    <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
+    <table className="w-full min-w-[772px] table-fixed border-collapse text-meta sm:min-w-[796px]">
       <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
       <tbody>
         <PayrollTotalsRows
@@ -798,7 +803,7 @@ export function CapGrid({
       <div className="relative">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-        <table className="w-full min-w-[656px] table-fixed border-collapse text-meta sm:min-w-[772px]">
+        <table className="w-full min-w-[772px] table-fixed border-collapse text-meta sm:min-w-[796px]">
           <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>

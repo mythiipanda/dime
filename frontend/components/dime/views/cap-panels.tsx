@@ -5,7 +5,7 @@ import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
-import { THRESHOLD_LINES, ThresholdSwatch, type ThresholdKey } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdSwatch, thresholdColor, type ThresholdKey } from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
   over_tax: boolean;
@@ -51,7 +51,26 @@ function deltaCopy(delta: number): string {
   return delta < 0 ? `${amount} over` : `${amount} below`;
 }
 
-function ThresholdDeltaStrip({
+function payrollAdditionParts(
+  totals: YearTotals,
+  includePending: boolean,
+): string[] {
+  const parts: string[] = [];
+  if (totals.base.cap_holds > 0) {
+    parts.push(`+${moneyMillions(totals.base.cap_holds)} cap holds`);
+  }
+  if (totals.base.incomplete_roster_charges > 0) {
+    parts.push(
+      `+${moneyMillions(totals.base.incomplete_roster_charges)} roster charges`,
+    );
+  }
+  if (includePending && totals.pending > 0) {
+    parts.push(`+${moneyMillions(totals.pending)} team options`);
+  }
+  return parts;
+}
+
+function ThresholdDeltaCells({
   payroll,
   lines,
 }: {
@@ -59,32 +78,31 @@ function ThresholdDeltaStrip({
   lines: CapSheetResponse["lines"][string];
 }) {
   return (
-    <ol
-      aria-label="Payroll compared with cap thresholds"
-      className="grid min-w-0 flex-1 grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line shadow-hairline sm:grid-cols-4"
-    >
+    <>
       {thresholdDeltas(lines).map((row) => {
         const delta = row.threshold - payroll;
         const breached = row.key !== "cap" && delta < 0;
+        const color = thresholdColor(row.key);
         return (
-          <li
+          <div
             key={row.key}
             className="min-w-0 bg-surface px-3 py-2"
             aria-label={`${thresholdLabel(row.key)}: ${deltaCopy(delta)}`}
           >
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+            <dt className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
               <ThresholdSwatch lineKey={row.key} />
               {thresholdLabel(row.key)}
-            </span>
-            <span
-              className={`mt-0.5 block whitespace-nowrap text-ui font-semibold leading-5 tabular-nums ${breached ? "text-red" : "text-ink"}`}
+            </dt>
+            <dd
+              className={`mt-0.5 block whitespace-nowrap text-ui font-semibold leading-5 tabular-nums ${breached ? "" : "text-ink"}`}
+              style={breached ? { color } : undefined}
             >
               {deltaCopy(delta)}
-            </span>
-          </li>
+            </dd>
+          </div>
         );
       })}
-    </ol>
+    </>
   );
 }
 
@@ -94,16 +112,24 @@ export function CapOrientation({
   lines,
   state,
   showStatus,
+  includePending,
 }: {
   sheet: CapSheetResponse;
   totals: YearTotals | null;
   lines: CapSheetResponse["lines"][string] | undefined;
   state: ApronState | null | undefined;
   showStatus: boolean;
+  includePending: boolean;
 }) {
   const cur = sheet.season;
   const screening = apronScreeningEstimate(sheet, totals);
   const footnote = showStatus && (!state || screening);
+  const payrollDiverges =
+    totals != null && totals.payroll - totals.committed >= 1;
+  const payrollAdditions =
+    totals && payrollDiverges
+      ? payrollAdditionParts(totals, includePending)
+      : [];
   return (
     <div
       role="group"
@@ -111,27 +137,31 @@ export function CapOrientation({
       className="mt-3 text-meta"
     >
       {totals && lines && (
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
-          <dl className="grid shrink-0 grid-cols-2 overflow-hidden rounded-control border border-line bg-surface shadow-hairline">
-            <div className="min-w-0 border-r border-line-soft px-3 py-2">
-              <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
-                {cur} payroll
-              </dt>
-              <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-                {moneyMillions(totals.payroll)}
+        <dl
+          aria-label="Payroll compared with cap thresholds"
+          className="grid grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line xl:grid-cols-[minmax(0,1.25fr)_repeat(4,minmax(0,1fr))]"
+        >
+          <div className="col-span-2 min-w-0 bg-surface px-3 py-2 xl:col-span-1">
+            <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+              {cur} payroll
+            </dt>
+            <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
+              {moneyMillions(totals.payroll)}
+            </dd>
+            {payrollDiverges && (
+              <dd className="mt-1 text-pretty text-meta leading-4 text-ink-3">
+                Committed salary {moneyMillions(totals.committed)}
+                {totals.base.dead_money > 0
+                  ? ` including ${moneyMillions(totals.base.dead_money)} dead money`
+                  : ""}
+                {payrollAdditions.length > 0
+                  ? ` · ${payrollAdditions.join(" · ")}`
+                  : ""}
               </dd>
-            </div>
-            <div className="min-w-0 px-3 py-2">
-              <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
-                Committed salary
-              </dt>
-              <dd className="mt-1 whitespace-nowrap text-ui font-semibold leading-5 tabular-nums text-ink-2">
-                {moneyMillions(totals.committed)}
-              </dd>
-            </div>
-          </dl>
-          <ThresholdDeltaStrip payroll={totals.payroll} lines={lines} />
-        </div>
+            )}
+          </div>
+          <ThresholdDeltaCells payroll={totals.payroll} lines={lines} />
+        </dl>
       )}
       {footnote && (
         <span className="mt-1 block leading-4">
