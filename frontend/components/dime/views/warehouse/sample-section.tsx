@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
-import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -75,6 +74,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
     return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, PRIORITY_COLUMN_COUNT));
   }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
   const hiddenColumnCount = sampleColumns.length - gridColumns.length;
+  const defaultHiddenCount = detail.columns.length - sampleColumns.length;
+  const filtering = Boolean(query.trim());
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const sortable = detailComplete(detail);
   return <section ref={sectionRef} aria-label="Table rows">
@@ -88,8 +89,13 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 pl-9" />
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group font-medium text-ink-2">Columns{hiddenColumnCount ? <span className="font-normal tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2 px-2.5 text-left text-ui font-medium">
+          <span className="text-ink">Columns</span>
+          <span className="tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length}</span>
+          <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+        </button></PopoverTrigger>
         <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
+          {!filtering && (hiddenColumnCount || defaultHiddenCount) ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} shown{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
             {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
             {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
