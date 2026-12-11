@@ -303,8 +303,9 @@ test("reduced motion disables animation while preserving essential color and opa
 test("chart threshold marks keep the collision-safe legend by default and opt into line-end labels explicitly", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
   assert.ok(source.includes("mark-legend"), "mark labels ride in the legend strip by default");
-  assert.ok(source.includes("!inlineMarkLabels && (marks ?? []).length > 0"), "the legend path remains the default");
-  assert.ok(source.includes("inlineMarkLabels ? renderInlineReferenceLabel"), "direct line-end labels are an explicit per-chart opt-in");
+  assert.ok(source.includes("!marksLabeledInChart && (marks ?? []).length > 0"), "the legend path remains the default");
+  assert.ok(source.includes("lineGutterLabels ? renderInlineReferenceLabel"), "direct line-end labels are an explicit per-chart opt-in");
+  assert.ok(source.includes("viewBox.x + viewBox.width + 8"), "line-end labels sit in the gutter outside the plot, never over the series");
 });
 
 test("shot chart court strokes use a legible mid-tone, not a hairline token", () => {
