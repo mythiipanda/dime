@@ -4,7 +4,6 @@ import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, Plus } from "lucide-react";
-import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
@@ -221,15 +220,6 @@ export default function TradesView({
         </div>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
           {hasWork && <SyncStatus state={draftSyncState} className="px-1" />}
-          {exampleReady && (
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={loadExample}
-            >
-              Try an example trade
-            </Button>
-          )}
           {hasWork && (
             <div className="flex items-center gap-0.5">
               <span title="Pin trade table">
@@ -310,6 +300,8 @@ export default function TradesView({
         setTeamAt={setTeamAt}
         removeTeam={removeTeam}
         onSwapSides={teams.length === 2 ? swapSides : undefined}
+        exampleReady={exampleReady}
+        onLoadExample={loadExample}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">

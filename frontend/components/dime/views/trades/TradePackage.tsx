@@ -36,11 +36,7 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
       <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
       {active ? (
         <span className="shrink-0 text-meta font-semibold text-accent-ink">Release to add</span>
-      ) : (
-        <span className="min-w-0 truncate text-meta text-ink-3">
-          Click or drag from the roster below
-        </span>
-      )}
+      ) : null}
     </div>
   );
 }
