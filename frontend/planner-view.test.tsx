@@ -23,6 +23,7 @@ const PROJECTION = {
         { player: "Fixture Wing", salary: 30_000_000 },
         { player: "Fixture Guard", salary: 20_000_000, option: "team" },
         { player: "Fixture Minimum", salary: 1_040_000 },
+        { player: "Fixture Expiring", salary: 8_000_000 },
       ],
       roster_before: 14, roster_after: 14, roster_issues: [],
       hard_cap: "", hard_cap_violation: "", exception_usage: [],
@@ -42,7 +43,7 @@ const PROJECTION = {
     },
     {
       season: "2027-28", pay_before: 150_000_000, pay_after: 162_000_000, cap_room: 14_000_000,
-      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Minimum", salary: 1_040_000 }],
+      players: [{ player: "Fixture Wing", salary: 30_000_000 }, { player: "Fixture Minimum", salary: 1_040_000 }, { player: "Fixture Expiring", salary: 8_000_000 }],
       roster_before: 10, roster_after: 11, roster_issues: [],
       hard_cap: "mle apron", hard_cap_violation: "", exception_usage: ["mle"],
       effects: [
@@ -121,10 +122,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /over cap/);
     assert.match(text, /\$14\.0M room/);
     assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
-    assert.match(text, /Published/, "the official-figures group carries a compact parallel label");
-    assert.match(text, /Projected/, "the projected-figures group carries a compact parallel label");
-    assert.match(text, /Payroll only/, "the payroll-only group carries a compact parallel label");
-    assert.match(text, /Cap, tax and apron figures are estimated for projected seasons and unavailable for payroll-only seasons/, "one compact note explains both coverage states");
+    assert.doesNotMatch(text, /Published|Projected(?!\w)|Payroll only/, "the coverage taxonomy eyebrow bands are removed");
+    assert.match(text, /payroll only/, "payroll-only seasons carry inline provenance");
+    assert.match(text, /projected figures are estimates/, "one concise legend annotation covers projected coverage");
+    assert.doesNotMatch(text, /Cap, tax and apron figures are estimated for projected seasons/, "the long coverage explanation sentence is collapsed");
     assert.doesNotMatch(text, /Beyond published league figures|Projected league figures|Salary cap, luxury tax and apron amounts/, "coverage labels no longer interrupt the rows with explanatory blocks");
     assert.equal(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), null, "the coverage explanation does not hide inside a detached popover");
     assert.doesNotMatch(text, /projected lines/, "season identity stays free of data-model jargon");
@@ -166,18 +167,24 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
     assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
     assert.doesNotMatch(minimumRow?.textContent ?? "", /\$3\.1M/, "the row total does not sum hidden pre-rounding amounts");
-    assert.equal(payrollRegion.querySelector("table")?.style.width, "100%", "the ledger flexes to the available planner column");
-    assert.equal(payrollRegion.querySelector("table")?.style.minWidth, "584px", "the ledger keeps its compact financial-instrument floor before horizontal scrolling");
+    assert.equal(payrollRegion.querySelector("table")?.style.width, "648px", "the ledger holds its compact composed width instead of inflating to fill the card");
+    const expiringRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Expiring"));
+    assert.match(expiringRow?.textContent ?? "", /FA 2028/, "rows ending inside the horizon carry contract context in the player column");
+    const guardRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Guard"));
+    assert.doesNotMatch(guardRow?.textContent ?? "", /FA 2027/, "a final-year option suppresses the free-agent annotation");
+    const wingRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Wing"));
+    assert.doesNotMatch(wingRow?.textContent ?? "", /FA 202\d/, "contracts running to the horizon end carry no annotation");
     const scenarioHeading = [...host.querySelectorAll("h2")].find((heading) => heading.textContent === "Scenario");
     const scenarioPanel = scenarioHeading?.parentElement?.parentElement;
     assert.ok(scenarioPanel, "the scenario tray renders with zero moves");
-    assert.match(scenarioPanel.textContent ?? "", /0 moves/, "the scenario tray keeps a persistent move count");
-    assert.match(scenarioPanel.textContent ?? "", /Baseline projection/, "the zero state names the baseline status");
+    assert.match(scenarioPanel.textContent ?? "", /No moves yet\. The projection reflects the current roster\./, "the zero state states the baseline once in quiet language");
+    assert.doesNotMatch(scenarioPanel.textContent ?? "", /Baseline projection|The current roster is unchanged|0 moves/, "the empty condition is no longer repeated three ways");
     assert.equal(host.querySelector('input[placeholder="Free agent name"]'), null, "the zero state keeps the signing form collapsed");
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(initialSigningTrigger && scenarioPanel.contains(initialSigningTrigger), "the zero state offers one signing action");
     assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing disclosure starts collapsed");
-    assert.ok(initialSigningTrigger.className.includes("bg-accent-ink"), "the zero-state signing action carries primary emphasis");
+    assert.equal(initialSigningTrigger.getAttribute("data-variant"), "secondary", "the initial signing action is a compact secondary control");
+    assert.ok(!initialSigningTrigger.className.includes("bg-accent-ink"), "accent emphasis is reserved for committed editing actions");
     await act(async () => initialSigningTrigger.click());
     const playerInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
     const salaryInput = host.querySelector<HTMLInputElement>('input[placeholder="12"]');
@@ -187,7 +194,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.ok(addSigning, "the composer exposes its submit action");
     assert.equal(addSigning.disabled, true, "the composer submit stays unavailable until the required terms exist");
     const rowActions = [...payrollRegion.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')];
-    assert.equal(rowActions.length, 3, "each payroll row exposes its action menu");
+    assert.equal(rowActions.length, 4, "each payroll row exposes its action menu");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("opacity-0")), "row actions stay visually quiet at rest");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-hover:opacity-100") && button.parentElement?.className.includes("group-focus-within:opacity-100")), "row actions appear on hover and keyboard focus");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("has-[[data-state=open]]:opacity-100")), "row actions remain visible while their menu is open");
