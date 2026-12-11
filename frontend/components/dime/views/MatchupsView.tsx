@@ -204,37 +204,39 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   );
 }
 
-function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "left" | "right" }) {
-  const ordered = [...form].reverse();
-  const sequence = ordered.join(" ");
-  const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
+function formRecord(form: ("W" | "L")[]): string {
+  const wins = form.filter(result => result === "W").length;
+  return `${wins}–${form.length - wins}`;
+}
+
+function formStreak(form: ("W" | "L")[]): string {
+  const latest = form[0];
+  if (!latest) return "";
+  let count = 0;
+  while (form[count] === latest) count += 1;
+  return `${latest}${count}`;
+}
+
+function RecentFormSummary({ game, colors }: { game: MatchupGame; colors: { away: string | null; home: string | null } }) {
+  const sides = [
+    { team: game.away, color: colors.away },
+    { team: game.home, color: colors.home },
+  ].filter(side => side.team.form.length > 0);
+  if (!sides.length) return null;
+  const sharedWindow = sides.every(side => side.team.form.length === sides[0].team.form.length) && sides[0].team.form.length > 1;
+  const label = sharedWindow ? `Last ${sides[0].team.form.length}` : "Recent form";
   return (
-    <span
-      className="group relative hidden max-w-full items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex"
-      role="img"
-      aria-label={caption}
-      tabIndex={0}
-    >
-      <span aria-hidden className="whitespace-nowrap text-meta text-ink-3">last {form.length}</span>
-      <span aria-hidden className="inline-flex h-4 shrink-0 items-center gap-0.5">
-        {ordered.map((result, index) => (
-          <span
-            key={`${result}${index}`}
-            className={`w-3 text-center text-meta font-bold leading-none ${result === "W" ? "text-green" : "text-ink-3"}`}
-          >
-            {result}
-          </span>
-        ))}
-      </span>
-      <span aria-hidden className="whitespace-nowrap text-meta leading-none text-ink-3">latest</span>
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute bottom-full z-20 mb-1 hidden whitespace-nowrap rounded-control border border-line bg-surface px-2 py-1 text-meta font-medium text-ink shadow-overlay group-hover:block group-focus-visible:block ${align === "right" ? "right-0" : "left-0"}`}
-      >
-        <span className="block text-ink-3">oldest → newest</span>
-        <span className="mt-0.5 block font-bold text-ink">{sequence}</span>
-      </span>
-    </span>
+    <div className="col-span-full mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-meta leading-none text-ink-3">
+      <span className="whitespace-nowrap">{label}</span>
+      {sides.map(({ team, color }) => (
+        <span key={team.abbr} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <TeamDot abbr={team.abbr} color={color} />
+          <span className="font-bold text-ink-2">{team.abbr}</span>
+          <span className="tabular-nums">{formRecord(team.form)}</span>
+          <span className="font-medium text-ink-2">{formStreak(team.form)}</span>
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -322,8 +324,8 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
                   ) : null;
                   return (
                     <li key={i} className="min-w-0 border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className={`min-w-0 leading-snug ${player ? "truncate text-ui font-bold text-ink" : "text-meta font-medium text-ink-2"}`}>{player ?? note}</span>
+                      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                        <span className={`min-w-0 leading-snug ${player ? "text-ui font-bold text-ink" : "text-meta font-medium text-ink-2"}`}>{player ?? note}</span>
                         {pill}
                       </div>
                       {player && rest && <p className="mt-0.5 text-meta leading-snug text-ink-3">{rest}</p>}
@@ -433,7 +435,6 @@ function MastheadTeam({ team, align, color }: { team: TeamPayload; align: "left"
       </div>
       <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${right ? "justify-end" : ""}`}>
         <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{team.record}</span>
-        {team.form.length > 0 && <FormStrip form={team.form} align={align} />}
       </div>
     </div>
   );
@@ -469,6 +470,7 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
         )}
       </div>
       <MastheadTeam team={game.home} align="right" color={colors.home} />
+      <RecentFormSummary game={game} colors={colors} />
     </div>
   );
 }
@@ -487,15 +489,15 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
           inlinePregame ? (
             <section aria-labelledby="pregame-context-heading" className="mt-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h3 id="pregame-context-heading" className="text-ui font-bold leading-tight text-ink">Pregame context</h3>
-                <span className="text-meta text-ink-3">season-long ratings</span>
+                <h3 id="pregame-context-heading" className="text-ui font-bold leading-tight text-ink">What was expected?</h3>
+                <span className="text-meta text-ink-3">Season ratings before tip-off</span>
               </div>
               <div className="mt-2">
                 <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
               </div>
             </section>
           ) : gameEvidenceState === "loading" ? null : (
-            <QuietDetails label="Pregame context · season-long ratings" className="mt-4">
+            <QuietDetails label="What was expected? · season ratings" className="mt-4">
               <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             </QuietDetails>
           )
