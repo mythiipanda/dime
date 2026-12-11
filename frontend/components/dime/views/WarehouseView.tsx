@@ -90,21 +90,21 @@ export default function WarehouseView() {
     setPage(0);
   };
 
-  return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-1.5">
-      {catalog ? <p className="order-1 text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</p> : null}
-      <div className="relative order-3 w-full min-w-40 sm:order-2 sm:ml-auto sm:w-52">
-        <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Search tables and columns" placeholder="Table or column name" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
-      </div>
-      <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All", silver: "Core", gold: "Derived" }} className="order-2 ml-auto shrink-0 sm:order-3 sm:ml-0" />
-    </header>
+  const controls = catalog ? <>
+    <span className="text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</span>
+    <div className="relative w-full min-w-40 sm:w-60">
+      <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+      <TextField type="search" aria-label="Search tables and columns" placeholder="Filter tables" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
+    </div>
+    <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All", silver: "Core", gold: "Derived" }} className="shrink-0" />
+  </> : null;
 
+  return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
     {catalogState.status === "error" ? <CatalogError onRetry={() => setAttempt(value => value + 1)} /> : catalogState.status === "loading" || !catalog ? <CatalogLoading /> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
         {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
         <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
-          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={visibleTables} onSelect={selectTable} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={query} page={page} onPageChange={setPage} />
+          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={visibleTables} onSelect={selectTable} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={query} page={page} onPageChange={setPage} controls={controls} />
         </div>
       </div>
     </div>}

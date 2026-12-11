@@ -59,9 +59,9 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
         {detail.seasons.length ? <select aria-label="Filter sample rows by season" className="h-8 rounded-control bg-field px-3 text-ui font-medium text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select> : null}
         {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>
           <PopoverTrigger asChild><Button variant="quiet" size="sm">Columns{hiddenColumnCount ? <span className="tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={12} height={12} className="text-ink-3" /></Button></PopoverTrigger>
-          <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-44 gap-1 p-1.5" aria-label="Column display options">
+          <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-48 gap-1 p-1.5" aria-label="Column display options">
             {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
-            {sampleNoise.size ? <ColumnToggle checked={showTechnical} label="Technical columns" onToggle={onToggleTechnical} /> : null}
+            {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
           </PopoverContent>
         </Popover> : null}
       </div>
