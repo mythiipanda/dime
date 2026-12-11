@@ -116,7 +116,6 @@ type PopstateActions = {
   setPin: (pin: { player: string; season: string } | null) => void;
   setWinStart: (value: string) => void;
   setWinEnd: (value: string) => void;
-  setQuery: (value: string) => void;
   setPendingSeason: (value: { player: string; season: string } | null) => void;
   setPlayer: (value: string) => void;
   setSelectedSeason: (value: string) => void;
@@ -138,7 +137,6 @@ export function useHistoryPopstate(player: string, selectedSeason: string | null
       act.setWinStart(w[0] ?? "");
       act.setWinEnd(w[1] ?? "");
       if (urlPlayer && urlPlayer !== player) {
-        act.setQuery("");
         act.setPendingSeason(urlSeason ? { player: urlPlayer, season: urlSeason } : null);
         act.setPlayer(urlPlayer);
       } else if (urlSeason && urlSeason !== selectedSeason) {
