@@ -59,7 +59,7 @@
 .ds-page-title { color: var(--ink); font-size: 1.1875rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .ds-page-description { max-width: 64ch; margin-top: 0.75rem; color: var(--ink-2); font-size: var(--type-ui); line-height: 1.7; }
 .ds-player-cell { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.ds-player-avatar { width: 26px; height: 19px; object-fit: cover; object-position: top; border-radius: 999px; background: var(--surface-2, var(--surface)); flex-shrink: 0; }
+.ds-player-avatar { width: 26px; height: 26px; object-fit: cover; object-position: top; border-radius: 999px; background: var(--surface-2, var(--surface)); flex-shrink: 0; }
 .ds-team-cell { display: inline-flex; align-items: center; gap: 0.4rem; }
 .ds-team-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; display: inline-block; }
 .ds-records { margin-block: 1.25rem; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--surface); }

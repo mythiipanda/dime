@@ -140,6 +140,8 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     const injurySection = host.textContent!;
     assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
     assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
+    assert.match(injurySection, /Injury report1 out · 2 earlier short-term/, "hero injury fact shares the panel's active and stale split");
+    assert.doesNotMatch(injurySection, /Injury report[^·]*day-to-day/, "hero injury fact no longer counts stale short-term entries as current");
     const details = host.querySelector("details");
     assert.ok(details && !details.open, "stale entries render collapsed");
     assert.ok(details?.textContent?.includes("Stale Guard"), "demoted entries remain inspectable");

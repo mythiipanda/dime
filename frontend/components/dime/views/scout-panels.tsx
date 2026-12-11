@@ -263,7 +263,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                       aria-hidden="true"
                       style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
                     >
-                      <span className="flex size-full items-center justify-center font-bold leading-none tracking-wide text-ink" style={{ fontSize: 9 }}>
+                      <span className="flex size-full items-center justify-center font-bold leading-none tracking-wide text-ink" style={{ fontSize: 10 }}>
                         {playerInitials(name)}
                       </span>
                       {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
@@ -288,7 +288,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
                     <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
                   </span>
                 </td>
-                <td className={cn(tableCell, "pl-6 text-right tabular-nums", diff != null && diff > 0 ? "text-green" : diff != null && diff < 0 ? "text-red" : "text-ink")}>{diff == null ? "-" : formatSigned(diff)}</td>
+                <td className={cn(tableNumeric, "pl-6")}>{diff == null ? "-" : formatSigned(diff)}</td>
               </tr>
             );
           })}
@@ -345,7 +345,7 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
           <tr key={`${lineup.group}-${index}`}>
             <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")}><LineupGroup group={lineup.group} /></th>
             <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-            <td className={cn(tableCell, "whitespace-nowrap text-right tabular-nums", lineup.plus_minus > 0 ? "text-green" : lineup.plus_minus < 0 ? "text-red" : "text-ink")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+            <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
             <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
             {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
           </tr>
@@ -590,8 +590,9 @@ function edgeContextFacts(data: Dossier, a: PackTeam, b: PackTeam): EdgeFact[] {
     });
   }
   if (typeof b.injury_count === "number") {
+    const { active, stale } = prepareInjuries(model.injuries);
     const statuses = new Map<string, number>();
-    for (const injury of model.injuries) {
+    for (const injury of active) {
       if (typeof injury.status !== "string" || !injury.status.trim()) continue;
       const status = injury.status.trim().toLowerCase().replace(/\s+/g, " ");
       statuses.set(status, (statuses.get(status) ?? 0) + 1);
@@ -600,10 +601,18 @@ function edgeContextFacts(data: Dossier, a: PackTeam, b: PackTeam): EdgeFact[] {
       .slice(0, 2)
       .map(([status, count]) => `${count} ${status}`)
       .join(" · ");
-    facts.push({
-      label: "Injury report",
-      value: statusSummary || (b.injury_count === 0 ? "None" : `${b.injury_count} ${b.injury_count === 1 ? "player" : "players"}`),
-    });
+    let value: string;
+    if (active.length > 0) {
+      value = statusSummary || `${active.length} ${active.length === 1 ? "player" : "players"}`;
+    } else if (stale.length > 0) {
+      value = "0 current";
+    } else {
+      value = b.injury_count === 0 ? "None" : `${b.injury_count} ${b.injury_count === 1 ? "player" : "players"}`;
+    }
+    if (stale.length > 0) {
+      value = `${value} · ${stale.length} earlier short-term`;
+    }
+    facts.push({ label: "Injury report", value });
   }
   return facts;
 }
