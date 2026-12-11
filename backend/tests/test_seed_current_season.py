@@ -428,3 +428,142 @@ def test_load_on_off_parallel_skips_failures(monkeypatch, scratch):
     total = scs.load_on_off("2026-27", False)
     assert sorted(saved) == ["player:1001", "player:1003"]
     assert total == 2
+
+
+def _two_team_frames(monkeypatch):
+    away = TGL.with_columns([
+        pl.lit(20).cast(TGL.schema["team_id"]).alias("team_id"),
+        pl.lit("DET").alias("team_abbreviation"),
+        pl.lit("Detroit Pistons").alias("team_name"),
+    ])
+    two = pl.concat([TGL, away])
+    frames = {
+        "team_game_logs": two,
+        "player_game_logs": PGL,
+        "player_season_stats": PSS,
+    }
+
+    def fake_read(url):
+        for key, frame in frames.items():
+            if key in url:
+                return frame
+        raise AssertionError(url)
+
+    monkeypatch.setattr(seed.pl, "read_parquet", fake_read)
+
+
+def test_build_team_games_team_entity_contract(scratch, monkeypatch):
+    _two_team_frames(monkeypatch)
+    seed.load_hist_gamelogs("2026-27", dry_run=False)
+    n = seed.build_team_games("2026-27", dry_run=False)
+    assert n == 4
+    con = store.connect()
+    try:
+        league_rows = con.execute(
+            "SELECT COUNT(*) FROM silver_team_games WHERE _entity = 'league'"
+        ).fetchone()[0]
+        pairs = con.execute(
+            "SELECT \"Team_ID\", _entity FROM silver_team_games"
+        ).fetchall()
+    finally:
+        con.close()
+    assert league_rows == 0
+    assert pairs, "seeded rows present"
+    for team_id, entity in pairs:
+        assert entity == f"team:{team_id}"
+    assert {t for t, _ in pairs} == {10, 20}
+
+
+def test_build_team_games_self_heals_legacy_league_rows(scratch, monkeypatch):
+    _two_team_frames(monkeypatch)
+    seed.load_hist_gamelogs("2026-27", dry_run=False)
+    con = store.connect()
+    try:
+        con.execute(
+            "INSERT INTO silver_team_games (\"Team_ID\", \"Game_ID\", "
+            "\"GAME_DATE\", \"MATCHUP\", \"WL\", \"W\", \"L\", \"W_PCT\", "
+            "_source, _season, _fetched_at, _entity) VALUES "
+            "(10, '0022600001', 'OCT 20, 2026', 'BOS @ DET', 'W', 1, 0, 1.0, "
+            "'legacy', '2026-27', '2026-01-01', 'league'), "
+            "(20, '0022600001', 'OCT 20, 2026', 'DET vs. BOS', 'L', 0, 1, 0.0, "
+            "'legacy', '2026-27', '2026-01-01', 'league')")
+    finally:
+        con.close()
+    seed.build_team_games("2026-27", dry_run=False)
+    con = store.connect()
+    try:
+        league_rows = con.execute(
+            "SELECT COUNT(*) FROM silver_team_games WHERE _entity = 'league'"
+        ).fetchone()[0]
+        total = con.execute(
+            "SELECT COUNT(*) FROM silver_team_games WHERE _season = '2026-27'"
+        ).fetchone()[0]
+        log_entities = [r[0] for r in con.execute(
+            "SELECT DISTINCT entity FROM fetch_log "
+            "WHERE dataset = 'silver_team_games' AND season = '2026-27'"
+        ).fetchall()]
+    finally:
+        con.close()
+    assert league_rows == 0, "legacy league rows purged by the seed"
+    assert total == 4, "only the canonical team-scoped rows remain"
+    assert "league" not in log_entities
+    assert set(log_entities) == {"team:10", "team:20"}
+
+
+def test_team_games_entity_invariant_detects_dual_entity(tmp_path):
+    from scripts.warehouse_invariants import check_team_games_entity_invariants
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        'CREATE TABLE silver_team_games ("Team_ID" INTEGER, "Game_ID" VARCHAR, '
+        "_season VARCHAR, _entity VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_team_games VALUES "
+        "(10, 'g1', '2026-27', 'league'), (10, 'g1', '2026-27', 'team:10'), "
+        "(20, 'g1', '2026-27', 'team:20')")
+    con.close()
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = check_team_games_entity_invariants(con)
+    finally:
+        con.close()
+    assert any("multiple _entity" in p for p in problems)
+    assert any("coexist" in p for p in problems)
+
+
+def test_team_games_entity_invariant_passes_canonical_layout(tmp_path):
+    from scripts.warehouse_invariants import check_team_games_entity_invariants
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        'CREATE TABLE silver_team_games ("Team_ID" INTEGER, "Game_ID" VARCHAR, '
+        "_season VARCHAR, _entity VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_team_games VALUES "
+        "(10, 'g1', '2026-27', 'team:10'), (20, 'g1', '2026-27', 'team:20')")
+    con.close()
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = check_team_games_entity_invariants(con)
+    finally:
+        con.close()
+    assert problems == []
+
+
+def test_team_games_entity_invariant_flags_misplaced_rows(tmp_path):
+    from scripts.warehouse_invariants import check_team_games_entity_invariants
+    db = tmp_path / "w.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        'CREATE TABLE silver_team_games ("Team_ID" INTEGER, "Game_ID" VARCHAR, '
+        "_season VARCHAR, _entity VARCHAR)")
+    con.execute(
+        "INSERT INTO silver_team_games VALUES "
+        "(10, 'g1', '2026-27', 'team:20')")
+    con.close()
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        problems = check_team_games_entity_invariants(con)
+    finally:
+        con.close()
+    assert any("does not match" in p for p in problems)

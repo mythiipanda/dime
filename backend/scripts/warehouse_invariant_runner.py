@@ -965,6 +965,7 @@ def check_invariants(warehouse: Path,
         problems.extend(check_money_value_invariants(con))
         problems.extend(check_draft_pick_invariants(con))
         problems.extend(check_team_identity_invariants(con))
+        problems.extend(check_team_games_entity_invariants(con))
         problems.extend(check_referential_range_invariants(con))
         problems.extend(check_shot_combine_contract_invariants(con))
         problems.extend(check_shot_geometry_invariants(con))
