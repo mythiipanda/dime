@@ -81,30 +81,32 @@ function CapTerm({ operator = "", label, value, final = false }: { operator?: st
   const negative = value != null && value < 0;
   const valueScale = final ? "font-head text-lg font-bold leading-none tracking-tight" : "text-ui font-medium leading-none";
   return (
-    <span className="flex min-w-0 flex-col gap-1">
+    <div className={`flex items-baseline justify-between gap-8 py-1 ${final ? "mt-0.5 border-t border-line pt-2" : ""}`}>
       <span className={`text-meta leading-4 ${final ? "font-semibold text-ink-2" : "text-ink-3"}`}>{label}</span>
-      <span className="flex items-baseline gap-1">
-        {operator ? <span aria-hidden="true" className="text-meta text-ink-3">{operator}</span> : null}
-        <span className={`whitespace-nowrap tabular-nums ${valueScale} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
+      <span className="flex items-baseline gap-1 whitespace-nowrap">
+        {operator ? <span aria-hidden="true" className={`${final ? "text-ui" : "text-meta"} text-ink-3`}>{operator}</span> : null}
+        <span className={`tabular-nums ${valueScale} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
       </span>
-    </span>
+    </div>
   );
 }
 
 function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; capSeason: string | null }) {
   if (!cap) return null;
   const ceiling = impliedCapCeiling(cap);
-  const retainedRoom = cap.projected_room != null && cap.fa_holds != null ? cap.projected_room - cap.fa_holds : null;
+  const holds = cap.fa_holds != null && cap.fa_holds !== 0 ? cap.fa_holds : null;
+  const retainedRoom = cap.projected_room != null && holds != null ? cap.projected_room - holds : null;
+  const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div>
-      <h3 className="mb-2 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
-      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex flex-wrap items-end gap-x-6 gap-y-2.5">
+      <p className="mb-1.5 text-meta leading-4 text-ink-3">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</p>
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex w-fit max-w-full flex-col">
         <CapTerm label="Cap ceiling" value={ceiling} />
-        <CapTerm operator="−" label="Committed salary" value={cap.committed} />
-        <CapTerm operator="−" label="Pending options" value={cap.option_salary} />
-        <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
+        {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
+        {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
+        {!zeroTerm(cap.roster_charges ?? null) ? <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} /> : null}
         <CapTerm operator="=" label="Projected room before holds" value={cap.projected_room} final={retainedRoom == null} />
-        {retainedRoom != null ? <CapTerm operator="−" label="Active free-agent holds" value={cap.fa_holds} /> : null}
+        {retainedRoom != null ? <CapTerm operator="−" label="Active free-agent holds" value={holds} /> : null}
         {retainedRoom != null ? <CapTerm operator="=" label="Room if current holds are retained" value={retainedRoom} final /> : null}
       </div>
       {cap.option_salary != null && cap.option_salary > 0 ? (
@@ -184,6 +186,8 @@ const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
 
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
+  const populated = groups.filter(group => group.rows.length);
+  const unaddressed = groups.filter(group => !group.rows.length && group.gap);
   const keyDomains = useMemo(() => {
     const domains = new Map<FitKeyStat, DataBarDomain>();
     for (const group of groups) {
@@ -194,9 +198,10 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
   return (
     <div>
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        {groups.length ? (
-        <div className={`draft-fit-groups${groups.length > 1 ? " is-split" : ""}`}>
-        {groups.map(group => {
+        {!groups.length ? <p className="rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">No targets have the key statistics needed for a ranked fit list.</p> : null}
+        {populated.length ? (
+        <div className={`draft-fit-groups${populated.length > 1 ? " is-split" : ""}`}>
+        {populated.map(group => {
           const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
           const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
           return (
@@ -204,11 +209,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
               {group.gap ? (
                 <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-1">
                   <h3 className="text-ui font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
-                  <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
-              ) : null}
-              {group.rows.length === 0 ? (
-                <p className="rounded-lg bg-inset px-3 py-3 text-meta leading-5 text-ink-3">No free-agent targets address the {group.gap?.label.toLowerCase() ?? "fit"} gap.</p>
               ) : null}
               {group.rows.length ? (
               <table className="w-full max-w-full text-left text-ui">
@@ -249,7 +250,13 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
           );
         })}
         </div>
-        ) : <p className="rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">No targets have the key statistics needed for a ranked fit list.</p>}
+        ) : null}
+        {unaddressed.map(group => (
+          <p key={group.gap!.factor} className="mt-3 text-meta leading-5 text-ink-3">
+            <span className="font-semibold text-ink-2">{group.gap!.label} — {gapRankText(group.gap!)}</span>
+            {" · No free-agent targets address this gap."}
+          </p>
+        ))}
       </div>
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
     </div>
@@ -347,7 +354,7 @@ function Section({ title, cite, pin, actions, children, sourceDetail, className 
   return (
     <section className={`draft-section flex min-w-0 flex-col border-t border-line pt-4 ${className}`}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-head text-base font-semibold tracking-tight text-ink">{title}</h2>
+        <h2 className="font-head text-lg font-semibold tracking-tight text-ink">{title}</h2>
         {actions || pin ? (
           <span className="flex items-center gap-2">
             {actions}
@@ -601,7 +608,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section
-            title={`${teamName} fit`}
+            title="Team fit"
             cite={fit?.provenance}
             pin={fit?.targets.length ? fitPin() : undefined}
             className="sm:col-span-2"

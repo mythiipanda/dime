@@ -804,7 +804,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     const sectionTitles = [...host.querySelectorAll(".draft-workspace section h2")].map(title => title.textContent);
-    assert.ok(sectionTitles.indexOf("New York Knicks fit") < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
+    assert.ok(sectionTitles.indexOf("Team fit") < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
     assert.match(host.textContent!, /Big board · 2027-28/);
     assert.doesNotMatch(host.textContent!, /stats matched/);
     assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
@@ -868,14 +868,16 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
     assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /(?:^|\s)w-fit(?:\s|$)|table-fixed/);
     assert.doesNotMatch(fitRegion.querySelector(".draft-fit-groups > div")?.className ?? "", /\bw-fit\b/, "the fit group uses its grid column instead of abandoning the section width");
-    const shootingNotice = [...host.querySelectorAll("p")].find(element => element.textContent === "No free-agent targets address the shooting gap.");
-    assert.ok(shootingNotice, "the unrepresented shooting gap renders as an explicit empty group");
+    const shootingNotice = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("No free-agent targets address this gap.") && element.textContent?.includes("Shooting"));
+    assert.ok(shootingNotice, "the unrepresented shooting gap renders as a compact full-width note");
     assert.ok(shootingNotice!.closest(".draft-fit-scroll"), "the empty shooting group sits with the fit groups under the fit heading");
-    const shootingGroup = shootingNotice!.closest(".draft-fit-scroll")?.querySelectorAll(".draft-fit-groups > div");
-    assert.equal(shootingGroup?.length, 2, "the empty shooting group keeps its place in the fit grid");
+    assert.equal(shootingNotice!.closest(".draft-fit-groups"), null, "the unaddressed gap does not occupy a split-grid column");
+    const gridColumns = shootingNotice!.closest(".draft-fit-scroll")?.querySelectorAll(".draft-fit-groups > div");
+    assert.equal(gridColumns?.length, 1, "only populated groups claim grid columns");
+    assert.doesNotMatch(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /is-split/, "a single populated group reclaims the full width");
     for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]|\bw-24\b|w-\[5\.75rem\]|\bw-11\b/);
     assert.match(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /draft-fit-groups/);
-    assert.match(host.textContent!, /Ranked by APG/);
+    assert.doesNotMatch(host.textContent!, /Ranked by/);
     const targetRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Trae Young"));
     const fitCells = targetRow?.querySelectorAll("td");
     assert.match(fitCells?.[0]?.className ?? "", /border-b border-line-soft/);
