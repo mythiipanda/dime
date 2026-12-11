@@ -176,7 +176,16 @@ function factorSummary(label: string, offense: number | null, defense: number | 
 
 const FACTOR_GRID = "grid-cols-[3rem_3.25rem_minmax(3rem,1fr)_3.25rem] sm:grid-cols-[3.25rem_3.5rem_minmax(3.5rem,1fr)_3.5rem_6.5rem]";
 
-function FactorsComparison({ factors }: { factors: NonNullable<ScoutModel["factors"]> }) {
+function FactorSideHeader({ team, side }: { team: string; side: string }) {
+  return (
+    <span className="text-right text-meta font-bold leading-tight text-ink-3">
+      <span className="block font-normal">{team}</span>
+      {side}
+    </span>
+  );
+}
+
+function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel["factors"]>; team: string }) {
   const { offense, defense } = factors;
   const rows = FACTOR_KEYS.map((key) => {
     const off = finiteFactor(offense[key]);
@@ -187,15 +196,15 @@ function FactorsComparison({ factors }: { factors: NonNullable<ScoutModel["facto
   const limit = Math.ceil(largestDelta);
   const domain: DataBarDomain = [-limit, limit];
   return (
-    <div className="grid gap-y-2.5" role="group" aria-label="Four factors on offense and defense">
+    <div className="grid gap-y-2.5" role="group" aria-label={`Four factors for ${team} on defense and offense, with the balance between the two`}>
       <div className={cn("grid items-end gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
         <span className="text-meta font-bold leading-none text-ink-3">Factor</span>
-        <span className="text-right text-meta font-bold leading-none text-ink-3">Defense</span>
+        <FactorSideHeader team={team} side="Defense" />
         <span className="min-w-0">
           <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => value === 0 ? "" : formatSignedNumber(value, 0)} unit="pp" className="hidden w-full sm:flex" />
         </span>
-        <span className="text-right text-meta font-bold leading-none text-ink-3">Offense</span>
-        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Edge</span>
+        <FactorSideHeader team={team} side="Offense" />
+        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Balance</span>
       </div>
       {rows.map((row) => {
         const edge = factorEdgeLabel(row.delta);
@@ -699,6 +708,50 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
+function NetRatingScale({ a, b }: { a: PackTeam; b: PackTeam }) {
+  const aRating = Number(a.net_rating);
+  const bRating = Number(b.net_rating);
+  if (!Number.isFinite(aRating) || !Number.isFinite(bRating)) return null;
+  const low = Math.min(aRating, bRating);
+  const high = Math.max(aRating, bRating);
+  const pad = Math.max(2.5, (high - low) * 0.8);
+  const domain: DataBarDomain = [Math.floor(low - pad), Math.ceil(high + pad)];
+  const width = domain[1] - domain[0];
+  if (!(width > 0)) return null;
+  const position = (value: number) => ((value - domain[0]) / width) * 100;
+  const lowSide = aRating <= bRating ? a : b;
+  const highSide = lowSide === a ? b : a;
+  const lowPos = position(low);
+  const highPos = position(high);
+  const dots = [
+    { side: lowSide, pos: lowPos, rating: low },
+    { side: highSide, pos: highPos, rating: high },
+  ];
+  const summary = dots
+    .map(({ side, rating }) => `${side.abbrev} net rating ${formatSigned(rating)}`)
+    .join(", ");
+  return (
+    <div className="relative" role="img" aria-label={`Net ratings on a shared scale: ${summary}`}>
+      <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => formatSignedNumber(value, 0)} className="w-full" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0">
+        {highPos - lowPos > 0.5 ? (
+          <span className="absolute top-0 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" style={{ left: `${lowPos}%`, width: `${highPos - lowPos}%` }} />
+        ) : null}
+        {dots.map(({ side, pos }) => {
+          const color = teamColor(side.abbrev);
+          return (
+            <span
+              key={`${side.abbrev}-${pos}`}
+              className={cn("absolute top-0 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", !color && "bg-ink")}
+              style={{ left: `${pos}%`, ...(color ? { backgroundColor: color } : {}) }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
@@ -709,16 +762,21 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
   const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
   return (
     <div className="w-full min-w-0">
-      <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[max-content_minmax(9rem,1fr)] lg:items-center">
+      <div className="grid gap-x-10 gap-y-4 lg:grid-cols-[max-content_minmax(10rem,1fr)] lg:items-center">
         <div className="min-w-0">
           <EdgeComparisonTable a={a} b={b} />
           {thin.length > 0 ? <div className="mt-1.5 whitespace-nowrap text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
         </div>
-        <div className="min-w-0 lg:justify-self-end lg:text-right">
-          <div className="text-meta font-bold text-ink-3">Net edge</div>
-          <div className="mt-1 flex items-center gap-2 font-head text-title font-bold leading-tight tracking-tight text-ink lg:justify-end">
-            {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
-            <span className="tabular-nums">{tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <span className="text-meta font-bold text-ink-3">Net edge</span>
+            <span className="flex items-center gap-2 font-head text-xl font-bold leading-tight tracking-tight text-ink">
+              {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
+              <span className="tabular-nums">{tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
+            </span>
+          </div>
+          <div className="mt-2.5">
+            <NetRatingScale a={a} b={b} />
           </div>
         </div>
       </div>
@@ -796,7 +854,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         </SectionShell>
 
         <SectionShell title="Four factors" {...freshness("four_factors")} error={sectionError(sections.four_factors, !model.factors)}>
-          {model.factors ? <FactorsComparison factors={model.factors} /> : null}
+          {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
         </SectionShell>
 
         {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
