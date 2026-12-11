@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
 import { DEFAULT_SEASON, type CompareData, type ExampleMatchup, type Pick, type ResolvePlayer, type SeasonLine } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
-import { playerSlotColor, PlayerSlotDot } from "./compare-slots";
+import { PlayerSlotDot, shortPlayerName } from "./compare-slots";
 import { METRICS } from "./compare-metrics";
 
 const EXAMPLES: ExampleMatchup[] = [
@@ -40,7 +40,6 @@ const EXAMPLES: ExampleMatchup[] = [
 ];
 
 const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg" || metric.key === "rpg" || metric.key === "apg");
-const TEASER_DELTA_SPANS: Partial<Record<keyof SeasonLine, number>> = { ppg: 12, rpg: 6, apg: 6 };
 
 type TeaserLines = (SeasonLine | null)[];
 
@@ -86,42 +85,26 @@ function useExampleTeasers(): Record<string, TeaserLines | null | undefined> {
   return teasers;
 }
 
-function MetricDeltaMeter({ diff, span, leaderIndex }: { diff: number | null; span: number; leaderIndex: number | null }) {
-  if (diff == null || !Number.isFinite(diff) || span <= 0) {
-    return <span className="block h-1.5" aria-hidden="true" />;
-  }
-  const width = Math.min(50, (Math.abs(diff) / span) * 50);
-  const side = diff >= 0 ? { right: "50%" } : { left: "50%" };
-  return (
-    <span className="relative block h-1.5 bg-inset">
-      <span className="absolute inset-y-[-3px] left-1/2 w-px -translate-x-1/2 bg-line-strong" />
-      {leaderIndex == null
-        ? <span className="absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3" />
-        : <span className="absolute inset-y-0" style={{ ...side, width: `${width}%`, backgroundColor: `color-mix(in srgb, ${playerSlotColor(leaderIndex)} 74%, var(--line-strong))` }} />}
-    </span>
-  );
+function teaserLineSummary(line: SeasonLine | null): string {
+  if (!line) return "Season line unavailable";
+  return TEASER_METRICS.map(metric => {
+    const value = line[metric.key];
+    return typeof value === "number" && Number.isFinite(value) ? `${metric.fmt(value)} ${metric.label}` : null;
+  }).filter(Boolean).join(" · ");
 }
 
-function TeaserStatRows({ lines }: { lines: TeaserLines }) {
+function TeaserStatLines({ example, lines }: { example: ExampleMatchup; lines: TeaserLines }) {
   return (
-    <span className="mt-2.5 block border-t border-line-soft pt-2">
-      {TEASER_METRICS.map(metric => {
-        const values = lines.map(line => {
-          const value = line?.[metric.key];
-          return typeof value === "number" && Number.isFinite(value) ? value : null;
-        });
-        const diff = values[0] != null && values[1] != null ? values[0] - values[1] : null;
-        const leaderIndex = diff == null || Math.abs(diff) < 0.000001 ? null : diff > 0 ? 0 : 1;
-        const span = TEASER_DELTA_SPANS[metric.key] ?? 1;
-        return (
-          <span key={metric.key} className="grid grid-cols-[2.4rem_2.3rem_minmax(3rem,1fr)_2.4rem] items-center gap-2 py-1" title={diff == null ? `${metric.label} unavailable` : leaderIndex == null ? `${metric.label} even` : `${metric.label} difference ${metric.fmt(Math.abs(diff))}`}>
-            <span className={`text-right text-meta tabular-nums ${leaderIndex === 0 ? "font-semibold text-ink" : "text-ink-2"}`}>{values[0] != null ? metric.fmt(values[0]) : "–"}</span>
-            <span className="text-center text-meta text-ink-3">{metric.label}</span>
-            <MetricDeltaMeter diff={diff} span={span} leaderIndex={leaderIndex} />
-            <span className={`text-meta tabular-nums ${leaderIndex === 1 ? "font-semibold text-ink" : "text-ink-2"}`}>{values[1] != null ? metric.fmt(values[1]) : "–"}</span>
+    <span className="mt-2.5 block border-t border-line-soft pt-1.5">
+      {example.players.map((player, index) => (
+        <span key={player.id} className="block py-1">
+          <span className="flex items-center gap-2">
+            <PlayerSlotDot index={index} />
+            <span className="text-meta font-semibold text-ink-2">{shortPlayerName(player.name)}</span>
           </span>
-        );
-      })}
+          <span className="mt-0.5 block pl-4 text-meta tabular-nums text-ink-3">{teaserLineSummary(lines[index] ?? null)}</span>
+        </span>
+      ))}
     </span>
   );
 }
@@ -150,7 +133,10 @@ function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: E
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-ui font-bold leading-snug text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+          <span className="flex items-baseline gap-2">
+            <span className="block min-w-0 text-ui font-bold leading-snug text-ink transition-colors duration-150 group-hover:text-accent-ink">{example.label}</span>
+            {loading ? <LoaderCircle size={14} className="shrink-0 animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : null}
+          </span>
           <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-ink-3">
             {example.players.map((player, index) => (
               <span key={player.id} className="inline-flex min-w-0 items-center gap-1.5">
@@ -160,18 +146,15 @@ function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: E
             ))}
           </span>
         </span>
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-inset text-ink-3 transition-[background-color,border-color,color] duration-150 group-hover:border-accent-ink/50 group-hover:bg-surface group-hover:text-accent-ink group-active:border-accent-ink/70 group-active:bg-accent-tint" aria-hidden="true">
-          {loading ? <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" /> : <ChevronRight size={16} />}
-        </span>
       </span>
-      {lines ? <TeaserStatRows lines={lines} /> : null}
+      {lines ? <TeaserStatLines example={example} lines={lines} /> : null}
     </button>
   );
 }
 
 const SLOT_LABELS = ["First player", "Second player", "Third player", "Fourth player"];
 
-function ComposerSlot({ pick, index, picksFull, onAddPick, onRemovePick }: { pick: Pick | undefined; index: number; picksFull: boolean; onAddPick: (player: ResolvePlayer) => void; onRemovePick: (id: number) => void }) {
+function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemovePick }: { pick: Pick | undefined; index: number; picksFull: boolean; activeSearch: boolean; onAddPick: (player: ResolvePlayer) => void; onRemovePick: (id: number) => void }) {
   const slotRef = useRef<HTMLDivElement | null>(null);
   const label = SLOT_LABELS[index] ?? `Player ${index + 1}`;
   if (!pick) {
@@ -183,11 +166,11 @@ function ComposerSlot({ pick, index, picksFull, onAddPick, onRemovePick }: { pic
           event.preventDefault();
           slotRef.current?.querySelector("input")?.focus({ preventScroll: true });
         }}
-        className={`flex min-h-[5.5rem] min-w-0 flex-col justify-center rounded-2xl border border-line-strong bg-field p-3 shadow-inset-field transition-[background-color,border-color,box-shadow] duration-150 focus-within:border-accent-ink focus-within:bg-surface focus-within:ring-1 focus-within:ring-accent-ink ${index % 2 === 0 ? "sm:col-span-2" : ""}`}
+        className="flex min-h-[5.5rem] min-w-0 flex-col justify-center rounded-2xl border border-line-strong bg-field p-3 shadow-inset-field transition-[background-color,border-color,box-shadow] duration-150 focus-within:border-accent-ink focus-within:bg-surface focus-within:ring-1 focus-within:ring-accent-ink"
       >
         <span className="mb-1 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
         <PlayerSearch
-          id="compare-player-search"
+          id={activeSearch ? "compare-player-search" : `compare-player-search-slot-${index}`}
           wide
           inputLabel={`Search ${label.toLowerCase()}`}
           onPick={onAddPick}
@@ -237,7 +220,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const teasers = useExampleTeasers();
   const previousPickCount = useRef(picks.length);
   const focusAfterPick = useRef(false);
-  const visibleSlots = Math.min(4, picks.length + 1);
+  const visibleSlots = Math.min(4, Math.max(2, picks.length + 1));
   const addFromSlot = (player: ResolvePlayer) => {
     focusAfterPick.current = true;
     onAddPick(player);
@@ -250,9 +233,21 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
     const targetId = picks.length === 1 ? "compare-player-search" : "compare-composer-submit";
     requestAnimationFrame(() => document.getElementById(targetId)?.focus({ preventScroll: true }));
   }, [picks.length]);
+  const renderSlot = (index: number) => (
+    <ComposerSlot
+      key={index}
+      pick={picks[index]}
+      index={index}
+      picksFull={picks.length >= 4}
+      activeSearch={index === picks.length}
+      onAddPick={addFromSlot}
+      onRemovePick={onRemovePick}
+    />
+  );
+  const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-5 sm:px-6 sm:py-7">
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mx-auto flex min-h-[calc(100dvh-11rem)] w-full max-w-[1180px] flex-col justify-center px-4 py-5 sm:px-6 sm:py-7">
+      <div className="grid min-w-0 items-center gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -261,17 +256,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             </div>
             <span className="rounded-full border border-line bg-inset px-3 py-1.5 text-meta font-semibold tabular-nums text-ink-2">{picks.length} of 4</span>
           </header>
-          <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-            {Array.from({ length: visibleSlots }, (_, index) => (
-              <ComposerSlot
-                key={index}
-                pick={picks[index]}
-                index={index}
-                picksFull={picks.length >= 4}
-                onAddPick={addFromSlot}
-                onRemovePick={onRemovePick}
-              />
-            ))}
+          <div className="mt-5 grid gap-2.5">
+            <div className="grid items-center gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+              {renderSlot(0)}
+              <span aria-hidden="true" className="flex size-8 items-center justify-center justify-self-center rounded-full border border-line-strong bg-surface text-meta font-bold text-ink-3 shadow-btn">vs</span>
+              {renderSlot(1)}
+            </div>
+            {extraSlots.length > 0 && (
+              <div className={`grid gap-2.5 ${extraSlots.length > 1 ? "sm:grid-cols-2" : ""}`}>
+                {extraSlots.map(index => renderSlot(index))}
+              </div>
+            )}
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
             <p id="compare-composer-status" className="min-w-0 flex-1 text-meta text-ink-3">{compareStatus(picks.length)}</p>
@@ -280,9 +275,9 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
           {starterError && <p role="alert" className="mt-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
         <aside className="min-w-0 xl:border-l xl:border-line-soft xl:pl-5" aria-labelledby="compare-examples-title">
-          <div className="flex items-baseline justify-between gap-3 px-1">
-            <h2 id="compare-examples-title" className="text-meta font-bold text-ink-3">Start with a matchup</h2>
-            <span className="text-meta text-ink-3">{DEFAULT_SEASON} season</span>
+          <div className="px-1">
+            <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
+            <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
           </div>
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1">
             {EXAMPLES.map(example => (
