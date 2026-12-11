@@ -134,7 +134,7 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
             <col className="w-[19%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-line text-meta text-ink-3">
+            <tr className="border-b border-line text-ui text-ink-2">
               <th scope="col" className="py-2 pr-3 text-left font-medium">Metric</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">
                 <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
@@ -150,10 +150,10 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
               const edge = statEdgeText(r, aName, bName);
               return (
                 <tr key={r.label} className="border-b border-line last:border-b-0">
-                  <th scope="row" className="py-2.5 pr-3 text-left text-ui font-medium leading-snug text-ink-2">{r.label}</th>
-                  <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
-                  <td className="px-2 py-2.5 text-right text-ui tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
-                  <td className="py-2.5 pl-2 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
+                  <th scope="row" className="py-2.5 pr-3 text-left text-body font-medium leading-snug text-ink-2">{r.label}</th>
+                  <td className="px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
+                  <td className="px-2 py-2.5 text-right text-body tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
+                  <td className="py-2.5 pl-2 text-right text-body font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
                 </tr>
               );
             })}
@@ -172,11 +172,11 @@ function FormResults({ form, abbr, align = "left" }: { form: ("W" | "L")[]; abbr
   const results = recentResults(form);
   if (!results.length) return null;
   return (
-    <ol className={`flex items-baseline gap-[5px] ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
+    <ol className={`flex items-center gap-1 ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
       {results.map((result, index) => (
         <li
           key={`${result}-${index}`}
-          className={`text-meta leading-none ${result === "W" ? "font-bold text-ink" : "font-medium text-ink-3"}`}
+          className={`flex size-[18px] items-center justify-center rounded text-meta font-bold leading-none ${result === "W" ? "bg-green-tint text-green" : "bg-inset text-ink-3 shadow-hairline"}`}
         >
           {result}
         </li>
@@ -352,8 +352,8 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
 
 function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; children: ReactNode }) {
   return (
-    <article className="mt-3 min-w-0 rounded-control bg-surface shadow-hairline">
-      <div className="sticky top-0 z-30 rounded-t-control border-b border-line bg-surface px-4 py-3 sm:px-5">
+    <article className="mt-3 min-w-0 rounded-card bg-surface shadow-card">
+      <div className="sticky top-0 z-30 rounded-t-card border-b border-line bg-surface px-4 py-3 sm:px-5">
         <MatchupMasthead game={game} />
       </div>
       <div className="px-4 pb-4 sm:px-5 sm:pb-5">
@@ -368,7 +368,7 @@ function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; child
 
 function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" | "home"; color: string | null }) {
   const away = side === "away";
-  const name = <span className={`hidden max-w-36 truncate text-meta font-normal leading-tight text-ink-3 lg:inline-block ${away ? "lg:mr-1" : "lg:ml-1"}`}>{team.name}</span>;
+  const name = <span className={`hidden max-w-40 truncate text-body font-normal leading-tight text-ink-2 lg:inline-block ${away ? "lg:mr-1" : "lg:ml-1"}`}>{team.name}</span>;
   const abbr = (
     <span
       className="shrink-0 border-b-[3px] border-transparent pb-0.5 font-head text-lg font-bold leading-tight tracking-tight text-ink"
@@ -382,7 +382,7 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
       <div className="min-w-0 whitespace-nowrap">
         {away ? <>{name} {abbr}</> : <>{abbr} {name}</>}
       </div>
-      <div className="mt-0.5 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">{team.record}</div>
+      <div className="mt-0.5 whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</div>
       {team.form.length ? (
         <div className="mt-1">
           <FormResults form={team.form} abbr={team.abbr} align={away ? "right" : "left"} />
@@ -633,7 +633,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       )}
 
       {!loading && !error && !active && (
-        <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+        <div className="mt-4 rounded-card bg-surface p-4 shadow-card sm:p-5">
           {dossierWorkspace}
         </div>
       )}
