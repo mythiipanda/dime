@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickLabels } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -14,24 +14,24 @@ function scaleLabelStyle(position: number): CSSProperties {
   return { left: `${clamp(position, 9, 91)}%`, transform: "translateX(-50%)" };
 }
 
-function distanceDomain(payroll: number, tax: number): { lo: number; hi: number } {
-  const gap = Math.abs(tax - payroll);
-  const padding = Math.max(2_500_000, gap * 0.5);
-  return { lo: Math.min(payroll, tax) - padding, hi: Math.max(payroll, tax) + padding };
+function landmarkDomain(payroll: number, ticks: readonly ThresholdTick[]): { lo: number; hi: number } {
+  const lo = Math.min(...ticks.map(tick => tick.value), payroll);
+  const hi = Math.max(...ticks.map(tick => tick.value), payroll);
+  const padding = Math.max((hi - lo) * 0.05, 1_500_000);
+  return { lo: lo - padding, hi: hi + padding };
 }
 
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
   const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
   const taxTick = ticks.find(tick => tick.key === "tax");
   if (!ticks.length || !taxTick || !Number.isFinite(payroll) || payroll <= 0) return null;
-  const { lo, hi } = distanceDomain(payroll, taxTick.value);
+  const { lo, hi } = landmarkDomain(payroll, ticks);
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
   const fill = teamColor(team) ?? "var(--ink)";
   const pos = (value: number) => clamp(((value - lo) / (hi - lo)) * 100, 0, 100);
   const payrollPos = pos(payroll);
   const taxPos = pos(taxTick.value);
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const visibleTicks = ordered.filter(tick => tick.value >= lo && tick.value <= hi);
   const margin = taxTick.value - payroll;
   const over = margin < 0;
   const scaleLeft = Math.min(payrollPos, taxPos);
@@ -39,16 +39,15 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const ariaLabel = Math.abs(margin) < 1 ? "Payroll is at the luxury tax line" : `Payroll is ${formatMoneyCompact(Math.abs(margin))} ${over ? "over" : "below"} the luxury tax line`;
   return <div className="mt-5">
     <div className="mb-2 text-meta font-semibold text-ink-2">Distance to tax</div>
-    <div className="relative h-[54px] select-none" role="img" aria-label={ariaLabel}>
-      <span className="absolute top-0 whitespace-nowrap text-meta font-semibold leading-none text-ink" style={scaleLabelStyle(payrollPos)}>payroll</span>
-      <div className="absolute left-0 right-0 top-[22px] h-[5px] rounded-full bg-inset shadow-hairline">
+    <div className="relative h-[32px] select-none" role="img" aria-label={ariaLabel}>
+      <span className="absolute top-0 whitespace-nowrap text-meta leading-none" style={scaleLabelStyle(payrollPos)}><span className="font-semibold text-ink">payroll</span> <span className="tabular-nums text-ink-2">{formatMoneyCompact(payroll)}</span></span>
+      <div className="absolute left-0 right-0 top-[20px] h-[5px] rounded-full bg-inset shadow-hairline">
         <span aria-hidden="true" className="absolute inset-y-0 rounded-full" style={{ left: `${scaleLeft}%`, width: `${scaleWidth}%`, backgroundColor: over ? "var(--orange)" : "var(--accent)", opacity: 0.18 }} />
-        {visibleTicks.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[9px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
+        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[9px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
         <span aria-hidden="true" className="absolute -top-[4px] -bottom-[4px] w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
       </div>
-      <span className="absolute top-[35px] whitespace-nowrap text-meta font-semibold leading-none text-ink-2" style={scaleLabelStyle(taxPos)}>tax</span>
     </div>
-    <ThresholdTickLabels ticks={ordered} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-1.5 gap-x-3.5" />
+    <ThresholdPositionedLabels ticks={ordered} positionOf={pos} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-1.5" />
   </div>;
 }
 
@@ -94,7 +93,7 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
       <h3 className="text-ui font-semibold text-ink">Payroll concentration</h3>
       <span className="text-meta text-ink-3">team payroll before moves</span>
     </div>
-    <ul className="grid w-full max-w-[32rem] grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
+    <ul className="grid w-full grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
       {rows.map(row => {
         const share = (row.amount / payroll) * 100;
         const money = formatMoneyCompact(row.amount);
