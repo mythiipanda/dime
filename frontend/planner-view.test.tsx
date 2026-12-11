@@ -119,10 +119,12 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
     assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");
     assert.ok(exceptionsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the redundant visible entity header is accessibly preserved but visually removed");
-    assert.equal(exceptionsRegion.querySelector("table")?.style.width, "19.5rem", "the exceptions table keeps a compact financial-instrument width");
+    assert.equal(exceptionsRegion.querySelector("table")?.style.width, "100%", "the exceptions table fills the rail so every module shares one alignment edge");
+    assert.equal(exceptionsRegion.querySelector("table")?.style.minWidth, "19.5rem", "the exceptions table keeps its compact financial-instrument floor");
     const capHoldsRegion = host.querySelector('[role="region"][aria-label="Cap holds by season"]')!;
     assert.ok(capHoldsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the cap-hold entity header is accessibly preserved but visually removed");
-    assert.equal(capHoldsRegion.querySelector("table")?.style.width, "20.5rem", "the cap-holds table keeps a compact financial-instrument width");
+    assert.equal(capHoldsRegion.querySelector("table")?.style.width, "100%", "the cap-holds table fills the rail so every module shares one alignment edge");
+    assert.equal(capHoldsRegion.querySelector("table")?.style.minWidth, "20.5rem", "the cap-holds table keeps its compact financial-instrument floor");
     const capHoldRow = [...capHoldsRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Wing"));
     assert.deepEqual([...capHoldRow?.querySelectorAll("td") ?? []].map((cell) => cell.firstElementChild?.textContent), ["$32.0M", "$33.0M"], "cap-hold values stay keyed to their player and seasons");
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
