@@ -468,7 +468,6 @@ export default function ScenarioSimulatorView() {
       </div>
       {capMetaBits.length ? <p className="mt-2 text-meta font-medium text-ink-3">{capMetaBits.join(" · ")}</p> : null}
       {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
-      {payrollBreakdown ? <div className="mt-5 border-t border-line-soft pt-4">{payrollBreakdown}</div> : null}
     </div>
   </Panel> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
@@ -486,7 +485,7 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-line-strong shadow-card">
+  const payrollPanel = payrollBreakdown ? <Panel title={`Baseline payroll · ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-line-strong shadow-card">
     {payrollBreakdown}
   </Panel> : null;
   const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";

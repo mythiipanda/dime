@@ -1,6 +1,5 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
 import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
@@ -21,41 +20,6 @@ function landmarkDomain(payroll: number, ticks: readonly ThresholdTick[]): { lo:
   return { lo: lo - padding, hi: hi + padding };
 }
 
-function EdgeClampedPayrollLabel({ payroll, position }: { payroll: number; position: number }) {
-  const containerRef = useRef<HTMLSpanElement>(null);
-  const labelRef = useRef<HTMLSpanElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-    const compute = () => {
-      const width = container.clientWidth;
-      const labelWidth = labelRef.current?.offsetWidth ?? 0;
-      if (!width || !labelWidth) return;
-      const center = (position / 100) * width;
-      const half = labelWidth / 2;
-      const clamped = Math.min(Math.max(center, half + 2), Math.max(half + 2, width - half - 2));
-      const next = clamped - center;
-      setShift(current => Math.abs(current - next) < 0.5 ? current : next);
-    };
-    compute();
-    let cancelled = false;
-    void document.fonts?.ready.then(() => { if (!cancelled) compute(); });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
-    observer?.observe(container);
-    return () => {
-      cancelled = true;
-      observer?.disconnect();
-    };
-  }, [position, payroll]);
-  return <span ref={containerRef} data-payroll-scale-label aria-hidden="true" className="relative mb-1 block h-5 select-none">
-    <span ref={labelRef} className="absolute bottom-0 inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta leading-none" style={{ left: `${position}%`, transform: `translateX(calc(-50% + ${shift}px))` }}>
-      <span className="font-semibold text-ink">Payroll</span>
-      <span className="font-semibold tabular-nums text-ink-2">{formatMoneyCompact(payroll)}</span>
-    </span>
-  </span>;
-}
-
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
   const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
   const taxTick = ticks.find(tick => tick.key === "tax");
@@ -71,7 +35,6 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const labelledTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   const ariaLabel = Math.abs(margin) < 1 ? "Payroll is at the luxury tax line" : `Payroll is ${formatMoneyCompact(Math.abs(margin))} ${over ? "over" : "below"} the luxury tax line`;
   return <div className="mt-5">
-    <EdgeClampedPayrollLabel payroll={payroll} position={payrollPos} />
     <div className="relative h-[20px] select-none" role="img" aria-label={ariaLabel}>
       <div className="absolute left-0 right-0 top-[8px] h-[4px] rounded-full bg-line">
         {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
@@ -130,7 +93,7 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
         const money = formatMoneyCompact(row.amount);
         return <li key={row.key} className="contents">
           <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
-          <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
+          <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone={row.aggregate ? "ink" : "accent"} barClassName={row.aggregate ? "opacity-30" : undefined} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
           <span className="grid shrink-0 justify-items-end gap-0.5 whitespace-nowrap leading-none">
             <span className={`text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{share.toFixed(1)}%</span>
             <span className="text-meta tabular-nums text-ink-3">{money}</span>
