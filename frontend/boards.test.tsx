@@ -93,7 +93,13 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 2));
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
-    assert.match(m.host.querySelector('[aria-label="Value contracts template"]')!.textContent!, /Top 2 of 10/);
+    const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
+    assert.match(valueTemplateCard.textContent!, /Preview: top 2 of 10/);
+    assert.match(valueTemplateCard.textContent!, /Ranked by production per dollar: PIE relative to 2026–27 salary\./);
+    assert.ok(valueTemplateCard.querySelector('[aria-label="Columns in the Value contracts board"]'), "the value card discloses its full column schema");
+    assert.match(m.host.textContent!, /Offense/);
+    assert.match(m.host.textContent!, /Defense/);
+    assert.match(m.host.textContent!, /Value/);
     assert.equal(m.host.querySelector('[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
     assert.ok(m.host.querySelector('[title="Stephen Curry"]')?.closest("article")?.querySelector('span[style*="box-shadow"]'));
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);

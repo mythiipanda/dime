@@ -72,7 +72,10 @@ const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
 function templatePreviewMetricIds(template: BoardTemplate): string[] {
   const seedMetricId = template.seed?.metric_id;
-  const extras = template.columns.filter(id => id !== seedMetricId).slice(0, 2);
+  const rest = template.columns.filter(id => id !== seedMetricId);
+  const extras = (template.cost_metric_id && rest.includes(template.cost_metric_id)
+    ? [template.cost_metric_id, ...rest.filter(id => id !== template.cost_metric_id)]
+    : rest).slice(0, 2);
   return (extras.length ? extras : [template.columns[0] ?? seedMetricId]).filter((id): id is string => !!id);
 }
 
@@ -126,7 +129,7 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric, signed: bool
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null, signed };
 }
 
-function TemplatePreviewTable({ rows, columns, poolNote, poolSize, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; poolSize: number; className?: string }) {
+function TemplatePreviewTable({ rows, columns, poolNote, poolSize, rankNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; poolSize: number; rankNote?: string; className?: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
     <table className="w-full table-fixed border-collapse">
@@ -136,7 +139,7 @@ function TemplatePreviewTable({ rows, columns, poolNote, poolSize, className = "
       </colgroup>
       <thead>
         <tr>
-          <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3">Top {rows.length} of {poolSize}</th>
+          <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3">Preview: top {rows.length} of {poolSize}</th>
           {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
@@ -155,6 +158,7 @@ function TemplatePreviewTable({ rows, columns, poolNote, poolSize, className = "
         </tr>)}
       </tbody>
     </table>
+    {rankNote ? <p className="mt-2 text-meta text-ink-3">{rankNote}</p> : null}
     {poolNote ? <p className="mt-2 text-meta text-ink-3">{poolNote}</p> : null}
   </div>;
 }
@@ -166,6 +170,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const previewMetrics = templatePreviewMetricIds(template).map(id => metrics.find(metric => metric.id === id));
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
+  const costMetric = metrics.find(metric => metric.id === template.cost_metric_id);
+  const rankNote = template.cost_metric_id && seedMetric && costMetric ? `Ranked by production per dollar: ${seedMetric.label} relative to ${costMetric.label}.` : undefined;
   const poolNote = templatePoolNote(template);
   const previewColumns = [seedMetric, ...previewMetrics]
     .filter((metric): metric is BoardMetric => !!metric)
@@ -177,7 +183,10 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} poolSize={template.seed?.n ?? preview.length} /> : null}
+    {columnsReady ? <ul aria-label={`Columns in the ${template.title} board`} className="mt-3 flex flex-wrap gap-1.5">
+      {columnList.map(({ id, metric }) => <li key={id} className="rounded-full border border-line-soft px-2 py-0.5 text-meta text-ink-3">{metric?.label}</li>)}
+    </ul> : null}
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} poolSize={template.seed?.n ?? preview.length} rankNote={rankNote} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}><Info size={14} aria-hidden="true" /></Button></PopoverTrigger>
@@ -249,6 +258,7 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
     <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">{groupedTemplates([...boardTemplates]).map(group => {
       const multi = group.templates.length > 1;
       return <div key={group.label ?? "other"} className={multi ? "min-w-0 xl:col-span-2" : "min-w-0"}>
+        {group.label ? <h3 className="mb-3 text-meta font-medium text-ink-3">{group.label}</h3> : null}
         <div className={"grid gap-4" + (multi ? " xl:grid-cols-2" : "")}>{group.templates.map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
       </div>;
     })}</div>
