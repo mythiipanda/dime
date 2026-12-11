@@ -427,6 +427,7 @@ function CapSheetWorkspace({
             lines={sheet.lines[sheet.season]}
             state={state}
             showStatus={moves.length === 0}
+            includePending={includePending}
           />
         </div>
         <CapGrid

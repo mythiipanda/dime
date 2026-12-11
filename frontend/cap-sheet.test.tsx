@@ -686,6 +686,83 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
 });
 
 
+test("cap orientation is one strip without duplicate committed salary and money cells reserve the option gutter", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const group = mounted.host.querySelector('[role="group"][aria-label*="cap orientation"]');
+    assert.ok(group, "cap orientation renders");
+    const strips = group.querySelectorAll('[aria-label="Payroll compared with cap thresholds"]');
+    assert.equal(strips.length, 1, "payroll and threshold deltas share one continuous strip");
+    const strip = strips[0];
+    assert.equal(strip.children.length, 5, "the strip is payroll plus four threshold cells");
+    const text = strip.textContent ?? "";
+    assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
+    assert.equal((text.match(/\$198M/g) ?? []).length, 1, "the payroll figure renders once");
+    const taxLabel = [...mounted.host.querySelectorAll("td")].find(
+      (cell) => cell.textContent?.trim() === "Luxury tax",
+    ) as HTMLElement | undefined;
+    assert.equal(taxLabel?.style.color, "var(--accent)", "threshold rows use the shared threshold hue");
+    const tatumRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
+      row.textContent?.includes("Jayson Tatum"),
+    )!;
+    const plainAmount = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
+    const plainGutter = plainAmount?.nextElementSibling as HTMLElement | null;
+    assert.ok(plainGutter?.className.includes("size-4"), "non-option money cells reserve the chip gutter");
+    assert.equal(plainGutter?.textContent?.trim(), "", "the reserved gutter stays empty without an option");
+    const optionCell = tatumRow.querySelectorAll("td")[3];
+    const optionAmount = optionCell?.querySelector(".flex-1");
+    const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
+    assert.equal(optionGutter?.textContent?.trim(), "p", "the same gutter carries the option chip");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("cap orientation itemizes the additions when payroll diverges from committed salary", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const season = "2027-28";
+  const base = capSheetFixture.totals[season];
+  const totals = {
+    committed: base.committed,
+    rosterPayroll: base.roster_payroll,
+    pending: 0,
+    payroll: base.payroll,
+    base,
+  };
+  const { CapOrientation } = await import("./components/dime/views/cap-panels");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  try {
+    await act(async () => root.render(
+      <CapOrientation
+        sheet={{ ...capSheetFixture, season }}
+        totals={totals}
+        lines={capSheetFixture.lines[season]}
+        state={capSheetFixture.state}
+        showStatus={false}
+        includePending={false}
+      />,
+    ));
+    await flush();
+    const text = dom.window.document.body.textContent ?? "";
+    assert.match(text, /Committed salary \$205\.4M/);
+    assert.match(text, /including \$7\.7M dead money/);
+    assert.match(text, /\+\$4\.1M cap holds/);
+    assert.match(text, /\+\$1\.2M roster charges/);
+    assert.equal(text.includes("team options"), false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("seed seasons are preserved for non-option moves in evaluation and persistence", async () => {
   const mounted = await mountCapSheet(undefined, {
     seed: {
