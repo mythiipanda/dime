@@ -85,6 +85,7 @@ export function DataBarScale({
   showMidpoint = true,
   scaleTicks = [],
   staggerZero = false,
+  showScaleLabels = true,
   className,
 }: {
   domain: DataBarDomain;
@@ -95,6 +96,7 @@ export function DataBarScale({
   showMidpoint?: boolean;
   scaleTicks?: readonly DataBarScaleTick[];
   staggerZero?: boolean;
+  showScaleLabels?: boolean;
   className?: string;
 }) {
   if (!validDomain(domain)) return null;
@@ -129,10 +131,10 @@ export function DataBarScale({
       {visibleScaleTicks.map(({ position, index }) => (
         <span key={`scale-tick-${index}`} className="absolute top-0 h-[3px] w-px -translate-x-1/2 bg-line-strong" style={{ left: `${position}%` }} />
       ))}
-      <span className="shrink-0">{scaleFormat(domain[0])}</span>
-      {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
-      {zeroLabelVisible ? <span data-zero-tick className={cn("absolute -translate-x-1/2", staggerZero && "top-3")} style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
-      {visibleScaleTicks.map(({ tick, position, index }) => tick.label ? (
+      {showScaleLabels ? <span className="shrink-0">{scaleFormat(domain[0])}</span> : null}
+      {showScaleLabels && midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
+      {showScaleLabels && zeroLabelVisible ? <span data-zero-tick className={cn("absolute -translate-x-1/2", staggerZero && "top-3")} style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+      {visibleScaleTicks.map(({ tick, position, index }) => showScaleLabels && tick.label ? (
         <span
           key={`scale-label-${index}`}
           className={cn("absolute text-ink-3", position > 82 ? "-translate-x-full" : position < 12 ? null : "-translate-x-1/2")}
@@ -150,7 +152,7 @@ export function DataBarScale({
           {marker.label}
         </span>
       ) : null)}
-      <span className="shrink-0">{maxEndpoint}</span>
+      {showScaleLabels ? <span className="shrink-0">{maxEndpoint}</span> : null}
     </span>
   );
 }
