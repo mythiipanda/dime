@@ -228,7 +228,8 @@ function Section({ title, cite, pin, children, wide, sourceDetail }: { title: st
 }
 
 function BlockError({ block, empty }: { block: { ok?: boolean; error?: string }; empty: string }) {
-  return <p className="py-2 text-meta text-ink-3">{block.error ?? empty}</p>;
+  const coverageGap = block.error && /^no .{0,40}rows/i.test(block.error);
+  return <p className="py-2 text-meta text-ink-3">{coverageGap ? empty : block.error ?? empty}</p>;
 }
 
 export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialTeam?: string }) {
@@ -496,7 +497,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           </Section>
 
 
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
             <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
               <DraftBoardPanel
                 rows={blocks.board?.rows}

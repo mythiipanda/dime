@@ -38,7 +38,7 @@ export default function PinButton({ artifact, shareContext }: { artifact: DimeAr
 
   return <Popover open={open} onOpenChange={next => { setOpen(next); if (next) { setBoards(listBoards()); setPinned(""); setFailed(false); } }}>
     <PopoverTrigger asChild>
-      <Button size="icon" variant="quiet" aria-label="Pin to board" title="Pin to board"><Pin size={14} aria-hidden="true" /></Button>
+      <Button size="icon" variant="quiet" aria-label={`Pin ${artifact.title} to a board`} title={`Pin ${artifact.title} to a board`}><Pin size={14} aria-hidden="true" /></Button>
     </PopoverTrigger>
     <PopoverContent align="end" aria-label="Pin artifact to a board" className="w-72 bg-surface text-ink">
       <PopoverTitle>Pin to board</PopoverTitle>

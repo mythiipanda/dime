@@ -298,7 +298,6 @@ export function DraftBoardPanel({
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
   const orderLabel = orderSemantics === "pick" ? "Pick" : "Rank";
-  const covered = availableSeasons.length ? availableSeasons.join(", ") : "none";
   const compareProspects = compare?.prospects ?? [];
   const selectionActive = selected.length > 0;
 
@@ -373,12 +372,22 @@ export function DraftBoardPanel({
   }
 
   if (!rows.length) {
+    const coveredSeasons = availableSeasons.filter(option => option && option !== season);
     return (
-      <div className="rounded-lg border border-line bg-inset p-4">
-        <p className="text-ui font-bold text-ink">No {season || "selected"} draft-board coverage.</p>
-        <p className="mt-1 max-w-[68ch] text-meta leading-5 text-ink-3">
-          {error && !error.startsWith("no board rows") ? `${error}. ` : ""}No board rows are stored for this class. Covered classes: {covered}. No substitute class or zero-filled rows are shown.
+      <div className="flex flex-col items-center rounded-xl border border-line bg-surface px-6 py-10 text-center">
+        <p className="text-body font-bold text-ink">No draft board for the {season || "selected"} class</p>
+        <p className="mt-2 max-w-[52ch] text-meta leading-5 text-ink-2">
+          {coveredSeasons.length
+            ? "This class has no stored board. Open a covered class to scout its prospects."
+            : error && !error.startsWith("no board rows") ? error : "No draft-board coverage is stored in the warehouse right now."}
         </p>
+        {coveredSeasons.length ? (
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            {coveredSeasons.map(option => (
+              <Button key={option} size="sm" variant="secondary" onClick={() => onSeasonChange(option)}>Open the {option} class</Button>
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   }
