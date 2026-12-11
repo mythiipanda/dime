@@ -83,7 +83,6 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
       "Trade evaluation pending",
-      "Drop players or picks here",
       "or select from the roster below",
       "Salary matching evaluates here",
       "out —",
@@ -94,12 +93,12 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bborder-dashed\b/, "resting wells read as drop targets before the drag starts");
-    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Players or picks/, "resting wells carry a muted placeholder");
-    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the placeholder stays a noun phrase, not a tutorial");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Drop players or picks here/, "resting wells name the drop interaction in their own space");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /or click them in the roster below/, "resting wells name the click path that fills them");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "resting packages read as quiet inset rows");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-8\b/, "empty packages collapse to slim one-line strips");
+    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("h-8"), false, "empty wells carry real compositional weight, not a slim strip");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
-    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click"), false, "resting slots carry no instruction copy — the composed hint speaks once");
+    for (const zone of dropZones) assert.equal(zone.querySelector("svg"), null, "the fake plus picker hint is gone — no icon promises an action the well does not perform");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each roster carries a structured draft-pick section");
@@ -155,21 +154,22 @@ test("empty trades surface teaches package construction and legible draft capita
     const rosterRegions = [...host.querySelectorAll("[role='region']")].filter((el) => el.getAttribute("aria-label")?.includes("roster"));
     assert.equal(rosterRegions.length, 2, "each roster column renders");
     assert.ok(rosterRegions[0]?.firstElementChild?.hasAttribute("data-draft-picks"), "the roster column opens on its asset inventory — team identity is owned once by the composer above");
-    assert.equal(rosterRegions[0]?.querySelector("[data-pick-round]")?.parentElement?.previousElementSibling, null, "no duplicated identity header sits atop the pick inventory");
+    assert.equal(rosterRegions[0]?.querySelector("[data-pick-round]")?.parentElement?.previousElementSibling?.textContent, "Draft capital", "the pick section opens with its plain-language label, not a team identity header");
+    for (const region of rosterRegions) {
+      assert.match(region.textContent ?? "", /Draft capital/, "each roster names its draft capital section");
+      assert.match(region.textContent ?? "", /Available players/, "each roster names its player section");
+      assert.ok(region.querySelector("input[aria-label*='Filter']"), "each roster carries a player filter");
+      assert.ok(region.querySelector("button[aria-label*='Sort']"), "each roster carries a sort control");
+    }
     const row = host.querySelector("[data-roster-row]")!;
-    const track = row.querySelector("span[class*='h-1']");
-    assert.ok(track, "salary bars keep the dense geometry");
-    assert.equal(track.getAttribute("aria-hidden"), "true", "the bar is an honest visual adjunct — the exact salary prints beside it");
+    assert.equal(row.querySelector("span[class*='h-1']"), null, "the sqrt-compressed decorative salary bar is gone");
     assert.equal(row.querySelector("[role='meter']"), null, "no meter semantics float on a non-linear scale");
-    assert.equal((track.getAttribute("class") ?? "").includes("border-line-soft"), false, "salary bars drop the boxed track");
-    assert.equal((track.getAttribute("class") ?? "").includes("bg-inset"), false, "the salary rail no longer dominates the row — the bar itself is the data");
+    assert.equal([...row.querySelectorAll("[style]")].some((el) => /width:\s*[\d.]+%/.test(el.getAttribute("style") ?? "")), false, "no pseudo-data width encoding survives in the row");
     const hartRow = [...host.querySelectorAll("[data-roster-row]")].find((el) => el.textContent?.includes("Josh Hart"))!;
-    assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary prints flush beside the bar");
-    const hartFill = [...hartRow.querySelectorAll("span")].find((el) => /width:\s*[\d.]+%/.test(el.getAttribute("style") ?? "") && el.className.includes("absolute"));
-    const hartWidth = parseFloat((hartFill?.getAttribute("style") ?? "").match(/width:\s*([\d.]+)%/)?.[1] ?? "0");
-    assert.ok(hartWidth > 65 && hartWidth < 80, `the sqrt-scaled bar keeps a $20.9M salary visible beside a $39.5M max, got ${hartWidth}%`);
+    assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
     const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft") && el.getAttribute("class")?.includes("opacity-40"));
     assert.equal(affordance, undefined, "the per-row plus pseudo-button is gone — the whole row is the control");
+    assert.ok(row.querySelector("svg"), "unpicked rows carry a persistent plain-icon add affordance");
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
     assert.match(row.getAttribute("class") ?? "", /\bhover:bg-hover\b/, "the row itself lifts on hover");
     assert.equal(row.getAttribute("aria-pressed"), "false", "the row exposes its selection state");

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
-import { DataBar } from "@/components/ds/DataBar";
+import { Select } from "@/components/ds/Select";
+import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -19,7 +20,6 @@ type RosterAssetsProps = {
   abbr: string;
   pkg: Package;
   roster: Assets | undefined;
-  sharedMaxSalary: number;
   playerIds: Record<string, number>;
   loadAssets: (abbr: string) => void;
   onAssetDrag: (event: DragEvent, name: string) => void;
@@ -29,6 +29,12 @@ type RosterAssetsProps = {
 };
 
 const MORE_CUE_HEIGHT = 24;
+
+const SORT_OPTIONS = [
+  { value: "salary-desc", label: "Salary high–low" },
+  { value: "salary-asc", label: "Salary low–high" },
+  { value: "name", label: "Name A–Z" },
+] as const;
 
 function rosterScrollEl(wrap: HTMLDivElement | null) {
   return wrap?.querySelector<HTMLElement>('[role="region"]') ?? null;
@@ -69,7 +75,6 @@ function useRosterContinuationCounts(
   abbr: string,
   playerCount: number,
   pickCount: number,
-  sharedMaxSalary: number,
 ) {
   const [moreCount, setMoreCount] = useState(0);
   useEffect(() => {
@@ -110,7 +115,7 @@ function useRosterContinuationCounts(
     footerResize?.disconnect();
   };
 
-  }, [abbr, playerCount, pickCount, sharedMaxSalary]);
+  }, [abbr, playerCount, pickCount]);
   return { moreCount };
 }
 
@@ -119,7 +124,6 @@ export function RosterAssets({
   abbr,
   pkg,
   roster,
-  sharedMaxSalary,
   playerIds,
   loadAssets,
   onAssetDrag,
@@ -131,7 +135,7 @@ export function RosterAssets({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
-  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount, sharedMaxSalary);
+  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, cardRef, abbr, playerCount, pickCount);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -160,6 +164,19 @@ export function RosterAssets({
   const continuationLabel = moreCount > 0
     ? `${moreCount} more ${moreCount === 1 ? "player" : "players"}`
     : "";
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("salary-desc");
+  const visiblePlayers = useMemo(() => {
+    if (roster?.state !== "ready") return [];
+    const needle = normalizePlayerName(query);
+    const filtered = needle
+      ? roster.players.filter((player) => normalizePlayerName(player.name).includes(needle))
+      : roster.players.slice();
+    if (sort === "salary-asc") filtered.sort((a, b) => a.salary - b.salary || a.name.localeCompare(b.name));
+    else if (sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name));
+    else filtered.sort((a, b) => b.salary - a.salary || a.name.localeCompare(b.name));
+    return filtered;
+  }, [roster, query, sort]);
   return (
     <div ref={cardRef} className="rounded-card border border-line-soft bg-surface">
       <div role="region" aria-label={`${abbr} roster`}>
@@ -167,19 +184,42 @@ export function RosterAssets({
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
           <div ref={scrollWrapRef}>
+          <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-1">
+            <span className="shrink-0 text-meta font-medium text-ink-2">
+              Available players
+              <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
+            </span>
+            <span className="flex min-w-0 items-center gap-1">
+              <TextField
+                aria-label={`Filter ${abbr} players`}
+                placeholder="Filter"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-6 w-20 rounded-control px-1.5 text-meta"
+              />
+              <Select
+                aria-label={`Sort ${abbr} players`}
+                value={sort}
+                onValueChange={setSort}
+                options={SORT_OPTIONS}
+                className="h-6 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
+                contentClassName="w-40"
+              />
+            </span>
+          </div>
           <ScrollContinuation
             label={`${abbr} player salaries`}
             className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           >
             <div className="relative">
-              {roster.players.map((player) => (
+              {visiblePlayers.length === 0 ? (
+                <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
+              ) : visiblePlayers.map((player) => (
                 <RosterPlayerRow
                   key={player.name}
                   player={player}
                   side={side}
-                  abbr={abbr}
                   pkg={pkg}
-                  sharedMaxSalary={sharedMaxSalary}
                   playerIds={playerIds}
                   color={color}
                   pickedRowStyle={pickedRowStyle}
@@ -238,9 +278,7 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
 function RosterPlayerRow({
   player,
   side,
-  abbr,
   pkg,
-  sharedMaxSalary,
   playerIds,
   color,
   pickedRowStyle,
@@ -251,9 +289,7 @@ function RosterPlayerRow({
 }: {
   player: RosterPlayer;
   side: number;
-  abbr: string;
   pkg: Package;
-  sharedMaxSalary: number;
   playerIds: Record<string, number>;
   color: string | undefined | null;
   pickedRowStyle: { backgroundColor: string } | undefined;
@@ -287,22 +323,8 @@ function RosterPlayerRow({
         <span className="truncate font-medium">{player.name}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <span className="flex items-center gap-1">
-          <DataBar
-            value={Math.sqrt(player.salary)}
-            domain={[0, Math.sqrt(sharedMaxSalary)]}
-            anchor="right"
-            tone="team"
-            team={abbr}
-            size="dense"
-            className="w-16"
-            trackless
-            trackClassName="rounded-full"
-            barClassName="rounded-full"
-          />
-          <span className="w-14 text-right text-meta tabular-nums text-ink-2">
-            {money(player.salary)}
-          </span>
+        <span className="w-14 text-right text-meta tabular-nums text-ink-2">
+          {money(player.salary)}
         </span>
         {picked ? (
           <span
@@ -311,7 +333,13 @@ function RosterPlayerRow({
           >
             <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
           </span>
-        ) : null}
+        ) : (
+          <Plus
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
+            strokeWidth={2.5}
+          />
+        )}
       </span>
     </button>
   );
@@ -518,6 +546,7 @@ function PickChips({
       data-draft-picks
       className={`px-3 py-1.5 ${separated ? "border-b border-line-soft" : ""}`}
     >
+      <div className="pb-1 text-meta font-medium text-ink-2">Draft capital</div>
       {sorted.length === 0 ? (
         <div className="flex h-8 items-center">
           <span className="text-meta text-ink-3">No draft picks</span>
