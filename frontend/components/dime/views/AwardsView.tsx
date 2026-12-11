@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
+import { Info } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
@@ -274,7 +276,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
 }
 
 function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}σ`;
 }
 
 function ScoreValue({ score }: { score: number }) {
@@ -336,13 +338,13 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
     );
   }
   const valueTone = evidence.driver
-    ? leader ? "font-bold text-ink" : "font-semibold text-ink-2"
-    : "font-normal text-ink-3";
+    ? leader ? "text-ui font-bold text-ink" : "text-ui font-semibold text-ink-2"
+    : "text-meta font-normal italic text-ink-3";
   return (
     <span className="flex items-baseline gap-2 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
       <span className="flex flex-col items-start gap-0.5 whitespace-nowrap lg:w-full lg:items-end lg:gap-1">
-        <span className={`text-ui tabular-nums lg:text-right ${valueTone}`}>{evidence.value ?? "—"}</span>
+        <span className={`tabular-nums lg:text-right ${valueTone}`}>{evidence.value ?? "—"}</span>
         {typeof evidence.z === "number" ? <DriverMagnitude z={evidence.z} label={label} leader={leader} /> : null}
       </span>
     </span>
@@ -352,6 +354,31 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
 function sigmaScaleTick(value: number): string {
   if (value === 0) return "pool avg";
   return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
+}
+
+function ProjectionInfo() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="About the projection index and evidence columns"
+          className="group min-w-0 whitespace-normal text-right text-meta font-bold leading-tight text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Projection index
+          <Info size={10} aria-hidden="true" className="mb-0.5 ml-1 inline-block text-ink-3 transition-colors group-hover:text-ink" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="text-meta leading-relaxed text-ink-2">
+        <p>
+          The projection index combines each candidate's evidence into one number in standard deviations from the pool average. +1.0σ is one standard deviation ahead of the pool.
+        </p>
+        <p>
+          In the evidence columns, bold values with a bar are the player's strongest drivers, and the bar measures distance from the pool average. Small italic values are context only, not leading drivers. A dash means the player has no evidence in that column.
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 function caseQualifierLabel(qualifier: string): string {
@@ -586,14 +613,13 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                 </span>
               ))}
             </span>
-            <span
-              className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold text-ink-2`}
-              title="Weighted composite of the evidence, in standard deviations from the pool average"
-            >
-              Index
+            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right`}>
+              <ProjectionInfo />
             </span>
             <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} grid min-w-0 gap-x-3`}>
-              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 min-w-0" />
+              {columns.map((stat) => (
+                <DataBarScale key={stat} domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 min-w-0" />
+              ))}
             </span>
           </div>
           <LadderRow
