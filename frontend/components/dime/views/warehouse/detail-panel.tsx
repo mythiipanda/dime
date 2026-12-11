@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Copy } from "lucide-react";
+import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_ID_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE, PAGE_SIZE } from "./format";
+import { analyticalRank, defaultSortColumn, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_ID_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
@@ -17,7 +18,7 @@ export type DetailState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; detail: TableDetail };
+  | { status: "ready"; detail: TableDetail; settled: boolean };
 
 function fmtDateOrRaw(value: string): string {
   const parsed = fmtDate(value);
@@ -121,7 +122,7 @@ function orderSampleColumns(columns: WarehouseColumn[], rows: Record<string, unk
   return { ordered: [...keptPinned, ...indexed.map(entry => entry.column)], variantCount };
 }
 
-export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, onQueryChange, page, onPageChange, tables, onSelect, onBack, controls }: {
+export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, onQueryChange, tables, onSelect, onBack, controls }: {
   selectedSummary: WarehouseTableSummary | null;
   tables: WarehouseTableSummary[];
   onSelect: (name: string) => void;
@@ -132,14 +133,14 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   shotPlayer: string;
   query: string;
   onQueryChange: (query: string) => void;
-  page: number;
-  onPageChange: (page: number) => void;
   controls: ReactNode;
 }) {
   const [showTechnical, setShowTechnical] = useState(false);
   const [showAllColumns, setShowAllColumns] = useState(false);
   const [showVariants, setShowVariants] = useState(false);
+  const [userSorting, setUserSorting] = useState<SortingState | null>(null);
   const detail = detailState.status === "ready" ? detailState.detail : null;
+  const settled = detailState.status === "ready" ? detailState.settled : false;
   const schemaColumns = useMemo(() => {
     if (!detail) return [];
     const q = query.trim().toLowerCase();
@@ -175,9 +176,20 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
     const visible = columns.filter(column => !sampleNoise.has(column.name));
     return visible.length ? visible : columns;
   }, [sampleResult.ordered, columnQuery, sampleShape, pinSeason, sampleNoise, showTechnical]);
-  const offset = detail?.offset ?? page * PAGE_SIZE;
-  const canPrevious = page > 0 && detailState.status === "ready";
-  const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
+  const rowsComplete = !!detail && detail.rows.length >= detail.count;
+  const defaultSorting = useMemo<SortingState>(() => {
+    if (!detail || !rowsComplete) return [];
+    const column = defaultSortColumn(sampleResult.ordered);
+    return column ? [{ id: column, desc: true }] : [];
+  }, [detail, rowsComplete, sampleResult.ordered]);
+  const sorting = rowsComplete ? userSorting ?? defaultSorting : [];
+  const onSortingChange = useCallback<React.Dispatch<React.SetStateAction<SortingState>>>((updater) => {
+    setUserSorting(current => {
+      const base = current ?? defaultSorting;
+      const next = typeof updater === "function" ? updater(base) : updater;
+      return next.length ? next : null;
+    });
+  }, [defaultSorting]);
   if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-5">
     <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} onBack={null} controls={controls} />
     <div className="py-5"><DataState tone="absent" label="Select a warehouse table" /></div>
@@ -190,7 +202,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-1.5 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} />
     </div> : null}
   </>;
 }
