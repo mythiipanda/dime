@@ -42,6 +42,13 @@ function resolveEditIndex(rows: ChatMsg[], target: EditTarget): number {
   return -1;
 }
 
+function assistantTurnRetryable(msg: ChatMsg): boolean {
+  if (msg.role !== "assistant" || msg.inFlight) return false;
+  const omitted = msg.carry?.submission?.omitted ?? [];
+  const emptyContent = answerContentEmpty(msg.text, msg.carry, msg.artifacts);
+  return !!msg.failure || !!msg.payloadNoise || omitted.length > 0 || emptyContent;
+}
+
 export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: (question: string) => void }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: REFERENCE_TAB, label: "New analysis" }]);
   const [activeTab, setActiveTab] = useState(REFERENCE_TAB);
@@ -339,11 +346,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const tabId = thread ?? activeTab;
     const msgs = messagesByTab[tabId] ?? [];
     const target = msgs[index];
-    if (!target || target.role !== "assistant" || target.inFlight || !canSubmit()) return;
-    const omitted = target.carry?.submission?.omitted ?? [];
-    const emptyContent = answerContentEmpty(target.text, target.carry, target.artifacts);
-    const retryable = !!target.failure || !!target.payloadNoise || omitted.length > 0 || emptyContent;
-    if (!retryable) return;
+    if (!target || !assistantTurnRetryable(target) || !canSubmit()) return;
     let userText: string | null = null;
     for (let i = index - 1; i >= 0; i -= 1) {
       if (msgs[i].role === "user") { userText = msgs[i].text; break; }
