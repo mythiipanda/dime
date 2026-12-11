@@ -481,9 +481,14 @@ test("Compare view renders cited sections for two players", async () => {
 
 test("Compare view empty state offers examples", async () => {
   await mount(<CompareView initialPicks={[]} />, async () => Response.json({ ok: true }), async host => {
+    assert.match(host.textContent!, /Player 1/);
+    assert.match(host.textContent!, /Player 4/);
+    assert.match(host.textContent!, /0 of 4 selected/);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.match(host.textContent!, /Nikola Jokić/);
     assert.match(host.textContent!, /Joel Embiid/);
+    const compareButton = [...host.querySelectorAll("button")].find(button => button.textContent === "Compare");
+    assert.equal(compareButton?.disabled, true);
   });
 });
 

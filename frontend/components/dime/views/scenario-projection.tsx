@@ -1,13 +1,13 @@
 "use client";
 
-import { formatMoney, type ProjectionSeason } from "@/lib/planner";
+import { formatMoneyFixed as formatMoney, type ProjectionSeason } from "@/lib/planner";
 import { thresholdDelta } from "@/lib/scenario-simulator";
 import { rosterIssues } from "@/lib/scenario-step-results";
 
-export function thresholdWords(payroll: number, threshold: number | null | undefined): { text: string; over: boolean } | null {
+export function thresholdWords(payroll: number, threshold: number | null | undefined, format: (value: number) => string = formatMoney): { text: string; over: boolean } | null {
   const delta = thresholdDelta(payroll, threshold);
   if (delta == null || !Number.isFinite(delta)) return null;
-  return { text: delta >= 0 ? `${formatMoney(delta)} below` : `${formatMoney(Math.abs(delta))} over`, over: delta < 0 };
+  return { text: delta >= 0 ? `${format(delta)} below` : `${format(Math.abs(delta))} over`, over: delta < 0 };
 }
 
 function moneyText(value: unknown): string {
