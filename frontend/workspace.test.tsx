@@ -826,7 +826,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
     assert.equal(host.textContent!.match(/Ball security — 9th-worst in the league/g)?.length, 1);
-    assert.match(host.textContent!, /Additional roster gap: Shooting — 13th-worst in the league/);
+    assert.match(host.textContent!, /Shooting gap, 13th-worst in the league/);
+    assert.doesNotMatch(host.textContent!, /Additional roster gap/);
     assert.doesNotMatch(host.textContent!, /Roster gaps: Ball security · Shooting/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
@@ -842,9 +843,12 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
-    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-fit\b/);
-    assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /(?:^|\s)w-full(?:\s|$)|table-fixed/);
-    assert.match(fitRegion.querySelector(".draft-fit-groups > div")?.className ?? "", /\bw-fit\b/, "the fit group and its heading shrink to the table's reading measure");
+    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
+    assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /(?:^|\s)w-fit(?:\s|$)|table-fixed/);
+    assert.doesNotMatch(fitRegion.querySelector(".draft-fit-groups > div")?.className ?? "", /\bw-fit\b/, "the fit group uses its grid column instead of abandoning the section width");
+    const unrepresentedNote = [...host.querySelectorAll("span")].find(element => element.textContent === "Shooting gap, 13th-worst in the league");
+    assert.ok(unrepresentedNote, "the unrepresented gap is lifted into the section header");
+    assert.equal(unrepresentedNote!.closest(".draft-fit-scroll"), null);
     for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]|\bw-24\b|w-\[5\.75rem\]|\bw-11\b/);
     assert.match(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /draft-fit-groups/);
     assert.match(host.textContent!, /Ranked by APG/);
@@ -888,10 +892,10 @@ test("Draft board compare selection is explicit and persistent", async () => {
     assert.ok(compareHeading, "the compare column is labeled in the table");
     assert.equal(compareHeading.querySelector("span.sr-only"), null);
     assert.equal(host.textContent!.match(/Compare/g)?.length ?? 0, 1, "the compare label appears once above the board");
-    assert.match(host.textContent!, /Select two to four prospects to compare\./);
-    const compareStatus = [...host.querySelectorAll<HTMLElement>('[aria-live="polite"]')].find(element => element.textContent?.includes("Select two to four prospects"));
-    assert.ok(compareStatus, "the empty comparison state remains plain instructional text");
-    assert.doesNotMatch(compareStatus!.className, /border|bg-surface|shadow|rounded/);
+    assert.doesNotMatch(host.textContent!, /Select two to four prospects to compare\./);
+    const compareStatus = [...host.querySelectorAll<HTMLElement>('[aria-live="polite"]')].find(element => element.className.includes("sr-only"));
+    assert.ok(compareStatus, "the empty comparison live region stays available without occupying visible space");
+    assert.equal(compareStatus!.textContent, "");
     const playerCell = [...firstCheckbox.closest("tr")!.querySelectorAll("td")].find(cell => cell.textContent?.includes("AJ Dybantsa"))!;
     await act(async () => { playerCell.click(); });
     assert.equal(firstCheckbox.checked, false, "the row body is not a hidden selection button");
@@ -985,6 +989,25 @@ test("Draft board viewport ends on a complete prospect row and its range exclude
     } finally {
       Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalRect });
     }
+  });
+});
+
+test("Draft fit keeps the full target list visible when one gap dominates", async () => {
+  const targets = Array.from({ length: 12 }, (_, index) => ({
+    name: `Target ${index + 1}`, team: "ATL", fa_type: "ufa", prior_salary: 10000000 + index * 1000000, cap_hold: 12000000,
+    ppg: 18, rpg: 4, apg: 11 - index * 0.5, spg: 1, bpg: 0, fg3_pct: 0.34, gp: 70,
+  }));
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit,
+      gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 22, of: 30 }],
+      targets,
+    },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    assert.equal(fitRegion.querySelectorAll("tbody tr").length, 12);
+    assert.equal(fitRegion.querySelector("button"), null);
+    assert.doesNotMatch(host.textContent!, /\d+ more|Show fewer/);
   });
 });
 
