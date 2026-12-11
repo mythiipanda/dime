@@ -7,7 +7,7 @@ import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema
 import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, unwrapJsonEncodedBlockText, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
@@ -235,7 +235,7 @@ export function narrationIsProcessOnly(text: string): boolean {
 export function composeNarrationBlocks(assistantTextsNewestFirst: readonly string[]): string[] {
     const cleaned: { text: string; index: number; figures: number }[] = [];
     assistantTextsNewestFirst.forEach((raw, index) => {
-        const text = stripMachineryNarrationText(stripToolCallMarkup(raw)).trim();
+        const text = stripMachineryNarrationText(stripToolCallMarkup(unwrapJsonEncodedBlockText(raw))).trim();
         if (text.length >= 120 && !narrationIsProcessOnly(text) && !narrationIsMachineryDominated(text))
             cleaned.push({ text, index, figures: narrationFigureCount(text) });
     });
