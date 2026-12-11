@@ -1,5 +1,6 @@
 import type { DimeArtifact, StreamSnapshot, ThinkingRow, ToolState, VerificationCarry } from "@/lib/dime-stream";
 import { failureKindFromMessage } from "@/lib/stream/labels";
+import { cleanseAnswerText } from "@/lib/stream/sanitize";
 
 export type Tab = { id: string; label: string };
 
@@ -24,6 +25,7 @@ export type ChatMsg =
       carry: VerificationCarry | null;
       failure: AssistantFailure | null;
       inFlight?: boolean;
+      payloadNoise?: boolean;
       stopped?: boolean;
       superseded?: boolean;
       thinking?: ThinkingRow[];
@@ -47,10 +49,14 @@ export function assistantMessageFromSnapshot(
   stopped = snap.halted === true,
 ): Extract<ChatMsg, { role: "assistant" }> {
   const failure = snap.failed ?? (message ? { kind: failureKindFromMessage(message), message } : null);
+  const cleansed = cleanseAnswerText(snap.text);
+  const known = new Set(snap.artifacts.map(artifact => `${artifact.kind}:${artifact.title}`));
+  const recovered = cleansed.artifacts.filter(artifact => !known.has(`${artifact.kind}:${artifact.title}`));
   return {
     role: "assistant",
-    text: failure && processOnlyNarration(snap.text) ? "" : snap.text,
-    artifacts: snap.artifacts,
+    text: failure && processOnlyNarration(cleansed.text) ? "" : cleansed.text,
+    artifacts: recovered.length ? [...snap.artifacts, ...recovered] : snap.artifacts,
+    ...(cleansed.noiseSuppressed ? { payloadNoise: true } : {}),
     suggestions: snap.suggestions,
     carry: snap.carry,
     failure,

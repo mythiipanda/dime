@@ -219,6 +219,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .jump-latest { display: flex; width: fit-content; min-height: 30px; align-items: center; align-self: center; gap: 6px; margin: 0 auto 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--surface); color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
 .jump-latest:hover { background: var(--hover); color: var(--ink); }
 .answer-markdown { --sidebar: var(--canvas); min-width: 0; color: var(--ink); font-size: var(--type-body); line-height: 21px; overflow-wrap: anywhere;  max-width: 100%; }
+.assistant-turn .answer-markdown :is(p, ul, ol, blockquote) { max-width: 72ch; }
+.assistant-turn .answer-markdown :is(h1, h2, h3, h4, h5, h6) { max-width: 76ch; }
+.payload-noise-note { margin: 8px 0 4px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.5; max-width: 72ch; }
 .answer-markdown > :first-child, .answer-markdown > div > :first-child { margin-top: 0; }
 .answer-markdown > :last-child, .answer-markdown > div > :last-child { margin-bottom: 0; }
 .answer-markdown h1, .answer-markdown h2, .answer-markdown h3 { color: var(--ink); font-family: var(--font-head); font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; }
