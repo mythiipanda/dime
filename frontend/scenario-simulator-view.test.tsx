@@ -195,6 +195,14 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.match(host.textContent!, /Choose at least one player to send\./);
     assert.match(host.textContent!, /Choose at least one player to receive\./);
     assert.equal(dom.window.document.activeElement, host.querySelector("#scenario-outgoing-search"), "submit moves focus to the first field that needs input");
+    assert.match(host.textContent!, /BOS sends/, "the outgoing lane is titled by the team's side of the trade");
+    assert.match(host.textContent!, /DEN sends/, "the incoming lane is titled by the partner's side of the trade");
+    const outgoingSearch = host.querySelector("#scenario-outgoing-search")!;
+    const incomingSearch = host.querySelector("#scenario-incoming-search")!;
+    const lanePair = outgoingSearch.closest(".divide-x");
+    assert.ok(lanePair, "the two trade lanes share one divided container so they read as sides of one exchange");
+    assert.ok(lanePair!.contains(incomingSearch), "both lanes live inside the shared exchange container");
+    assert.equal(lanePair!.className.includes("grid-cols-2"), true, "the lanes sit side by side");
     await act(async () => {
       dateDetails!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -519,7 +527,7 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
   }
 });
 
-test("first-run cap position composes payroll concentration and a zoomed distance-to-tax scale", async () => {
+test("first-run cap position composes payroll concentration and a landmark-anchored distance-to-tax scale", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -571,7 +579,8 @@ test("first-run cap position composes payroll concentration and a zoomed distanc
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
     const rowGrid = distribution.querySelector("ul")!;
-    assert.match(rowGrid.className, /max-w-\[32rem\]/, "the ranked meter composition stays compact instead of stretching to the panel edge");
+    assert.match(rowGrid.className, /w-full/, "the ranked meter composition uses the panel width so no dead channel opens beside the bars");
+    assert.doesNotMatch(rowGrid.className, /max-w-/, "the meter rows are not narrower than the section head they sit under");
     assert.match(rowGrid.className, /minmax\(4rem,1fr\)/, "narrow layouts keep a flexible meter column beside each value");
     assert.match(rowGrid.className, /sm:grid-cols-\[minmax\(5rem,9\.5rem\)_minmax\(7rem,1fr\)_max-content\]/, "wider layouts cap the meter so values stay attached to their rows");
     assert.match(distribution.textContent!, /0%30%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
@@ -587,13 +596,21 @@ test("first-run cap position composes payroll concentration and a zoomed distanc
     assert.equal(details!.open, true, "ledger expands on demand");
     assert.match(host.textContent!, /Distance to tax/);
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
-    assert.equal((host.textContent!.match(/\$190\.0M/g) ?? []).length, 1, "payroll amount stays in the hero instead of repeating on the scale");
+    assert.match(host.textContent!, /payroll \$190\.0M/, "the payroll marker is direct-labeled with its value on the scale");
+    assert.match(host.textContent!, /cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
+    assert.match(host.textContent!, /tax \$187\.0M/, "the tax position is direct-labeled with its value");
+    assert.match(host.textContent!, /apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
+    assert.match(host.textContent!, /apron 2 \$207\.0M/, "the second apron position is direct-labeled with its value");
     const scaleRegion = host.querySelector("[role='img'][aria-label*='luxury tax line']")!;
-    assert.ok(scaleRegion, "zoomed scale is present with an accessible summary");
+    assert.ok(scaleRegion, "scale is present with an accessible summary");
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
     const distanceSegment = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.opacity === "0.18");
     assert.ok(distanceSegment, "the payroll-to-tax distance is explicitly encoded");
-    assert.ok(Number.parseFloat(distanceSegment!.style.width) > 30, "the local domain zooms the small tax gap open");
+    assert.ok(Number.parseFloat(distanceSegment!.style.width) < 10, "the landmark-anchored domain encodes a small tax gap as honestly small");
+    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("h-[9px]")).map(element => Number.parseFloat(element.style.left));
+    assert.equal(tickPositions.length, 4, "every cap-system landmark is drawn on the track");
+    assert.ok(Math.min(...tickPositions) < 10, "the salary cap anchors the left end of the scale");
+    assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
     const payrollMarker = [...scaleRegion.querySelectorAll("span")].find(element => element.className.includes("-bottom-[4px]"));
     assert.ok(payrollMarker, "a precise full-height payroll marker remains");
   } finally {
