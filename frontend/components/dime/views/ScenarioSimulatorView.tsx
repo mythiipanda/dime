@@ -31,6 +31,7 @@ const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
 const scenarioFieldClass = "ds-field h-10 w-full px-4 text-ui font-medium text-ink";
+const scenarioQuietFieldClass = "ds-field h-10 w-full border-line bg-inset px-3.5 text-ui font-medium text-ink shadow-none";
 const scenarioSearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:border-[color:var(--control-edge)] [&_.bg-field]:bg-surface [&_.bg-field]:px-4 [&_input]:h-10 [&_input]:text-ui [&_input]:font-medium";
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
@@ -49,6 +50,39 @@ function teamDisplayName(abbr: string): string {
 
 function teamOption(abbr: string) {
   return { value: abbr, label: <span className="inline-flex min-w-0 items-center gap-2"><TeamDot team={abbr} /><span className="truncate">{teamDisplayName(abbr)}</span></span> };
+}
+
+function todayInputValue(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function evaluationDateSummary(value: string): string {
+  if (!value || value === todayInputValue()) return "Today";
+  const date = new Date(`${value}T12:00:00`);
+  if (!Number.isFinite(date.getTime())) return "Today";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+
+function moveDraftReady(moveType: MoveType, canAdd: boolean, partner: string, team: string, outgoing: string[], incoming: string[], player: string, amount: string, service: string): boolean {
+  if (!canAdd) return false;
+  if (moveType === "trade") return outgoing.length > 0 && incoming.length > 0 && partner !== team;
+  if (!player.trim()) return false;
+  if (moveType === "waive") return true;
+  if (!amount.trim()) return false;
+  return moveType !== "signing" || service.trim().length > 0;
+}
+
+function moveDraftHint(moveType: MoveType, canAdd: boolean, outgoing: string[], incoming: string[], player: string, amount: string, service: string): string | null {
+  if (!canAdd) return null;
+  if (moveType === "trade") return outgoing.length > 0 && incoming.length > 0 ? null : "Choose at least one outgoing and one incoming player.";
+  if (!player.trim()) return "Choose a player.";
+  if (moveType === "waive") return null;
+  if (!amount.trim()) return "Enter the year-one salary.";
+  if (moveType === "signing" && !service.trim()) return "Enter the years of service.";
+  return null;
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
@@ -149,6 +183,10 @@ export default function ScenarioSimulatorView() {
   }, []);
 
   useEffect(() => {
+    setEvaluationDate(current => current || todayInputValue());
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     const objectParam = new URL(window.location.href).searchParams.get("object");
     if (!objectParam || !/^obj-[A-Za-z0-9_-]+$/.test(objectParam)) {
@@ -170,7 +208,7 @@ export default function ScenarioSimulatorView() {
       setMoves(payload.moves);
       if (payload.moves.length) setFormOpen(false);
       setGroups(payload.groups ?? {});
-      setEvaluationDate(payload.evaluation_date ?? "");
+      setEvaluationDate(payload.evaluation_date || todayInputValue());
       setHydrated(true);
     });
     return () => { cancelled = true; };
@@ -313,6 +351,8 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
+  const draftReady = moveDraftReady(moveType, canAdd, partner, team, outgoing, incoming, player, amount, service);
+  const draftHint = moveDraftHint(moveType, canAdd, outgoing, incoming, player, amount, service);
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -404,15 +444,14 @@ export default function ScenarioSimulatorView() {
         <div hidden={formCollapsed}>
         <Panel title="Build the sequence" description="Up to three moves, evaluated in order" className="border-line-soft bg-inset">
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
-              <label className="block"><FieldLabel>Evaluation date</FieldLabel><DateField className={scenarioFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
+            <div>
+              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioQuietFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} /></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioQuietFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} /></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel>Outgoing players</FieldLabel>
@@ -433,17 +472,22 @@ export default function ScenarioSimulatorView() {
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
                 <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className={scenarioFieldClass} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
-                <label className="block"><FieldLabel>Years</FieldLabel><Select aria-label="Years" className={scenarioFieldClass} value={years} onValueChange={setYears} options={[1, 2, 3, 4, 5].map(year => ({ value: String(year), label: String(year) }))} /></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><Select aria-label="Years" className={scenarioQuietFieldClass} value={years} onValueChange={setYears} options={[1, 2, 3, 4, 5].map(year => ({ value: String(year), label: String(year) }))} /></label>
               </div>}
               {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
-                <label className="block"><FieldLabel>Mechanism</FieldLabel><Select aria-label="Mechanism" className={scenarioFieldClass} value={exception} onValueChange={setException} options={EXCEPTIONS.map(value => ({ value, label: value.replace(/_/g, " ") }))} /></label>
-                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className={scenarioFieldClass} inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
+                <label className="block"><FieldLabel>Mechanism</FieldLabel><Select aria-label="Mechanism" className={scenarioQuietFieldClass} value={exception} onValueChange={setException} options={EXCEPTIONS.map(value => ({ value, label: value.replace(/_/g, " ") }))} /></label>
+                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className={scenarioQuietFieldClass} inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
+            <details className="border-t border-line-soft pt-2">
+              <summary className="cursor-pointer text-meta font-semibold text-ink-2">Evaluation date<span className="ml-2 font-normal text-ink-3">{evaluationDateSummary(evaluationDate)}</span></summary>
+              <div className="pt-2"><label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label></div>
+            </details>
             <div className="space-y-2 pt-1">
               {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              <Button variant="accent" size="md" className="w-full rounded-control font-semibold disabled:opacity-45" onClick={addMove} disabled={!canAdd}>{canAdd ? "Add move" : "Sequence full"}</Button>
+              {draftHint ? <p id="move-draft-hint" className="text-meta leading-snug text-ink-3">{draftHint}</p> : null}
+              <Button variant="accent" size="md" className="w-full rounded-control font-semibold" onClick={addMove} disabled={!draftReady} aria-describedby={draftHint ? "move-draft-hint" : undefined}>{canAdd ? "Add move" : "Sequence full"}</Button>
             </div>
           </div>
         </Panel>
