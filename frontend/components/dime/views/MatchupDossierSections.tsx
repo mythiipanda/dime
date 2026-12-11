@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { formatFactorValue } from "@/lib/four-factors";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
 import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
 import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
@@ -72,7 +73,7 @@ const FACTORS = [
 ] as const;
 
 function factorValue(factors: FactorSnapshot | null, side: "offense" | "defense", key: string): string {
-  return pct(factors?.[side]?.[key]);
+  return formatFactorValue(factors?.[side]?.[key]);
 }
 
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {

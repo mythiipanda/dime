@@ -1,4 +1,5 @@
 import { BACKEND } from "./chat";
+import { FOUR_FACTOR_KEYS, formatFactorValue } from "./four-factors";
 import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
 import type { ExportDocument } from "./export-document";
 
@@ -261,10 +262,10 @@ function fmtNumber(value: number | null | undefined, digits = 1) {
 }
 
 export function buildMatchupExport(title: string, payload: MatchupDossierPayload, data: MatchupDossierData): ExportDocument {
-  const factorRows = ["efg_pct", "tov_pct", "oreb_pct", "ftr"].map(key => {
+  const factorRows = FOUR_FACTOR_KEYS.map(key => {
     const a = factorSnapshot(data.teamA);
     const b = factorSnapshot(data.teamB);
-    const factorValue = (source: FactorSnapshot | null, side: "offense" | "defense") => fmtPct(source?.[side]?.[key]);
+    const factorValue = (source: FactorSnapshot | null, side: "offense" | "defense") => formatFactorValue(source?.[side]?.[key]);
     return [key === "efg_pct" ? "eFG%" : key === "tov_pct" ? "TOV%" : key === "oreb_pct" ? "OREB%" : "FTr", factorValue(a, "offense"), factorValue(b, "offense"), factorValue(a, "defense"), factorValue(b, "defense")];
   });
   const zones = zoneMatchups(shotProfile(data.teamA), shotProfile(data.teamB)).slice(0, 8).map(row => [

@@ -3,9 +3,11 @@ import { ChevronDown } from "lucide-react";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { cn } from "@/lib/utils";
+import { formatFactorValue } from "@/lib/four-factors";
 import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
@@ -93,11 +95,6 @@ const FACTOR_LABELS: Record<string, string> = {
 };
 const FACTOR_KEYS = Object.keys(FACTOR_LABELS);
 
-function factorValue(key: string, value: number | null | undefined) {
-  if (value == null) return "-";
-  return key === "ftr" ? value.toFixed(3) : pct1(value);
-}
-
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
   return (
     <DataTable label={label}>
@@ -138,8 +135,8 @@ function FactorsTable({ factors }: { factors: NonNullable<ScoutModel["factors"]>
         {FACTOR_KEYS.map((key) => (
           <tr key={key}>
             <th scope="row" className={cn(tableCell, "font-normal text-ink")}>{FACTOR_LABELS[key]}</th>
-            <td className={tableNumeric}>{factorValue(key, offense[key])}</td>
-            <td className={tableNumeric}>{factorValue(key, defense[key])}</td>
+            <td className={tableNumeric}>{formatFactorValue(offense[key])}</td>
+            <td className={tableNumeric}>{formatFactorValue(defense[key])}</td>
           </tr>
         ))}
       </tbody>
@@ -176,8 +173,9 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
       </thead>
       <tbody>
         {[a, b].map((side) => {
-          const topUnit = side.top_lineups?.[0]?.PLUS_MINUS;
-          const topUnitTone = typeof topUnit === "number" && topUnit > 0 ? "font-bold text-green" : typeof topUnit === "number" && topUnit < 0 ? "font-bold text-red" : "text-ink-2";
+          const topLineup = side.top_lineups?.[0];
+          const topUnit = topLineup?.PLUS_MINUS;
+          const topUnitMin = typeof topLineup?.MIN === "number" ? Math.round(topLineup.MIN) : null;
           return (
             <tr key={side.abbrev} className="border-t border-line">
               <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left">
@@ -195,7 +193,14 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
               <td className={cn(numCell, "font-semibold text-ink")}>{side.record ?? "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-              <td className={cn(numCell, "hidden sm:table-cell", topUnitTone)}>{typeof topUnit === "number" ? formatSigned(topUnit) : "-"}</td>
+              <td className={cn(numCell, "hidden sm:table-cell")}>
+                {typeof topUnit === "number" ? (
+                  <span className="whitespace-nowrap">
+                    <span className="font-semibold text-ink">{formatSigned(topUnit)}</span>
+                    {topUnitMin != null ? <span className="text-meta text-ink-3"> in {topUnitMin} min</span> : null}
+                  </span>
+                ) : "-"}
+              </td>
             </tr>
           );
         })}
@@ -460,15 +465,89 @@ function InjuryEntry({ injury }: { injury: Record<string, unknown> }) {
   );
 }
 
+const EPHEMERAL_INJURY_STATUSES = new Set(["day-to-day", "day to day", "questionable", "probable", "doubtful"]);
+const INJURY_STALE_MS = 14 * 24 * 60 * 60 * 1000;
+
+function injuryTimestamp(injury: Record<string, unknown>): number | null {
+  if (!injury.date) return null;
+  const time = Date.parse(String(injury.date));
+  return Number.isNaN(time) ? null : time;
+}
+
+function injurySeverityRank(status: string | null): number {
+  const normalized = (status ?? "").trim().toLowerCase();
+  if (normalized.startsWith("out")) return 0;
+  if (normalized === "doubtful") return 1;
+  if (normalized === "questionable") return 2;
+  if (normalized.startsWith("day")) return 3;
+  if (normalized === "probable") return 4;
+  return 5;
+}
+
+function isEphemeralStatus(injury: Record<string, unknown>): boolean {
+  if (typeof injury.status !== "string") return false;
+  const normalized = injury.status.trim().toLowerCase().replace(/[-\s]+/g, " ");
+  return EPHEMERAL_INJURY_STATUSES.has(normalized) || normalized.startsWith("day");
+}
+
+function prepareInjuries(injuries: ScoutModel["injuries"]) {
+  const byPlayer = new Map<string, Record<string, unknown>>();
+  for (const injury of injuries) {
+    const key = String(injury.player ?? "").trim().toLowerCase() || `row-${byPlayer.size}`;
+    const existing = byPlayer.get(key);
+    if (!existing || (injuryTimestamp(injury) ?? 0) >= (injuryTimestamp(existing) ?? 0)) {
+      byPlayer.set(key, injury);
+    }
+  }
+  const deduped = [...byPlayer.values()];
+  const newest = Math.max(Date.now(), ...deduped.map((injury) => injuryTimestamp(injury) ?? 0));
+  const active: Record<string, unknown>[] = [];
+  const stale: Record<string, unknown>[] = [];
+  for (const injury of deduped) {
+    const time = injuryTimestamp(injury);
+    if (time != null && isEphemeralStatus(injury) && newest - time > INJURY_STALE_MS) {
+      stale.push(injury);
+    } else {
+      active.push(injury);
+    }
+  }
+  const bySeverityThenRecency = (left: Record<string, unknown>, right: Record<string, unknown>) => {
+    const leftStatus = typeof left.status === "string" ? left.status : null;
+    const rightStatus = typeof right.status === "string" ? right.status : null;
+    const rank = injurySeverityRank(leftStatus) - injurySeverityRank(rightStatus);
+    if (rank !== 0) return rank;
+    return (injuryTimestamp(right) ?? 0) - (injuryTimestamp(left) ?? 0);
+  };
+  active.sort(bySeverityThenRecency);
+  stale.sort((left, right) => (injuryTimestamp(right) ?? 0) - (injuryTimestamp(left) ?? 0));
+  return { active, stale };
+}
+
 function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   if (injuries.length === 0) {
     return <p className="text-ui leading-6 text-ink-3">No injuries are listed in the available data.</p>;
   }
+  const { active, stale } = prepareInjuries(injuries);
   return (
-    <div className="divide-y divide-line">
-      {injuries.slice(0, 6).map((injury, index) => (
-        <InjuryEntry key={`${String(injury.player ?? index)}-${index}`} injury={injury} />
-      ))}
+    <div>
+      {active.length === 0 ? (
+        <p className="text-ui leading-6 text-ink-3">No current injuries are listed in the latest report.</p>
+      ) : (
+        <div className="divide-y divide-line">
+          {active.slice(0, 6).map((injury, index) => (
+            <InjuryEntry key={`${String(injury.player ?? index)}-${index}`} injury={injury} />
+          ))}
+        </div>
+      )}
+      {stale.length > 0 ? (
+        <QuietDetails label={`${stale.length} earlier short-term ${stale.length === 1 ? "entry" : "entries"}`}>
+          <div className="divide-y divide-line">
+            {stale.map((injury, index) => (
+              <InjuryEntry key={`stale-${String(injury.player ?? index)}-${index}`} injury={injury} />
+            ))}
+          </div>
+        </QuietDetails>
+      ) : null}
     </div>
   );
 }
