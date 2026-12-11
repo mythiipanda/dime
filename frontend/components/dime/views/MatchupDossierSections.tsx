@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
+import { TeamDot } from "@/components/dime/TeamDot";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
@@ -104,6 +105,46 @@ function DirectionalEdge({ edge, attackTeam, defenseTeam }: { edge: number | nul
   );
 }
 
+function DirectionHeader({ abbr, role }: { abbr: string; role: string }) {
+  return (
+    <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+      <TeamDot team={abbr} />
+      {abbr} <span className="font-normal text-ink-3">{role}</span>
+    </span>
+  );
+}
+
+function FactorDirectionTable({ attackTeam, defenseTeam, attack, defense }: { attackTeam: string; defenseTeam: string; attack: FactorSnapshot | null; defense: FactorSnapshot | null }) {
+  return (
+    <div className="min-w-0 overflow-x-auto" role="region" aria-label={`${attackTeam} attack against ${defenseTeam} defense`} tabIndex={0}>
+      <table className="w-full min-w-[380px] border-collapse">
+        <caption className="sr-only">Four factors for {attackTeam} attacking the {defenseTeam} defense</caption>
+        <thead>
+          <tr className="border-b border-line text-ui text-ink-2">
+            <th scope="col" className="py-2 pr-3 text-left font-medium">Factor</th>
+            <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium"><DirectionHeader abbr={attackTeam} role="attack" /></th>
+            <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium"><DirectionHeader abbr={defenseTeam} role="defense" /></th>
+            <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium">Edge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {FACTORS.map(([key, label]) => {
+            const edge = factorEdge(attack, defense, key);
+            return (
+              <tr key={key} className="border-b border-line last:border-b-0">
+                <th scope="row" className="py-2.5 pr-3 text-left text-body font-medium leading-snug text-ink-2">{label}</th>
+                <td className="py-2.5 pl-3 text-right text-body font-medium tabular-nums leading-snug text-ink">{factorValue(attack, "offense", key)}</td>
+                <td className="py-2.5 pl-3 text-right text-body font-medium tabular-nums leading-snug text-ink">{factorValue(defense, "defense", key)}</td>
+                <td className="py-2.5 pl-3 text-right text-body tabular-nums leading-snug"><DirectionalEdge edge={edge} attackTeam={attackTeam} defenseTeam={defenseTeam} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
@@ -115,46 +156,10 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   return (
     <SectionShell title="Four factors" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
-        <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
-          <table className="w-full table-fixed border-collapse">
-            <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
-            <colgroup>
-              <col className="w-[38%]" />
-              <col className="w-[18%]" />
-              <col className="w-[18%]" />
-              <col className="w-[26%]" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-line text-left text-meta text-ink-3">
-                <th scope="col" className="py-2 pl-2 pr-2 font-medium">Factor</th>
-                <th scope="col" className="py-2 px-2 text-right font-medium">Attack</th>
-                <th scope="col" className="py-2 px-2 text-right font-medium">Defense</th>
-                <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium">Edge</th>
-              </tr>
-            </thead>
-            <tbody>
-              {directions.map((direction, directionIndex) => (
-                <Fragment key={direction.id}>
-                  <tr className={directionIndex === 0 ? "" : "border-t border-line-strong"}>
-                    <th scope="rowgroup" colSpan={4} className="py-2.5 pl-2 pr-2 text-left text-ui font-bold text-ink">
-                      {direction.attackTeam} attack <span className="font-normal text-ink-3">against {direction.defenseTeam} defense</span>
-                    </th>
-                  </tr>
-                  {FACTORS.map(([key, label]) => {
-                    const edge = factorEdge(direction.attack, direction.defense, key);
-                    return (
-                      <tr key={`${direction.id}-${key}`} className="border-t border-line">
-                        <th scope="row" className="py-2.5 pl-2 pr-2 text-left text-ui font-medium leading-snug text-ink-2">{label}</th>
-                        <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums text-ink">{factorValue(direction.attack, "offense", key)}</td>
-                        <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums text-ink">{factorValue(direction.defense, "defense", key)}</td>
-                        <td className="py-2.5 pl-2 pr-2 text-right text-ui tabular-nums"><DirectionalEdge edge={edge} attackTeam={direction.attackTeam} defenseTeam={direction.defenseTeam} /></td>
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+          {directions.map((direction) => (
+            <FactorDirectionTable key={direction.id} attackTeam={direction.attackTeam} defenseTeam={direction.defenseTeam} attack={direction.attack} defense={direction.defense} />
+          ))}
         </div>
       )}
     </SectionShell>
@@ -177,8 +182,8 @@ function KeyPlayer({ player }: { player: RotationPlayer }) {
   const diff = playerNumber(player, ["DIFF", "diff", "on_off_diff"]);
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0">
-      <span className="min-w-0 text-meta font-medium text-ink">{playerName(player)}</span>
-      <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 text-meta tabular-nums">
+      <span className="min-w-0 text-body font-medium text-ink">{playerName(player)}</span>
+      <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 text-body tabular-nums">
         <PlayerStat value={num(ppg)} unit="pts" />
         <PlayerStat value={num(mpg)} unit="mpg" />
         <PlayerStat value={gp == null ? "-" : num(gp, 0)} unit="gp" />
@@ -195,8 +200,8 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
   return (
     <article className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
-        {form?.last10_record ? <span className="text-meta text-ink-3">last 10 {form.last10_record}</span> : null}
+        <h3 className="text-body font-bold text-ink">{source.team}</h3>
+        {form?.last10_record ? <span className="text-ui tabular-nums text-ink-2">last 10 {form.last10_record}</span> : null}
       </div>
       {players.length ? (
         <ul className="mt-3">
@@ -235,20 +240,20 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
   const lineups = lineupRows(source).slice(0, 3);
   return (
     <article className="min-w-0">
-      <h3 className="text-meta font-bold text-ink-2">{source.team}</h3>
+      <h3 className="text-body font-bold text-ink">{source.team}</h3>
       {summary ? (
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-meta">
+        <dl className="mt-3 grid grid-cols-3 gap-2">
           <div>
-            <dt className="text-ink-3">Starter minutes</dt>
-            <dd className="mt-0.5 tabular-nums text-ink">{pct(summary.starter_bench_split?.starter_min_share)}</dd>
+            <dt className="text-meta text-ink-3">Starter minutes</dt>
+            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{pct(summary.starter_bench_split?.starter_min_share)}</dd>
           </div>
           <div>
-            <dt className="text-ink-3">Starter diff</dt>
-            <dd className="mt-0.5 tabular-nums text-ink">{signed(summary.starter_bench_split?.starter_avg_diff)}</dd>
+            <dt className="text-meta text-ink-3">Starter diff</dt>
+            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{signed(summary.starter_bench_split?.starter_avg_diff)}</dd>
           </div>
           <div>
-            <dt className="text-ink-3">Bench diff</dt>
-            <dd className="mt-0.5 tabular-nums text-ink">{signed(summary.starter_bench_split?.bench_avg_diff)}</dd>
+            <dt className="text-meta text-ink-3">Bench diff</dt>
+            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{signed(summary.starter_bench_split?.bench_avg_diff)}</dd>
           </div>
         </dl>
       ) : (
@@ -302,10 +307,10 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
       {!unavailable && (
         <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>
-            <table className="w-full min-w-[560px] border-collapse text-meta">
+            <table className="w-full min-w-[560px] border-collapse">
               <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
               <thead>
-                <tr className="border-b border-line text-left text-ink-3">
+                <tr className="border-b border-line text-left text-ui text-ink-2">
                   <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Zone</th>
                   <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} share</th>
                   <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} FG%</th>
@@ -316,11 +321,11 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               <tbody>
                 {rows.map(row => (
                   <tr key={row.zone} className="odd:bg-inset">
-                    <th scope="row" className="py-2.5 pl-2 pr-3 text-left font-medium capitalize text-ink-2">{row.zone.replaceAll("-", " ")}</th>
-                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.share)}</td>
-                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
-                    <td className="py-2.5 pl-4 pr-3 text-right tabular-nums text-ink">{pct(row.b?.share)}</td>
-                    <td className="py-2.5 pl-4 pr-2 text-right tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
+                    <th scope="row" className="py-2.5 pl-2 pr-3 text-left text-body font-medium capitalize text-ink-2">{row.zone.replaceAll("-", " ")}</th>
+                    <td className="py-2.5 pl-4 pr-3 text-right text-body tabular-nums text-ink">{pct(row.a?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right text-body tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
+                    <td className="py-2.5 pl-4 pr-3 text-right text-body tabular-nums text-ink">{pct(row.b?.share)}</td>
+                    <td className="py-2.5 pl-4 pr-2 text-right text-body tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -329,7 +334,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
           <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
               <article key={source.team}>
-                <h3 className="text-meta font-bold text-ink-2">{source.team} direct head-to-head zones</h3>
+                <h3 className="text-body font-bold text-ink">{source.team} direct head-to-head zones</h3>
                 {zoneRows.length ? (
                   <ul className="mt-2 space-y-1.5 text-meta tabular-nums">
                     {zoneRows.map(row => (
