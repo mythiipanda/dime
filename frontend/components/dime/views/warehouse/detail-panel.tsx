@@ -96,8 +96,8 @@ function capitalizeFirst(text: string): string {
 
 function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSummary; detail: TableDetail | null; season: string }) {
   const scoped = Boolean(season) && !!detail;
-  const rowsItem = scoped && detail ? `${fmtRows(detail.count)} rows in ${season}` : `${fmtRows(summary.row_count)} rows`;
-  const shapeItems = [tableDomainLabel(summary), rowsItem, `${summary.column_count} columns`];
+  const rowsItem = scoped && detail ? `${fmtRows(detail.count)} rows` : `${fmtRows(summary.row_count)} rows`;
+  const shapeItems = [tableDomainLabel(summary), rowsItem];
   const provenance = detail ? provenanceItems(detail, Boolean(season)) : [];
   const shapeText = capitalizeFirst(shapeItems.map(unbreakable).join(" · "));
   const provenanceText = provenance.map(unbreakable).join(" · ");
