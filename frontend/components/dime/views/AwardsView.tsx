@@ -5,7 +5,6 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataBar } from "@/components/ds/DataBar";
-import { Tooltip } from "@/components/motion/tooltip";
 import { AskAction } from "../AskAction";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
@@ -14,7 +13,6 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
-import { Info } from "lucide-react";
 
 type Driver = { stat: string; value: number; z: number };
 type EvidenceDatum = { stat: string; value?: string; z?: number; driver: boolean };
@@ -79,9 +77,19 @@ function priorSeasonSlugs(season: string, count: number): string[] {
   });
 }
 
-function winnerLabel(winner: WinnerReference): string {
-  const share = winner.share === null ? "" : ` ${(winner.share * 100).toFixed(1)}% share`;
-  return `${winner.season} ${winner.player}${share}`;
+type WinnerGroup = { player: string; entries: WinnerReference[] };
+
+function groupWinnersByPlayer(winners: WinnerReference[]): WinnerGroup[] {
+  const groups: WinnerGroup[] = [];
+  for (const winner of winners) {
+    const last = groups[groups.length - 1];
+    if (last && last.player === winner.player) {
+      last.entries.push(winner);
+    } else {
+      groups.push({ player: winner.player, entries: [winner] });
+    }
+  }
+  return groups;
 }
 
 type CaseFragment = {
@@ -271,7 +279,7 @@ function scoreSigma(value: number): string {
 function ScoreValue({ score }: { score: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-ui font-bold leading-none tabular-nums text-ink-2">{scoreSigma(score)}</span>
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score)}</span>
     </div>
   );
 }
@@ -320,10 +328,16 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
   const label = displayStatLabel(stat);
   if (!evidence) {
     return (
-      <span className="flex min-h-6 items-center gap-2 whitespace-nowrap lg:min-h-9 lg:justify-end">
+      <span className="flex min-h-6 items-baseline gap-2 whitespace-nowrap lg:block lg:min-h-9 lg:w-full lg:min-w-0">
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span role="img" aria-label={`${label} is outside the player's three strongest drivers`} className="inline-flex h-4 w-4 items-center justify-center">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full border border-line-strong bg-transparent" />
+        <span className="flex flex-col items-start lg:items-end">
+          <span
+            role="img"
+            aria-label={`${label} is outside the player's three strongest drivers`}
+            className="select-none text-ui leading-none tabular-nums text-ink-3 opacity-60 lg:text-right"
+          >
+            –
+          </span>
         </span>
       </span>
     );
@@ -525,29 +539,6 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
   );
 }
 
-function MethodologyInfo() {
-  return (
-    <Tooltip
-      side="top"
-      align="start"
-      className="rounded-2xl px-3 py-2 leading-4"
-      content={(
-        <span className="block max-w-64">
-          Bars show direction and distance from the qualified pool average. Muted values and open markers sit outside the player's three strongest drivers. Index is the weighted composite in standard deviations.
-        </span>
-      )}
-    >
-      <button
-        type="button"
-        aria-label="How award evidence is scaled"
-        className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <Info aria-hidden="true" className="size-3.5" strokeWidth={2.1} />
-      </button>
-    </Tooltip>
-  );
-}
-
 function displayWinnerSource(source: string): string {
   const label = humanizeSourceName(source);
   return label === "Basketball reference" ? "Basketball Reference" : label;
@@ -572,6 +563,9 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
+          <p className="border-b border-line px-1 pb-1.5 pt-2 text-meta leading-4 text-ink-3 lg:border-b-0 lg:pb-0">
+            Bold values are a player's three strongest drivers; muted values are not. Bars show direction and distance from the pool average. Index is the weighted composite in standard deviations.
+          </p>
           <div className={`hidden ${ladderGridClass(columns.length)} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
@@ -601,17 +595,30 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
           </section>
         </section>
       ) : null}
-      <div className="flex min-h-10 items-center justify-between gap-3 px-1">
-        <MethodologyInfo />
-        {action}
-      </div>
+      {action ? (
+        <div className="flex min-h-10 items-center justify-end gap-3 px-1">
+          {action}
+        </div>
+      ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
       {winners.length > 0 ? (
         <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
-          <p className="min-w-0 break-words text-meta leading-4 text-ink-3">
-            <span className="text-ink-2">Recent winners</span>{" "}
-            {winners.map(winnerLabel).join(" · ")}
-            {winners[0]?.source ? <span> · Source {displayWinnerSource(winners[0].source)}</span> : null}
+          <p className="min-w-0 break-words text-meta leading-5 text-ink-3">
+            <span className="font-semibold text-ink-2">Recent winners</span>
+            {groupWinnersByPlayer(winners).map((group, groupIndex) => (
+              <span key={`${group.player}-${groupIndex}`}>
+                {" · "}
+                <span className="text-ink-2">{group.player}</span>
+                {group.entries.map((entry, entryIndex) => (
+                  <span key={entry.season}>
+                    {entryIndex > 0 ? ", " : " "}
+                    <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
+                    {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
+                  </span>
+                ))}
+              </span>
+            ))}
+            {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
           </p>
         </section>
       ) : null}
