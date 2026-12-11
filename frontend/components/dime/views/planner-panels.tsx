@@ -1,14 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
-import { Info } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { THRESHOLD_LINES, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const BASE_SEASON = "2026-27";
 
@@ -38,6 +36,11 @@ function hardCapLabel(hardCap: string): string {
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 const SCALE_GRID_STEP = 50_000_000;
 
+function formatPayrollScale(value: number): string {
+  if (value === 0) return "$0";
+  return `$${Math.round(value / 1_000_000)}M`;
+}
+
 const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center";
 
 function scaleGridValues(domain: DataBarDomain): number[] {
@@ -50,14 +53,35 @@ function scaleGridValues(domain: DataBarDomain): number[] {
   return lines;
 }
 
-function payrollScaleTicks(domain: DataBarDomain): { value: number; label: boolean }[] {
+function useMeasuredWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const update = () => setWidth(node.getBoundingClientRect().width);
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(node);
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return [ref, width] as const;
+}
+
+function payrollScaleTicks(domain: DataBarDomain, width: number): { value: number; label: boolean }[] {
   const span = domain[1] - domain[0];
   const values = scaleGridValues(domain);
-  const labelled = values.find((value) => {
-    const position = (value - domain[0]) / span;
-    return value % (SCALE_GRID_STEP * 2) === 0 && position > 0.12 && position < 0.82;
+  const effectiveWidth = width > 0 ? width : 640;
+  const labelStep = [SCALE_GRID_STEP, SCALE_GRID_STEP * 2, SCALE_GRID_STEP * 4].find((step) => ((step / span) * effectiveWidth) >= 56) ?? Number.POSITIVE_INFINITY;
+  return values.map((value) => {
+    const x = ((value - domain[0]) / span) * effectiveWidth;
+    const clearOfEndpoints = x > 50 && effectiveWidth - x > 82;
+    return { value, label: value % labelStep === 0 && clearOfEndpoints };
   });
-  return values.map((value) => ({ value, label: value === labelled }));
 }
 
 function ScaleGridLines({ domain }: { domain: DataBarDomain }) {
@@ -138,7 +162,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
       <span
         className="relative block h-3 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
+        aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}. Salary cap, luxury tax and apron amounts are unavailable for this season`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -183,56 +207,18 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
   );
 }
 
-function InlineInfoNote({ label, ariaLabel, children }: { label: string; ariaLabel: string; children: ReactNode }) {
+function CoverageGroupHeader({ title, detail, separator = false }: { title: string; detail: ReactNode; separator?: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-meta leading-[1.4] text-ink-3">
-      <span>{label}</span>
-      <Popover>
-        <PopoverTrigger
-          aria-label={ariaLabel}
-          className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Info width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent side="bottom" align="end" className="w-80 text-meta leading-[1.55]">
-          <div className="text-ink-2">{children}</div>
-        </PopoverContent>
-      </Popover>
-    </span>
-  );
-}
-
-function CoverageGapHeader({ lastCoveredSeason }: { lastCoveredSeason: string | null }) {
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <h3 className="text-ui font-semibold text-ink">{lastCoveredSeason ? `Payroll only after ${lastCoveredSeason}` : "Payroll only"}</h3>
-      <Popover>
-        <PopoverTrigger
-          aria-label="About missing cap, tax and apron figures"
-          className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Info width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent side="bottom" align="start" className="w-80 text-meta leading-[1.55]">
-          <p className="text-ink-2">
-            Payroll figures for these seasons are still complete. The league has not published the salary cap, luxury tax or apron figures, so the bars can’t compare payroll against those lines or determine over-cap and apron status.
-          </p>
-        </PopoverContent>
-      </Popover>
+    <div className={`py-2 ${separator ? "border-t border-line-strong/60" : ""}`}>
+      <h3 className="text-ui font-semibold text-ink">{title}</h3>
+      <p className="mt-0.5 max-w-[64ch] text-meta leading-[1.45] text-ink-3">{detail}</p>
     </div>
   );
 }
 
-function ProjectedLinesNote({ seasons }: { seasons: string[] }) {
-  if (seasons.length === 0) return null;
+function projectedLinesDetail(seasons: string[]): string {
   const seasonList = new Intl.ListFormat("en", { style: "short", type: "conjunction" }).format(seasons);
-  return (
-    <InlineInfoNote label="Projected cap, tax and aprons" ariaLabel="About projected cap, tax and apron figures">
-      <p>
-        The league has not set final salary cap, luxury tax or apron figures for {seasonList}. Those amounts are forward estimates; payroll still reflects the scenario.
-      </p>
-    </InlineInfoNote>
-  );
+  return `Salary cap, luxury tax and apron amounts for ${seasonList} are estimates because the league has not set final figures.`;
 }
 
 function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
@@ -275,7 +261,8 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
 
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   const projectedSeasons = covered.filter((block) => block.lines_projected).map((block) => block.season);
-  const hasFigureNotes = projectedSeasons.length > 0;
+  const firstProjectedIndex = covered.findIndex((block) => block.lines_projected);
+  const [scaleRef, scaleWidth] = useMeasuredWidth();
   return (
     <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -283,12 +270,19 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
       </div>
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
-          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
+          <Fragment key={block.season}>
+            {index === firstProjectedIndex && (
+              <CoverageGroupHeader title="Projected league figures" detail={projectedLinesDetail(projectedSeasons)} separator={index > 0} />
+            )}
+            <SeasonSummary block={block} domain={domain} separator={index > 0 && index !== firstProjectedIndex} />
+          </Fragment>
         ))}
         {beyond.length > 0 && (
-          <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 pb-0.5 pt-1.5 ${covered.length > 0 ? "border-t border-line-strong/60" : ""}`}>
-            <CoverageGapHeader lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />
-          </div>
+          <CoverageGroupHeader
+            title="Beyond published league figures"
+            detail="Payroll is complete. Salary cap, luxury tax and apron amounts are unavailable for these seasons."
+            separator={covered.length > 0}
+          />
         )}
         {beyond.map((block, index) => (
           <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0} />
@@ -298,12 +292,12 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         <div className="mt-1 border-t border-line/70 pt-1.5">
           {covered.length > 0 && (
             <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center">
-              <div className="col-start-2 min-w-0 self-start md:row-start-1">
-                <DataBarScale domain={domain} format={formatMoneyCompact} showMidpoint={false} scaleTicks={payrollScaleTicks(domain)} className="w-full [&>span]:text-ink-2" />
+              <div ref={scaleRef} className="col-start-2 min-w-0 self-start md:row-start-1">
+                <DataBarScale domain={domain} format={formatPayrollScale} showMidpoint={false} scaleTicks={payrollScaleTicks(domain, scaleWidth)} className="w-full [&>span]:text-ink-2" />
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2">
                   {THRESHOLD_LINES.map((line) => (
                     <span key={line.key} className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: line.color }} aria-hidden="true" />
+                      <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: line.color, boxShadow: "0 0 0 1px var(--surface)" }} aria-hidden="true" />
                       {line.name}
                     </span>
                   ))}
@@ -319,11 +313,6 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
                   over cap
                 </span>
               </div>
-            </div>
-          )}
-          {hasFigureNotes && (
-            <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${covered.length > 0 ? "mt-1" : ""}`}>
-              <ProjectedLinesNote seasons={projectedSeasons} />
             </div>
           )}
         </div>
