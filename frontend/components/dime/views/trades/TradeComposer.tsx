@@ -68,7 +68,7 @@ function validationSlot(
   return null;
 }
 
-function SwapSidesButton({ onSwapSides, orientation = "responsive" }: { onSwapSides?: () => void; orientation?: "responsive" | "horizontal" }) {
+function SwapSidesButton({ onSwapSides }: { onSwapSides?: () => void }) {
   if (!onSwapSides) return null;
   return (
     <button
@@ -78,19 +78,11 @@ function SwapSidesButton({ onSwapSides, orientation = "responsive" }: { onSwapSi
       onClick={onSwapSides}
       className="grid size-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      {orientation === "horizontal" ? (
-        <ArrowLeftRight className="size-3" strokeWidth={2} aria-hidden="true" />
-      ) : (
-        <>
-          <ArrowLeftRight className="size-3 max-md:hidden" strokeWidth={2} aria-hidden="true" />
-          <ArrowUpDown className="size-3 md:hidden" strokeWidth={2} aria-hidden="true" />
-        </>
-      )}
+      <ArrowLeftRight className="size-3 max-md:hidden" strokeWidth={2} aria-hidden="true" />
+      <ArrowUpDown className="size-3 md:hidden" strokeWidth={2} aria-hidden="true" />
     </button>
   );
 }
-
-const emptyComposerHint = "Click players or picks in a roster, or drag them onto a team";
 
 function rosterMeta(roster: Assets | undefined) {
   return roster?.state === "ready"
@@ -112,52 +104,6 @@ function TeamSelect({ abbr, index, setTeamAt }: { abbr: string; index: number; s
   );
 }
 
-type SlimLaneProps = {
-  abbr: string;
-  index: number;
-  active: boolean;
-  alignEnd: boolean;
-  className?: string;
-  rosterMeta: string | null;
-  setDragOver: Dispatch<SetStateAction<number | null>>;
-  onPackageDrop: (side: number, event: DragEvent) => void;
-  setTeamAt: (index: number, abbr: string) => void;
-};
-
-function SlimDropLane({ abbr, index, active, alignEnd, className = "", rosterMeta, setDragOver, onPackageDrop, setTeamAt }: SlimLaneProps) {
-  const color = teamColor(abbr);
-  return (
-    <div
-      role="group"
-      aria-label={`${abbr} outgoing package`}
-      className={`flex min-w-0 flex-1 items-center gap-1.5 px-3 py-1 transition-colors ${alignEnd ? "md:justify-end" : ""} ${active ? "bg-accent-tint" : ""} ${className}`}
-      onDragOver={(event) => {
-        event.preventDefault();
-        if (!active) setDragOver(index);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setDragOver(null);
-      }}
-      onDrop={(event) => {
-        setDragOver(null);
-        onPackageDrop(index, event);
-      }}
-    >
-      {color ? (
-        <span
-          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
-      ) : null}
-      <TeamSelect abbr={abbr} index={index} setTeamAt={setTeamAt} />
-      {rosterMeta ? <span className="hidden shrink-0 text-meta tabular-nums text-ink-3 min-[420px]:inline">{rosterMeta}</span> : null}
-      {active ? <span className="truncate text-meta font-semibold text-accent-ink">Release to add</span> : null}
-    </div>
-  );
-}
-
 export function TradeComposer({
   teams,
   pkgs,
@@ -173,51 +119,6 @@ export function TradeComposer({
   removeTeam,
   onSwapSides,
 }: TradeComposerProps) {
-  const allEmpty = teams.every((_, index) => {
-    const pkg = pkgs[index] ?? emptyPackage();
-    return pkg.players.length === 0 && pkg.picks.length === 0;
-  });
-  if (allEmpty && teams.length === 2) {
-    const first = teams[0] ?? "";
-    const second = teams[1] ?? "";
-    return (
-      <section
-        aria-label="Trade transaction"
-        className="overflow-hidden rounded-card border border-line bg-surface shadow-hairline"
-      >
-        <div className="flex flex-wrap md:flex-nowrap md:items-stretch">
-          <SlimDropLane
-            abbr={first}
-            index={0}
-            active={dragOver === 0}
-            alignEnd={false}
-            className="order-1 max-md:w-1/2 max-md:flex-none max-md:border-r max-md:border-line-soft"
-            rosterMeta={rosterMeta(assets[first])}
-            setDragOver={setDragOver}
-            onPackageDrop={onPackageDrop}
-            setTeamAt={setTeamAt}
-          />
-          <div className="order-2 flex items-center justify-center gap-2 border-line-soft px-3 py-1.5 max-md:order-3 max-md:w-full max-md:border-t md:border-x">
-            <SwapSidesButton onSwapSides={onSwapSides} orientation="horizontal" />
-            <span className="text-center text-meta leading-snug text-ink-3">
-              {emptyComposerHint}
-            </span>
-          </div>
-          <SlimDropLane
-            abbr={second}
-            index={1}
-            active={dragOver === 1}
-            alignEnd
-            className="order-3 max-md:order-2 max-md:w-1/2 max-md:flex-none"
-            rosterMeta={rosterMeta(assets[second])}
-            setDragOver={setDragOver}
-            onPackageDrop={onPackageDrop}
-            setTeamAt={setTeamAt}
-          />
-        </div>
-      </section>
-    );
-  }
   return (
     <section
       aria-label="Trade transaction"
@@ -296,11 +197,6 @@ export function TradeComposer({
           );
         })}
       </div>
-      {allEmpty && (
-        <div className="border-t border-line-soft px-3 py-1.5 text-center text-meta leading-snug text-ink-3">
-          {emptyComposerHint}
-        </div>
-      )}
     </section>
   );
 }
