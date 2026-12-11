@@ -96,3 +96,13 @@ test("mixed intent preamble and evidence composes the evidence only", () => {
     assert.match(blocks[0], /\$178\.5M/);
     assert.doesNotMatch(blocks[0], /let me pull/i);
 });
+
+test("narration that is a json-encoded array-of-strings paste composes as clean prose", () => {
+    const prose = "Jokic leads the board at 18.5 net over 3200.2 possessions with a 42.1% three-point clip. Second is SGA at 9.6 net over 2800 possessions, and the top five each cleared 2100 possessions logged.";
+    const pasted = JSON.stringify([prose]);
+    const blocks = composeNarrationBlocks([pasted]);
+    assert.equal(blocks.length, 1);
+    assert.match(blocks[0], /18\.5 net/);
+    assert.ok(!blocks[0].startsWith("["), "bracket framing must not survive composition");
+    assert.ok(!blocks[0].includes("\\n"), "literal escapes must not survive composition");
+});
