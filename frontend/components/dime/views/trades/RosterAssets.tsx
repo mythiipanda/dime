@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { ScrollContinuation } from "@/components/dime/scroll-continuation";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { teamColor } from "@/lib/team-colors";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
@@ -170,20 +170,6 @@ export function RosterAssets({
       <div role="region" aria-label={`${abbr} roster`}>
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
-        {roster?.state === "ready" && roster.players.length > 0 && sharedMaxSalary > 0 && (
-          <div data-salary-scale className="flex items-baseline justify-end px-3 pt-1">
-            <span className="flex shrink-0 items-center gap-2">
-              <DataBarScale
-                domain={[0, sharedMaxSalary]}
-                format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
-                showMidpoint={false}
-                className="w-28 shrink-0"
-              />
-              <span className="w-14 shrink-0" aria-hidden="true" />
-              <span className="size-4 shrink-0" aria-hidden="true" />
-            </span>
-          </div>
-        )}
         {roster?.state === "ready" && roster.players.length > 0 && (
           <div ref={scrollWrapRef}>
           <ScrollContinuation
@@ -314,7 +300,7 @@ function RosterPlayerRow({
           team={abbr}
           size="dense"
           className="w-28"
-          trackClassName="rounded-full bg-transparent"
+          trackClassName="rounded-full"
           barClassName="rounded-full opacity-90"
           ariaLabel={`${player.name} salary ${money(player.salary)}`}
         />
@@ -343,6 +329,11 @@ function roundLabel(round: number) {
   if (round === 2) return "2nd";
   if (round === 3) return "3rd";
   return `${round}th`;
+}
+
+function roundNoun(round: number, count: number) {
+  const base = round === 1 ? "first" : round === 2 ? "second" : round === 3 ? "third" : `${round}th-round`;
+  return count === 1 ? base : `${base}s`;
 }
 
 function PickChips({
@@ -423,31 +414,44 @@ function PickChips({
       </button>
     );
   };
+  const roundCounts = new Map<number, number>();
+  for (const pick of sorted) roundCounts.set(pick.round, (roundCounts.get(pick.round) ?? 0) + 1);
+  const countSummary = [...roundCounts.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, count]) => `${count} ${roundNoun(round, count)}`)
+    .join(" · ");
   return (
     <div
       data-draft-picks
-      className={`px-3 py-2 ${separated ? "border-b border-line-soft" : ""}`}
+      className={`px-3 py-1 ${separated ? "border-b border-line-soft" : ""}`}
     >
-      {sorted.length === 0 ? (
-        <span className="text-meta text-ink-3">No picks</span>
-      ) : (
-        <>
-          <div className="flex items-baseline justify-between gap-2 pb-1.5">
-            <span className="text-meta font-semibold text-ink">Draft picks</span>
-            <span className="shrink-0 text-meta tabular-nums text-ink-3">{sorted.length} total</span>
-          </div>
-          <div className="flex items-start gap-x-2 overflow-x-auto pb-0.5">
-            {years.map((column) => (
-              <div key={column.year} data-pick-year className="flex shrink-0 flex-col items-start gap-1">
-                <span className="pl-0.5 text-meta font-semibold tabular-nums leading-none text-ink-3">
-                  {column.year}
-                </span>
-                {column.groups.map((members) => renderPickGroup(members))}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+      <div className="flex h-9 min-w-0 items-center gap-2">
+        {sorted.length === 0 ? (
+          <span className="text-meta text-ink-3">No draft picks</span>
+        ) : (
+          <>
+            <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">
+              {countSummary}
+            </span>
+            <span className="h-4 w-px shrink-0 bg-line-soft" aria-hidden="true" />
+            <div
+              role="group"
+              aria-label={`Draft pick inventory: ${countSummary}`}
+              tabIndex={0}
+              className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            >
+              {years.map((column) => (
+                <div key={column.year} data-pick-year className="flex shrink-0 items-center gap-1">
+                  <span className="pl-0.5 pr-0.5 text-meta font-semibold tabular-nums leading-none text-ink-3">
+                    {column.year}
+                  </span>
+                  {column.groups.map((members) => renderPickGroup(members))}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
