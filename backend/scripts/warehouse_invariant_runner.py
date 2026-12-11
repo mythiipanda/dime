@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from warehouse_invariants import *
+from warehouse_invariants import check_team_games_entity_invariants
 from warehouse_integrity_checks import *
 
 
