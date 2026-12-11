@@ -11,7 +11,7 @@ import { SyncStatus } from "@/components/ds/SyncStatus";
 import { Form, FormField, TextField } from "@/components/ds/TextField";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { DataBar, DataBarComparison } from "@/components/ds/DataBar";
-import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { ThresholdPositionedLabels, ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
@@ -200,7 +200,11 @@ function ThresholdAxisExample() {
                 <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
               ))}
             </span>
-            <ThresholdTickLabels ticks={ticks} format={format} />
+            {bar.label.startsWith("Clustered") ? (
+              <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={format} />
+            ) : (
+              <ThresholdTickLabels ticks={ticks} format={format} />
+            )}
           </div>
         );
       })}
