@@ -2,8 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
-import { Info } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
@@ -261,27 +259,25 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function scoreSigma(value: number, decimals = 1): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(decimals)}σ`;
+function scoreSigma(value: number): string {
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}σ`;
 }
 
-function scorePresentation(candidates: Candidate[]): { decimals: number; rankFor: (candidate: Candidate) => number } {
-  const displayKey = (score: number, decimals: number) => score.toFixed(decimals);
-  const collides = (decimals: number) => new Set(candidates.map((c) => displayKey(c.score, decimals))).size !== candidates.length;
-  const decimals = collides(1) ? 2 : 1;
+function scorePresentation(candidates: Candidate[]): { rankFor: (candidate: Candidate) => number } {
+  const displayKey = (score: number) => score.toFixed(1);
   const sharedRank = new Map<string, number>();
   for (const candidate of candidates) {
-    const key = displayKey(candidate.score, decimals);
+    const key = displayKey(candidate.score);
     const existing = sharedRank.get(key);
     sharedRank.set(key, existing === undefined ? candidate.rank : Math.min(existing, candidate.rank));
   }
-  return { decimals, rankFor: (candidate) => sharedRank.get(displayKey(candidate.score, decimals)) ?? candidate.rank };
+  return { rankFor: (candidate) => sharedRank.get(displayKey(candidate.score)) ?? candidate.rank };
 }
 
-function ScoreValue({ score, decimals = 1 }: { score: number; decimals?: number }) {
+function ScoreValue({ score }: { score: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score, decimals)}</span>
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score)}</span>
     </div>
   );
 }
@@ -352,31 +348,6 @@ function sigmaScaleTick(value: number): string {
   return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
 }
 
-function ProjectionInfo() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="About the projection index and evidence columns"
-          className="group min-w-0 whitespace-normal text-right text-meta font-bold leading-tight text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Index
-          <Info size={10} aria-hidden="true" className="mb-0.5 ml-1 inline-block text-ink-3 transition-colors group-hover:text-ink" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="text-meta leading-relaxed text-ink-2">
-        <p>
-          The projection index combines each candidate's evidence into one number in standard deviations from the pool average. +1.0σ is one standard deviation ahead of the pool.
-        </p>
-        <p>
-          In the evidence columns, bold values with a bar are the player's strongest drivers, and the bar measures distance from the pool average. A dash means the player has no evidence in that column. When two candidates round to the same index value, the board adds a decimal so the ordering stays visible. Candidates still level share one rank.
-        </p>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function caseQualifierLabel(qualifier: string): string {
   if (qualifier === "best in pool") return "Pool best";
   if (qualifier === "strongest edge") return "Top strength";
@@ -408,7 +379,7 @@ function humanizeFallbackCase(text: string): string {
     .replace(/vs pool avg /, "vs pool average ");
 }
 
-function CaseLine({ candidate, columns = [], className = "", dedupeColumns = true }: { candidate: Candidate; columns?: string[]; className?: string; dedupeColumns?: boolean }) {
+function CaseLine({ candidate, columns = [], className = "" }: { candidate: Candidate; columns?: string[]; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
   const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
   const duplicated = (fragment: CaseFragment | null) => fragment !== null && visibleStats.has(fragment.stat.trim().toLowerCase());
@@ -417,8 +388,8 @@ function CaseLine({ candidate, columns = [], className = "", dedupeColumns = tru
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
   const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
-  const forFragment = dedupeColumns && duplicated(parsedFor) ? null : parsedFor;
-  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" || (dedupeColumns && duplicated(parsedAgainst)) ? null : parsedAgainst;
+  const forFragment = duplicated(parsedFor) ? null : parsedFor;
+  const againstFragment = parsedAgainst?.qualifier === "nearest pool average" || duplicated(parsedAgainst) ? null : parsedAgainst;
   const fallback = [
     parsedFor || !candidate.case_for ? "" : humanizeFallbackCase(candidate.case_for),
     parsedAgainst || !candidate.case_against || repeatAverage ? "" : humanizeFallbackCase(candidate.case_against),
@@ -463,11 +434,10 @@ function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
     .map((key) => names.get(key) ?? key);
 }
 
-function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
+function LadderRow({ candidate, columns, leader, displayRank }: {
   candidate: Candidate;
   columns: string[];
   leader?: boolean;
-  decimals?: number;
   displayRank?: number;
 }) {
   const evidence = evidenceByStat(candidate);
@@ -487,7 +457,7 @@ function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
-        <ScoreValue score={candidate.score} decimals={decimals} />
+        <ScoreValue score={candidate.score} />
       </div>
       <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
         {cells.map((cell) => (
@@ -499,7 +469,7 @@ function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={shownStats} dedupeColumns={!leader} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
+      <CaseLine candidate={candidate} columns={shownStats} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
     </div>
   );
 }
@@ -508,7 +478,7 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader, decimals = 1, displayRank }: { candidate: Candidate; leader?: boolean; decimals?: number; displayRank?: number }) {
+function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Candidate; leader?: boolean; displayRank?: number }) {
   const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
@@ -520,7 +490,7 @@ function IndexContenderRow({ candidate, leader, decimals = 1, displayRank }: { c
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score, decimals)}</div>
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
       <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
@@ -562,7 +532,6 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
                   key={candidate.player}
                   candidate={candidate}
                   leader={index === 0}
-                  decimals={presentation.decimals}
                   displayRank={presentation.rankFor(candidate)}
                 />
               ))}
@@ -606,27 +575,26 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} col-start-4 grid gap-x-3`} aria-label="Evidence">
               {columns.map((stat) => (
                 <span key={stat} className="min-w-0 text-right">
-                  <span
-                    className="block truncate text-meta font-bold text-ink-2"
-                    title="Bold values are among the player's three strongest drivers; the bar measures distance from the pool average"
-                  >
+                  <span className="block truncate text-meta font-bold text-ink-2">
                     {displayStatLabel(stat)}
                   </span>
                 </span>
               ))}
             </span>
-            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right`}>
-              <ProjectionInfo />
+            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold leading-tight text-ink-2`}>
+              Index
             </span>
-            <span className="col-start-4 row-start-2 flex min-w-0">
+            <span className={`col-start-4 row-start-2 flex min-w-0 ${fourColumns ? "col-span-4" : "col-span-3"}`}>
               <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} showMidpoint={false} className="mt-0.5 w-full" />
             </span>
           </div>
+          <p className="border-b border-line px-1 py-1.5 text-meta leading-4 text-ink-3">
+            Bars show z-scores: each stat's distance from the pool average in standard deviations. The index combines them into one number; ties at this precision share a rank.
+          </p>
           <LadderRow
             candidate={leader}
             columns={columns}
             leader
-            decimals={presentation.decimals}
             displayRank={presentation.rankFor(leader)}
           />
           <section aria-label="Chase pack">
@@ -635,7 +603,6 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
-                decimals={presentation.decimals}
                 displayRank={presentation.rankFor(candidate)}
               />
             ))}
