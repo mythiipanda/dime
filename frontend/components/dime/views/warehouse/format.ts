@@ -7,13 +7,6 @@ export function fmtRows(n: number) {
   return n.toLocaleString("en-US");
 }
 
-export function fmtTime(iso: string | null): string {
-  if (!iso) return "Not recorded";
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
-}
-
 export function fmtDate(iso: string | null): string {
   if (!iso) return "Not recorded";
   const ms = Date.parse(iso);
