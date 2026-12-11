@@ -119,6 +119,10 @@ export function TradeComposer({
   removeTeam,
   onSwapSides,
 }: TradeComposerProps) {
+  const allEmpty = teams.every((_, index) => {
+    const pkg = pkgs[index];
+    return !pkg || (pkg.players.length === 0 && pkg.picks.length === 0);
+  });
   return (
     <section
       aria-label="Trade transaction"
@@ -197,6 +201,11 @@ export function TradeComposer({
           );
         })}
       </div>
+      {allEmpty && (
+        <p className="border-t border-line-soft px-3 py-1.5 text-center text-meta leading-snug text-ink-3">
+          Click or drag players and picks from the rosters below to build the packages.
+        </p>
+      )}
     </section>
   );
 }
