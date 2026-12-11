@@ -73,13 +73,44 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
 
+function surplusCap(column: WarehouseColumn, index: number): number {
+  if (index === 0) return 280;
+  return isNumericType(column.type) ? NUMERIC_PITCH_CAP : TEXT_WIDTH_CAP;
+}
+
+function grownWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
+  const widths = columns.map(column => content.get(column.name) ?? NUMERIC_PITCH_CAP);
+  let surplus = available - widths.reduce((sum, width) => sum + width, 0);
+  for (let round = 0; round < 8 && surplus > 1; round += 1) {
+    const eligible = columns.map((column, index) => index).filter(index => widths[index] < surplusCap(columns[index], index) - 0.5);
+    if (!eligible.length) break;
+    const share = surplus / eligible.length;
+    let consumed = 0;
+    eligible.forEach(index => {
+      const added = Math.min(surplusCap(columns[index], index) - widths[index], share);
+      widths[index] += added;
+      consumed += added;
+    });
+    surplus -= consumed;
+    if (consumed <= 0.5) break;
+  }
+  if (surplus > 1) {
+    const evenShare = surplus / columns.length;
+    columns.forEach((column, index) => {
+      widths[index] += evenShare;
+    });
+  }
+  return new Map(columns.map((column, index) => [column.name, widths[index]]));
+}
+
 function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availableWidth: number, precisionByColumn: Map<string, number | null>): Map<string, number> {
   if (availableWidth < 100) return new Map();
   const content = contentWidths(columns, rows, precisionByColumn);
   const widths = columns.map(column => content.get(column.name) ?? 96);
   const totalNeed = widths.reduce((sum, need) => sum + need, 0);
   const available = Math.max(320, availableWidth - 1);
-  if (totalNeed <= available) return content;
+  if (totalNeed < available) return grownWidths(columns, content, available);
+  if (totalNeed === available) return content;
   const scale = available / totalNeed;
   return new Map(columns.map((column, index) => [column.name, Math.max(64, widths[index] * scale)]));
 }
@@ -216,7 +247,6 @@ function isSignedMetricColumn(name: string): boolean {
 }
 
 function signedTone(value: number): string {
-  if (value > 0) return "text-green";
   if (value < 0) return "text-red";
   return "text-ink";
 }
@@ -307,7 +337,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
             <span className="min-w-0 truncate">{columnLabel(column)}</span>
             {sortable && sorted ? <SortCaret direction={sorted} /> : null}
           </span>
-          {hint ? <span className="whitespace-nowrap font-normal leading-4 text-ink-3">{hint}</span> : null}
+          <span className="block h-4 whitespace-nowrap font-normal leading-4 text-ink-3">{hint ?? ""}</span>
         </span>;
         return <th key={header.id} scope="col" title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
