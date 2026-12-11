@@ -650,3 +650,26 @@ def check_team_identity_invariants(con) -> list[str]:
                     f"{table}: {col} values outside the 30 franchise ids"
                     f" (franchise-stable across relocations): {bad_ids[:6]}")
     return problems
+
+
+def check_entity_layout_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_team_games" not in present:
+        return problems
+    cols = {r[0] for r in con.execute(
+        'DESCRIBE "silver_team_games"').fetchall()}
+    if "_entity" not in cols:
+        return problems
+    rows = con.execute(
+        "SELECT _entity, COUNT(*) FROM silver_team_games"
+        " GROUP BY 1").fetchall()
+    non_team = sorted((str(e), n) for e, n in rows
+                      if not str(e).startswith("team:") and n)
+    if non_team:
+        problems.append(
+            "silver_team_games: rows keyed outside team:<id> entities"
+            f" {non_team[:4]} — the canonical read layout is per-team"
+            " (tools query _entity = team:<id>); league-scoped writes make"
+            " every keyed lookup miss the warehouse")
+    return problems

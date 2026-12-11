@@ -137,18 +137,24 @@ def build_team_games(season: str, dry_run: bool) -> int:
         print(f"silver_team_games: {df.height} rows (dry-run)")
         return 0
     fetched = datetime.now(timezone.utc).isoformat()
-    df = df.with_columns([
-        pl.lit(SRC_TGL).alias("_source"),
-        pl.lit(season).alias("_season"),
-        pl.lit(fetched).alias("_fetched_at"),
-        pl.lit("league").alias("_entity"),
-    ])
-    res = FetchResult(frame=df, meta=FetchMeta(source=SRC_TGL, season=season,
-                                             fetched_at=fetched))
-    n = store.save_frame("silver_team_games", res, entity="league",
-                         replace_season=True)
-    print(f"silver_team_games: {n} rows")
-    return n
+    total = 0
+    team_ids = sorted(df["Team_ID"].unique().to_list())
+    for tid in team_ids:
+        part = df.filter(pl.col("Team_ID") == tid)
+        res = FetchResult(frame=part, meta=FetchMeta(source=SRC_TGL,
+                                                     season=season,
+                                                     fetched_at=fetched))
+        total += store.save_frame("silver_team_games", res,
+                                  entity=f"team:{tid}", replace_season=True)
+    con = store.connect()
+    try:
+        with store.write_guard():
+            con.execute("DELETE FROM silver_team_games"
+                        " WHERE _season = ? AND _entity = 'league'", [season])
+    finally:
+        con.close()
+    print(f"silver_team_games: {total} rows across {len(team_ids)} team entities")
+    return total
 
 
 def _true_shooting_pct() -> pl.Expr:

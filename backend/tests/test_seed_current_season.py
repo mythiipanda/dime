@@ -204,9 +204,13 @@ def test_build_team_games(scratch):
     rows = con.execute(
         "SELECT \"W\", \"L\", \"W_PCT\", \"GAME_DATE\" FROM "
         "silver_team_games ORDER BY \"Game_ID\"").fetchall()
+    entities = con.execute(
+        "SELECT DISTINCT _entity FROM silver_team_games").fetchall()
     con.close()
     assert rows == [(1, 0, 1.0, "OCT 20, 2026"),
                     (1, 1, 0.5, "OCT 22, 2026")]
+    assert all(str(e[0]).startswith("team:") for e in entities)
+    assert not any(e[0] == "league" for e in entities)
 
 
 def test_load_player_season(scratch):
