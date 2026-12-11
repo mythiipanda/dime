@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
+import { Select } from "@/components/ds/Select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ArtifactChart from "../ArtifactChart";
 import PlayerSearch from "../PlayerSearch";
@@ -111,7 +112,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {onAsk && (
-            <Button variant="accent" size="sm" onClick={analyzeArc}>
+            <Button variant="secondary" size="sm" onClick={analyzeArc}>
               Analyze arc
             </Button>
           )}
@@ -265,24 +266,31 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     const season = raptorRows[index]?.season;
     if (season) onSelectSeason(season);
   };
+  const seasonOptions = [...arc].reverse().map((row) => ({ value: row.season, label: row.season }));
   return (
     <>
-      <div ref={chartsRef} className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Select
+            value={selectedSeason ?? ""}
+            onValueChange={onSelectSeason}
+            options={seasonOptions}
+            placeholder="Compare a season"
+            aria-label="Select a season to compare eras"
+            className="h-8 w-auto min-w-40 max-w-full"
+          />
+          <Button variant="secondary" size="sm" onClick={exportTrajectory}>
+            <Download size={13} aria-hidden="true" />
+            Export PNG
+          </Button>
+        </div>
+      </div>
+      <div ref={chartsRef} className="mt-5 space-y-8">
         <div className={CHART_LEGIBILITY}>
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="min-w-0 text-ui font-semibold text-ink">
-              Scoring <span className="font-normal text-ink-3">· points per game</span>
-            </h3>
-            <button
-              type="button"
-              className="icon-button -my-1 shrink-0"
-              aria-label="Download career trajectory charts as PNG"
-              title="Download charts as PNG"
-              onClick={exportTrajectory}
-            >
-              <Download size={14} aria-hidden="true" />
-            </button>
-          </div>
+          <h3 className="text-ui font-semibold text-ink">
+            Scoring <span className="font-normal text-ink-3">· points per game</span>
+          </h3>
           <ArtifactChart
             series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
             xLabels={ptsSeasons.map(compactSeasonLabel)}
@@ -389,6 +397,13 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
     const timer = window.setTimeout(measure, 350);
     return () => window.clearTimeout(timer);
   }, [arc]);
+  const teamSpans = arc.map((row, index) => {
+    if (!row.team_abbreviation) return 1;
+    if (index > 0 && arc[index - 1]?.team_abbreviation === row.team_abbreviation) return 0;
+    let length = 1;
+    for (let next = index + 1; next < arc.length && arc[next]?.team_abbreviation === row.team_abbreviation; next += 1) length += 1;
+    return length;
+  });
   return (
     <>
       <div className="flex items-baseline justify-between gap-2">
@@ -404,18 +419,10 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-2)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ink-3 [&::-webkit-scrollbar-thumb:hover]:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           style={{ maxHeight: seasonLogMaxH ?? 288 }}
         >
-        <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-0 text-ui">
+        <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-ui">
           <colgroup>
-            <col style={{ width: "16%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "7%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "11%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "11%" }} />
+            <col style={{ width: "4.75rem" }} />
+            <col style={{ width: "4.25rem" }} />
           </colgroup>
           <thead>
             <tr>
@@ -431,26 +438,26 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent-tint" : ""}`}
                 onClick={() => onSelectSeason(row.season)}
               >
-                <EvidenceTd className={` px-2 py-1.5 text-ink ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}>
+                <EvidenceTd className={` whitespace-nowrap px-2 py-1.5 text-ink ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}>
                   <button
                     type="button"
-                    className="font-semibold text-ink underline-offset-2 hover:underline"
+                    className={`font-semibold underline-offset-2 hover:underline ${selectedSeason === row.season ? "text-[var(--accent-ink)]" : "text-ink"}`}
                     aria-pressed={selectedSeason === row.season}
                     onClick={() => onSelectSeason(row.season)}
                   >
                     {row.season}
                   </button>
                 </EvidenceTd>
-                <EvidenceTd className=" px-2 py-1.5 text-ink-2">
-                  {row.team_abbreviation ? (
-                    rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? null : (
+                {teamSpans[rowIndex] > 0 && (
+                  <EvidenceTd rowSpan={teamSpans[rowIndex]} className="whitespace-nowrap px-2 py-1.5 align-top text-ink-2">
+                    {row.team_abbreviation ? (
                       <span className="inline-flex items-center gap-1.5">
                         <TeamDot team={row.team_abbreviation} />
                         <span className="tabular-nums text-ink-2">{row.team_abbreviation}</span>
                       </span>
-                    )
-                  ) : "-"}
-                </EvidenceTd>
+                    ) : "-"}
+                  </EvidenceTd>
+                )}
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.min)}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
