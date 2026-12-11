@@ -73,6 +73,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.equal(m.host.querySelector('span[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
     assert.match(m.host.querySelector('span[title="Stephen Curry"]')?.parentElement?.querySelector('span[aria-hidden="true"]')?.getAttribute("style") ?? "", /box-shadow/);
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
+    assert.match(m.host.textContent!, /High-minute guards ranked by scoring, with efficiency, usage, playmaking, shooting, and salary context\./);
+    assert.match(m.host.textContent!, /2025–26 stats · 10 players by points per game · 20\+ MPG · 2026–27 salary/);
+    assert.ok(m.host.textContent!.includes("TS%"));
+    assert.doesNotMatch(m.host.textContent!, /outplay their salaries|outrun what they cost|without wasting possessions|underpriced relative to salary/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
 });
