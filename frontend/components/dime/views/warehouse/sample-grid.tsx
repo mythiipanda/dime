@@ -141,13 +141,14 @@ function signedTone(value: number): string {
 function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
-  if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <span className="text-ink">{raw}</span>;
+  if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <span className="font-medium text-ink">{raw}</span>;
+  if (!numeric && shape.teamCols.has(column.name) && typeof raw === "string") return <span className="text-ink-3">{raw}</span>;
   if (numeric && typeof raw === "number") {
     const display = displayNumber(raw, column, precision);
     const signed = isSignedMetricColumn(column.name);
     const formatted = fmtCell(display.value, isIdColumn(column.name) ? null : display.precision);
     const text = signed && display.value > 0 ? `+${formatted}` : formatted;
-    return <span className={`text-ui font-medium leading-none tabular-nums ${signed ? signedTone(display.value) : "text-ink"}`}>{text}</span>;
+    return <span className={`tabular-nums ${signed ? signedTone(display.value) : "text-ink"}`}>{text}</span>;
   }
   return fmtCell(raw);
 }

@@ -1095,10 +1095,11 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");
     await act(async () => {
-      const filter = host.querySelector<HTMLSelectElement>('[aria-label="Filter sample rows by season"]')!;
-      filter.value = "2021-22";
-      filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      host.querySelector<HTMLButtonElement>('[aria-label="Filter sample rows by season"]')!.click();
     });
+    const seasonOption = [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes("2021-22"));
+    assert.ok(seasonOption, "season options render in the listbox");
+    await act(async () => { seasonOption.click(); });
     assert.equal(input().value, "2021-22");
   });
 });
