@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { ArrowLeft, Check, Copy } from "lucide-react";
 import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { fmtDate, fmtRows, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
+import { analyticalRank, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_ID_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE, PAGE_SIZE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
@@ -64,14 +64,15 @@ function CopyTableName({ name }: { name: string }) {
       setCopied(false);
     }
   };
-  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={name} aria-label={`Copy table name ${name}`} className="whitespace-nowrap px-1.5 font-medium text-ink-3">
+  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={name} aria-label={`Copy table name ${name}`} className="whitespace-nowrap px-1.5 font-medium text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none">
     {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
     {copied ? "Copied" : "Copy table name"}
   </Button>;
 }
 
-function WarehouseObjectIdentity({ summary, tables, onSelect, controls }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; controls: ReactNode }) {
-  return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; onBack: (() => void) | null; controls: ReactNode }) {
+  return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+    {summary && onBack ? <Button type="button" variant="quiet" size="sm" onClick={onBack} aria-label="Back to all warehouse tables" className="-ml-2 shrink-0 whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={13} height={13} /> All tables</Button> : null}
     <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary?.name ?? null} onSelect={onSelect} /></h1>
     {summary ? <CopyTableName name={summary.name} /> : null}
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
@@ -93,10 +94,36 @@ function DetailStatus({ state }: { state: DetailState }) {
   return null;
 }
 
-export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect, controls }: {
+function orderSampleColumns(columns: WarehouseColumn[], rows: Record<string, unknown>[], shape: { playerNameCol: string | null; teamCols: Set<string> }, seasonCol: string | null, pinSeason: boolean, showVariants: boolean): { ordered: WarehouseColumn[]; variantCount: number } {
+  const pinned: WarehouseColumn[] = [];
+  const playerColumn = shape.playerNameCol ? columns.find(column => column.name === shape.playerNameCol) ?? null : null;
+  if (playerColumn) pinned.push(playerColumn);
+  const seasonColumn = seasonCol ? columns.find(column => column.name === seasonCol) ?? null : null;
+  if (seasonColumn && pinSeason) pinned.push(seasonColumn);
+  const teamColumn = columns.find(column => shape.teamCols.has(column.name)) ?? null;
+  if (teamColumn) pinned.push(teamColumn);
+  const excluded = new Set(pinned.map(column => column.name));
+  if (seasonColumn && !pinSeason) excluded.add(seasonColumn.name);
+  const body = columns.filter(column => !excluded.has(column.name));
+  const distinct = dedupeSampleColumns([...pinned, ...body], rows);
+  const { variants } = splitMetricVariants(distinct);
+  const keptPinned = distinct.filter(column => pinned.some(entry => entry.name === column.name));
+  const keptBody = distinct.filter(column => !pinned.some(entry => entry.name === column.name));
+  const visibleBody = showVariants ? keptBody : keptBody.filter(column => !variants.has(column.name.toLowerCase()));
+  const variantCount = keptBody.length - visibleBody.length;
+  const indexed = visibleBody.map((column, index) => ({ column, index }));
+  indexed.sort((a, b) => {
+    const rankDelta = analyticalRank(a.column.name) - analyticalRank(b.column.name);
+    return rankDelta || a.index - b.index;
+  });
+  return { ordered: [...keptPinned, ...indexed.map(entry => entry.column)], variantCount };
+}
+
+export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect, onBack, controls }: {
   selectedSummary: WarehouseTableSummary | null;
   tables: WarehouseTableSummary[];
   onSelect: (name: string) => void;
+  onBack: (() => void) | null;
   detailState: DetailState;
   season: string;
   onSeasonChange: (season: string) => void;
@@ -108,49 +135,59 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
 }) {
   const [showTechnical, setShowTechnical] = useState(false);
   const [showAllColumns, setShowAllColumns] = useState(false);
+  const [showVariants, setShowVariants] = useState(false);
   const detail = detailState.status === "ready" ? detailState.detail : null;
   const schemaColumns = useMemo(() => {
     if (!detail) return [];
     const q = query.trim().toLowerCase();
-    if (!q || detail.table.toLowerCase().includes(q)) return detail.columns;
+    if (!q) return detail.columns;
     return detail.columns.filter(column => `${column.name} ${column.type} ${column.unit ?? ""}`.toLowerCase().includes(q));
   }, [detail, query]);
   const schemaHasNotes = useMemo(() => schemaColumns.some(column => column.note), [schemaColumns]);
   const sampleShape = useMemo(() => {
-    if (!detail) return { playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>() };
+    if (!detail) return { playerIdCol: null as string | null, playerNameCol: null as string | null, teamCols: new Set<string>(), seasonCol: null as string | null };
     const playerIdCol = detail.columns.find(column => PLAYER_ID_RE.test(column.name))?.name ?? null;
     const playerNameCol = detail.columns.find(column => PLAYER_NAME_RE.test(column.name))?.name ?? null;
     const teamCols = new Set(detail.columns.filter(column => TEAM_RE.test(column.name)).map(column => column.name));
-    return { playerIdCol, playerNameCol, teamCols };
+    const seasonCol = detail.columns.find(column => SEASON_RE.test(column.name))?.name ?? null;
+    return { playerIdCol, playerNameCol, teamCols, seasonCol };
   }, [detail]);
   const sampleNoise = useMemo(() => {
     if (!detail) return new Set<string>();
-    return new Set(detail.columns.filter(column => isIdColumn(column.name) || (/^nickname$/i.test(column.name) && sampleShape.playerNameCol)).map(column => column.name));
+    return new Set(detail.columns.filter(column => isIdColumn(column.name) || METADATA_COLUMN_RE.test(column.name) || (/^nickname$/i.test(column.name) && sampleShape.playerNameCol)).map(column => column.name));
   }, [detail, sampleShape.playerNameCol]);
+  const pinSeason = !!detail && !season && detail.seasons.length !== 1;
+  const columnQuery = query.trim().toLowerCase();
+  const sampleResult = useMemo(() => {
+    if (!detail) return { ordered: [] as WarehouseColumn[], variantCount: 0 };
+    return orderSampleColumns(detail.columns, detail.rows, sampleShape, sampleShape.seasonCol, pinSeason, showVariants);
+  }, [detail, sampleShape, pinSeason, showVariants]);
   const sampleColumns = useMemo(() => {
-    if (!detail) return [];
-    const ordered = sampleShape.playerNameCol ? [...detail.columns.filter(column => column.name === sampleShape.playerNameCol), ...detail.columns.filter(column => column.name !== sampleShape.playerNameCol)] : detail.columns;
-    const distinct = dedupeSampleColumns(ordered, detail.rows);
-    if (showTechnical || !sampleNoise.size) return distinct;
-    const visible = distinct.filter(column => !sampleNoise.has(column.name));
-    return visible.length ? visible : distinct;
-  }, [detail, sampleShape.playerNameCol, sampleNoise, showTechnical]);
+    let columns = sampleResult.ordered;
+    if (columnQuery) {
+      const identity = new Set([sampleShape.playerNameCol, pinSeason ? sampleShape.seasonCol : null, ...sampleShape.teamCols].filter(Boolean) as string[]);
+      columns = columns.filter(column => identity.has(column.name) || `${column.name} ${column.unit ?? ""}`.toLowerCase().includes(columnQuery));
+    }
+    if (showTechnical || !sampleNoise.size) return columns;
+    const visible = columns.filter(column => !sampleNoise.has(column.name));
+    return visible.length ? visible : columns;
+  }, [sampleResult.ordered, columnQuery, sampleShape, pinSeason, sampleNoise, showTechnical]);
   const offset = detail?.offset ?? page * PAGE_SIZE;
   const canPrevious = page > 0 && detailState.status === "ready";
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
   if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-5">
-    <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} controls={controls} />
+    <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} onBack={null} controls={controls} />
     <div className="py-5"><DataState tone="absent" label="Select a warehouse table" /></div>
   </div>;
   return <>
     <div className="border-b border-line px-4 py-2 lg:px-5">
-      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} controls={controls} />
+      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} />
       <DetailMetaLine summary={selectedSummary} detail={detail} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-1.5 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
 }
