@@ -2,7 +2,7 @@
 
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdTickLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -37,11 +37,11 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   return <div className="mt-2.5">
     <div className="relative h-[20px] select-none" role="img" aria-label={ariaLabel}>
       <div className="absolute left-0 right-0 top-[8px] h-[4px] rounded-full bg-line">
-        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
-        <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 1px 2px rgb(0 0 0 / 0.2)" }} />
+        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[7px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
+        <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.2)" }} />
       </div>
     </div>
-    <ThresholdPositionedLabels ticks={labelledTicks} positionOf={pos} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-0.5" />
+    <ThresholdTickLabels ticks={labelledTicks} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-1 gap-x-3.5" />
   </div>;
 }
 
