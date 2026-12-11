@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { columnSizingFeature, createColumnHelper, metaHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
-import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
+import { playerHeadshotUrl } from "@/lib/team-colors";
 import { columnDecimalPrecision, columnFullLabel, columnLabel, fmtCell, isFractionUnit, isIdColumn, isNumericType, isPercentUnit } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
@@ -35,14 +35,6 @@ function PlayerCell({ id, name }: { id: unknown; name: string }) {
   </span>;
 }
 
-function TeamCell({ value }: { value: string }) {
-  const color = teamColor(value);
-  return <span className="inline-flex items-center gap-1.5">
-    {color ? <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /> : null}
-    {value}
-  </span>;
-}
-
 const COMPACT_UNITS: Record<string, string> = {
   games_played: "games",
   minutes_per_game: "min/game",
@@ -71,7 +63,6 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.1);
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
-  if (shape.teamCols.has(column.name)) width += 18;
   if (isNumericType(column.type)) width = Math.min(120, Math.max(width, 68));
   return width;
 }
@@ -123,7 +114,6 @@ function displayNumber(raw: number, column: WarehouseColumn, precision: number |
 function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
-  if (!numeric && shape.teamCols.has(column.name) && typeof raw === "string" && teamColor(raw)) return <TeamCell value={raw} />;
   if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <PlayerCell id={shape.playerIdCol ? row[shape.playerIdCol] : null} name={raw} />;
   if (numeric && typeof raw === "number") {
     const display = displayNumber(raw, column, precision);
