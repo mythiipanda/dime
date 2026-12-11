@@ -362,7 +362,7 @@ test("Matchup game evidence hides team rows that conflict with the verified fina
   }
 });
 
-test("Final matchup leads with verified game evidence and a postgame dossier frame", async () => {
+test("Final matchup leads with verified game evidence and a structurally framed postgame dossier", async () => {
   const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   const sqlRows = (rows: Record<string, unknown>[]) => Response.json({ ok: true, rows: { columns: [], rows, ms: 1, capped: false } });
   let sqlRequests = 0;
@@ -400,8 +400,9 @@ test("Final matchup leads with verified game evidence and a postgame dossier fra
     assert.match(host.textContent!, /Largest lead: BOS by 14/);
     assert.match(host.textContent!, /Jaylen Brown/);
     assert.match(host.textContent!, /Postgame decision dossier/);
-    assert.match(host.textContent!, /BOS won by 14/);
+    assert.doesNotMatch(host.textContent!, /BOS won by 14|Final-game evidence is primary/);
     assert.match(host.textContent!, /2026-27 season-long context/);
+    assert.match(host.textContent!, /Four factorsSeason-long team tendencies/);
     assert.match(host.textContent!, /Final 117–103 on Dec 5, 2026/);
     const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask Dime"));
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
@@ -410,6 +411,23 @@ test("Final matchup leads with verified game evidence and a postgame dossier fra
     assert.ok(ratingsDetails);
     assert.equal(ratingsDetails.open, false);
     assert.equal(sqlRequests, 1);
+  });
+});
+
+test("Final matchup without detailed evidence collapses the shell and keeps pregame context inline", async () => {
+  const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  await mount(<MatchupsView onAsk={() => {}} />, async (input) => {
+    const url = String(input);
+    if (url.includes("/matchups")) return Response.json({ ok: true, date: "2026-12-05", season: "2025-26", games: [{ id: "0022609999", away: team("BOS"), home: team("DET"), time: "Final", network: "Amazon", date: "2026-12-05", away_score: 117, home_score: 103 }] });
+    if (url.includes("/sql/rerun")) return Response.json({ ok: true, rows: { columns: [], rows: [{}], ms: 1, capped: false } });
+    if (url.includes("/api/objects")) return Response.json({ objects: [] });
+    if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
+    return Response.json({ ok: true });
+  }, async host => {
+    assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence/);
+    assert.match(host.textContent!, /Pregame context/);
+    const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Pregame context · season-long ratings"));
+    assert.equal(collapsedPregame, undefined, "pregame context is inline rather than collapsed when no game evidence exists");
   });
 });
 

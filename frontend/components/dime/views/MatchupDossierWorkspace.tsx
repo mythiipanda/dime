@@ -346,19 +346,6 @@ function WorkspaceNotices({ validPair, saveState, shareState, shareUrl, copied, 
   );
 }
 
-function PostgameDecisionFrame({ selectedGame, payload }: { selectedGame?: SelectedGameContext; payload: MatchupDossierPayload }) {
-  if (selectedGame?.awayScore == null || selectedGame.homeScore == null || selectedGame.awayScore === selectedGame.homeScore) return null;
-  if (payload.team_a !== selectedGame.awayAbbr || payload.team_b !== selectedGame.homeAbbr) return null;
-  const awayWon = selectedGame.awayScore > selectedGame.homeScore;
-  const winner = awayWon ? selectedGame.awayAbbr : selectedGame.homeAbbr;
-  const margin = Math.abs(selectedGame.awayScore - selectedGame.homeScore);
-  return (
-    <div className="mb-4 rounded-control bg-inset px-3 py-2.5 text-meta leading-snug text-ink-3">
-      <span className="font-bold text-ink-2">{winner} won by {margin}.</span> Final-game evidence is primary; the sections below are season-long context for interpreting the result.
-    </div>
-  );
-}
-
 function DossierContent({ payload, data, loading, error, validPair }: {
   payload: MatchupDossierPayload;
   data: MatchupDossierData | null;
@@ -466,7 +453,6 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         openSaved={workspace.openSaved}
       />
       <div className="mt-4">
-        {mode === "postgame" ? <PostgameDecisionFrame selectedGame={activeGameContext} payload={payload} /> : null}
         <DossierContent payload={payload} data={data} loading={loading} error={error} validPair={validPair} />
       </div>
     </section>

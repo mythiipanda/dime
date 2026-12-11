@@ -171,7 +171,7 @@ function decidingFacts(evidence: MatchupGameEvidence) {
   return facts;
 }
 
-export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
+export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game: GameInput; onEvidenceStateChange?: (state: "loading" | "present" | "absent" | "error") => void }) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
   const [loading, setLoading] = useState(true);
   const evidenceInput = useMemo(() => ({
@@ -201,14 +201,13 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const hasTableEvidence = !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0);
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
+  const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
 
-  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) {
-    return (
-      <p className="mt-4 border-t border-line pt-3 text-meta leading-snug text-ink-3">
-        Detailed statistics from this game are not yet available.
-      </p>
-    );
-  }
+  useEffect(() => {
+    onEvidenceStateChange?.(evidenceState);
+  }, [evidenceState, onEvidenceStateChange]);
+
+  if (evidenceState === "absent") return null;
 
   return (
     <section aria-labelledby="game-evidence-heading" className="mt-4 border-t border-line pt-4">
