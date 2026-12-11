@@ -176,19 +176,14 @@ function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   };
 }
 
-const FIT_COLLAPSED_ROWS = 4;
 const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
   { key: "ppg", label: "PPG" },
   { key: "rpg", label: "RPG" },
   { key: "apg", label: "APG" },
 ];
 
-function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Target[]; gaps: Gap[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const grouping = useMemo(() => groupFitTargets(targets, gaps), [targets, gaps]);
-  const { groups, omitted, keyLabels, unrepresentedGaps } = grouping;
-  const collapsible = groups.some(group => group.rows.length > FIT_COLLAPSED_ROWS);
-  const hiddenCount = collapsible && !expanded ? groups.reduce((sum, group) => sum + Math.max(0, group.rows.length - FIT_COLLAPSED_ROWS), 0) : 0;
+function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
+  const { groups, omitted, keyLabels } = grouping;
   const keyDomains = useMemo(() => {
     const domains = new Map<FitKeyStat, DataBarDomain>();
     for (const group of groups) {
@@ -198,35 +193,31 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
   }, [groups, targets]);
   return (
     <div>
-      {unrepresentedGaps.length ? (
-        <p className="mb-2 text-meta leading-5 text-ink-2">Additional roster gap{unrepresentedGaps.length === 1 ? "" : "s"}: {unrepresentedGaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}</p>
-      ) : null}
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         {groups.length ? (
         <div className={`draft-fit-groups${groups.length > 1 ? " is-split" : ""}`}>
         {groups.map(group => {
           const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
-          const shown = collapsible && !expanded ? group.rows.slice(0, FIT_COLLAPSED_ROWS) : group.rows;
           const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
           return (
-            <div key={group.gap?.factor ?? "all-targets"} className="w-fit min-w-0 max-w-full">
+            <div key={group.gap?.factor ?? "all-targets"} className="min-w-0 max-w-full">
               {group.gap ? (
                 <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-1">
                   <h3 className="text-ui font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
                   <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
               ) : null}
-              <table className="w-fit max-w-full text-left text-ui">
+              <table className="w-full max-w-full text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
                     <EvidenceTh numeric className="w-20 whitespace-nowrap pb-2 pr-3 font-normal">Prior</EvidenceTh>
-                    <EvidenceTh numeric className="w-[6.5rem] whitespace-nowrap pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                    <EvidenceTh numeric className="w-full whitespace-nowrap pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
                     {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="hidden w-12 whitespace-nowrap pb-2 pr-3 font-normal sm:table-cell">{stat.label}</EvidenceTh>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map(row => {
+                  {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
@@ -236,9 +227,9 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                         </EvidenceTd>
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
-                          <span className="flex items-center justify-end gap-1.5">
-                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-10 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
-                            <span className="font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
+                          <span className="flex w-full items-center justify-end gap-1.5">
+                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="min-w-10 flex-1" labelPosition="hidden" />
+                            <span className="w-11 text-right font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
                           </span>
                         </EvidenceTd>
                         {supporting.map(stat => (
@@ -256,17 +247,6 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
         ) : <p className="rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">No targets have the key statistics needed for a ranked fit list.</p>}
       </div>
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
-      {collapsible ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(current => !current)}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-control py-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
-        >
-          <ChevronDown className={`size-3.5 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
-          {expanded ? "Show fewer" : `${hiddenCount} more`}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -315,6 +295,7 @@ const draftWorkspaceCss = `
 }
 .draft-fit-groups {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px 32px;
 }
 @container (min-width: 54rem) {
@@ -429,6 +410,10 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const agentRows = blocks?.free_agents?.rows ?? [];
   const roomRows = blocks?.cap_room?.rows ?? [];
   const fit = blocks?.fit;
+  const fitGrouping = useMemo(() => fit?.targets?.length ? groupFitTargets(fit.targets, fit.gaps ?? []) : null, [fit]);
+  const unrepresentedGapText = fitGrouping?.unrepresentedGaps.length
+    ? fitGrouping.unrepresentedGaps.map(gap => `${gap.label} gap, ${gapRankText(gap)}`).join(" · ")
+    : null;
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
   const boardKind = blocks?.board?.board;
@@ -613,12 +598,18 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} className="sm:col-span-2">
+          <Section
+            title={`${teamName} fit`}
+            cite={fit?.provenance}
+            pin={fit?.targets.length ? fitPin() : undefined}
+            className="sm:col-span-2"
+            actions={unrepresentedGapText ? <span className="max-w-80 text-right text-meta font-medium leading-5 text-ink-2">{unrepresentedGapText}</span> : undefined}
+          >
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
               <div className={`grid gap-x-10 gap-y-5 ${fitCap ? "lg:grid-cols-[24rem_minmax(0,1fr)]" : ""}`}>
                 <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
                 <div className="min-w-0 space-y-3">
-                  {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
+                  {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
                   {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
                 </div>
               </div>

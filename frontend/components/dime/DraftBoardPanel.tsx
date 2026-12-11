@@ -474,12 +474,16 @@ function ProspectBoardTable({
 
 function CompareStatus({ count, onClear }: { count: number; onClear: () => void }) {
   return (
-    <div aria-live="polite" className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 py-1 text-meta text-ink-3">
-      <span className="tabular-nums">{count ? <><span className="font-semibold text-ink">{count} of 4</span> selected</> : "Select two to four prospects to compare."}</span>
-      {count >= 2 ? (
-        <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
+    <div aria-live="polite" className={count ? "flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 py-1 text-meta text-ink-3" : "sr-only"}>
+      {count ? (
+        <>
+          <span className="tabular-nums"><span className="font-semibold text-ink">{count} of 4</span> selected</span>
+          {count >= 2 ? (
+            <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
+          ) : null}
+          <button type="button" onClick={onClear} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button>
+        </>
       ) : null}
-      {count ? <button type="button" onClick={onClear} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button> : null}
     </div>
   );
 }
