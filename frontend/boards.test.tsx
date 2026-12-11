@@ -5,17 +5,22 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { addRow, boardTemplates, getBoard, listBoards, newBoard, saveBoard, type BoardMetric } from "./lib/boards";
 
-const metrics: BoardMetric[] = boardTemplates[0].columns.map((id) => ({ id, label: id === "ppg" ? "Points" : id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") ? "pct" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: true, definition: `${id} definition` }));
+const metricLabels: Record<string, string> = { ppg: "Points", ts_pct: "TS%", usg_pct: "Usage", ast_pct: "Assist share", fg3_pct: "3P%", salary_2026_27: "2026–27 salary", bpg: "Blocks", reb_pct: "Rebound share", def_rating: "Defensive rating", mpg: "Minutes", apg: "Assists", ast_to: "Assist / turnover", tov_pct: "Turnover rate", pie: "PIE", net_rating: "Net rating", gp: "Games played" };
+const metrics: BoardMetric[] = [...new Set(boardTemplates.flatMap(template => template.columns))].map((id) => ({ id, label: metricLabels[id] ?? id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") || id === "pie" ? "pct" : id === "gp" ? "count" : id.includes("rating") || id === "ast_to" ? "rating" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: true, definition: `${id} definition` }));
 const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" } };
 const requests: { path: string; body: Record<string, unknown> }[] = [];
 const asks: string[] = [];
 
-test("compact salary formatting explicitly omits unnecessary fractional zeros", async () => {
+test("compact salary formatting keeps one decimal in millions", async () => {
   const { formatBoardValue } = await import("./components/BoardsTable");
   const presentation = { label: "Salary", unit: "usd", format: "currency" } as const;
   assert.equal(formatBoardValue(2500000, presentation), "$2.5M");
-  assert.equal(formatBoardValue(2000000, presentation), "$2M");
+  assert.equal(formatBoardValue(2000000, presentation), "$2.0M");
   assert.equal(formatBoardValue(2560000, presentation), "$2.6M");
+  assert.equal(formatBoardValue(58500000, presentation), "$58.5M");
+  assert.equal(formatBoardValue(59000000, presentation), "$59.0M");
+  assert.equal(formatBoardValue(16900000, presentation), "$16.9M");
+  assert.equal(formatBoardValue(575000, presentation), "$0.6M");
   assert.equal(formatBoardValue(4.2, { label: "Net rating", unit: "rating", format: "decimal" }, true), "+4.2");
   assert.equal(formatBoardValue(-1.8, { label: "Net rating", unit: "rating", format: "decimal" }, true), "−1.8");
 });
@@ -35,10 +40,15 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
     const path = String(url); const body = init?.body ? JSON.parse(String(init.body)) : {};
     requests.push({ path, body });
     if (path.endsWith("/metrics")) return options.catalogFailure ? Response.json({ detail: "Metric catalog unavailable" }, { status: 503 }) : Response.json({ ok: true, metrics });
-    if (path.endsWith("/seed")) return Response.json({ ok: true, player_ids: options.seedEmpty ? [] : [201939, 203999], cells: {}, players });
+    if (path.endsWith("/seed")) {
+      const ids = options.seedEmpty ? [] : [201939, 203999];
+      const metricId = String(body.metric_id || "ppg");
+      const cells = Object.fromEntries(ids.map((pid, index) => [pid, { [metricId]: { value: index === 0 ? 31.4 : 27.6, citation: { table: "silver_player_season", column: metricId.toUpperCase(), season: body.season, source: "warehouse-test", fetched_at: "2026-09-01", sql: "SELECT * FROM silver_player_season WHERE _season = ?", params: [body.season], row_key: { PLAYER_ID: pid } } } }]));
+      return Response.json({ ok: true, player_ids: ids, cells, players });
+    }
     if (path.endsWith("/fill")) {
       if (options.failure) return Response.json({ detail: "Boards warehouse unavailable" }, { status: 503 });
-      const cells = Object.fromEntries((body.player_ids as number[]).map((pid) => [pid, Object.fromEntries((body.metric_ids as string[]).map((id) => [id, { value: 25.5, citation: { table: "silver_player_season", column: id.toUpperCase(), season: body.season, source: "warehouse-test", fetched_at: "2026-09-01", sql: "SELECT * FROM silver_player_season WHERE _season = ?", params: [body.season], row_key: { PLAYER_ID: pid } } }]))]));
+      const cells = Object.fromEntries((body.player_ids as number[]).map((pid) => [pid, Object.fromEntries((body.metric_ids as string[]).map((id) => [id, { value: id === "salary_2026_27" ? 16900000 : 25.5, citation: { table: "silver_player_season", column: id.toUpperCase(), season: body.season, source: "warehouse-test", fetched_at: "2026-09-01", sql: "SELECT * FROM silver_player_season WHERE _season = ?", params: [body.season], row_key: { PLAYER_ID: pid } } }]))]));
       if (options.nullReason) for (const row of Object.values(cells)) for (const cell of Object.values(row)) Object.assign(cell, { value: null, reason: options.nullReason });
       const filledPlayers = options.teamState === "missing" ? {} : options.teamState === "null" ? Object.fromEntries(Object.entries(players).map(([id, player]) => [id, { ...player, team: null }])) : players;
       return Response.json({ ok: true, cells, players: filledPlayers });
@@ -64,6 +74,8 @@ test("empty libraries use one board creation gallery", async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
     assert.match(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
+    assert.equal(button(m.host, "Create custom board").dataset.variant, "quiet");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "accent");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -71,14 +83,19 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.dom.window.document.body.textContent!, /Compare lineups/);
     assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
     assert.match(m.dom.window.document.body.textContent!, /Blank board/);
-    assert.ok(requests.some(r => r.path.endsWith("/fill") && JSON.stringify(r.body.metric_ids) === JSON.stringify(["ts_pct"])));
-    assert.equal(m.host.querySelector('span[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
-    assert.match(m.host.querySelector('span[title="Stephen Curry"]')?.parentElement?.querySelector('span[aria-hidden="true"]')?.getAttribute("style") ?? "", /box-shadow/);
+    const previewFills = requests.filter(r => r.path.endsWith("/fill"));
+    assert.equal(previewFills.length, 1);
+    assert.deepEqual(previewFills[0].body.metric_ids, ["salary_2026_27"]);
+    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 2));
+    assert.equal(m.host.querySelector('[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
+    assert.ok(m.host.querySelector('[title="Stephen Curry"]')?.closest("article")?.querySelector('span[style*="box-shadow"]'));
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
     assert.match(m.host.textContent!, /Judge whether a high-volume guard is efficient enough to build an offense around\./);
     assert.doesNotMatch(m.host.textContent!, /ranked by .{0,80} context\./);
-    assert.match(m.host.textContent!, /2025–26 stats · 10 players by points per game · 20\+ MPG · 2026–27 salary/);
-    assert.ok(m.host.textContent!.includes("TS%"));
+    assert.match(m.host.textContent!, /2025–26 · 10-player pool · 20\+ MPG/);
+    assert.match(m.host.textContent!, /top 10 by PIE/);
+    assert.ok(m.host.textContent!.includes("Points"));
+    assert.ok(m.host.textContent!.includes("$16.9M"));
     assert.doesNotMatch(m.host.textContent!, /outplay their salaries|outrun what they cost|without wasting possessions|underpriced relative to salary/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
   } finally { await m.cleanup(); }
@@ -252,7 +269,7 @@ test("saved column metadata preserves labels, currency and percent units through
   try {
     await click(templateButton(m.host, "Scoring guards"));
     const saved = listBoards()[0];
-    assert.deepEqual(saved.columns.find(column => column.metric_id === "salary_2026_27")?.presentation, { label: "salary_2026_27", unit: "usd", format: "currency" });
+    assert.deepEqual(saved.columns.find(column => column.metric_id === "salary_2026_27")?.presentation, { label: "2026–27 salary", unit: "usd", format: "currency" });
     saved.cells[201939].salary_2026_27.value = 2500000;
     saved.cells[201939].ts_pct.value = 62.5;
     await act(async () => { saveBoard(saved); });
@@ -263,8 +280,8 @@ test("saved column metadata preserves labels, currency and percent units through
     assert.match(m.host.querySelector("thead")!.textContent!, /Points/);
     assert.doesNotMatch(m.host.querySelector("thead")!.textContent!, /Percent/);
     assert.match(m.host.querySelector("thead")!.textContent!, /USD/);
-    for (const [id, formatted, evidenceValue] of [["ts_pct", "62.5%", "62.5%"], ["salary_2026_27", "$2.5M", "2,500,000 USD"]]) {
-      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry · ${id}"]`)!;
+    for (const [label, formatted, evidenceValue] of [["TS%", "62.5%", "62.5%"], ["2026–27 salary", "$2.5M", "2,500,000 USD"]]) {
+      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry · ${label}"]`)!;
       assert.equal(trigger.textContent, formatted);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;
