@@ -342,7 +342,7 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.match(career, /variant="primary" size="sm" onClick=\{analyzeArc\}/, "analyze arc carries the primary workflow weight inside the unified action group");
+  assert.match(career, /variant="secondary" size="sm" onClick=\{analyzeArc\}/, "analyze arc is demoted from the solid primary treatment so the player identity owns the header");
   assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart stays a quiet navigation action");
   assert.ok(career.includes('aria-label="Select a season to compare eras"'), "a persistent season picker makes the era-comparison workflow explicit");
   assert.ok(!career.includes("Export PNG"), "the low-frequency export no longer competes as a labeled secondary button");
