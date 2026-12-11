@@ -76,10 +76,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
     assert.equal(button(m.host, "Create custom board").dataset.variant, "accent");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "secondary");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"));
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "secondary"));
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -88,8 +88,8 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
     assert.match(m.dom.window.document.body.textContent!, /Blank board/);
     const previewFills = requests.filter(r => r.path.endsWith("/fill"));
-    assert.equal(previewFills.length, 1);
-    assert.deepEqual(previewFills[0].body.metric_ids, ["salary_2026_27"]);
+    assert.equal(previewFills.length, 4);
+    assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "reb_pct", "salary_2026_27", "ts_pct"]);
     assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 2));
     assert.equal(m.host.querySelector('[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
     assert.ok(m.host.querySelector('[title="Stephen Curry"]')?.closest("article")?.querySelector('span[style*="box-shadow"]'));
@@ -100,11 +100,11 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.host.textContent!, /top 10 by PIE/);
     assert.doesNotMatch(m.host.textContent!, /Points, TS%, Usage, Assist share, 3P%, 2026–27 salary/);
     const scoringCard = m.host.querySelector('[aria-label="Scoring guards template"]')!;
-    const visiblePointsLabels = [...scoringCard.querySelectorAll("p")].filter(el => el.textContent === "Points");
-    assert.equal(visiblePointsLabels.length, 2);
+    const visiblePointsLabels = [...scoringCard.querySelectorAll("th")].filter(el => el.textContent === "Points");
+    assert.equal(visiblePointsLabels.length, 1);
     const valueCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
-    const visiblePieLabels = [...valueCard.querySelectorAll("p")].filter(el => el.textContent === "PIE");
-    assert.equal(visiblePieLabels.length, 2);
+    const visiblePieLabels = [...valueCard.querySelectorAll("th")].filter(el => el.textContent === "PIE");
+    assert.equal(visiblePieLabels.length, 1);
     await click(scoringCard.querySelector<HTMLButtonElement>('[aria-label="Read the metric definitions for the Scoring guards board"]')!);
     assert.match(m.dom.window.document.body.textContent!, /TS%[\s\S]*ts_pct definition/);
     assert.ok(m.host.textContent!.includes("$16.9M"));
@@ -226,6 +226,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     };
     const { DimeShell } = await import("./components/shell/DimeShell");
     await act(async () => m.root.render(<DimeShell />));
+    assert.equal(m.host.querySelector(".dime-sidebar.is-collapsed"), null);
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
     await click(button(m.host, "Ask Dime"));
     assert.equal(m.dom.window.location.pathname, "/ask");
