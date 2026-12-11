@@ -2,11 +2,13 @@
 
 import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { failureCopy } from "@/lib/stream/labels";
 import {
   gapSentence,
   mergeArtifactProvenance,
   verificationDisclosure,
   type DimeArtifact,
+  type ToolState,
   type VerificationCarry,
 } from "@/lib/dime-stream";
 
@@ -29,26 +31,33 @@ export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
   );
 }
 
-function omissionPhrase(raw: string): string | null {
+function omissionPhrase(raw: string, figuresInAnswer: boolean): string | null {
   const text = raw.toLowerCase();
-  if (/compare|comparison/.test(text)) return "The comparison couldn't be rendered as a chart, so the same figures are given in the answer.";
-  if (/shot chart|shotchart/.test(text)) return "The shot chart couldn't be rendered, so the figures are given in the answer.";
-  if (/chart|graph|plot|visual|artifact|table/.test(text)) return "A visual couldn't be rendered, so the figures are given in the answer instead.";
+  const fallback = figuresInAnswer
+    ? "The same figures are given in the answer."
+    : "The figures it would have shown didn't make it into the answer.";
+  if (/compare|comparison/.test(text)) return `The comparison couldn't be rendered as a chart. ${fallback}`;
+  if (/shot chart|shotchart/.test(text)) return `The shot chart couldn't be rendered. ${fallback}`;
+  if (/chart|graph|plot|visual|artifact|table/.test(text)) return `A visual couldn't be rendered. ${fallback}`;
   return null;
 }
 
-export function OmittedNote({ omitted }: { omitted: string[] }) {
+export function omissionPhrases(omitted: string[], figuresInAnswer: boolean): string[] {
   const phrases = new Set<string>();
   let untranslated = 0;
   for (const raw of omitted) {
-    const phrase = omissionPhrase(raw);
+    const phrase = omissionPhrase(raw, figuresInAnswer);
     if (phrase) phrases.add(phrase);
     else untranslated += 1;
   }
   if (untranslated > 0 || phrases.size === 0) phrases.add("Part of this answer couldn't be completed.");
+  return [...phrases];
+}
+
+export function OmittedNote({ omitted, figuresInAnswer = true }: { omitted: string[]; figuresInAnswer?: boolean }) {
   return (
     <div className="mt-2 max-w-[620px]">
-      <p className="text-meta text-orange">Partial answer. {[...phrases].join(" ")}</p>
+      <p className="text-meta text-orange">Partial answer. {omissionPhrases(omitted, figuresInAnswer).join(" ")}</p>
       <QuietDetails label="Technical details">
         <ul className="mt-1 flex flex-col gap-0.5">
           {omitted.map((raw, i) => (
@@ -56,6 +65,83 @@ export function OmittedNote({ omitted }: { omitted: string[] }) {
           ))}
         </ul>
       </QuietDetails>
+    </div>
+  );
+}
+
+function failureMetaLine(tools: ToolState[], durationMs?: number): string | null {
+  const segments: string[] = [];
+  if (tools.length > 0) {
+    const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
+    segments.push(`${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`);
+    if (errors > 0) segments.push(`${errors} failed`);
+  }
+  if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+    const totalSeconds = Math.round(durationMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    segments.push(minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`);
+  }
+  return segments.length ? segments.join(" · ") : null;
+}
+
+export function TurnFailure({
+  failure,
+  partial,
+  payloadNoise = false,
+  emptyContent = false,
+  omitted = [],
+  tools = [],
+  durationMs,
+  figuresInAnswer = false,
+  onRetry,
+}: {
+  failure: { kind: string; message: string };
+  partial: boolean;
+  payloadNoise?: boolean;
+  emptyContent?: boolean;
+  omitted?: string[];
+  tools?: ToolState[];
+  durationMs?: number;
+  figuresInAnswer?: boolean;
+  onRetry?: () => void;
+}) {
+  const copy = failureCopy(failure.kind);
+  const body = partial && failure.kind === "timeout"
+    ? "The analysis ran past the time limit. The answer below is partial — it may be incomplete or unverified."
+    : copy.body;
+  const noiseSentence = !payloadNoise ? null : emptyContent
+    ? "What arrived couldn't be displayed, so it was hidden rather than shown broken."
+    : "Part of the answer arrived in a format that couldn't be displayed, so it was hidden.";
+  const meta = failureMetaLine(tools, durationMs);
+  const phrases = omissionPhrases(omitted, figuresInAnswer);
+  const diagnostics: { label: string; detail: string }[] = [];
+  if (failure.message) diagnostics.push({ label: "Failure", detail: failure.message });
+  if (payloadNoise) diagnostics.push({ label: "Hidden output", detail: "Some of the model's output arrived as raw data instead of prose. Dime hides it rather than show it broken." });
+  omitted.forEach((raw, index) => diagnostics.push({ label: `Omission ${index + 1}`, detail: raw }));
+  return (
+    <div role="alert" className="turn-failure my-4 max-w-[620px] rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-meta">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="font-bold text-ink">{copy.title}</div>
+          <p className="mt-0.5 leading-relaxed text-ink-2">{body}{noiseSentence ? ` ${noiseSentence}` : ""}</p>
+        </div>
+        {onRetry && <button type="button" className="failure-retry" onClick={onRetry}>Try again</button>}
+      </div>
+      {omitted.length > 0 && (
+        <p className="mt-1.5 leading-relaxed text-ink-2">{phrases.join(" ")}</p>
+      )}
+      {meta && <p className="turn-failure-meta mt-1.5 text-ink-3">{meta}</p>}
+      {diagnostics.length > 0 && (
+        <QuietDetails label="Details" className="turn-failure-details">
+          <ul className="mt-1 flex flex-col gap-1">
+            {diagnostics.map((entry, index) => (
+              <li key={index} className="break-words text-meta leading-relaxed text-ink-3">
+                <span className="font-bold text-ink-2">{entry.label}: </span>{entry.detail}
+              </li>
+            ))}
+          </ul>
+        </QuietDetails>
+      )}
     </div>
   );
 }

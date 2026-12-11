@@ -174,6 +174,56 @@ function extractEnvelopes(text: string): { text: string; artifacts: DimeArtifact
   return { text: result, artifacts, recoveredProse, noiseSuppressed };
 }
 
+const QUOTED_KEY_RE = /"[A-Za-z_][A-Za-z0-9_]*"\s*:/;
+
+function lineStartIndex(text: string, index: number): boolean {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const ch = text[i];
+    if (ch === "\n") return true;
+    if (ch !== " " && ch !== "\t" && ch !== "\r") return false;
+  }
+  return true;
+}
+
+function findBarePayloadSpans(text: string): SpanScan[] {
+  const spans: SpanScan[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch !== "{" && ch !== "[") continue;
+    if (!lineStartIndex(text, i)) continue;
+    if (text.slice(Math.max(0, i - 1), i) === "`") continue;
+    if (!QUOTED_KEY_RE.test(text.slice(i, i + 400))) continue;
+    const end = balancedEnd(text, i);
+    if (end === -1 || end - i < 24) continue;
+    const parsed = tryParseJson(text.slice(i, end));
+    if (parsed === undefined || typeof parsed !== "object" || parsed === null) continue;
+    spans.push({ start: i, end, parsed });
+    i = end - 1;
+  }
+  return spans;
+}
+
+function quarantineBarePayloads(text: string): { text: string; artifacts: DimeArtifact[]; recoveredProse: string[]; noiseSuppressed: boolean } {
+  const spans = findBarePayloadSpans(text);
+  if (!spans.length) return { text, artifacts: [], recoveredProse: [], noiseSuppressed: false };
+  const artifacts: DimeArtifact[] = [];
+  const recoveredProse: string[] = [];
+  let result = "";
+  let cursor = 0;
+  for (const span of spans) {
+    if (span.start < cursor) continue;
+    const start = expandToFence(text, span.start);
+    const end = expandToFenceClose(text, span.end);
+    result += text.slice(cursor, Math.min(start, span.start));
+    const resolved = asResolvedArtifacts([span.parsed]);
+    if (resolved.length) artifacts.push(...resolved);
+    else recoveredProse.push(...textsFromBlocksPayload(span.parsed));
+    cursor = end;
+  }
+  result += text.slice(cursor);
+  return { text: result, artifacts, recoveredProse, noiseSuppressed: true };
+}
+
 const RESIDUAL_NOISE_RE = /\\n|\{\\?"|\\"\s*:/;
 
 function residualNoiseStart(text: string): number {
@@ -188,19 +238,21 @@ export function cleanseAnswerText(raw: string): CleansedAnswer {
   if (!raw) return { text: raw, artifacts: [], noiseSuppressed: false };
   const unescaped = unescapeTransportOnce(raw);
   const extracted = extractEnvelopes(unescaped);
-  let text = visibleStreamText(extracted.text);
-  let noiseSuppressed = extracted.noiseSuppressed || text.length < extracted.text.length;
-  const recovered = extracted.recoveredProse.join("\n\n").trim();
+  const bare = quarantineBarePayloads(extracted.text);
+  const artifacts = [...extracted.artifacts, ...bare.artifacts];
+  let text = visibleStreamText(bare.text);
+  let noiseSuppressed = extracted.noiseSuppressed || bare.noiseSuppressed || text.length < bare.text.length;
+  const recovered = [...extracted.recoveredProse, ...bare.recoveredProse].join("\n\n").trim();
   if (recovered) text = text.trimEnd() ? `${text.trimEnd()}\n\n${recovered}` : recovered;
   const residual = residualNoiseStart(text);
   if (residual !== -1) {
     text = text.slice(0, residual);
     noiseSuppressed = true;
   }
-  if (!noiseSuppressed && !extracted.artifacts.length && RESIDUAL_NOISE_RE.test(unescaped) && unescaped === raw) {
+  if (!noiseSuppressed && !artifacts.length && RESIDUAL_NOISE_RE.test(unescaped) && unescaped === raw) {
     noiseSuppressed = text !== raw;
   }
-  return { text: text.trim(), artifacts: extracted.artifacts, noiseSuppressed };
+  return { text: text.trim(), artifacts, noiseSuppressed };
 }
 
 export function normalizeAnswerText(text: string): string {
