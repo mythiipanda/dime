@@ -10,6 +10,8 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Select } from "@/components/ds/Select";
+import { Button } from "@/components/ds/Button";
+import { ChevronDown } from "lucide-react";
 import { fetchProjection, type ProjectionResponse } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
@@ -59,6 +61,7 @@ export default function PlannerView() {
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
+  const [signingOpen, setSigningOpen] = useState(false);
 
   const project = useCallback(async (teamCode: string, scenarioMoves: ScenarioMove[], refresh = false) => {
     const seq = ++projectSeq.current;
@@ -247,7 +250,16 @@ export default function PlannerView() {
 
           <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
-          {editing && <SigningForm onAdd={addMove} />}
+          <div className="mt-3 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 className="text-ui font-bold text-ink">Payroll ledger</h2>
+            {editing && (
+              <Button type="button" size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen(open => !open)}>
+                Sign a free agent
+                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-0" : "-rotate-90"}`} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+          {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
 
           <div className="xl:flex xl:items-start xl:gap-5">
             <div className="min-w-0">
