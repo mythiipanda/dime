@@ -15,7 +15,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
       <div className="absolute inset-y-0 left-0" style={{ width: `${pos(payroll)}%`, backgroundColor: fill }} />
       {ticks.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
     </div>
-    <ThresholdTickLabels ticks={ticks} pos={pos} format={formatMoneyFixed} />
+    <ThresholdTickLabels ticks={ticks} format={formatMoneyFixed} />
   </div>;
 }
 

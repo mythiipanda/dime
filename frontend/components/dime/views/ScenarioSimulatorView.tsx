@@ -22,7 +22,6 @@ import { TeamDot } from "../TeamDot";
 import ScenarioEvaluationCard from "./scenario-evaluation";
 import { PlayerChip } from "./scenario-players";
 import { PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
-import { thresholdWords } from "./scenario-projection";
 import { faTypeLabel } from "@/lib/contract-labels";
 import { projectionSeasons } from "@/lib/scenario-step-results";
 
@@ -58,12 +57,15 @@ function signedMoneyFixed(value: number): string {
   return `${value >= 0 ? "+" : "\u2212"}${formatMoneyFixed(Math.abs(value))}`;
 }
 
-function qualifiedAmountParts(text: string): { amount: string; direction: "below" | "over" | null } {
-  const splitAt = text.lastIndexOf(" ");
-  if (splitAt < 0) return { amount: text, direction: null };
-  const direction = text.slice(splitAt + 1);
-  if (direction !== "below" && direction !== "over") return { amount: text, direction: null };
-  return { amount: text.slice(0, splitAt), direction };
+function marginFact(payroll: number | null, line: number | null | undefined, roomLabel: string, overLabel: string, lineLabel: string): { label: string; value: string; detail: string; over: boolean } | null {
+  if (payroll == null || line == null || !Number.isFinite(line)) return null;
+  const margin = line - payroll;
+  const over = margin < 0;
+  return { label: over ? overLabel : roomLabel, value: formatMoneyFixed(Math.abs(margin)), detail: `${lineLabel} ${formatMoneyFixed(line)}`, over };
+}
+
+function marginTone(fact: { over: boolean } | null): string {
+  return fact ? fact.over ? "text-orange" : "text-ink" : "text-ink-3";
 }
 
 function optionNote(option: string | null | undefined): string | undefined {
@@ -285,10 +287,8 @@ export default function ScenarioSimulatorView() {
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
-  const baseTax = basePayroll != null ? thresholdWords(basePayroll, baseLines?.tax, formatMoneyFixed) : null;
-  const baseApron = basePayroll != null ? thresholdWords(basePayroll, baseLines?.apron1, formatMoneyFixed) : null;
-  const baseTaxParts = baseTax ? qualifiedAmountParts(baseTax.text) : null;
-  const baseApronParts = baseApron ? qualifiedAmountParts(baseApron.text) : null;
+  const baseTaxMargin = marginFact(basePayroll, baseLines?.tax, "Room to tax", "Over the tax", "tax line");
+  const baseApronMargin = marginFact(basePayroll, baseLines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).sort((a, b) => b.salary - a.salary) : [];
   const capLine = baseLines && Number.isFinite(baseLines.cap) ? baseLines.cap : null;
@@ -314,8 +314,8 @@ export default function ScenarioSimulatorView() {
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
         <ScenarioFact label="Roster" value={baseRoster != null ? baseRoster : "–"} detail={baseRoster != null ? baseRoster === 1 ? "player" : "players" : undefined} tone={baseRoster != null ? "text-ink" : "text-ink-3"} />
         <ScenarioFact label="Cap hit" value={basePayroll != null ? formatMoneyFixed(basePayroll) : "–"} detail={basePayroll != null ? "before moves" : undefined} tone={basePayroll != null ? "text-ink" : "text-ink-3"} />
-        <ScenarioFact label="Tax line" value={baseTaxParts ? baseTaxParts.amount : "–"} detail={baseTaxParts?.direction === "over" ? "over the tax line" : baseTaxParts?.direction === "below" ? "below the tax line" : undefined} tone={baseTaxParts ? baseTax?.over ? "text-orange" : "text-ink" : "text-ink-3"} />
-        <ScenarioFact label="Apron room" value={baseApronParts ? baseApronParts.amount : "–"} detail={baseApronParts?.direction === "over" ? "over the first apron" : baseApronParts?.direction === "below" ? "below the first apron" : undefined} tone={baseApronParts ? baseApron?.over ? "text-orange" : "text-ink" : "text-ink-3"} />
+        <ScenarioFact label={baseTaxMargin?.label ?? "Room to tax"} value={baseTaxMargin?.value ?? "–"} detail={baseTaxMargin?.detail} tone={marginTone(baseTaxMargin)} />
+        <ScenarioFact label={baseApronMargin?.label ?? "Room to apron 1"} value={baseApronMargin?.value ?? "–"} detail={baseApronMargin?.detail} tone={marginTone(baseApronMargin)} />
       </dl>
       {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
     </div>
@@ -325,16 +325,14 @@ export default function ScenarioSimulatorView() {
   const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
   const outcomePayroll = outcomeSeason && Number.isFinite(outcomeSeason.pay_after) ? outcomeSeason.pay_after : null;
   const outcomeDelta = outcomePayroll != null && basePayroll != null && outcomeSeason?.season === BASE_SEASON ? outcomePayroll - basePayroll : null;
-  const outcomeTax = outcomePayroll != null ? thresholdWords(outcomePayroll, outcomeSeason?.lines?.tax, formatMoneyFixed) : null;
-  const outcomeApron = outcomePayroll != null ? thresholdWords(outcomePayroll, outcomeSeason?.lines?.apron1, formatMoneyFixed) : null;
-  const outcomeTaxParts = outcomeTax ? qualifiedAmountParts(outcomeTax.text) : null;
-  const outcomeApronParts = outcomeApron ? qualifiedAmountParts(outcomeApron.text) : null;
+  const outcomeTaxMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.tax, "Room to tax", "Over the tax", "tax line");
+  const outcomeApronMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
   const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong shadow-card">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
       <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyFixed(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label="Change" value={outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"} detail={outcomeDelta != null ? outcomeDelta >= 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
-      <ScenarioFact label="Tax line" value={outcomeTaxParts ? outcomeTaxParts.amount : "–"} detail={outcomeTaxParts?.direction === "over" ? "over the tax line" : outcomeTaxParts?.direction === "below" ? "below the tax line" : undefined} tone={outcomeTaxParts ? outcomeTax?.over ? "text-orange" : "text-ink" : "text-ink-3"} />
-      <ScenarioFact label="First apron" value={outcomeApronParts ? outcomeApronParts.amount : "–"} detail={outcomeApronParts?.direction === "over" ? "over the first apron" : outcomeApronParts?.direction === "below" ? "below the first apron" : undefined} tone={outcomeApronParts ? outcomeApron?.over ? "text-orange" : "text-ink" : "text-ink-3"} />
+      <ScenarioFact label={outcomeTaxMargin?.label ?? "Room to tax"} value={outcomeTaxMargin?.value ?? "–"} detail={outcomeTaxMargin?.detail} tone={marginTone(outcomeTaxMargin)} />
+      <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
   const formCollapsed = moves.length > 0 && !formOpen;
@@ -358,22 +356,22 @@ export default function ScenarioSimulatorView() {
         <Panel title="Build the sequence" description="Up to three moves, evaluated in order" className="border-line-soft bg-inset">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <label className="block"><FieldLabel><TeamDot team={team} />Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(code => ({ value: code, label: code }))} /></label>
+              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(code => ({ value: code, label: code }))} /></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><DateField className={scenarioFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel><TeamDot team={partner} />Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
-                <FieldLabel><TeamDot team={team} />Players {team} sends</FieldLabel>
+                <FieldLabel>Players {team} sends</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
                 <div className={scenarioSearchClass}><PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
               <div>
-                <FieldLabel><TeamDot team={partner} />Players {team} receives</FieldLabel>
+                <FieldLabel>Players {team} receives</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
                 <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
