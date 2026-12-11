@@ -169,3 +169,56 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("planner projection failure uses a centered recovery composition with the design-system retry", async () => {
+  const { default: PlannerView } = await import("./components/dime/views/PlannerView");
+  const originalFetch = globalThis.fetch;
+  let projectionRequests = 0;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/cap/projection")) {
+      projectionRequests += 1;
+      return Response.json(null, { status: 503 });
+    }
+    return Response.json(null, { status: 404 });
+  };
+  try {
+    const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
+    Object.assign(globalThis, {
+      window: dom.window,
+      document: dom.window.document,
+      HTMLElement: dom.window.HTMLElement,
+      Element: dom.window.Element,
+      Node: dom.window.Node,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    const host = dom.window.document.getElementById("root")!;
+    const root = createRoot(host);
+    await act(async () => root.render(<PlannerView />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    const surface = host.firstElementChild;
+    assert.ok(surface?.classList.contains("flex"), "the planner canvas distributes its failure state through the available height");
+    assert.ok(surface?.classList.contains("flex-col"), "the planner canvas keeps a vertical recovery composition");
+    const alert = host.querySelector('[role="alert"]');
+    assert.ok(alert, "the failure state renders an accessible alert");
+    assert.ok(alert?.classList.contains("flex-1"), "the recovery composition consumes the remaining canvas rather than stopping at the top");
+    assert.match(alert?.textContent ?? "", /The cap projection couldn't be completed/);
+    assert.match(alert?.textContent ?? "", /Your scenario is saved/);
+    assert.equal(alert?.querySelector("h2")?.textContent, "The cap projection couldn't be completed");
+    const retry = [...host.querySelectorAll("button")].find((button) => button.textContent === "Try again");
+    assert.ok(retry, "recovery offers a retry action");
+    assert.ok(retry.classList.contains("ds-button"), "retry uses the design-system button");
+    assert.equal(retry.classList.contains("font-bold"), false, "retry does not carry the removed hand-rolled weight treatment");
+    await act(async () => retry.click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    assert.equal(projectionRequests, 2, "retry runs the same projection again");
+    root.unmount();
+  }
+  finally {
+    globalThis.fetch = originalFetch;
+  }
+});
