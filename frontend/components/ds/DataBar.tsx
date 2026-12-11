@@ -148,6 +148,7 @@ export function DataBar({
   className,
   trackClassName,
   barClassName,
+  baselineClassName,
   ariaLabel,
 }: {
   value: number | null | undefined;
@@ -167,6 +168,7 @@ export function DataBar({
   className?: string;
   trackClassName?: string;
   barClassName?: string;
+  baselineClassName?: string;
   ariaLabel?: string;
 }) {
   const geometry = typeof value === "number" ? geometryFor(value, domain, signed) : null;
@@ -200,7 +202,7 @@ export function DataBar({
       aria-valuenow={meterValue}
       aria-hidden={ariaLabel ? undefined : true}
     >
-      {showBaseline ? <span className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${zero}%` }} /> : null}
+      {showBaseline ? <span className={cn("absolute inset-y-0 w-px bg-line-strong", baselineClassName)} style={{ left: `${zero}%` }} /> : null}
       {visible ? <span className={cn("absolute inset-y-0", color.className, inside ? "opacity-35" : null, barClassName)} style={fillStyle} /> : null}
       {visibleMarkers.map(({ position, index }) => (
         <span key={index} className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-accent" style={{ left: `${position}%` }} />
