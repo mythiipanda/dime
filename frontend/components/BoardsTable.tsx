@@ -23,14 +23,14 @@ function playerInitials(name: string): string {
   return parts.slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("");
 }
 
-function PlayerHeadshot({ id, name }: { id: number; name: string }) {
+export function PlayerHeadshot({ id, name, className = "flex size-7" }: { id: number; name: string; className?: string }) {
   const primary = playerHeadshotUrl(id);
   const sources = primary ? [primary, playerHeadshotFallbackUrl(id)] : [];
   const [sourceIndex, setSourceIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const failed = sourceIndex >= sources.length;
-  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"` } as CSSProperties} className="relative flex h-7 w-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-inset text-meta font-semibold text-ink-3 before:content-(--headshot-initials)">
-    {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={36} height={28} className={"absolute inset-0 h-full w-full object-cover object-top" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => setSourceIndex(index => index + 1)} />}
+  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"` } as CSSProperties} className={`relative shrink-0 items-center justify-center overflow-hidden rounded-full bg-inset text-meta font-semibold text-ink-3 ring-1 ring-line-soft before:content-(--headshot-initials) ${className}`}>
+    {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={32} height={32} loading="lazy" className={"absolute inset-0 h-full w-full object-cover object-top" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => setSourceIndex(index => index + 1)} />}
   </span>;
 }
 

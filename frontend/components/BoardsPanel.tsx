@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { playerHeadshotUrl } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { TeamDot } from "./dime/TeamDot";
@@ -15,7 +14,7 @@ import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTempla
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
-import { BoardsTable, formatBoardValue } from "./BoardsTable";
+import { BoardsTable, PlayerHeadshot, formatBoardValue } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
@@ -146,10 +145,9 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
         <span className="col-start-6 whitespace-nowrap text-right" title={metricTitle(contextMetric)}>{previewMetricLabel(contextMetric)}</span>
       </span>
       {preview.map((row, index) => {
-        const shot = playerHeadshotUrl(row.id);
         return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_minmax(8rem,1fr)_6rem_3rem_4.5rem]">
           <span className="col-start-1 w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
-          <span className="col-start-2 hidden h-6 w-8 shrink-0 overflow-hidden rounded @lg:block">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
+          <PlayerHeadshot id={row.id} name={row.name} className="col-start-2 hidden size-8 @lg:flex" />
           <span className="col-start-2 flex min-w-0 items-baseline gap-1.5 @lg:col-start-3">
             <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
             <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team}</span>
@@ -163,7 +161,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     </span> : null}
     <span className="mt-auto flex items-center justify-between gap-3 pt-3">
       {columnList.length ? <Popover>
-        <PopoverTrigger asChild><Button size="xs" variant="quiet" aria-label={`Columns on the ${template.title} board`}>{columnList.length} columns</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="xs" variant="quiet" aria-label={`View the ${columnList.length} columns on the ${template.title} board`}>View {columnList.length} columns<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
         <PopoverContent align="start" aria-label={`Columns on the ${template.title} board`} className="w-80 bg-surface text-ink">
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
@@ -171,7 +169,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : <span />}
-      <Button size="sm" aria-label={`Create ${template.title} board`} onClick={onCreate}>Create board</Button>
+      <Button size="sm" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </span>
   </article>;
 }
@@ -189,7 +187,7 @@ function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) 
   return <span className="flex items-center gap-2"><Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><Plus size={14} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a player" className="w-80 bg-surface text-ink">
       <TextField autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
-      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => { const shot = playerHeadshotUrl(hit.id); return <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}><span className="flex items-center gap-2">{shot ? <img src={shot} alt="" loading="lazy" width={26} height={19} className="h-[19px] w-[26px] shrink-0 rounded object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}<span>{hit.name}</span></span></Button>; }) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
+      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}><span className="flex items-center gap-2"><PlayerHeadshot id={hit.id} name={hit.name} className="flex size-6" /><span>{hit.name}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
     </PopoverContent>
   </Popover>{board.rows.length >= 40 ? <span className="text-meta tabular-nums text-ink-3">{board.rows.length >= 50 ? "Player limit reached" : `${50 - board.rows.length} player slots left`}</span> : null}</span>;
 }
