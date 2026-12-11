@@ -8,7 +8,7 @@ import { EvidenceFootnote } from "../../ds/EvidenceFootnote";
 import { QuietDetails } from "../../ds/QuietDetails";
 import { Skeleton } from "../../ds/Skeleton";
 import { initialTeamParam, navigateToView } from "../../../lib/open-in-view";
-import { humanizeProvenanceText } from "../../../lib/provenance";
+import { humanizeMachineIdentifier, humanizeProvenanceText } from "../../../lib/provenance";
 import {
   capStatusLabel,
   exceptionShortLabel,
@@ -103,10 +103,10 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
         <h3 className="text-ui font-bold text-ink">Partial payroll composition</h3>
         <div className="mt-2 grid gap-1">
           {incomplete.map(key => <div key={key} className="text-meta text-ink-2">
-            <span className="font-bold text-ink">{key.replaceAll("_", " ")}:</span> {team.component_status?.coverage?.[key]?.detail || "coverage incomplete"}
+            <span className="font-bold text-ink">{humanizeMachineIdentifier(key)}:</span> {team.component_status?.coverage?.[key]?.detail || "coverage incomplete"}
           </div>)}
         </div>
-        <p className="mt-2 text-meta leading-relaxed text-ink-3">Approximate salary ledger, not exact Apron Team Salary. Missing exact inputs include {(team.salary_proxy?.missing_inputs ?? []).slice(0, 3).join(", ").replaceAll("_", " ")}{(team.salary_proxy?.missing_inputs?.length ?? 0) > 3 ? " and other reconciliation inputs" : ""}.</p>
+        <p className="mt-2 text-meta leading-relaxed text-ink-3">Approximate salary ledger, not exact Apron Team Salary. Missing exact inputs include {(team.salary_proxy?.missing_inputs ?? []).slice(0, 3).map(input => humanizeMachineIdentifier(input)).join(", ")}{(team.salary_proxy?.missing_inputs?.length ?? 0) > 3 ? " and other reconciliation inputs" : ""}.</p>
       </section> : null}
       <section>
         <div className="flex flex-wrap items-baseline justify-between gap-2">

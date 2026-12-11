@@ -543,10 +543,10 @@ function salaryDate(raw: string): string {
 function basketballReferenceParts(sheet: CapSheetResponse): string[] | null {
   const raw = sheet.meta.source;
   if (!/basketball[- ]reference/i.test(raw)) return null;
-  const seasonMatch = /\((\d{4}-\d{2}) salaries/.exec(raw);
+  const seasonMatch = /\((\d{4})[-–— ](\d{2}) salaries/.exec(raw);
   const fetchedMatch = /fetched (\d{4}-\d{2}-\d{2})/.exec(raw);
   const parts = ["Basketball Reference contract data"];
-  const season = seasonMatch?.[1] ?? sheet.meta.season;
+  const season = seasonMatch ? `${seasonMatch[1]}-${seasonMatch[2]}` : sheet.meta.season;
   if (season) parts.push(`salaries through ${season}`);
   const fetched = salaryDate(fetchedMatch?.[1] ?? sheet.meta.salary_date);
   if (fetched) parts.push(`fetched ${fetched}`);

@@ -70,6 +70,11 @@ function titleCaseFirst(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
+export function restoreSeasonLabels(text: string): string {
+  return String(text ?? "").replace(/\b((?:19|20)\d{2})[-–— ](\d{2})\b/g, (match, year, tail) =>
+    Number(tail) === (Number(year) + 1) % 100 ? `${year}-${tail}` : match);
+}
+
 function humanizePath(value: string): string {
   const parts = value.split("/").filter(Boolean).filter((part) => part !== "api");
   return humanizeMachineIdentifier(parts.join(" "));
@@ -89,7 +94,7 @@ export function humanizeMachineIdentifier(raw: string | null | undefined): strin
     .split(" ")
     .filter(Boolean)
     .map((word) => SOURCE_WORD_LABELS[word.toLowerCase()] ?? word.toLowerCase());
-  return words.join(" ") || "unknown source";
+  return restoreSeasonLabels(words.join(" ")) || "unknown source";
 }
 
 function serializeItemList(items: string[]): string {
@@ -126,7 +131,7 @@ export function humanizeProvenanceText(value: string | null | undefined): string
     if (!raw.includes("/") && !raw.includes("-")) continue;
     text = text.replace(new RegExp(escapeRegExp(raw), "gi"), label);
   }
-  return text.replace(MACHINE_IDENTIFIER, (token) => humanizeMachineIdentifier(token));
+  return restoreSeasonLabels(text.replace(MACHINE_IDENTIFIER, (token) => humanizeMachineIdentifier(token)));
 }
 
 export function humanDate(raw: string | null | undefined): string {

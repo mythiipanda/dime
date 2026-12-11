@@ -629,7 +629,7 @@ test("Draft markdown report uses the exact projected cap season", async () => {
 test("Draft cap-room pin uses the exact projected cap season", async () => {
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async (host, dom) => {
     const capSection = [...host.querySelectorAll("section")].find(section => section.textContent?.includes("2028-29 cap room"))!;
-    const pinButton = capSection.querySelector<HTMLButtonElement>("button[aria-label='Pin to board']")!;
+    const pinButton = capSection.querySelector<HTMLButtonElement>("button[aria-label='Pin 2028-29 cap room to a board']")!;
     await act(async () => { pinButton.click(); });
     const input = dom.window.document.querySelector<HTMLInputElement>("input[aria-label='New board name']");
     assert.ok(input, "pin popover exposes the new-board field");

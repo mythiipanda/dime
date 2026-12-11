@@ -116,7 +116,7 @@ test("rail rows carry open, pin, share and copy actions", async () => {
   const actions = host.querySelector(".rail-item-actions");
   assert.ok(actions, "action cluster renders");
   const labels = [...actions.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? "");
-  assert.ok(labels.some((label) => /pin to board/i.test(label)), "pin action present");
+  assert.ok(labels.some((label) => /pin .*to a board/i.test(label)), "pin action present");
   assert.ok(labels.some((label) => /share artifact/i.test(label)), "share action present");
   assert.ok(labels.some((label) => /copy artifact data/i.test(label)), "copy action present");
   await act(async () => root.unmount());
