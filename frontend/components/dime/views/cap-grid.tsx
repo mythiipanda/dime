@@ -69,14 +69,29 @@ function compactContractType(tag: string | null | undefined): string | null {
 
 const gridMoney = { fixedDecimals: true } as const;
 
+function ExcludedTag() {
+  return (
+    <span
+      aria-hidden="true"
+      className="rounded border border-line-strong px-0.5 font-bold leading-3 text-ink-3"
+    >
+      excl.
+    </span>
+  );
+}
+
 function MoneyWithOption({
   salary,
   option,
   guaranteeCaveat = false,
+  excluded = false,
+  actionable = false,
 }: {
   salary: number | null | undefined;
   option?: string | null;
   guaranteeCaveat?: boolean;
+  excluded?: boolean;
+  actionable?: boolean;
 }) {
   if (salary == null) {
     return <span className="sr-only">not under contract</span>;
@@ -93,18 +108,29 @@ function MoneyWithOption({
           moneyMillions(salary, gridMoney)
         )}
       </span>
-      <span className="ml-1 flex size-4 shrink-0 items-center justify-center">
-        {letter ? (
+      <span
+        className={`ml-1 flex shrink-0 items-center justify-center ${excluded ? "h-4" : "size-4"}`}
+      >
+        {excluded ? (
+          <ExcludedTag />
+        ) : letter ? (
           <span
             aria-hidden="true"
-            title={`${option} option`}
-            className="flex size-4 items-center justify-center rounded-full bg-accent/10 text-meta font-bold uppercase leading-none text-accent-ink"
+            title={actionable ? `${option} option — click the cell to exercise or decline it in the scenario` : `${option} option`}
+            className={`flex size-4 items-center justify-center rounded-full text-meta font-bold uppercase leading-none ${
+              actionable
+                ? "bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/40 transition-colors group-hover/cell:bg-accent/25 group-hover/cell:ring-accent/60"
+                : "border border-line-strong text-ink-3"
+            }`}
           >
             {letter}
           </span>
         ) : null}
       </span>
       {letter ? <span className="sr-only">{option} option</span> : null}
+      {excluded ? (
+        <span className="sr-only">excluded from roster payroll</span>
+      ) : null}
     </span>
   );
 }
@@ -247,18 +273,16 @@ function PlayerSeasonCell({
       className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
         clickable ? "p-0" : "px-2 py-1"
       } ${
-        nonStandard
-          ? "text-ink-3 opacity-60"
-          : year.guaranteed !== true
-            ? "text-ink-3"
-            : "text-ink"
+        nonStandard || year.guaranteed !== true
+          ? "text-ink-3"
+          : "text-ink"
       } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
       title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
       {clickable ? (
         <button
           type="button"
-          className="relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
+          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -268,6 +292,7 @@ function PlayerSeasonCell({
             salary={year.salary}
             option={year.option}
             guaranteeCaveat={guaranteeCaveat}
+            actionable
           />
         </button>
       ) : (
@@ -275,6 +300,7 @@ function PlayerSeasonCell({
           salary={year.salary}
           option={year.option && year.salary != null ? year.option : null}
           guaranteeCaveat={guaranteeCaveat}
+          excluded={nonStandard && !inactive}
         />
       )}
     </td>
@@ -450,16 +476,22 @@ function ThresholdRows({
       {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
         <tr key={line}>
           <td
-            className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4"
-            style={{ color: thresholdColor(line) }}
+            className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4 text-ink-2"
           >
-            {line === "cap"
-              ? "Salary cap"
-              : line === "tax"
-                ? "Luxury tax"
-                : line === "apron1"
-                  ? "First apron"
-                  : "Second apron"}
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <span
+                aria-hidden="true"
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ background: thresholdColor(line) }}
+              />
+              {line === "cap"
+                ? "Salary cap"
+                : line === "tax"
+                  ? "Luxury tax"
+                  : line === "apron1"
+                    ? "First apron"
+                    : "Second apron"}
+            </span>
           </td>
           {seasons.map((season) => {
             const lines = sheet.lines[season];
@@ -676,15 +708,14 @@ function ProvenanceLine({
 
 function GuaranteeLegend() {
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" aria-label="Salary guarantee legend">
-      <span className="text-ink-3">Salary</span>
-      <span className="inline-flex items-center gap-1 whitespace-nowrap">
-        <span aria-hidden="true" className="text-ink-3 underline decoration-dashed decoration-1 underline-offset-[3px]">dimmed</span>
-        = not fully guaranteed or undeclared
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Salary status legend">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span aria-hidden="true" className="text-ink-3 underline decoration-dashed decoration-1 underline-offset-[3px]">salary</span>
+        <span>not fully guaranteed or undeclared</span>
       </span>
-      <span className="inline-flex items-center gap-1 whitespace-nowrap">
-        <span aria-hidden="true" className="text-ink-3 opacity-60">dimmed</span>
-        = excluded from roster payroll
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <ExcludedTag />
+        <span>excluded from roster payroll</span>
       </span>
     </span>
   );
@@ -712,6 +743,7 @@ function GridLegend({
         partialData={partialData}
         unavailableTypeCount={unavailableTypeCount}
       />
+      <span aria-hidden="true" className="h-3 w-px shrink-0 bg-line-strong" />
       <GuaranteeLegend />
     </div>
   );

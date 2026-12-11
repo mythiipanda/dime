@@ -590,8 +590,12 @@ test("per-season non-standard cells are quieted and disclose their exclusion", a
       "at least one non-standard season cell carries the disclosure title",
     );
     assert.ok(
-      quieted.every((cell) => cell.className.includes("opacity-60")),
-      "non-standard cells render quieted",
+      quieted.every((cell) => (cell.textContent ?? "").includes("excl.")),
+      "non-standard cells carry the explicit exclusion tag",
+    );
+    assert.ok(
+      quieted.every((cell) => !cell.className.includes("decoration-dashed") && !cell.querySelector(".decoration-dashed")),
+      "excluded cells never borrow the guarantee channel",
     );
     const counting = cells.filter(
       (cell) => !(cell.getAttribute("title") ?? "").includes("does not count"),
@@ -711,7 +715,9 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const taxLabel = [...mounted.host.querySelectorAll("td")].find(
       (cell) => cell.textContent?.trim() === "Luxury tax",
     ) as HTMLElement | undefined;
-    assert.equal(taxLabel?.style.color, "var(--accent)", "threshold rows use the shared threshold hue");
+    assert.equal(taxLabel?.style.color ?? "", "", "threshold labels stay neutral outside a breach");
+    assert.ok(taxLabel?.className.includes("text-ink-2"), "threshold labels render in quiet ink");
+    assert.ok(taxLabel?.querySelector("span span"), "threshold labels keep a small hue chip for the breach state");
     const tatumRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
       row.textContent?.includes("Jayson Tatum"),
     )!;
@@ -732,7 +738,8 @@ test("cap orientation is one strip without duplicate committed salary and money 
     assert.ok(caveatedFigure, "not-fully-guaranteed salary carries a dashed underline hugging the figure");
     assert.match(caveatedFigure?.textContent ?? "", /^\$\d+\.\dM$/, "the underline wraps only the money figure");
     assert.match(dimmedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "dimmed salary is interrogable");
-    assert.match(mounted.host.textContent ?? "", /= not fully guaranteed or undeclared/, "the surface legend decodes the dashed-underline channel");
+    assert.match(mounted.host.textContent ?? "", /not fully guaranteed or undeclared/, "the surface legend decodes the dashed-underline channel");
+    assert.match(mounted.host.textContent ?? "", /excl\.\s*excluded from roster payroll/, "the legend keys the exclusion tag with its own entry");
   } finally {
     await mounted.cleanup();
   }
