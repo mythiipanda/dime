@@ -218,7 +218,7 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
               />
             </span>
             <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(row.offense)}</span>
-            <span className="text-right text-ui font-bold tabular-nums text-ink">{factorGapLabel(row.delta)}</span>
+            <span className="text-right text-ui tabular-nums text-ink">{factorGapLabel(row.delta)}</span>
           </div>
         ))}
       </div>
@@ -258,7 +258,7 @@ const edgeGroupDivider = "border-l border-line pl-3 sm:pl-5";
 function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
   const numCell = "whitespace-nowrap px-2 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
   return (
-    <DataTable label="Team comparison" className="tabular-nums" widthClassName="w-auto max-w-full">
+    <DataTable label="Team comparison" className="tabular-nums" widthClassName="w-full">
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-2 text-left align-bottom"><span className="sr-only">Team</span></th>
@@ -289,11 +289,11 @@ function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
               </td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-              <td className={cn(numCell, "font-semibold text-ink", edgeGroupDivider)}>{side.record ?? "-"}</td>
+              <td className={cn(numCell, edgeGroupDivider)}>{side.record ?? "-"}</td>
               <td className={cn(numCell, "hidden md:table-cell")}>
                 {topUnitPer48 != null ? (
                   <span className="whitespace-nowrap">
-                    <span className="font-semibold text-ink">{formatSigned(topUnitPer48)}</span>
+                    {formatSigned(topUnitPer48)}
                     <span className="text-meta text-ink-3"> in {topUnitMin} min</span>
                   </span>
                 ) : "-"}
@@ -329,10 +329,10 @@ function RotationRow({ player, mpgDomain, teamAbbrev }: { player: RotationPlayer
             className="w-full"
             ariaLabel={`${name} minutes per game`}
           />
-          <span className="text-right font-bold text-ink">{mpg == null ? "-" : mpg.toFixed(1)}</span>
+          <span className="text-right text-ink-2">{mpg == null ? "-" : mpg.toFixed(1)}</span>
         </span>
       </td>
-      <td className={tableNumeric}>{pts == null ? "-" : pts.toFixed(1)}</td>
+      <td className={cn(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
       <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
   );
@@ -477,6 +477,15 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
 
 const SHARE_DOMAIN: DataBarDomain = [0, 1];
 
+const COMPACT_ZONE_LABELS: Record<string, string> = {
+  "In The Paint (Non-RA)": "Paint (non-RA)",
+  "In the Paint (Non-RA)": "Paint (non-RA)",
+};
+
+function zoneLabel(zone: string) {
+  return COMPACT_ZONE_LABELS[zone] ?? zone;
+}
+
 function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
   const shareScale = (value: number) => `${Math.round(value * 100)}%`;
   return (
@@ -503,7 +512,7 @@ function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string
       <tbody>
         {zones.map((zone) => (
           <tr key={zone.zone}>
-            <th scope="row" className={cn(tableCell, "overflow-hidden text-ellipsis whitespace-nowrap font-normal leading-5 text-ink")} title={zone.zone}>{zone.zone}</th>
+            <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
             <td className={tableNumeric}>
               <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:gap-3">
                 <DataBar
@@ -517,10 +526,10 @@ function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string
                   className="w-full"
                   ariaLabel={`${zone.zone} share of attempts`}
                 />
-                <span className="text-right font-bold text-ink">{pct1(zone.share)}</span>
+                <span className="text-right text-ink-2">{pct1(zone.share)}</span>
               </span>
             </td>
-            <td className={cn(tableNumeric, "font-bold text-ink")}>{pct1(zone.fg_pct)}</td>
+            <td className={tableNumeric}>{pct1(zone.fg_pct)}</td>
             <td className={cn(tableNumeric, "hidden text-meta text-ink-3 sm:table-cell")}>{zone.fga.toLocaleString()}</td>
           </tr>
         ))}
@@ -753,7 +762,7 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
             {tied ? "in net rating per 100 possessions" : `ahead of ${trailing.abbrev} per 100 possessions`}
           </p>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-auto">
           <EdgeComparisonTable a={a} b={b} />
         </div>
       </div>
