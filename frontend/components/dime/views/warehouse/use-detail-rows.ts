@@ -20,7 +20,7 @@ export function detailComplete(detail: TableDetail): boolean {
   return detail.rows.length >= detail.count;
 }
 
-export function detailSettled(detail: TableDetail): boolean {
+function detailSettled(detail: TableDetail): boolean {
   return detail.rows.length >= rowsTarget(detail.count);
 }
 
