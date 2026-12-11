@@ -29,14 +29,18 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className={`flex h-8 items-center justify-between gap-2 rounded-lg border border-dashed px-3 transition-colors ${
-        active ? "border-accent bg-accent-tint" : "border-line-strong bg-field"
+      className={`flex h-8 items-center justify-between gap-2 rounded-lg px-3 transition-colors ${
+        active ? "border border-dashed border-accent bg-accent-tint" : "bg-field"
       }`}
     >
-      <span className="text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
+      <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
       {active ? (
-        <span className="text-meta font-semibold text-accent-ink">Release to add</span>
-      ) : null}
+        <span className="shrink-0 text-meta font-semibold text-accent-ink">Release to add</span>
+      ) : (
+        <span className="min-w-0 truncate text-meta text-ink-3">
+          Click or drag from the roster below
+        </span>
+      )}
     </div>
   );
 }
