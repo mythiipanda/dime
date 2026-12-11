@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanseAnswerText, normalizeAnswerText, unescapeTransportOnce } from "./stream/sanitize";
+import { answerContentEmpty, cleanseAnswerText, normalizeAnswerText, unescapeTransportOnce } from "./stream/sanitize";
 
 const COMPARE_JSON = JSON.stringify({
   kind: "compare",
@@ -111,4 +111,10 @@ test("a noisy mixed payload leaks no machine syntax: escapes, envelopes, and bar
   assert.ok(!out.text.includes('"unexpected"'), "no bare payload keys");
   assert.ok(!out.text.includes("{"), "no braces leak");
   assert.ok(out.text.includes("Verdict: the deal works."), "prose survives");
+});
+
+test("answerContentEmpty treats whitespace-only structured blocks as empty", () => {
+  const carry = { submission: { blocks: [{ text: "  ", anchors: [] }] } } as never;
+  assert.equal(answerContentEmpty("", carry, []), true);
+  assert.equal(answerContentEmpty("Answer", carry, []), false);
 });

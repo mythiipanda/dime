@@ -65,13 +65,21 @@ function labelForStatus(status: ToolState["status"], guard?: string): string {
   if (status === "running") return "Running";
   if (status === "ok") return "Done";
   if (guard && GUARD_LABELS[guard]) return GUARD_LABELS[guard];
-  return "Error";
+  return "Failed";
 }
 
 function formatStepMs(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
   const seconds = ms / 1000;
   return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
+}
+
+function formatDurationMs(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const totalSeconds = Math.round(ms / 1000);
+  if (totalSeconds === 0) return null;
+  const minutes = Math.floor(totalSeconds / 60);
+  return minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`;
 }
 
 function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
@@ -81,34 +89,32 @@ function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: st
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
-export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number }) {
+export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number }) {
   const elapsed = useElapsedSeconds(startedAt, busy);
   if (!busy && tools.length === 0) return null;
-  const errors = tools.filter(tool => tool.status === "fail" && !tool.guard).length;
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active ? chromeArgumentLines(active)[0] : undefined;
+  const duration = !busy && durationMs !== undefined ? formatDurationMs(durationMs) : null;
   const summary = active
     ? `Querying ${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
     : busy
       ? "Thinking"
-      : errors > 0
-        ? `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}, ${errors} failed`
-        : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
+      : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
   return (
-    <section className="tool-chips" aria-label="Tool activity">
+    <section className="tool-chips" aria-label="Data lookup activity">
       <ToolResult
         tool={null}
         title={summary}
-        status={busy ? "running" : errors > 0 ? "error" : "success"}
-        meta={elapsed !== null ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span> : undefined}
+        status={busy ? "running" : "success"}
+        meta={elapsed !== null ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span> : duration ? <span aria-label={`${duration} elapsed`}>{duration}</span> : undefined}
         defaultOpen={busy}
         collapseOnComplete
         maxHeight={180}
-        labels={{ success: "Done", error: "Error" }}
+        statusVisible={busy}
         contentClassName="p-1"
       >
         {tools.length === 0 && thinking.length === 0 ? (
-          <p className="tool-chips-empty">Dime is choosing the data tools it needs.</p>
+          <p className="tool-chips-empty">Dime is choosing which data to look up.</p>
         ) : (
           <ol className="tool-chips-list">
             {(tools.length === 0 ? thinking : []).map((row, index) => (
@@ -140,7 +146,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
           </ol>
         )}
       </ToolResult>
-      {busy && <span className="sr-only" role="status">Tool activity is in progress</span>}
+      {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
     </section>
   );
 }

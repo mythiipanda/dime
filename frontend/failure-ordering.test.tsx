@@ -42,10 +42,10 @@ test("timeout with partial content says the answer below is partial", () => {
       onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /The answer below is partial/);
+  assert.match(html, /the answer below is partial/);
 });
 
-test("timeout without content keeps the original copy", () => {
+test("timeout without content offers a single recovery action", () => {
   const html = renderToStaticMarkup(
     <AssistantTurn
       message={message({ text: "", failure: { kind: "timeout", message: "taking longer than the live window" } }) as never}
@@ -54,8 +54,11 @@ test("timeout without content keeps the original copy", () => {
       onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /Try a narrower question/);
-  assert.equal(html.includes("The answer below is partial"), false);
+  assert.match(html, /The analysis ran past the time limit\./);
+  assert.match(html, /The question is still unanswered\./);
+  assert.equal(html.includes("Try a narrower question or try again"), false);
+  assert.match(html, /Try a narrower version/);
+  assert.equal(html.includes("the answer below is partial"), false);
 });
 
 test("non-timeout failures keep their catalog copy regardless of content", () => {
@@ -68,5 +71,5 @@ test("non-timeout failures keep their catalog copy regardless of content", () =>
     />,
   );
   assert.match(html, /out of quota/);
-  assert.equal(html.includes("The answer below is partial"), false);
+  assert.equal(html.includes("the answer below is partial"), false);
 });

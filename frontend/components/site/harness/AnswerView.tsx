@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { RotateCcw } from "lucide-react";
+import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { failureCopy } from "@/lib/stream/labels";
 import {
@@ -31,42 +33,63 @@ export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
   );
 }
 
-function omissionPhrase(raw: string, figuresInAnswer: boolean): string | null {
+function humanJoin(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? "";
+  if (parts.length === 2) return parts.join(" and ");
+  return `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1) ?? ""}`;
+}
+
+function sentenceCase(text: string): string {
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : text;
+}
+
+function visualKind(raw: string): string | null {
   const text = raw.toLowerCase();
-  const fallback = figuresInAnswer
-    ? "The same figures are given in the answer."
-    : "The figures it would have shown didn't make it into the answer.";
-  if (/compare|comparison/.test(text)) return `The comparison couldn't be rendered as a chart. ${fallback}`;
-  if (/shot chart|shotchart/.test(text)) return `The shot chart couldn't be rendered. ${fallback}`;
-  if (/chart|graph|plot|visual|artifact|table/.test(text)) return `A visual couldn't be rendered. ${fallback}`;
+  if (/compare|comparison/.test(text)) return "comparison chart";
+  if (/shot chart|shotchart/.test(text)) return "shot chart";
+  if (/chart|graph|plot|visual|artifact|table/.test(text)) return "visual";
   return null;
 }
 
-export function omissionPhrases(omitted: string[], figuresInAnswer: boolean): string[] {
-  const phrases = new Set<string>();
-  let untranslated = 0;
+function visualSubject(omitted: string[]): { subject: string | null; unknown: number } {
+  const kinds = new Set<string>();
+  let unknown = 0;
   for (const raw of omitted) {
-    const phrase = omissionPhrase(raw, figuresInAnswer);
-    if (phrase) phrases.add(phrase);
-    else untranslated += 1;
+    const kind = visualKind(raw);
+    if (kind) kinds.add(kind);
+    else unknown += 1;
   }
-  if (untranslated > 0 || phrases.size === 0) phrases.add("Part of this answer couldn't be completed.");
-  return [...phrases];
+  if (kinds.size === 0) return { subject: null, unknown };
+  const kind = [...kinds][0] ?? "visual";
+  const subject = kinds.size > 1 ? "multiple visuals" : kind === "visual" ? "a visual" : `the ${kind}`;
+  return { subject, unknown };
 }
 
-export function OmittedNote({ omitted, figuresInAnswer = true }: { omitted: string[]; figuresInAnswer?: boolean }) {
-  return (
-    <div className="mt-2 max-w-[620px]">
-      <p className="text-meta text-orange">Partial answer. {omissionPhrases(omitted, figuresInAnswer).join(" ")}</p>
-      <QuietDetails label="Technical details">
-        <ul className="mt-1 flex flex-col gap-0.5">
-          {omitted.map((raw, i) => (
-            <li key={i} className="break-words text-meta leading-relaxed text-ink-3">{raw}</li>
-          ))}
-        </ul>
-      </QuietDetails>
-    </div>
-  );
+function missingPieces(payloadNoise: boolean, omitted: string[], emptyContent: boolean): string[] {
+  const pieces: string[] = [];
+  const visual = visualSubject(omitted);
+  if (visual.subject) pieces.push(`${visual.subject} couldn't be rendered`);
+  if (visual.unknown > 0) pieces.push("part of the answer couldn't be completed");
+  if (payloadNoise) {
+    let subject = "part of the answer";
+    if (emptyContent) subject = omitted.length > 0 ? "the rest of the reply" : "the model's reply";
+    pieces.push(`${subject} arrived in a format Dime couldn't display`);
+  }
+  return pieces;
+}
+
+function missingSentence(payloadNoise: boolean, omitted: string[], emptyContent: boolean): string {
+  const pieces = missingPieces(payloadNoise, omitted, emptyContent);
+  if (emptyContent && pieces.length === 0) return "Dime finished without producing readable prose or a visual.";
+  if (pieces.length === 0) pieces.push("part of the answer couldn't be completed");
+  return `${sentenceCase(humanJoin(pieces))}.`;
+}
+
+function consequenceSentence(emptyContent: boolean, omittedCount: number, figuresInAnswer: boolean): string {
+  if (emptyContent) return "The question is still unanswered.";
+  if (omittedCount > 0 && figuresInAnswer) return "The visible answer may be incomplete, but the same figures are given in the answer.";
+  if (omittedCount > 0) return "The visible answer may be incomplete because the missing figures didn't make it into the answer.";
+  return "Dime hid what couldn't be displayed rather than show it broken, so the visible answer may be incomplete.";
 }
 
 function failureMetaLine(tools: ToolState[], durationMs?: number): string | null {
@@ -79,9 +102,46 @@ function failureMetaLine(tools: ToolState[], durationMs?: number): string | null
   if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
     const totalSeconds = Math.round(durationMs / 1000);
     const minutes = Math.floor(totalSeconds / 60);
-    segments.push(minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`);
+    if (totalSeconds > 0) segments.push(minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`);
   }
   return segments.length ? segments.join(" · ") : null;
+}
+
+function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durationMs }: { failureMessage?: string; payloadNoise: boolean; omitted: string[]; tools: ToolState[]; durationMs?: number }) {
+  const diagnostics: { label: string; detail: string }[] = [];
+  if (failureMessage) diagnostics.push({ label: "Failure", detail: failureMessage });
+  if (payloadNoise) diagnostics.push({ label: "Hidden output", detail: "Some of the model's output arrived as raw data instead of prose. Dime hides it rather than show it broken." });
+  omitted.forEach((raw, index) => diagnostics.push({ label: `Missing item ${index + 1}`, detail: raw }));
+  const activity = failureMetaLine(tools, durationMs);
+  if (activity) diagnostics.push({ label: "Activity", detail: activity });
+  return diagnostics;
+}
+
+function IssueFrame({ tone, role, title, body, consequence, diagnostics, onRetry, children }: { tone: "error" | "warning"; role: "alert" | "note"; title: string; body: string; consequence?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; children?: ReactNode }) {
+  return (
+    <div role={role} data-tone={tone} className="turn-issue my-4 max-w-[620px] rounded-lg border px-4 py-3 text-meta">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="text-ui font-bold text-ink">{title}</div>
+          <p className="mt-1 leading-relaxed text-ink-2">{body}</p>
+          {consequence ? <p className="mt-1 font-medium leading-relaxed text-ink">{consequence}</p> : null}
+        </div>
+        {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+      </div>
+      {children}
+      {diagnostics.length > 0 && (
+        <QuietDetails label="Technical details">
+          <ul className="mt-1 flex flex-col gap-1">
+            {diagnostics.map((entry, index) => (
+              <li key={index} className="break-words text-meta leading-relaxed text-ink-3">
+                <span className="font-bold text-ink-2">{entry.label}: </span>{entry.detail}
+              </li>
+            ))}
+          </ul>
+        </QuietDetails>
+      )}
+    </div>
+  );
 }
 
 export function TurnFailure({
@@ -94,6 +154,7 @@ export function TurnFailure({
   durationMs,
   figuresInAnswer = false,
   onRetry,
+  children,
 }: {
   failure: { kind: string; message: string };
   partial: boolean;
@@ -104,45 +165,54 @@ export function TurnFailure({
   durationMs?: number;
   figuresInAnswer?: boolean;
   onRetry?: () => void;
+  children?: ReactNode;
 }) {
   const copy = failureCopy(failure.kind);
   const body = partial && failure.kind === "timeout"
-    ? "The analysis ran past the time limit. The answer below is partial — it may be incomplete or unverified."
+    ? "The analysis ran past the time limit, so the answer below is partial and may be incomplete or unverified."
     : copy.body;
-  const noiseSentence = !payloadNoise ? null : emptyContent
-    ? "What arrived couldn't be displayed, so it was hidden rather than shown broken."
-    : "Part of the answer arrived in a format that couldn't be displayed, so it was hidden.";
-  const meta = failureMetaLine(tools, durationMs);
-  const phrases = omissionPhrases(omitted, figuresInAnswer);
-  const diagnostics: { label: string; detail: string }[] = [];
-  if (failure.message) diagnostics.push({ label: "Failure", detail: failure.message });
-  if (payloadNoise) diagnostics.push({ label: "Hidden output", detail: "Some of the model's output arrived as raw data instead of prose. Dime hides it rather than show it broken." });
-  omitted.forEach((raw, index) => diagnostics.push({ label: `Omission ${index + 1}`, detail: raw }));
+  const degraded = payloadNoise || omitted.length > 0;
+  let consequence = emptyContent ? consequenceSentence(true, 0, figuresInAnswer) : null;
+  if (degraded) consequence = `${missingSentence(payloadNoise, omitted, emptyContent)} ${consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}`;
+  return <IssueFrame tone="error" role="alert" title={copy.title} body={body} consequence={consequence} diagnostics={issueDiagnostics({ failureMessage: failure.message, payloadNoise, omitted, tools, durationMs })} onRetry={onRetry}>{children}</IssueFrame>;
+}
+
+export function TurnIssue({
+  payloadNoise = false,
+  emptyContent = false,
+  stopped = false,
+  omitted = [],
+  tools = [],
+  durationMs,
+  figuresInAnswer = false,
+  onRetry,
+  children,
+}: {
+  payloadNoise?: boolean;
+  emptyContent?: boolean;
+  stopped?: boolean;
+  omitted?: string[];
+  tools?: ToolState[];
+  durationMs?: number;
+  figuresInAnswer?: boolean;
+  onRetry?: () => void;
+  children?: ReactNode;
+}) {
+  if (!payloadNoise && omitted.length === 0 && !emptyContent) return null;
+  const title = !emptyContent ? "Part of this answer is missing" : stopped ? "Stopped before an answer arrived" : "No readable answer came through";
+  const body = emptyContent && stopped ? "The run stopped before readable prose or a visual completed." : missingSentence(payloadNoise, omitted, emptyContent);
   return (
-    <div role="alert" className="turn-failure my-4 max-w-[620px] rounded-lg border border-red/25 bg-red-tint px-4 py-3 text-meta">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="font-bold text-ink">{copy.title}</div>
-          <p className="mt-0.5 leading-relaxed text-ink-2">{body}{noiseSentence ? ` ${noiseSentence}` : ""}</p>
-        </div>
-        {onRetry && <button type="button" className="failure-retry" onClick={onRetry}>Try again</button>}
-      </div>
-      {omitted.length > 0 && (
-        <p className="mt-1.5 leading-relaxed text-ink-2">{phrases.join(" ")}</p>
-      )}
-      {meta && <p className="turn-failure-meta mt-1.5 text-ink-3">{meta}</p>}
-      {diagnostics.length > 0 && (
-        <QuietDetails label="Details" className="turn-failure-details">
-          <ul className="mt-1 flex flex-col gap-1">
-            {diagnostics.map((entry, index) => (
-              <li key={index} className="break-words text-meta leading-relaxed text-ink-3">
-                <span className="font-bold text-ink-2">{entry.label}: </span>{entry.detail}
-              </li>
-            ))}
-          </ul>
-        </QuietDetails>
-      )}
-    </div>
+    <IssueFrame
+      tone="warning"
+      role={emptyContent && !stopped ? "alert" : "note"}
+      title={title}
+      body={body}
+      consequence={consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
+      diagnostics={issueDiagnostics({ payloadNoise, omitted, tools, durationMs })}
+      onRetry={onRetry}
+    >
+      {children}
+    </IssueFrame>
   );
 }
 
