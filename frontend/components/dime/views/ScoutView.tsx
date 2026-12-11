@@ -37,34 +37,34 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           <span className="px-0.5 text-meta font-bold text-ink-3" aria-hidden="true">vs</span>
           <TeamSelect id="scout-opponent" label="Opponent" value={opponent} onChange={changeOpponent} />
         </div>
+        {team !== opponent && onAsk && model && (
+          <AskAction
+            onAsk={onAsk}
+            size="sm"
+            variant="secondary"
+            className="ml-auto"
+            label="Create game plan"
+            text={`Create a game plan for ${shownTeam} against ${shownOpponent}. Cover where ${shownOpponent} is dangerous, where they are vulnerable, and what ${shownTeam} should attack.`}
+            context={{
+              kind: "scout_dossier",
+              summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
+              entities: {
+                team: shownTeam,
+                opponent: shownOpponent,
+                ...(model.form?.last10_record ? { opponent_last10: model.form.last10_record } : {}),
+                ...(model.h2h?.record ? { head_to_head: model.h2h.record } : {}),
+                injuries: model.injuries.slice(0, 8),
+                top_lineups: model.lineups,
+              },
+            }}
+          />
+        )}
         {team !== opponent && (
           <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
             <span className="flex min-w-0 items-center gap-2">
               <TeamColorDot abbrev={shownOpponent} />
               <span>Scouting {shownOpponent}: rotation, lineups and tendencies</span>
             </span>
-            {onAsk && model && (
-              <AskAction
-                onAsk={onAsk}
-                size="xs"
-                variant="quiet"
-                className="-my-1 px-1.5 text-ink-2"
-                label="Create game plan"
-                text={`Create a game plan for ${shownTeam} against ${shownOpponent}. Cover where ${shownOpponent} is dangerous, where they are vulnerable, and what ${shownTeam} should attack.`}
-                context={{
-                  kind: "scout_dossier",
-                  summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
-                  entities: {
-                    team: shownTeam,
-                    opponent: shownOpponent,
-                    ...(model.form?.last10_record ? { opponent_last10: model.form.last10_record } : {}),
-                    ...(model.h2h?.record ? { head_to_head: model.h2h.record } : {}),
-                    injuries: model.injuries.slice(0, 8),
-                    top_lineups: model.lineups,
-                  },
-                }}
-              />
-            )}
           </div>
         )}
       </header>

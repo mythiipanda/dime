@@ -93,7 +93,11 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(host.querySelector('[role="img"][aria-label*="eFG%"]'), null, "the prototype dumbbell is replaced by the delta scale");
     const action = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Create game plan");
     assert.ok(action, "the game-plan action uses terse task language");
-    assert.match(action?.closest("div")?.textContent ?? "", /Scouting NYK: rotation, lineups and tendencies/, "the game-plan action sits beside the scouting context line");
+    assert.equal(action?.getAttribute("data-variant"), "secondary", "the game-plan action wears real button chrome rather than caption styling");
+    const caption = Array.from(host.querySelectorAll("span")).find((el) => el.textContent === "Scouting NYK: rotation, lineups and tendencies");
+    assert.ok(caption, "the scouting context line stays visible as secondary metadata");
+    assert.ok(!caption?.closest("div")?.contains(action ?? null), "the game-plan action is separated from the caption line");
+    assert.ok(host.querySelector('[role="img"][aria-label*="Net ratings on a shared scale"]'), "the edge strip carries the shared net-rating scale");
     await act(async () => action?.click());
     assert.equal(asked[0], "Create a game plan for BOS against NYK. Cover where NYK is dangerous, where they are vulnerable, and what BOS should attack.");
     assert.doesNotMatch(host.textContent!, /Ask Dime for a game plan/);
