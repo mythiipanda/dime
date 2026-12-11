@@ -78,35 +78,68 @@ function factorValue(factors: FactorSnapshot | null, side: "offense" | "defense"
   return formatFactorValue(factors?.[side]?.[key]);
 }
 
+function factorNumber(factors: FactorSnapshot | null, side: "offense" | "defense", key: string): number | null {
+  const value = factors?.[side]?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function factorGap(attack: FactorSnapshot | null, defense: FactorSnapshot | null, key: string): string {
+  const offense = factorNumber(attack, "offense", key);
+  const resistance = factorNumber(defense, "defense", key);
+  if (offense == null || resistance == null) return "-";
+  return `${(Math.abs(offense - resistance) * 100).toFixed(1)}`;
+}
+
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
   const unavailable = !a && !b;
   return (
-    <SectionShell title="Four factors" subtitle="Season-long team tendencies" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season-long team tendencies · gaps in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
-          <table className="w-full min-w-[620px] border-collapse text-meta">
+          <table className="w-full min-w-[560px] max-w-[760px] table-fixed border-collapse text-meta">
             <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
+            <colgroup>
+              <col className="w-[28%]" />
+              <col className="w-[13%]" />
+              <col className="w-[10%]" />
+              <col className="w-[13%]" />
+              <col className="w-[13%]" />
+              <col className="w-[10%]" />
+              <col className="w-[13%]" />
+            </colgroup>
             <thead>
+              <tr className="text-left text-ink-3">
+                <th scope="col" rowSpan={2} className="py-2 pl-2 pr-3 align-bottom font-medium">Factor</th>
+                <th scope="colgroup" colSpan={3} className="border-b border-l border-line px-2 pb-1 pt-2 text-center font-bold text-ink-2">{payload.team_a} attack</th>
+                <th scope="colgroup" colSpan={3} className="border-b border-l border-line px-2 pb-1 pt-2 text-center font-bold text-ink-2">{payload.team_b} attack</th>
+              </tr>
               <tr className="border-b border-line text-left text-ink-3">
-                <th scope="col" className="w-full py-2 pl-2 pr-3 font-medium">Factor</th>
-                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} offense</th>
-                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} offense</th>
-                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} defense</th>
-                <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} defense</th>
+                <th scope="col" className="border-l border-line py-2 pl-3 pr-2 text-right font-medium">offense</th>
+                <th scope="col" className="py-2 pl-1 pr-2 text-right font-medium">gap</th>
+                <th scope="col" className="py-2 pl-2 pr-3 text-right font-medium">{payload.team_b} defense</th>
+                <th scope="col" className="border-l border-line py-2 pl-3 pr-2 text-right font-medium">offense</th>
+                <th scope="col" className="py-2 pl-1 pr-2 text-right font-medium">gap</th>
+                <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium">{payload.team_a} defense</th>
               </tr>
             </thead>
             <tbody>
-              {FACTORS.map(([key, label]) => (
-                <tr key={key} className="odd:bg-inset">
-                  <th scope="row" className="py-2 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
-                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
-                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
-                  <td className="py-2 pl-4 pr-3 text-right tabular-nums text-ink">{factorValue(a, "defense", key)}</td>
-                  <td className="py-2 pl-4 pr-2 text-right tabular-nums text-ink">{factorValue(b, "defense", key)}</td>
-                </tr>
-              ))}
+              {FACTORS.map(([key, label]) => {
+                const aGap = factorGap(a, b, key);
+                const bGap = factorGap(b, a, key);
+                return (
+                  <tr key={key} className="odd:bg-inset">
+                    <th scope="row" className="truncate py-2 pl-2 pr-3 text-left font-medium text-ink-2">{label}</th>
+                    <td className="border-l border-line py-2 pl-3 pr-2 text-right tabular-nums text-ink">{factorValue(a, "offense", key)}</td>
+                    <td className={`py-2 pl-1 pr-2 text-right tabular-nums ${aGap === "-" ? "text-ink-3" : "font-bold text-ink-2"}`}>{aGap}</td>
+                    <td className="py-2 pl-2 pr-3 text-right tabular-nums text-ink">{factorValue(b, "defense", key)}</td>
+                    <td className="border-l border-line py-2 pl-3 pr-2 text-right tabular-nums text-ink">{factorValue(b, "offense", key)}</td>
+                    <td className={`py-2 pl-1 pr-2 text-right tabular-nums ${bGap === "-" ? "text-ink-3" : "font-bold text-ink-2"}`}>{bGap}</td>
+                    <td className="py-2 pl-2 pr-2 text-right tabular-nums text-ink">{factorValue(a, "defense", key)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
