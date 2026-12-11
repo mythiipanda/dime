@@ -10,6 +10,7 @@ import duckdb
 
 TABLE = "silver_four_factors"
 WEEK_SECONDS = 7 * 24 * 3600
+DAY_SECONDS = 24 * 3600
 
 
 def parse_four_factor_frame(frame, season: str, fetched_at: str, entity: str):
@@ -121,12 +122,14 @@ def main(argv=None) -> int:
         print(f"freshness scan failed for {TABLE}; fetching all pairs: {exc}")
     if "fetch_log" in tables:
         neg = con.execute(
-            "SELECT entity, MAX(TRY_CAST(fetched_at AS TIMESTAMP)) FROM fetch_log"
+            "SELECT entity, MAX(TRY_CAST(fetched_at AS TIMESTAMP)),"
+            " ARG_MAX(\"rows\", TRY_CAST(fetched_at AS TIMESTAMP)) FROM fetch_log"
             " WHERE dataset = ? AND season = ? GROUP BY entity",
             [TABLE, args.season]).fetchall()
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        for entity, ts in neg:
-            if args.force or ts is None or (now - ts).total_seconds() > WEEK_SECONDS:
+        for entity, ts, last_rows in neg:
+            window = DAY_SECONDS if last_rows is not None and last_rows < 0 else WEEK_SECONDS
+            if args.force or ts is None or (now - ts).total_seconds() > window:
                 continue
             have.add(entity)
     todo = [(int(p), int(t)) for p, t in pairs if f"player:{int(p)}" not in have]
@@ -149,14 +152,19 @@ def main(argv=None) -> int:
         try:
             frame = await afour_factors(client, pid, tid, args.season)
         except Exception:
-            return pid, None
-        return pid, parse_four_factor_frame(frame, args.season, fetched_at, f"player:{pid}")
+            return pid, -1, None
+        if frame is None or frame.height == 0:
+            return pid, 0, None
+        parsed = parse_four_factor_frame(frame, args.season, fetched_at, f"player:{pid}")
+        if parsed is None:
+            return pid, -1, None
+        return pid, 1, parsed
 
     if not args.dry_run:
         done = 0
         results = fetch_wallclock(todo, afetch, max(1, args.workers), client_factory=make_client)
         for pair, out, err in results:
-                pid, parsed = out if out is not None else (pair[0], None)
+                pid, status, parsed = out if out is not None else (pair[0], -1, None)
                 done += 1
                 if parsed is None:
                     fail += 1
@@ -169,7 +177,7 @@ def main(argv=None) -> int:
                 if "fetch_log" in tables:
                     con.execute("INSERT INTO fetch_log VALUES (?,?,?,?,?,?)",
                                 [TABLE, args.season, f"player:{pid}", "pbpstats",
-                                 fetched_at, 1 if parsed is not None else 0])
+                                 fetched_at, status])
                 if done % 50 == 0:
                     print(f"  {done}/{len(todo)} fetched, {ins} written, {fail} empty/failed")
         con.execute("CHECKPOINT")
