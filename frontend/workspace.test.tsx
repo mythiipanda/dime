@@ -112,7 +112,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(tableWidth > 0 && tableWidth < 850, `fitted grid stays at compact content width instead of inflating to fill the container (got ${tableWidth})`);
+    assert.ok(Math.abs(tableWidth - 899) < 2, `fitted grid fills its scroll region so table edge and region edge agree (got ${tableWidth})`);
   });
 });
 
@@ -188,9 +188,12 @@ test("Warehouse sample grid carries compact scale lines in metric headers and un
     assert.ok(!host.querySelector("thead .break-words"), "header labels never wrap onto a second line");
     const numericWidths = [1, 2, 3].map(index => Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[index]?.style.width ?? "0"));
     assert.ok(numericWidths[0] === numericWidths[1] && numericWidths[1] === numericWidths[2], `counting-stat columns share one uniform pitch (got ${numericWidths})`);
-    assert.ok(numericWidths[0] <= 96, `numeric pitch stays tight instead of inflating toward the container (got ${numericWidths[0]})`);
-    const playerWidth = Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[0]?.style.width ?? "0");
-    assert.ok(playerWidth < 200, `player column stays near content width instead of absorbing slack (got ${playerWidth})`);
+    const allWidths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
+    const totalWidth = allWidths.reduce((sum, width) => sum + width, 0);
+    assert.ok(Math.abs(totalWidth - 759) < 2, `fitted grid distributes surplus so rows fill the scroll region instead of leaving a trailing void (got ${totalWidth})`);
+    const playerWidth = allWidths[0];
+    assert.ok(playerWidth > 130, `player column gains breathing room from the surplus (got ${playerWidth})`);
+    assert.ok(numericWidths[0] > 68, `numeric pitch rises toward its cap when the container has slack (got ${numericWidths[0]})`);
   });
 });
 
