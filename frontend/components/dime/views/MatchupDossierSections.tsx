@@ -5,7 +5,6 @@ import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
 import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
 import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
-import { surfaceTeamColorPair } from "@/lib/team-colors";
 
 function pct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "-";
@@ -92,26 +91,15 @@ function factorEdge(attack: FactorSnapshot | null, defense: FactorSnapshot | nul
   return key === "tov_pct" ? -rawGap : rawGap;
 }
 
-function DirectionalEdge({ edge, scale, attackColor, defenseColor }: { edge: number | null; scale: number; attackColor: string | null; defenseColor: string | null }) {
+function DirectionalEdge({ edge, attackTeam, defenseTeam }: { edge: number | null; attackTeam: string; defenseTeam: string }) {
   if (edge == null) return <span className="text-ink-3">-</span>;
   const points = edge * 100;
   const magnitude = Math.abs(points);
   if (magnitude < 0.05) return <span className="text-ink-3">Even</span>;
   const attackLed = points > 0;
-  const color = (attackLed ? attackColor : defenseColor) ?? "var(--ink)";
-  const width = Math.min(24, (Math.abs(edge) / scale) * 24);
   return (
-    <span className="flex items-center justify-end gap-2">
-      <span className="whitespace-nowrap font-bold tabular-nums text-ink">
-        {attackLed ? "Attack" : "Defense"} +{magnitude.toFixed(1)}
-      </span>
-      <span aria-hidden className="relative hidden h-4 w-14 shrink-0 sm:block">
-        <span className="absolute inset-y-0 left-1/2 w-px bg-line-strong" />
-        <span
-          className={`absolute top-1/2 h-[3px] -translate-y-1/2 ${attackLed ? "left-1/2" : "right-1/2"}`}
-          style={{ width, backgroundColor: color }}
-        />
-      </span>
+    <span className="whitespace-nowrap font-semibold tabular-nums text-ink">
+      {attackLed ? attackTeam : defenseTeam} +{magnitude.toFixed(1)}
     </span>
   );
 }
@@ -120,37 +108,35 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
   const unavailable = !a && !b;
-  const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
   const directions = [
-    { id: "a", attackTeam: payload.team_a, defenseTeam: payload.team_b, attack: a, defense: b, attackColor: colors.away, defenseColor: colors.home },
-    { id: "b", attackTeam: payload.team_b, defenseTeam: payload.team_a, attack: b, defense: a, attackColor: colors.home, defenseColor: colors.away },
+    { id: "a", attackTeam: payload.team_a, defenseTeam: payload.team_b, attack: a, defense: b },
+    { id: "b", attackTeam: payload.team_b, defenseTeam: payload.team_a, attack: b, defense: a },
   ];
-  const edgeScale = Math.max(0.04, ...directions.flatMap(direction => FACTORS.map(([key]) => Math.abs(factorEdge(direction.attack, direction.defense, key) ?? 0))));
   return (
     <SectionShell title="Who controls the possession battle?" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
-          <table className="w-full table-fixed border-collapse text-meta">
+          <table className="w-full table-fixed border-collapse">
             <caption className="sr-only">Four-factors comparison for {payload.team_a} and {payload.team_b}</caption>
             <colgroup>
-              <col className="w-[37%]" />
-              <col className="w-[17%]" />
-              <col className="w-[17%]" />
-              <col className="w-[29%]" />
+              <col className="w-[38%]" />
+              <col className="w-[18%]" />
+              <col className="w-[18%]" />
+              <col className="w-[26%]" />
             </colgroup>
             <thead>
-              <tr className="border-b border-line text-left text-ink-3">
-                <th scope="col" className="py-2.5 pl-2 pr-2 font-medium sm:pr-3">Factor</th>
-                <th scope="col" className="py-2.5 px-2 text-right font-medium sm:px-3">Attack</th>
-                <th scope="col" className="py-2.5 px-2 text-right font-medium sm:px-3">Defense</th>
-                <th scope="col" className="py-2.5 pl-2 pr-2 text-right font-medium sm:pl-3">Edge</th>
+              <tr className="border-b border-line text-left text-meta text-ink-3">
+                <th scope="col" className="py-2 pl-2 pr-2 font-medium">Factor</th>
+                <th scope="col" className="py-2 px-2 text-right font-medium">Attack</th>
+                <th scope="col" className="py-2 px-2 text-right font-medium">Defense</th>
+                <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium">Edge</th>
               </tr>
             </thead>
             <tbody>
               {directions.map((direction, directionIndex) => (
                 <Fragment key={direction.id}>
                   <tr className={directionIndex === 0 ? "" : "border-t border-line-strong"}>
-                    <th scope="rowgroup" colSpan={4} className="py-2.5 pl-2 pr-2 text-left font-bold text-ink">
+                    <th scope="rowgroup" colSpan={4} className="py-2.5 pl-2 pr-2 text-left text-ui font-bold text-ink">
                       {direction.attackTeam} attack <span className="font-normal text-ink-3">against {direction.defenseTeam} defense</span>
                     </th>
                   </tr>
@@ -158,10 +144,10 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
                     const edge = factorEdge(direction.attack, direction.defense, key);
                     return (
                       <tr key={`${direction.id}-${key}`} className="border-t border-line">
-                        <th scope="row" className="py-3 pl-2 pr-2 text-left font-medium text-ink-2 sm:pr-3">{label}</th>
-                        <td className="py-3 px-2 text-right tabular-nums text-ink sm:px-3">{factorValue(direction.attack, "offense", key)}</td>
-                        <td className="py-3 px-2 text-right tabular-nums text-ink sm:px-3">{factorValue(direction.defense, "defense", key)}</td>
-                        <td className="py-3 pl-2 pr-2 text-right tabular-nums sm:pl-3"><DirectionalEdge edge={edge} scale={edgeScale} attackColor={direction.attackColor} defenseColor={direction.defenseColor} /></td>
+                        <th scope="row" className="py-2.5 pl-2 pr-2 text-left text-ui font-medium leading-snug text-ink-2">{label}</th>
+                        <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums text-ink">{factorValue(direction.attack, "offense", key)}</td>
+                        <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums text-ink">{factorValue(direction.defense, "defense", key)}</td>
+                        <td className="py-2.5 pl-2 pr-2 text-right text-ui tabular-nums"><DirectionalEdge edge={edge} attackTeam={direction.attackTeam} defenseTeam={direction.defenseTeam} /></td>
                       </tr>
                     );
                   })}
