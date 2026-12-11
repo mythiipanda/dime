@@ -34,7 +34,7 @@ function barDomain(values: (number | null | undefined)[]): DataBarDomain {
 function BarCell({ value, domain, compact = false, children }: { value: number | null | undefined; domain: DataBarDomain; compact?: boolean; children: React.ReactNode }) {
   return (
     <span className={`flex items-center justify-end ${compact ? "gap-1" : "gap-2.5"}`}>
-      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className={compact ? "w-8 flex-none" : "w-16 shrink-0"} trackClassName={compact ? "bg-transparent" : undefined} labelPosition="hidden" />
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className={compact ? "w-10 flex-none" : "w-16 shrink-0"} trackClassName={compact ? "bg-transparent" : undefined} labelPosition="hidden" />
       <span className="tabular-nums">{children}</span>
     </span>
   );
@@ -80,7 +80,7 @@ function FitCapSummary({ cap, capSeason, gaps }: { cap: { committed: number | nu
       )}
       {Boolean(gaps.length) && (
         <p className="min-w-0 flex-1 basis-72 pb-0.5 text-meta leading-5 text-ink-2">
-          Roster gaps: {gaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}
+          Roster gaps: {gaps.map(gap => gap.label).join(" · ")}
         </p>
       )}
     </div>
@@ -159,26 +159,27 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
   }, [groups, targets]);
   return (
     <div>
-      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        {groups.map((group, groupIndex) => {
+      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        <div className={`draft-fit-groups${groups.length > 1 ? " is-split" : ""}`}>
+        {groups.map(group => {
           const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
           const shown = collapsible && !expanded ? group.rows.slice(0, FIT_COLLAPSED_ROWS) : group.rows;
           const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
           return (
-            <div key={group.gap?.factor ?? "all-targets"} className={groupIndex > 0 ? "mt-4" : ""}>
+            <div key={group.gap?.factor ?? "all-targets"} className="min-w-0">
               {group.gap ? (
                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-line pb-1.5">
                   <h3 className="text-meta font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
                   <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
               ) : null}
-              <table className="w-full min-w-[640px] table-fixed text-left text-meta">
+              <table className="w-full min-w-[31.25rem] table-fixed text-left text-meta">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
-                    <EvidenceTh numeric className="w-[15%] pb-2 pr-3 font-normal">Prior</EvidenceTh>
-                    <EvidenceTh numeric className="w-[15%] pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="w-[12%] pb-2 pr-3 font-normal">{stat.label}</EvidenceTh>)}
+                    <EvidenceTh numeric className="w-24 pb-2 pr-3 font-normal">Prior</EvidenceTh>
+                    <EvidenceTh numeric className="w-[5.75rem] pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="w-11 pb-2 pr-3 font-normal">{stat.label}</EvidenceTh>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -188,14 +189,14 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
                           <span className="block truncate text-ui font-medium leading-5 text-ink">{row.name}</span>
-                          <span className="mt-0.5 flex items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" />{row.team} · {faTypeLabel(row.fa_type)}</span>
+                          <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <BarCell value={row.prior_salary} domain={priorDomain} compact>{money(row.prior_salary)}</BarCell>
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <span className="flex items-center justify-end gap-1.5">
-                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-8 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
+                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-10 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
                             <span className="font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
                           </span>
                         </EvidenceTd>
@@ -210,6 +211,7 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
             </div>
           );
         })}
+        </div>
       </div>
       {collapsible ? (
         <button
@@ -264,6 +266,19 @@ const draftWorkspaceCss = `
 .tools-view > .draft-workspace {
   min-height: max-content;
   position: relative;
+}
+.draft-fit-scroll {
+  container-type: inline-size;
+}
+.draft-fit-groups {
+  display: grid;
+  min-width: 31.25rem;
+  gap: 20px 32px;
+}
+@container (min-width: 64.5rem) {
+  .draft-fit-groups.is-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .draft-workspace h1,
 .draft-workspace h2,
