@@ -688,11 +688,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
-    const disclosure = host.querySelector("details");
-    assert.equal(disclosure?.open, false);
-    assert.match(disclosure?.textContent ?? "", /More matchups/);
-    assert.equal(disclosure?.previousElementSibling?.querySelectorAll("button").length, 3);
-    assert.equal(disclosure?.querySelectorAll("button").length, 3);
+    assert.equal(host.querySelector("details"), null);
+    const rail = host.querySelector("[aria-labelledby='compare-examples-title']");
+    assert.equal(rail?.querySelectorAll("button").length, 6);
     assert.match(host.textContent!, /Jokić/);
     assert.match(host.textContent!, /Embiid/);
     assert.match(host.textContent!, /PTS/);
