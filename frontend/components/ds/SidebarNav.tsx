@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeftOpen, Pencil, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Pencil, Search, Wrench } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
+import { Tooltip } from "@/components/motion/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
@@ -47,9 +49,27 @@ function useRowWidth() {
   return [ref, width] as const;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, onNavigate, onNewChat, onPick }: {
+function SidebarDestination({ item, active, collapsed, onNavigate }: { item: SidebarItem; active: boolean; collapsed: boolean; onNavigate: (id: string) => void }) {
+  const body = <>{item.icon}<span className="sidebar-copy">{item.label}</span></>;
+  const control = item.href
+    ? <a className="sidebar-row" href={item.href} aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare}>{body}</a>
+    : <button type="button" className="sidebar-row" aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare} onClick={() => onNavigate(item.id)}>{body}</button>;
+  return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content={item.label}>{control}</Tooltip> : control;
+}
+
+function SidebarCreateAction({ collapsed, onNewChat }: { collapsed: boolean; onNewChat: () => void }) {
+  const control = <button type="button" className="sidebar-row sidebar-create-row" aria-label={collapsed ? "New chat" : undefined} onClick={onNewChat}><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span></button>;
+  return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="New chat">{control}</Tooltip> : control;
+}
+
+function ToolMenuItems({ items, activeNav, onNavigate }: { items: SidebarItem[]; activeNav: string; onNavigate: (id: string) => void }) {
+  return <>{items.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}</>;
+}
+
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, onNavigate, onNewChat, onPick }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   mobileOpen?: boolean;
+  defaultCollapsed?: boolean;
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
@@ -57,7 +77,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     const stored = window.localStorage.getItem("dime-sidebar-collapsed");
     if (stored !== null) setPreference(stored === "1");
   }, []);
-  const collapsed = preference === true && !mobileOpen;
+  const collapsed = (preference ?? defaultCollapsed) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
@@ -82,7 +102,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       let text = title.text;
       if (measure && listWidth > 0) {
         const active = activeThread === recent.id && activeNav === "chat";
-        const weight = active ? 700 : 400;
+        const weight = active ? 650 : 400;
         const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
         const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY;
         text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
@@ -90,19 +110,36 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       return { recent, text, date };
     });
   }, [filtered, measure, listWidth, activeThread, activeNav]);
+  const primaryItems = items.filter(item => !item.group);
+  const toolItems = items.filter(item => item.group);
+  const activeTool = toolItems.some(item => item.id === activeNav);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  useEffect(() => {
+    if (activeTool && !collapsed) setToolsOpen(true);
+  }, [activeTool, collapsed]);
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
-    <div className="flex h-9 items-center justify-between px-2">
-      <div className="flex items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
-      <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
+    <div className="sidebar-brand-row">
+      {collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="Expand sidebar"><button type="button" className="icon-button" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button></Tooltip> : <>
+        <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
+        <button type="button" className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
+      </>}
     </div>
-    {collapsed && <button className="icon-button mx-auto mb-2" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button>}
-    <button className="sidebar-row sidebar-action mt-2 mb-3" onClick={onNewChat} aria-label="New chat" title="New chat"><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">New chat</span>}</button>
-    <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" aria-label="Main navigation">
-      <div className="flex flex-col gap-0.5">
-        {items.map((item, index) => <Fragment key={item.id}>
-          {item.group && item.group !== items[index - 1]?.group && <p className="sidebar-group-label">{item.group}</p>}
-          {item.href ? <a className="sidebar-row" href={item.href} aria-label={item.label} title={item.label} onPointerEnter={item.prepare} onFocus={item.prepare}>{item.icon}<span className="sidebar-copy">{item.label}</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">{item.label}</span>}</a> : <button className="sidebar-row" aria-label={item.label} title={item.label} aria-current={activeNav === item.id ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare} onClick={() => onNavigate(item.id)}>{item.icon}<span className="sidebar-copy">{item.label}</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">{item.label}</span>}</button>}
-        </Fragment>)}
+    <SidebarCreateAction collapsed={collapsed} onNewChat={onNewChat} />
+    <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll" aria-label="Main navigation">
+      <div className="flex flex-col gap-1">
+        {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={collapsed} onNavigate={onNavigate} />)}
+        {!!toolItems.length && (collapsed ? <>
+          <div className="sidebar-group-divider" aria-hidden="true" />
+          <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
+            <Tooltip side="right" align="center" sideOffset={10} content="Tools"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-tools-toggle" aria-label="Tools" data-active={activeTool || undefined}><Wrench width={17} height={17} /></button></PopoverTrigger></Tooltip>
+            <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="Tools">
+              <ToolMenuItems items={toolItems} activeNav={activeNav} onNavigate={(id) => { setToolsOpen(false); onNavigate(id); }} />
+            </PopoverContent>
+          </Popover>
+        </> : <div className="sidebar-tools-inline">
+          <button type="button" className="sidebar-row sidebar-tools-toggle" aria-expanded={toolsOpen} aria-controls="sidebar-tool-list" data-active={activeTool || undefined} onClick={() => setToolsOpen(open => !open)}><Wrench width={17} height={17} /><span className="sidebar-copy">Tools</span><ChevronDown className="sidebar-tools-caret" width={14} height={14} /></button>
+          {toolsOpen && <div id="sidebar-tool-list" className="sidebar-tool-list"><ToolMenuItems items={toolItems} activeNav={activeNav} onNavigate={onNavigate} /></div>}
+        </div>)}
       </div>
     </nav>
     {activeNav === "chat" && <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
@@ -112,7 +149,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="region" aria-label="Recent conversations" tabIndex={0}>
-        {rows.map(({ recent, text, date }) => <button key={recent.id} className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(recent.id)}>
+        {rows.map(({ recent, text, date }) => <button key={recent.id} type="button" className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(recent.id)}>
           <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
           {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
         </button>)}
