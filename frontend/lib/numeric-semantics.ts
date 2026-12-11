@@ -73,7 +73,7 @@ export function parseMeasure(value: unknown): Measure | null {
   return measure ? measureFromMatch(measure, false) : null;
 }
 
-export function isMeasureColumn(values: unknown[], explicit = false): boolean {
+function isMeasureColumn(values: unknown[], explicit = false): boolean {
   if (explicit) return true;
   let total = 0;
   let measures = 0;
