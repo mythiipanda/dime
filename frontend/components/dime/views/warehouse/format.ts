@@ -61,7 +61,6 @@ export function freshnessLabel(table: WarehouseTableSummary): string {
   return "No freshness metadata";
 }
 
-export const PLAYER_ID_RE = /^player_?id$/i;
 export const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
 export const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
 export const SEASON_RE = /^_?season$/i;
@@ -162,7 +161,7 @@ export function isFractionUnit(unit: string | null | undefined): boolean {
   return (unit ?? "").trim().toLowerCase() === "fraction_0_1";
 }
 
-export function isPercentUnit(unit: string | null | undefined): boolean {
+function isPercentUnit(unit: string | null | undefined): boolean {
   return /^(fraction_0_1|pct_0_100|percent|pct)$/i.test((unit ?? "").trim());
 }
 

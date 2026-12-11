@@ -64,8 +64,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   }, [detail]);
   const gridColumns = useMemo(() => {
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
-    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, sampleShape, gridWidth, PRIORITY_COLUMN_COUNT));
-  }, [sampleColumns, showAllColumns, detail.rows, sampleShape, gridWidth]);
+    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, PRIORITY_COLUMN_COUNT));
+  }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
   const hiddenColumnCount = sampleColumns.length - gridColumns.length;
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const sortable = detailComplete(detail);

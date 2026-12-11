@@ -91,9 +91,12 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
 test("Warehouse sample grid renders only data columns with a contained scrollbar", async () => {
   const columns = Array.from({ length: 9 }, (_, index) => ({ name: `c${index + 1}`, type: "VARCHAR", unit: null, note: null, nullable: true }));
   const row = Object.fromEntries(columns.map((column, index) => [column.name, index === 8 ? "hidden-value" : `value-${index}`]));
-  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('input[aria-label*="vertical scroll"]'), null);
-    assert.equal((host.querySelector('[role="region"]') as HTMLElement).style.scrollbarWidth, "thin");
+    const region = host.querySelector('[role="region"]') as HTMLElement;
+    assert.equal(region.style.scrollbarWidth, "thin");
+    assert.ok(region.style.maxHeight, "sample grid owns a viewport-bounded vertical scrollport");
+    assert.ok(region.className.includes("overflow-auto"), "sample grid scrolls vertically inside the region");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
     assert.equal(cells.length, 8);
     assert.equal(cells.at(-1)?.textContent, "value-7");
@@ -110,7 +113,7 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
     { name: "W_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
     { name: "E_OFF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
   ];
-  await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+  await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.match(host.textContent!, /Win %/);
     assert.match(host.textContent!, /Est\. Offensive Rating/);
     assert.match(host.textContent!, /53\.7/);
@@ -134,7 +137,7 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
   ];
   function Harness() {
     const [sorting, setSorting] = useState<SortingState>([]);
-    return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={sorting} onSortingChange={setSorting} sortable />;
+    return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={sorting} onSortingChange={setSorting} sortable />;
   }
   await mount(<Harness />, async () => Response.json({}), async host => {
     const firstColumnValues = () => [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
@@ -155,22 +158,22 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
   });
 });
 
-test("Warehouse sample grid renders shortest-form units in full and caps player column growth", async () => {
+test("Warehouse sample grid keeps units out of duplicate header microcopy and caps player column growth", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "GP", type: "INTEGER", unit: "games_played", note: null, nullable: true },
     { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
     { name: "PTS", type: "DOUBLE", unit: null, note: null, nullable: true },
   ];
-  const rows = [{ PLAYER_NAME: "Alpha Wing", GP: 72, MIN: 34.2, PTS: 21.4 }];
-  await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={760} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+  const rows = [{ PLAYER_ID: 1, PLAYER_NAME: "Alpha Wing", GP: 72, MIN: 34.2, PTS: 21.4 }];
+  await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={760} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
-    const unitLine = (th: HTMLElement) => [...th.querySelectorAll("span")].filter(span => span.className.includes("text-ink-3")).map(span => span.textContent).join("");
-    assert.equal(unitLine(headers[1]), "g", "games unit renders in full shortest form");
-    assert.equal(unitLine(headers[2]), "mpg", "minutes unit renders in full shortest form");
-    assert.doesNotMatch(host.textContent!, /min\/game/, "no legacy long unit forms render");
-    const unitSpans = [...host.querySelectorAll("thead span")].filter(span => span.className.includes("text-ink-3"));
-    assert.ok(unitSpans.every(span => !span.className.includes("truncate") && !span.className.includes("break-words")), "unit microcopy renders in full or drops, never truncates");
+    assert.equal(headers[1].textContent, "GP");
+    assert.equal(headers[2].textContent, "MIN");
+    assert.equal(headers[1].title, "GP (games_played)");
+    assert.equal(headers[2].title, "MIN (minutes_per_game)");
+    assert.doesNotMatch(host.textContent!, /min\/game|\bmpg\b/i, "unit metadata stays out of visible headers when the label already carries the meaning");
+    assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
     assert.ok(!host.querySelector("thead .break-words"), "header labels never wrap onto a second line");
     const playerWidth = Number.parseFloat((headers[0] as HTMLElement).style.width);
     const numericWidth = Number.parseFloat((headers[3] as HTMLElement).style.width);
@@ -179,7 +182,7 @@ test("Warehouse sample grid renders shortest-form units in full and caps player 
   });
 });
 
-test("Warehouse sample grid drops unit microcopy rather than truncating it in narrow columns", async () => {
+test("Warehouse sample grid keeps long unit metadata in tooltips rather than visible microcopy", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
@@ -188,11 +191,13 @@ test("Warehouse sample grid drops unit microcopy rather than truncating it in na
   ];
   const row: Record<string, unknown> = { PLAYER_NAME: "Alpha Wing", MIN: 34.2, POSS: 101.3 };
   columns.slice(3).forEach(column => { row[column.name] = 1.5; });
-  await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+  await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
     const possHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Poss"));
+    assert.equal(possHeader?.textContent, "Poss");
+    assert.equal(possHeader?.title, "POSS (possessions_per_game)");
     const unitLines = possHeader ? [...possHeader.querySelectorAll("span")].filter(span => span.className.includes("text-ink-3")) : [];
-    assert.equal(unitLines.length, 0, "long unit text drops entirely when the column cannot fit it in full");
+    assert.equal(unitLines.length, 0, "long unit text stays in schema metadata and tooltips, not a second visible label");
   });
 });
 
