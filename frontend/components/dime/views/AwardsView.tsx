@@ -382,7 +382,7 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
   const fourColumns = columns.length === 4;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 shadow-[inset_2px_0_0_var(--accent)] hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 border-l-2 border-l-accent hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
