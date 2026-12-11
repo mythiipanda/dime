@@ -6,6 +6,7 @@ import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { draftSortColumns, formatDraftValue, formatHeightInches, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
 import { Button } from "@/components/ds/Button";
+import { Checkbox } from "@/components/ds/Checkbox";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { SourceLine } from "@/components/ds/SourceLine";
 import { ContinuationFade, useScrollContinuation } from "./scroll-continuation";
@@ -359,8 +360,8 @@ function ProspectBoardTable({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-16 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal">
-                <span className="flex min-h-11 items-center px-1 md:min-h-6">Compare</span>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-12 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal md:w-10">
+                <span className="sr-only">Compare</span>
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
@@ -389,10 +390,10 @@ function ProspectBoardTable({
                 const checked = selected.includes(row.name);
                 const disabled = !checked && selected.length >= 4;
                 return (
-                  <tr key={row.name} data-prospect-row aria-selected={checked} className={`transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
+                  <tr key={row.name} data-prospect-row aria-selected={checked} className={`group transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
                     <EvidenceTd className="border-b border-line-soft px-2 py-1 align-middle">
                       <label className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                        <input type="checkbox" aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} className="m-0 size-4 cursor-pointer accent-[var(--accent)] outline-none transition-opacity duration-150 [color-scheme:light] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-35 dark:[color-scheme:dark]" />
+                        <Checkbox aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} />
                       </label>
                     </EvidenceTd>
                     {draftSortColumns.map(column => {
@@ -411,7 +412,7 @@ function ProspectBoardTable({
                       return (
                         <EvidenceTd numeric={column.numeric} key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                           {column.numeric ? (
-                            <span className={`tabular-nums text-ink${column.key === "pts" ? " font-semibold" : ""}`}>{value}</span>
+                            <span className="tabular-nums text-ink">{value}</span>
                           ) : value}
                         </EvidenceTd>
                       );
@@ -428,13 +429,14 @@ function ProspectBoardTable({
 }
 
 function CompareStatus({ count, onClear }: { count: number; onClear: () => void }) {
+  if (!count) return null;
   return (
-    <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-0.5 px-1 text-meta">
-      <span className="tabular-nums text-ink-3"><span className="font-semibold text-ink-2">{count} of 4</span> selected for comparison</span>
+    <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-meta shadow-hairline">
+      <span className="tabular-nums text-ink-3"><span className="font-semibold text-ink">{count} of 4</span> selected</span>
       {count >= 2 ? (
-        <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
+        <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
       ) : null}
-      {count ? <button type="button" onClick={onClear} className="text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button> : null}
+      <button type="button" onClick={onClear} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button>
     </div>
   );
 }
