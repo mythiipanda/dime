@@ -122,10 +122,10 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
   const visibleRows = omitNetRating ? rows.filter(row => row.label !== "Net rating") : rows;
   if (!visibleRows.length) return null;
   return (
-    <div className="max-w-[680px]">
+    <div className="w-full">
       <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
       <div className="overflow-x-auto" role="region" aria-label={`Season statistical comparison for ${aName} and ${bName}`} tabIndex={0}>
-        <table className="max-w-full table-auto border-collapse">
+        <table className="w-full table-auto border-collapse">
           <caption className="sr-only">Season statistical comparison for {aName} and {bName}</caption>
           <thead>
             <tr className="border-b border-line text-meta text-ink-3">
@@ -162,16 +162,15 @@ function recentResults(form: ("W" | "L")[]): ("W" | "L")[] {
   return form.slice(0, 5).reverse();
 }
 
-function FormResults({ form, color, abbr }: { form: ("W" | "L")[]; color: string | null; abbr: string }) {
+function FormResults({ form, abbr, align = "left" }: { form: ("W" | "L")[]; abbr: string; align?: "left" | "right" }) {
   const results = recentResults(form);
   if (!results.length) return null;
   return (
-    <ol className="flex items-center gap-1" aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
+    <ol className={`flex items-baseline gap-[5px] ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
       {results.map((result, index) => (
         <li
           key={`${result}-${index}`}
-          className={`flex size-3.5 items-center justify-center border text-meta font-bold leading-none sm:size-[18px] ${result === "W" ? "text-ink" : "border-line bg-inset text-ink-3"}`}
-          style={result === "W" && color ? { borderColor: color, backgroundColor: `color-mix(in srgb, ${color} 18%, transparent)` } : undefined}
+          className={`text-meta leading-none ${result === "W" ? "font-bold text-ink" : "font-medium text-ink-3"}`}
         >
           {result}
         </li>
@@ -378,24 +377,11 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
         {away ? <>{name} {abbr}</> : <>{abbr} {name}</>}
       </div>
       <div className="mt-0.5 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">{team.record}</div>
-    </div>
-  );
-}
-
-function mastheadFormLabel(game: MatchupGame): string | null {
-  const lengths = [game.away.form.length, game.home.form.length].filter(length => length > 0);
-  if (!lengths.length) return null;
-  return lengths.every(length => length >= 5) ? "Last 5" : "Recent form";
-}
-
-function MastheadForm({ game, colors }: { game: MatchupGame; colors: { away: string | null; home: string | null } }) {
-  const label = mastheadFormLabel(game);
-  if (!label) return null;
-  return (
-    <div className="mt-2 flex items-start justify-center gap-x-2">
-      <FormResults form={game.away.form} color={colors.away} abbr={game.away.abbr} />
-      <span className="pt-0.5 text-meta leading-none text-ink-3">{label}</span>
-      <FormResults form={game.home.form} color={colors.home} abbr={game.home.abbr} />
+      {team.form.length ? (
+        <div className="mt-1">
+          <FormResults form={team.form} abbr={team.abbr} align={away ? "right" : "left"} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -430,7 +416,6 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
         </div>
         <MastheadTeam team={game.home} side="home" color={colors.home} />
       </div>
-      <MastheadForm game={game} colors={colors} />
     </div>
   );
 }
