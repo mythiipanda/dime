@@ -39,7 +39,7 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 
 function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
   return <Popover>
-    <PopoverTrigger asChild><Button size="sm"><Plus size={14} />Create custom board</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button size="sm" variant="accent"><Plus size={14} />Create custom board</Button></PopoverTrigger>
     <PopoverContent align="end" aria-label="Choose a custom board" className="w-72 gap-1 bg-surface p-2 text-ink">
       {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
@@ -115,17 +115,19 @@ function exemplarValue(stat: ExemplarStat): string {
 function TemplateExemplar({ row, primary, secondary, lead = false }: { row: TemplatePreviewRow; primary: ExemplarStat; secondary?: ExemplarStat; lead?: boolean }) {
   const missing = primary.value == null;
   const value = exemplarValue(primary);
+  const primaryLabel = <p className="mt-1 whitespace-nowrap text-meta font-medium text-ink-2">{primary.label}</p>;
   const secondaryLine = secondary ? <p className="mt-1 whitespace-nowrap text-meta tabular-nums" title={`${secondary.label} ${exemplarValue(secondary)}`}><span className="font-semibold text-ink">{exemplarValue(secondary)}</span> <span className="text-ink-3">{secondary.label}</span></p> : null;
   if (!lead) return <div className="mt-3 flex min-w-0 items-center gap-2.5 border-t border-line-soft pt-3">
     <PlayerHeadshot id={row.id} name={row.name} className="flex size-7" />
-    <span className="flex min-w-0 flex-1 items-baseline gap-2">
-      <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
-      <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
-    </span>
-    <span className="flex shrink-0 flex-col items-end">
-      <span className={"font-head tabular-nums" + (missing ? " text-ui font-medium text-ink-3" : " text-xl font-semibold text-ink")}>{value}<span className="sr-only"> {primary.label}</span></span>
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</p>
+      <p className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</p>
+    </div>
+    <div className="flex shrink-0 flex-col items-end text-right">
+      <span className={"font-head tabular-nums" + (missing ? " text-ui font-medium text-ink-3" : " text-xl font-semibold text-ink")}>{value}</span>
+      {primaryLabel}
       {secondaryLine}
-    </span>
+    </div>
   </div>;
   return <div className="flex min-w-0 items-center gap-3.5">
     <PlayerHeadshot id={row.id} name={row.name} className="flex size-12" />
@@ -135,7 +137,7 @@ function TemplateExemplar({ row, primary, secondary, lead = false }: { row: Temp
     </div>
     <div className="shrink-0 text-right">
       <p className={"font-head font-semibold leading-none tracking-[-0.02em] tabular-nums" + (missing ? " text-ui text-ink-3" : " text-[2.15rem] text-ink")}>{value}</p>
-      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-2" title={primary.label}>{primary.label}</p>
+      {primaryLabel}
       {secondaryLine}
     </div>
   </div>;
@@ -163,11 +165,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   });
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <h3 className="font-head text-xl font-semibold tracking-tight text-ink">{template.title}</h3>
-    {pool.length || columnsReady ? <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-meta leading-5 tabular-nums">
-      {pool.length ? <span className="font-medium text-ink-2">{pool.join(" · ")}</span> : null}
-      {columnsReady ? <span className="text-ink-3">{columnList.map(({ id, metric }, index) => <span key={id}>{index ? ", " : ""}<span className="whitespace-nowrap">{metric?.label}</span></span>)}</span> : null}
-    </p> : null}
-    <p className="mt-1.5 max-w-xl text-ui leading-snug text-ink-3">{template.summary}</p>
+    {pool.length ? <p className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">{pool.join(" · ")}</p> : null}
+    <p className="mt-2 max-w-xl text-ui leading-snug text-ink-2">{template.summary}</p>
     {leader && (seedMetric || previewMetric) ? <div className="mt-4 border-t border-line-soft pt-4">
       <TemplateExemplar row={leader} {...statFor(leader)} lead />
       {comparison ? <TemplateExemplar row={comparison} {...statFor(comparison)} /> : null}
@@ -182,7 +181,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : <span />}
-      <Button size="sm" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="quiet" className="shrink-0 font-semibold text-ink-2 hover:text-ink" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </span>
   </article>;
 }
