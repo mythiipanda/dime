@@ -398,8 +398,8 @@ function ProspectBoardTable({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-12 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal md:w-10">
-                <span className="sr-only">Compare</span>
+              <EvidenceTh scope="col" className="sticky top-0 z-10 w-16 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal">
+                Compare
               </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
@@ -473,14 +473,14 @@ function ProspectBoardTable({
 }
 
 function CompareStatus({ count, onClear }: { count: number; onClear: () => void }) {
-  if (!count) return null;
   return (
-    <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-meta shadow-hairline">
-      <span className="tabular-nums text-ink-3"><span className="font-semibold text-ink">{count} of 4</span> selected</span>
+    <div aria-live="polite" className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-meta shadow-hairline">
+      <span className="font-semibold text-ink">Compare</span>
+      <span className="tabular-nums text-ink-3">{count ? <><span className="font-semibold text-ink">{count} of 4</span> selected</> : "Select two to four prospects"}</span>
       {count >= 2 ? (
         <a href="#prospect-comparison" onClick={event => { event.preventDefault(); scrollToProspectComparison(); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">View comparison</a>
       ) : null}
-      <button type="button" onClick={onClear} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button>
+      {count ? <button type="button" onClick={onClear} className="font-semibold text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Clear</button> : null}
     </div>
   );
 }
