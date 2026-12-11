@@ -657,7 +657,7 @@ test("shared matchup dossier renders composed sections read-only with a fork aff
     assert.match(text, /Lineup and rotation matchup/);
     assert.match(text, /Shot-zone mismatches/);
     assert.match(text, /warehouse unavailable/);
-    assert.match(text, /Fork this dossier/);
+    assert.match(text, /Fork this matchup/);
     assert.equal(mounted.host.querySelectorAll("input, textarea, form").length, 0, "shared dossier has no editing controls");
   } finally {
     await mounted.cleanup();

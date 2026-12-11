@@ -11,7 +11,7 @@ export function ForkButton({ readToken, kind, payload }: {
   payload: Record<string, unknown>;
 }) {
   const [state, setState] = useState<"idle" | "forking" | "error">("idle");
-  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : kind === "ranked_board" ? "Fork this board" : kind === "notebook" ? "Fork this notebook" : kind === "comparison_board" ? "Fork this comparison" : kind === "matchup_dossier" ? "Fork this dossier" : kind === "workflow_template" ? "Fork this template" : "Fork this trade";
+  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : kind === "ranked_board" ? "Fork this board" : kind === "notebook" ? "Fork this notebook" : kind === "comparison_board" ? "Fork this comparison" : kind === "matchup_dossier" ? "Fork this matchup" : kind === "workflow_template" ? "Fork this template" : "Fork this trade";
   const click = async () => {
     if (state === "forking") return;
     setState("forking");
