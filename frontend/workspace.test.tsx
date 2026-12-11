@@ -483,8 +483,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
   assert.match(document.querySelector("tbody td")!.className, /text-body/, "primary factor evidence uses body-size type");
   assert.equal(document.querySelectorAll('tbody [role="meter"]').length, 8, "each factor edge carries a visible diverging meter");
-  assert.equal(document.querySelectorAll("[data-zero-tick]").length, 2, "each direction declares the zero position on a shared scale");
-  assert.match(document.querySelector('[role="region"]')!.textContent!, /−7\.5.*0.*\+7\.5 pp/, "the edge domain leaves symmetric headroom beyond the largest value");
+  assert.equal(document.querySelectorAll("[data-zero-tick]").length, 1, "one shared scale declares the zero position for both directions");
+  const sharedScale = document.querySelector("[data-zero-tick]")?.parentElement;
+  assert.match(sharedScale?.textContent ?? "", /−7\.5.*0.*\+7\.5/, "the shared edge domain leaves symmetric headroom beyond the largest value");
   dom.window.close();
 });
 
