@@ -118,3 +118,25 @@ def test_write_connect_evicts_pooled_reads():
     w.close()
     b = store.connect(read_only=True)
     assert b._con is not old
+
+def test_forbidden_canonical_write_preserves_pooled_readers(monkeypatch):
+    monkeypatch.setattr(store, "CANONICAL_DB_PATH", store.DB_PATH.resolve())
+    a = store.connect(read_only=True)
+    pooled = a._con
+    assert a.execute("SELECT COUNT(*) FROM t").fetchone() == (2,)
+    with pytest.raises(PermissionError):
+        store.connect(read_only=False)
+    assert a.execute("SELECT COUNT(*) FROM t").fetchone() == (2,)
+    b = store.connect(read_only=True)
+    assert b._con is pooled
+
+def test_write_open_recovers_after_evicting_open_reader():
+    a = store.connect(read_only=True)
+    assert a.execute("SELECT COUNT(*) FROM t").fetchone() == (2,)
+    w = store.connect(read_only=False)
+    try:
+        w.execute("INSERT INTO t VALUES (7)")
+    finally:
+        w.close()
+    b = store.connect(read_only=True)
+    assert b.execute("SELECT COUNT(*) FROM t").fetchone() == (3,)
