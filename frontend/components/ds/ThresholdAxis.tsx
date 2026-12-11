@@ -29,7 +29,7 @@ export function ThresholdTickMark({ color, leftPercent }: { color: string; leftP
   return (
     <span
       aria-hidden="true"
-      className="absolute -inset-y-[4px] w-[2px] -translate-x-1/2"
+      className="absolute -inset-y-[5px] w-[3px] -translate-x-1/2 rounded-full"
       style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1px var(--surface)" }}
     />
   );
