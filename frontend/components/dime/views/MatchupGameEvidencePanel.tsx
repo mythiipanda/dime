@@ -60,9 +60,9 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
     <section aria-labelledby="quarter-flow-heading" className="min-w-0">
       <h5 id="quarter-flow-heading" className="text-meta font-bold text-ink-2">Quarter flow</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Quarter scoring table" tabIndex={0}>
-        <table className="w-full border-collapse text-meta">
+        <table className="w-auto min-w-[420px] border-collapse">
           <thead>
-            <tr className="border-b border-line text-left text-ink-3">
+            <tr className="border-b border-line text-left text-ui text-ink-2">
               <th scope="col" className="py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Team</th>
               {quarters.map(q => <th key={q.period} scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right font-medium sm:px-3">{periodLabel(q.period)}</th>)}
               <th scope="col" className="py-1.5 pl-1.5 pr-1 text-right font-medium sm:pl-3">Final</th>
@@ -75,9 +75,9 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
                 {quarters.map(q => {
                   const value = side.key === "away" ? q.awayPoints : q.homePoints;
                   const other = side.key === "away" ? q.homePoints : q.awayPoints;
-                  return <td key={q.period} className={`px-1.5 py-2 text-right tabular-nums sm:px-3 ${value > other ? "font-bold text-ink" : "text-ink-2"}`}>{value}</td>;
+                  return <td key={q.period} className={`px-1.5 py-2 text-right text-body tabular-nums sm:px-3 ${value > other ? "font-bold text-ink" : "text-ink-2"}`}>{value}</td>;
                 })}
-                <td className="py-2 pl-1.5 pr-1 text-right font-bold tabular-nums text-ink sm:pl-3">
+                <td className="py-2 pl-1.5 pr-1 text-right text-body font-bold tabular-nums text-ink sm:pl-3">
                   {side.key === "away" ? quarters[quarters.length - 1].awayTotal : quarters[quarters.length - 1].homeTotal}
                 </td>
               </tr>
@@ -112,10 +112,15 @@ function TeamGameStats({ lines, away, home }: { lines: TeamGameLine[]; away: str
     <section aria-labelledby="final-team-stats-heading" className="min-w-0">
       <h5 id="final-team-stats-heading" className="text-meta font-bold text-ink-2">Team statistics</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Final team statistics" tabIndex={0}>
-        <table className="w-full table-fixed border-collapse text-meta">
+        <table className="w-auto min-w-[430px] table-fixed border-collapse">
+          <colgroup>
+            <col className="w-[160px]" />
+            <col className="w-[135px]" />
+            <col className="w-[135px]" />
+          </colgroup>
           <thead>
-            <tr className="border-b border-line text-left text-ink-3">
-              <th scope="col" className="w-[34%] py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Metric</th>
+            <tr className="border-b border-line text-left text-ui text-ink-2">
+              <th scope="col" className="py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Metric</th>
               <th scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right font-medium sm:px-3"><TeamName team={away} /></th>
               <th scope="col" className="whitespace-nowrap py-1.5 pl-1.5 pr-1 text-right font-medium sm:pl-3"><TeamName team={home} /></th>
             </tr>
@@ -123,9 +128,9 @@ function TeamGameStats({ lines, away, home }: { lines: TeamGameLine[]; away: str
           <tbody>
             {teamMetricRows(awayLine, homeLine).map(([label, awayValue, homeValue]) => (
               <tr key={label} className="border-b border-line last:border-b-0">
-                <th scope="row" className="py-2 pl-1 pr-1.5 text-left font-medium text-ink-2 sm:pr-3">{label}</th>
-                <td className="px-1.5 py-2 text-right tabular-nums text-ink sm:px-3">{awayValue}</td>
-                <td className="py-2 pl-1.5 pr-1 text-right tabular-nums text-ink sm:pl-3">{homeValue}</td>
+                <th scope="row" className="py-2 pl-1 pr-1.5 text-left text-ui font-medium text-ink-2 sm:pr-3">{label}</th>
+                <td className="px-1.5 py-2 text-right text-body font-medium tabular-nums text-ink sm:px-3">{awayValue}</td>
+                <td className="py-2 pl-1.5 pr-1 text-right text-body font-medium tabular-nums text-ink sm:pl-3">{homeValue}</td>
               </tr>
             ))}
           </tbody>
@@ -145,13 +150,13 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
           const rows = players.filter(player => player.team === team).slice(0, 2);
           return (
             <div key={team} className="min-w-0">
-              <h5 className="text-meta font-bold text-ink-2"><TeamName team={team} /></h5>
+              <h5 className="text-ui font-bold text-ink"><TeamName team={team} /></h5>
               {rows.length ? (
                 <ul className="mt-1.5 space-y-1.5">
                   {rows.map(player => (
-                    <li key={`${player.team}-${player.name}`} className="min-w-0 text-meta leading-snug">
-                      <span className="font-medium text-ink">{player.name}</span>
-                      <span className="block tabular-nums text-ink-3">{player.pts} pts · {player.reb} reb · {player.ast} ast{plusMinus(player.plusMinus)}</span>
+                    <li key={`${player.team}-${player.name}`} className="min-w-0 text-ui leading-snug">
+                      <span className="text-body font-semibold text-ink">{player.name}</span>
+                      <span className="block tabular-nums text-ink-2">{player.pts} pts · {player.reb} reb · {player.ast} ast{plusMinus(player.plusMinus)}</span>
                     </li>
                   ))}
                 </ul>
@@ -323,16 +328,16 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   return (
     <div className="mt-3">
       <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-        <table className="w-full min-w-[440px] max-w-[520px] table-fixed border-collapse">
+        <table className="w-auto min-w-[470px] table-fixed border-collapse">
           <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
           <colgroup>
-            <col className="w-[34%]" />
-            <col className="w-[24%]" />
-            <col className="w-[24%]" />
-            <col className="w-[18%]" />
+            <col className="w-[150px]" />
+            <col className="w-[112px]" />
+            <col className="w-[120px]" />
+            <col className="w-[88px]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-line text-left text-meta text-ink-3">
+            <tr className="border-b border-line text-left text-ui text-ink-2">
               <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">Evidence</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">Season edge</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">Final edge</th>
@@ -342,10 +347,10 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
           <tbody>
             {rows.map(row => (
               <tr key={row.label} className="border-b border-line last:border-b-0">
-                <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-head font-bold tabular-nums leading-snug text-ink">{row.final}</td>
-                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-ui font-bold tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
+                <th scope="row" className="py-2.5 pr-2 text-left text-body font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-head font-bold tabular-nums leading-snug text-ink">{row.final}</td>
+                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-body font-bold tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
               </tr>
             ))}
           </tbody>
@@ -416,7 +421,7 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
               {facts.map(fact => (
                 <div key={fact.label} className="min-w-0">
                   <dt className="text-meta text-ink-3">{fact.label}</dt>
-                  <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
+                  <dd className="mt-0.5 font-head text-body font-bold leading-tight text-ink">{fact.value}</dd>
                   <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
                 </div>
               ))}
