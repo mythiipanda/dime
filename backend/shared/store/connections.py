@@ -211,11 +211,11 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
     if not read_only:
         last_write: Exception | None = None
         for attempt in range(_connect_retries()):
-            _pool_evict_all()
             try:
                 return pkg._connect_once(False)
             except _LOCK_ERRORS as exc:
                 last_write = exc
+                _pool_evict_all()
                 if attempt + 1 < _connect_retries():
                     time.sleep(_connect_backoff_s() * (attempt + 1))
         raise pkg.WriteConflictError(db_path) from last_write
