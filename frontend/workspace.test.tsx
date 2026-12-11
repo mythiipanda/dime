@@ -404,9 +404,10 @@ test("Matchup comparison markers position ratings on the shared signed scale", a
     assert.match(host.textContent!, /3\.0 apart/);
     assert.doesNotMatch(host.textContent!, /BBB by 3\.0/);
     const glyphs = [...host.querySelectorAll("span")].filter(node => /^[WL]$/.test(node.textContent ?? ""));
-    assert.equal(glyphs.length, 20, "both mastheads spell out ten explicit results");
-    assert.equal((host.textContent!.match(/last 10/g) ?? []).length, 2);
-    assert.equal((host.textContent!.match(/latest/g) ?? []).length, 2);
+    assert.equal(glyphs.length, 0, "the masthead does not spell out ten glyphs per team");
+    assert.equal((host.textContent!.match(/Last 10/g) ?? []).length, 1, "one shared recent-form label serves both teams");
+    assert.match(host.textContent!, /Last 10AAA6–4W1BBB6–4W1/);
+    assert.doesNotMatch(host.textContent!, /oldest → newest|latest/);
   });
 });
 
@@ -420,14 +421,22 @@ test("Four factors pairs each attack with the opposing defense", () => {
   });
   const data: MatchupDossierData = {
     season: "2026-27",
-    teamA: source("BOS", { efg_pct: 0.565, tov_pct: 0.122, oreb_pct: 0.286, ftr: 0.255 }, { efg_pct: 0.531, tov_pct: 0.139, oreb_pct: 0.255, ftr: 0.228 }),
+    teamA: source("BOS", { efg_pct: 0.565, tov_pct: 0.14, oreb_pct: 0.286, ftr: 0.255 }, { efg_pct: 0.531, tov_pct: 0.139, oreb_pct: 0.255, ftr: 0.228 }),
     teamB: source("DET", { efg_pct: 0.548, tov_pct: 0.132, oreb_pct: 0.312, ftr: 0.271 }, { efg_pct: 0.552, tov_pct: 0.128, oreb_pct: 0.276, ftr: 0.249 }),
   };
   const html = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={data} />);
   const dom = new JSDOM(html);
   const document = dom.window.document;
-  assert.deepEqual([...document.querySelectorAll('th[scope="colgroup"]')].map(node => node.textContent), ["BOS attack", "DET attack"]);
-  assert.deepEqual([...document.querySelectorAll("tbody tr:first-child td")].map(node => node.textContent), ["56.5%", "1.3", "55.2%", "54.8%", "1.7", "53.1%"]);
+  assert.deepEqual([...document.querySelectorAll('th[scope="rowgroup"]')].map(node => node.textContent), ["BOS attack against DET defense", "DET attack against BOS defense"]);
+  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(2) td")].map(node => node.textContent), ["56.5%", "55.2%", "Attack +1.3"]);
+  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(3) td")].map(node => node.textContent), ["14.0%", "12.8%", "Defense +1.2"], "turnover edges invert because lower is better for the attack");
+  assert.equal(document.querySelectorAll("tbody tr").length, 10, "each factor renders once per attack direction beneath its group heading");
+  assert.match(document.querySelector("thead")!.textContent!, /AttackDefenseEdge/);
+  assert.doesNotMatch(document.querySelector("thead")!.textContent!, /\boffense\b|\bgap\b/);
+  const table = document.querySelector("table")!;
+  assert.match(table.className, /w-full/);
+  assert.doesNotMatch(table.className, /max-w-\[760px\]/);
+  assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
   dom.window.close();
 });
 
@@ -442,11 +451,11 @@ test("Matchup dossier follows the selected game until compare is customized", as
     return Response.json({ ok: true });
   }, async host => {
     const dossier = () => host.querySelector("#matchup-dossier-heading")?.closest("section")?.textContent ?? "";
-    assert.match(dossier(), /Season matchup context/);
+    assert.match(dossier(), /Where can this game be won\?/);
     assert.doesNotMatch(dossier(), /BOS vs DET/);
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
-    assert.match(dossier(), /Season matchup context/);
+    assert.match(dossier(), /Where can this game be won\?/);
     assert.match(dossier(), /ComparingNYKagainstLAL/);
     assert.doesNotMatch(dossier(), /NYK vs LAL/);
     await act(async () => host.querySelector<HTMLElement>("details summary")!.click());
@@ -454,15 +463,15 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const atl = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("ATL"));
     assert.ok(atl);
     await act(async () => atl!.click());
-    assert.match(dossier(), /Season comparison/);
+    assert.match(dossier(), /Who holds the season edge\?/);
     assert.match(dossier(), /ATL vs LAL/);
     await act(async () => switchTo("BOS")!.click());
-    assert.match(dossier(), /Season comparison/);
+    assert.match(dossier(), /Who holds the season edge\?/);
     assert.match(dossier(), /ATL vs LAL/);
     const reset = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(reset);
     await act(async () => reset!.click());
-    assert.match(dossier(), /Season matchup context/);
+    assert.match(dossier(), /Where can this game be won\?/);
     assert.doesNotMatch(dossier(), /BOS vs DET/);
   });
 });
@@ -515,22 +524,26 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
     return Response.json({ ok: true });
   }, async host => {
-    assert.match(host.textContent!, /Game evidence/);
-    assert.match(host.textContent!, /Quarter flow/);
-    assert.match(host.textContent!, /Largest run: BOS 11–0/);
-    assert.match(host.textContent!, /Largest lead: BOS by 14/);
-    assert.match(host.textContent!, /Jaylen Brown/);
-    assert.match(host.textContent!, /Season matchup context/);
-    assert.doesNotMatch(host.textContent!, /Game breakdown|BOS won by 14|Final-game evidence is primary/);
-    assert.doesNotMatch(host.textContent!, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
-    assert.match(host.textContent!, /Four factorsSeason-long team tendencies/);
-    assert.equal((host.textContent!.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
-    assert.match(host.textContent!, /Source coverage is unavailable for this matchup/);
-    assert.doesNotMatch(host.textContent!, /Warehouse tables/);
+    const text = host.textContent!;
+    assert.match(text, /What decided it\?/);
+    assert.match(text, /Largest quarter edgeBOS by 9Q3 · BOS 32–23 DET/);
+    assert.match(text, /Largest runBOS 11–0Q3 6:12–2:48/);
+    assert.match(text, /Largest leadBOS by 14Q4 0:32/);
+    assert.match(text, /Quarter flow/);
+    assert.match(text, /Jaylen Brown/);
+    assert.match(text, /Did the season evidence hold\?/);
+    assert.ok(text.indexOf("What decided it?") < text.indexOf("Did the season evidence hold?"), "final-game evidence leads the season dossier");
+    assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
+    assert.doesNotMatch(text, /Game breakdown|BOS won by 14|Final-game evidence is primary/);
+    assert.doesNotMatch(text, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
+    assert.match(text, /Who controls the possession battle\?Season rates, attack against opposing defense · edges in percentage points/);
+    assert.equal((text.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
+    assert.match(text, /Source coverage is unavailable for this matchup/);
+    assert.doesNotMatch(text, /Warehouse tables/);
     const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask about"));
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
     assert.equal(askButtons[0]?.textContent, "Ask about this game");
-    const ratingsDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Pregame context · season-long ratings"));
+    const ratingsDetails = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("What was expected? · season ratings"));
     assert.ok(ratingsDetails);
     assert.equal(ratingsDetails.open, false);
     assert.equal(sqlRequests, 1);
@@ -547,10 +560,11 @@ test("Final matchup without detailed evidence collapses the shell and keeps preg
     if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
     return Response.json({ ok: true });
   }, async host => {
-    assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence/);
-    assert.match(host.textContent!, /Pregame context/);
-    const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Pregame context · season-long ratings"));
-    assert.equal(collapsedPregame, undefined, "pregame context is inline rather than collapsed when no game evidence exists");
+    assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence|What decided it\?/);
+    assert.match(host.textContent!, /What was expected\?/);
+    assert.match(host.textContent!, /Season ratings before tip-off/);
+    const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("What was expected? · season ratings"));
+    assert.equal(collapsedPregame, undefined, "pregame evidence is inline rather than collapsed when no game evidence exists");
   });
 });
 

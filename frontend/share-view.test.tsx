@@ -652,10 +652,10 @@ test("shared matchup dossier renders composed sections read-only with a fork aff
   try {
     const text = mounted.host.textContent!;
     assert.match(text, /BOS vs LAL game-prep dossier/);
-    assert.match(text, /Four factors/);
+    assert.match(text, /Who controls the possession battle\?/);
     assert.match(text, /Jayson Tatum/);
-    assert.match(text, /Lineup and rotation matchup/);
-    assert.match(text, /Shot-zone mismatches/);
+    assert.match(text, /Which rotation holds up over 48 minutes\?/);
+    assert.match(text, /Where are the cleanest looks\?/);
     assert.match(text, /warehouse unavailable/);
     assert.match(text, /Fork this matchup/);
     assert.equal(mounted.host.querySelectorAll("input, textarea, form").length, 0, "shared dossier has no editing controls");

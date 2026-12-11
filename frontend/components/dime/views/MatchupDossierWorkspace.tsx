@@ -35,8 +35,10 @@ function dossierTitle(payload: MatchupDossierPayload) {
 }
 
 function modeHeading(mode: WorkspaceMode) {
-  if (mode === "compare") return "Season comparison";
-  return "Season matchup context";
+  if (mode === "compare") return "Who holds the season edge?";
+  if (mode === "postgame") return "Did the season evidence hold?";
+  if (mode === "live") return "What does the season evidence say now?";
+  return "Where can this game be won?";
 }
 
 function askLabel(mode: WorkspaceMode) {
