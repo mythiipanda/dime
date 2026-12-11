@@ -80,3 +80,42 @@ def test_parse_handles_prestructured_nested_shape() -> None:
     assert offense[0]["stat"] == "eFG%" and abs(offense[0]["On"] - 0.517) < 1e-9
     assert min_on == 658 and min_off == 264
     assert entity == "player:9"
+
+
+def test_negative_fetch_log_entries_skip_refetch(tmp_path, capsys) -> None:
+    import duckdb
+    from datetime import datetime, timezone
+
+    db = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID INTEGER, teamTricode VARCHAR, PLAYER_ID INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022600001', 1610612763, 'MEM', 1642285, '2026-27')")
+    con.execute("CREATE TABLE silver_four_factors (offense VARCHAR, defense VARCHAR, minutes_on INTEGER, minutes_off INTEGER, _source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
+    con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+    now = datetime.now(timezone.utc).isoformat()
+    con.execute("INSERT INTO fetch_log VALUES ('silver_four_factors', '2026-27', 'player:1642285', 'pbpstats', ?, 0)", [now])
+    con.close()
+    rc = ff.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "1 fresh this week, fetching 0" in out
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM silver_four_factors").fetchone()[0] == 0
+    con.close()
+
+
+def test_stale_negative_fetch_log_entries_refetch(tmp_path, capsys) -> None:
+    import duckdb
+
+    db = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID INTEGER, teamTricode VARCHAR, PLAYER_ID INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022600001', 1610612763, 'MEM', 1642285, '2026-27')")
+    con.execute("CREATE TABLE silver_four_factors (offense VARCHAR, defense VARCHAR, minutes_on INTEGER, minutes_off INTEGER, _source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
+    con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+    con.execute("INSERT INTO fetch_log VALUES ('silver_four_factors', '2026-27', 'player:1642285', 'pbpstats', '2026-01-01T00:00:00+00:00', 0)")
+    con.close()
+    rc = ff.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0", "--dry-run"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "0 fresh this week, fetching 1" in out
