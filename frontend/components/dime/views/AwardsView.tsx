@@ -175,20 +175,6 @@ function evidenceByStat(candidate: Candidate): Map<string, EvidenceDatum> {
       driver: true,
     });
   }
-  const fragments = [
-    candidate.case_for ? parseCaseFor(candidate.case_for) : null,
-    candidate.case_against ? parseCaseAgainst(candidate.case_against) : null,
-  ];
-  for (const fragment of fragments) {
-    if (!fragment?.value) continue;
-    const key = statKey(fragment.stat);
-    if (!key || evidence.has(key)) continue;
-    evidence.set(key, {
-      stat: fragment.stat,
-      value: formatMetricValue(fragment.stat, fragment.value),
-      driver: false,
-    });
-  }
   return evidence;
 }
 
@@ -275,14 +261,27 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}σ`;
+function scoreSigma(value: number, decimals = 1): string {
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(decimals)}σ`;
 }
 
-function ScoreValue({ score }: { score: number }) {
+function scorePresentation(candidates: Candidate[]): { decimals: number; rankFor: (candidate: Candidate) => number } {
+  const displayKey = (score: number, decimals: number) => score.toFixed(decimals);
+  const collides = (decimals: number) => new Set(candidates.map((c) => displayKey(c.score, decimals))).size !== candidates.length;
+  const decimals = collides(1) ? 2 : 1;
+  const sharedRank = new Map<string, number>();
+  for (const candidate of candidates) {
+    const key = displayKey(candidate.score, decimals);
+    const existing = sharedRank.get(key);
+    sharedRank.set(key, existing === undefined ? candidate.rank : Math.min(existing, candidate.rank));
+  }
+  return { decimals, rankFor: (candidate) => sharedRank.get(displayKey(candidate.score, decimals)) ?? candidate.rank };
+}
+
+function ScoreValue({ score, decimals = 1 }: { score: number; decimals?: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score)}</span>
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score, decimals)}</span>
     </div>
   );
 }
@@ -320,9 +319,8 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
       signed
       tone={leader ? "accent" : "ink"}
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-16 flex-none lg:w-full"
-      trackClassName="h-1.5 bg-line-strong"
-      baselineClassName="bg-ink-2"
+      className="w-16 flex-none lg:w-20"
+      trackClassName="h-1"
       barClassName={leader ? "opacity-90" : "opacity-70"}
     />
   );
@@ -337,9 +335,7 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
       </span>
     );
   }
-  const valueTone = evidence.driver
-    ? leader ? "text-ui font-bold text-ink" : "text-ui font-semibold text-ink-2"
-    : "text-meta font-normal italic text-ink-3";
+  const valueTone = leader ? "text-ui font-bold text-ink" : "text-ui font-semibold text-ink-2";
   return (
     <span className="flex items-baseline gap-2 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
@@ -374,7 +370,7 @@ function ProjectionInfo() {
           The projection index combines each candidate's evidence into one number in standard deviations from the pool average. +1.0σ is one standard deviation ahead of the pool.
         </p>
         <p>
-          In the evidence columns, bold values with a bar are the player's strongest drivers, and the bar measures distance from the pool average. Small italic values are context only, not leading drivers. A dash means the player has no evidence in that column.
+          In the evidence columns, bold values with a bar are the player's strongest drivers, and the bar measures distance from the pool average. A dash means the player has no evidence in that column. When two candidates round to the same index value, the board adds a decimal so the ordering stays visible. Candidates still level share one rank.
         </p>
       </PopoverContent>
     </Popover>
@@ -467,10 +463,12 @@ function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
     .map((key) => names.get(key) ?? key);
 }
 
-function LadderRow({ candidate, columns, leader }: {
+function LadderRow({ candidate, columns, leader, decimals = 1, displayRank }: {
   candidate: Candidate;
   columns: string[];
   leader?: boolean;
+  decimals?: number;
+  displayRank?: number;
 }) {
   const evidence = evidenceByStat(candidate);
   const cells = columns.map((stat) => ({ stat, evidence: evidence.get(statKey(stat)) }));
@@ -481,7 +479,7 @@ function LadderRow({ candidate, columns, leader }: {
       className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 border-l-2 border-l-accent hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
-      <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
+      <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
       <div className="lg:row-span-2 lg:self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={leader ? 56 : 40} />
       </div>
@@ -489,7 +487,7 @@ function LadderRow({ candidate, columns, leader }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
-        <ScoreValue score={candidate.score} />
+        <ScoreValue score={candidate.score} decimals={decimals} />
       </div>
       <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
         {cells.map((cell) => (
@@ -510,19 +508,19 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader }: { candidate: Candidate; leader?: boolean }) {
+function IndexContenderRow({ candidate, leader, decimals = 1, displayRank }: { candidate: Candidate; leader?: boolean; decimals?: number; displayRank?: number }) {
   const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
     <div className={`grid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
-      <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{candidate.rank}</span>
+      <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{displayRank ?? candidate.rank}</span>
       <div className="col-start-2 row-start-1 self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={32} />
       </div>
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score, decimals)}</div>
       <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
@@ -549,6 +547,7 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       </div>
       <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2">
         {groups.map(({ board, candidates }) => {
+          const presentation = scorePresentation(candidates);
           return (
             <section
               key={board.award}
@@ -563,6 +562,8 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
                   key={candidate.player}
                   candidate={candidate}
                   leader={index === 0}
+                  decimals={presentation.decimals}
+                  displayRank={presentation.rankFor(candidate)}
                 />
               ))}
             </section>
@@ -593,6 +594,7 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
   const chase = ranked.slice(1);
   const columns = evidenceColumns(board, evidenceColumnCount);
   const fourColumns = columns.length === 4;
+  const presentation = scorePresentation(ranked);
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
@@ -616,16 +618,16 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right`}>
               <ProjectionInfo />
             </span>
-            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} grid min-w-0 gap-x-3`}>
-              {columns.map((stat) => (
-                <DataBarScale key={stat} domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 min-w-0" />
-              ))}
+            <span className={`col-start-4 row-start-2 ${fourColumns ? "col-span-4" : "col-span-3"} flex min-w-0 justify-end`}>
+              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} className="mt-0.5 w-28 flex-none" />
             </span>
           </div>
           <LadderRow
             candidate={leader}
             columns={columns}
             leader
+            decimals={presentation.decimals}
+            displayRank={presentation.rankFor(leader)}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -633,6 +635,8 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
+                decimals={presentation.decimals}
+                displayRank={presentation.rankFor(candidate)}
               />
             ))}
           </section>
