@@ -47,17 +47,20 @@ function useRowWidth() {
   return [ref, width] as const;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, onNavigate, onNewChat, onPick }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, onNavigate, onNewChat, onPick }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   mobileOpen?: boolean;
+  defaultCollapsed?: boolean;
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [preference, setPreference] = useState<boolean | null>(null);
   useEffect(() => {
-    if (window.localStorage.getItem("dime-sidebar-collapsed") === "1") setCollapsed(true);
+    const stored = window.localStorage.getItem("dime-sidebar-collapsed");
+    if (stored !== null) setPreference(stored === "1");
   }, []);
+  const collapsed = (preference ?? defaultCollapsed) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
-    setCollapsed(next);
+    setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
   }
   const [search, setSearch] = useState("");
