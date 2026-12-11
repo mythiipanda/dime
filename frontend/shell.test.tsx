@@ -17,6 +17,7 @@ import { DimeStream, streamDimeChat } from "./lib/dime-stream";
 import { scoutingEvents } from "./lib/replay-fixture";
 import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
+import { SidebarNav } from "./components/ds/SidebarNav";
 
 test("navigation exposes only this port's destinations, with tools split into families", () => {
   assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Compare", "History", "Matchups", "Scout", "Awards", "Trades", "Draft", "Cap", "League cap", "Planner", "Scenarios"]);
@@ -37,6 +38,53 @@ test("navigation exposes only this port's destinations, with tools split into fa
   const historyUrl = shellUrl("http://localhost/?tab=cap&team=BOS&player=Jayson+Tatum", "history", "thread-1");
   assert.equal(historyUrl.searchParams.get("player"), "Jayson Tatum"); assert.equal(historyUrl.searchParams.get("team"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS&player=Jayson+Tatum", "chat", "thread-1").searchParams.get("team"), null);
+});
+
+test("the collapsed rail exposes the active tool destination instead of only the tools affordance", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<SidebarNav workspace="Dime" items={[
+      { id: "chat", label: "Ask", icon: <span>A</span> },
+      { id: "planner", label: "Planner", group: "Cap & roster", icon: <span>P</span> },
+    ]} activeNav="planner" recents={[]} defaultCollapsed mobileOpen={false} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
+    const planner = host.querySelector('[aria-label="Planner"]');
+    assert.ok(planner, "the active planner destination remains present in the collapsed rail");
+    assert.equal(planner.getAttribute("aria-current"), "page");
+    const tools = host.querySelector('[aria-label="Tools"]');
+    assert.ok(tools, "the tools menu remains available");
+    assert.equal(tools.hasAttribute("data-active"), false, "the generic tools affordance no longer claims the active state");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("planner owns its title instead of repeating the shell tab label", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=planner&thread=planner_thread" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/threads")) return Response.json({ threads: [] });
+    if (url.includes("/api/cap/projection")) return Response.json(null, { status: 503 });
+    return Response.json({}, { status: 404 });
+  };
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<DimeShell />));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
+    assert.match(host.textContent ?? "", /Cap planner/);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    dom.window.close();
+  }
 });
 
 test("Library keeps conversations available when projects returns 404", async () => {

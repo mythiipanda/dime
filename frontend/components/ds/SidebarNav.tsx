@@ -112,7 +112,8 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   }, [filtered, measure, listWidth, activeThread, activeNav]);
   const primaryItems = items.filter(item => !item.group);
   const toolItems = items.filter(item => item.group);
-  const activeTool = toolItems.some(item => item.id === activeNav);
+  const activeToolItem = toolItems.find(item => item.id === activeNav);
+  const activeTool = activeToolItem != null;
   const [toolsOpen, setToolsOpen] = useState(false);
   useEffect(() => {
     if (activeTool && !collapsed) setToolsOpen(true);
@@ -129,9 +130,10 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       <div className="flex flex-col gap-1">
         {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={collapsed} onNavigate={onNavigate} />)}
         {!!toolItems.length && (collapsed ? <>
+          {activeToolItem && <SidebarDestination item={activeToolItem} active collapsed onNavigate={onNavigate} />}
           <div className="sidebar-group-divider" aria-hidden="true" />
           <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-            <Tooltip side="right" align="center" sideOffset={10} content="Tools"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-tools-toggle" aria-label="Tools" data-active={activeTool || undefined}><Wrench width={17} height={17} /></button></PopoverTrigger></Tooltip>
+            <Tooltip side="right" align="center" sideOffset={10} content="Tools"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-tools-toggle" aria-label="Tools"><Wrench width={17} height={17} /></button></PopoverTrigger></Tooltip>
             <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="Tools">
               <ToolMenuItems items={toolItems} activeNav={activeNav} onNavigate={(id) => { setToolsOpen(false); onNavigate(id); }} />
             </PopoverContent>
