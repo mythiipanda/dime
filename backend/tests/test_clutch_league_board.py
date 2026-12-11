@@ -1,13 +1,41 @@
 import math
+import sys
 
 import pytest
 
+import backend.shared.tools.league.clutch as clutch_module
 from backend.shared.tools.league.clutch import _clutch_league_board, get_clutch
 
 
 def _row(name, fga, fta, pts):
     return {"PLAYER_NAME": name, "PLAYER_ID": 1, "TEAM_ABBREVIATION": "BOS",
             "GP": 20, "FGA": fga, "FTA": fta, "PTS": pts}
+
+
+def _current_table_rows(high_index=None):
+    rows = []
+    for idx in range(605):
+        pts = 5 + (idx % 7)
+        if idx == high_index:
+            pts = 999
+        rows.append({"PLAYER_NAME": f"Player {idx}", "PLAYER_ID": 1000 + idx,
+                     "TEAM_ABBREVIATION": "BOS", "GP": 20, "W": 1, "L": 0,
+                     "PTS": pts, "FG_PCT": 0.5, "FG3_PCT": 0.4,
+                     "PLUS_MINUS": 1})
+    return rows
+
+
+def _install_current_table_pool(monkeypatch, source_rows):
+    monkeypatch.setattr(clutch_module, "_CLUTCH_PBP_LAST", 2025)
+    pkg = sys.modules[clutch_module.__package__]
+    calls = {}
+
+    def limit_aware_warehouse(table, where, params, fetch, season, **kwargs):
+        calls["limit"] = kwargs["limit"]
+        return source_rows[:calls["limit"]], {"source": "test"}
+
+    monkeypatch.setattr(pkg, "_warehouse_or_live", limit_aware_warehouse)
+    return calls
 
 
 class TestClutchLeagueBoard:
@@ -53,6 +81,29 @@ class TestClutchLeagueBoard:
     def test_ts_three_decimals(self):
         board, _ = _clutch_league_board([_row("A", 85, 30, 135)], 0, 10)
         assert board[0]["TS_PCT"] == 0.687
+
+
+class TestClutchCurrentTablePool:
+
+    def test_exact_player_filter_reads_complete_pool(self, monkeypatch):
+        source_rows = _current_table_rows()
+        source_rows[600]["PLAYER_NAME"] = "Target Player"
+        calls = _install_current_table_pool(monkeypatch, source_rows)
+        out = get_clutch.invoke({"scope": "player", "season": "2025-26",
+                                 "player": "Target Player"})
+        assert out["ok"] is True
+        assert "Target Player" in {row["PLAYER_NAME"] for row in out["rows"]}
+        assert calls["limit"] >= len(source_rows)
+
+    def test_pts_ordering_uses_complete_pool_before_display_cap(self, monkeypatch):
+        source_rows = _current_table_rows(high_index=600)
+        _install_current_table_pool(monkeypatch, source_rows)
+        out = get_clutch.invoke({"scope": "player", "season": "2025-26"})
+        assert out["ok"] is True
+        assert out["rows"][0]["PLAYER_NAME"] == "Player 600"
+        assert out["meta"]["total_rows"] == len(source_rows)
+        assert len(out["rows"]) == 30
+        assert out["row_count"] == 30
 
 
 class TestClutchLeagueIntegration:
