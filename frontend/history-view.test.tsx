@@ -7,8 +7,8 @@ import { JSDOM } from "jsdom";
 const careerPayload = {
   ok: true,
   rows: [
-    { season: "1996-97", end_year: 1997, pts: 28.2, reb: 6.5, ast: 5.9, fg_pct: 0.49, fg3_pct: 0.37, min: 31.9, gp: 80, raptor: 5.1 },
-    { season: "2009-10", end_year: 2010, pts: 0.0, reb: 0.0, ast: 0.0, fg_pct: 0.0, fg3_pct: 0.0, min: 0.1, gp: 1, raptor: null },
+    { season: "1996-97", end_year: 1997, pts: 28.2, reb: 6.5, ast: 5.9, fg_pct: 0.49, fg3_pct: 0.37, min: 31.9, gp: 80, raptor: 5.1, team_abbreviation: "CHI" },
+    { season: "2009-10", end_year: 2010, pts: 0.0, reb: 0.0, ast: 0.0, fg_pct: 0.0, fg3_pct: 0.0, min: 0.1, gp: 1, raptor: null, team_abbreviation: "CHI" },
   ],
   meta: { player_id: 893, player: "Michael Jordan" },
 };
@@ -431,13 +431,14 @@ test("career hero carries only the career aggregates the charts cannot say", asy
   }
 });
 
-test("season selection lives in the trajectory itself, without a duplicate pill strip", async () => {
+test("season selection is explicit in the trajectory panel and mirrored across chart, picker and rows", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    assert.equal(host.querySelector("[role='group'][aria-label='Compare a season']"), null, "the redundant season pill strip is gone");
-    assert.doesNotMatch(host.textContent ?? "", /Compare a season/, "season selection does not need a second labeled control system");
+    const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.ok(picker, "a persistent season picker anchors the compare-eras workflow");
+    assert.match(picker.textContent ?? "", /Compare a season/, "the picker invites season selection before anything is chosen");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const point = scoring.querySelector("g[role='button'][aria-label^='96-97']");
@@ -447,6 +448,29 @@ test("season selection lives in the trajectory itself, without a duplicate pill 
     });
     await flush();
     assert.equal(point.getAttribute("aria-pressed"), "true", "keyboard selection on the chart point selects its season");
+    assert.match(picker.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
+    const selectedToggle = Array.from(host.querySelectorAll("tr button[aria-pressed='true']")).find((node) => node.textContent === "1996-97");
+    assert.ok(selectedToggle, "the season log row exposes the same pressed selection");
+    assert.match((selectedToggle as HTMLElement).className, /accent-ink/, "the selected row's season reads in the accent ink, not weight alone");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("repeated teams group into one deliberate rowspan cell instead of a suppressed hole", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const region = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
+    assert.ok(region, "career table exposes a named scroll region");
+    const teamCells = Array.from(region.querySelectorAll("tbody td")).filter((node) => (node.textContent ?? "").includes("CHI"));
+    assert.equal(teamCells.length, 1, "an invariant team renders once for its whole run");
+    assert.equal(teamCells[0].getAttribute("rowspan"), "2", "the team cell spans its run deliberately");
+    const secondRow = region.querySelectorAll("tbody tr")[1];
+    assert.ok(secondRow, "the second season row renders");
+    assert.equal(secondRow.querySelectorAll("td").length, 9, "the spanned row carries only its own cells — no blank hole");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -459,7 +483,13 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     await act(async () => root.render(<HistoryView />));
     await flush();
     const headingText = Array.from(host.querySelectorAll("h3, h4")).map((node) => node.textContent ?? "").join("\n");
-    assert.doesNotMatch(headingText, /Career trajectory/, "the chart stack does not add a second section heading");
+    assert.match(headingText, /Career trajectory/, "the chart stack carries one panel-level heading that scopes its export");
+    const exportButton = Array.from(host.querySelectorAll("button")).find((button) => (button.textContent ?? "").includes("Export PNG"));
+    assert.ok(exportButton, "the chart stack export is an explicit labeled secondary action");
+    assert.equal((exportButton as HTMLElement).dataset.variant, "secondary", "export is a secondary panel action, not a floating icon");
+    const scoringFigure = host.querySelector('figure[aria-label="Scoring trajectory"]');
+    const scoringHeader = scoringFigure?.parentElement;
+    assert.ok(!Array.from(scoringHeader?.querySelectorAll("button") ?? []).some((button) => (button.getAttribute("aria-label") ?? "").includes("Download")), "the scoring subsection no longer carries the mis-scoped download icon");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const scoringPanel = scoring.parentElement;
@@ -510,7 +540,7 @@ test("career hero controls form one compressed cluster at the identity baseline"
     assert.ok(!cluster?.className.includes("flex-col"), "buttons and search are not split into vertical islands");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "accent", "analyze arc is the one visually primary action");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc is demoted to a secondary action — season selection leads the workflow");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
     assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart is demoted to a quiet navigation action");
