@@ -708,7 +708,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
     assert.equal(firstExample?.children.length, 3);
-    assert.equal(firstExample?.children[1]?.textContent, "PTS");
+    assert.equal(firstExample?.children[1]?.textContent, "");
+    assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /\+0\.8/);

@@ -150,11 +150,11 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)] items-center gap-x-2 px-2.5 py-3 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
+      className="group grid w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-x-2 px-2.5 py-3 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
     >
       <ExamplePlayerColumn player={example.players[0]} index={0} line={lines?.[0]} pending={lines === undefined} metric={metric} margin={leaderIndex === 0 ? comparison?.margin ?? null : null} reverse={false} />
-      <span className="flex min-h-9 items-center justify-center text-center text-meta font-semibold leading-none text-ink-3">
-        {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : metric.label}
+      <span className="flex min-h-9 items-center justify-center">
+        {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : <span aria-hidden="true" className="h-3.5 w-px bg-line-strong" />}
       </span>
       <ExamplePlayerColumn player={example.players[1]} index={1} line={lines?.[1]} pending={lines === undefined} metric={metric} margin={leaderIndex === 1 ? comparison?.margin ?? null : null} reverse />
     </button>
@@ -277,7 +277,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="mx-auto w-full max-w-6xl min-w-0 pb-8 pt-1 xl:grid xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:items-start xl:gap-10 2xl:gap-14">
+      <div className="mx-auto my-auto w-full max-w-6xl min-w-0 py-4 xl:grid xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:items-start xl:gap-10 2xl:gap-14">
         <section aria-labelledby="compare-composer-title" className="min-w-0">
           <h1 id="compare-composer-title" className="font-head text-xl font-semibold tracking-tight text-ink">Compare players</h1>
           <div className="mt-4 rounded-card bg-surface p-4 shadow-card sm:p-5">
@@ -299,7 +299,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                 onClick={onCompare}
                 disabled={!canCompare}
                 aria-describedby="compare-composer-status"
-                className="mt-2.5 h-12 w-full data-[unavailable]:opacity-60!"
+                className="mt-2.5 h-12 w-full data-[unavailable]:border data-[unavailable]:border-line data-[unavailable]:bg-inset! data-[unavailable]:text-ink-3! data-[unavailable]:opacity-100!"
               >Compare</Button>
             </div>
             {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
@@ -308,7 +308,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
         <aside className="mt-10 min-w-0 border-t border-line-soft pt-6 xl:mt-0 xl:w-full xl:border-t-0 xl:pt-0" aria-labelledby="compare-examples-title">
           <div className="px-1">
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
-            <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
+            <p className="mt-1 text-meta text-ink-3">{TEASER_METRICS[0].label} · {DEFAULT_SEASON} season lines</p>
           </div>
           <div className="mt-3">
             <ExampleRail teasers={teasers} starterLoading={starterLoading} onLoadExample={onLoadExample} />
