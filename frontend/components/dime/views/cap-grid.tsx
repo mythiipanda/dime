@@ -1,10 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
-import { playerHeadshotUrl } from "@/lib/team-colors";
-import { playerInitials } from "@/lib/player-initials";
 import { contractLabel } from "@/lib/contract-labels";
 import { humanDate, humanizeMachineIdentifier, humanizeSourceName } from "@/lib/provenance";
 import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
@@ -23,38 +21,6 @@ import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals }
 const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
-
-function PlayerHeadshot({
-  id,
-  name,
-}: {
-  id: number | null | undefined;
-  name: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  const url = playerHeadshotUrl(id);
-  if (!url || failed) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-inset text-meta font-bold tracking-wide text-ink-2"
-      >
-        {playerInitials(name)}
-      </span>
-    );
-  }
-  return (
-    <img
-      src={url}
-      alt=""
-      loading="lazy"
-      width={28}
-      height={28}
-      className="size-7 shrink-0 rounded-full bg-inset object-cover object-top"
-      onError={() => setFailed(true)}
-    />
-  );
-}
 
 function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
@@ -79,7 +45,7 @@ function ExcludedTag() {
   );
 }
 
-function OptionBadge({
+function OptionMark({
   letter,
   actionable = false,
   title,
@@ -92,9 +58,9 @@ function OptionBadge({
     <span
       aria-hidden="true"
       title={title}
-      className={`flex size-4 items-center justify-center text-meta font-bold uppercase leading-none ${
+      className={`flex size-4 items-center justify-center text-meta font-semibold uppercase leading-none ${
         actionable
-          ? "rounded-full bg-accent/20 text-accent-ink ring-1 ring-inset ring-accent/50 transition-colors group-hover/cell:bg-accent/30 group-hover/cell:ring-accent/70"
+          ? "text-accent-ink underline decoration-accent/50 underline-offset-[3px] transition-colors group-hover/cell:decoration-accent"
           : "text-ink-3"
       }`}
     >
@@ -117,7 +83,14 @@ function MoneyWithOption({
   actionable?: boolean;
 }) {
   if (salary == null) {
-    return <span className="sr-only">not under contract</span>;
+    return (
+      <span className="relative z-10 flex w-full items-center justify-end leading-4">
+        <span aria-hidden="true" className="text-ink-3">
+          —
+        </span>
+        <span className="sr-only">not under contract</span>
+      </span>
+    );
   }
   const letter = option?.[0] ?? "";
   return (
@@ -142,7 +115,7 @@ function MoneyWithOption({
         {excluded ? (
           <ExcludedTag />
         ) : letter ? (
-          <OptionBadge
+          <OptionMark
             letter={letter}
             actionable={actionable}
             title={actionable ? `${option} option — click the cell to exercise or decline it in the scenario` : `${option} option`}
@@ -338,15 +311,12 @@ function PlayerRow({
   return (
     <tr className="group">
       <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
-        <span className="flex items-center gap-2.5">
-          <PlayerHeadshot id={player.player_id} name={player.player} />
-          <span className="min-w-0">
-            <span className="block whitespace-nowrap text-ui font-medium leading-4 text-ink">
-              {player.player}
-            </span>
-            <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
-              {compactContractType(player.contract_type)}
-            </span>
+        <span className="block min-w-0">
+          <span className="block whitespace-nowrap text-ui font-medium leading-4 text-ink">
+            {player.player}
+          </span>
+          <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
+            {compactContractType(player.contract_type)}
           </span>
         </span>
       </td>
@@ -658,8 +628,8 @@ function ProvenanceDetail({
           </p>
         )}
         <p>
-          Select a cell with a round option badge to exercise or decline
-          that option in the scenario.
+          Cells marked P or T carry a player or team option; select the
+          cell to exercise or decline it in the scenario.
         </p>
         {sheet.meta.payroll_proxy_disclosure && (
           <p>{sheet.meta.payroll_proxy_disclosure}</p>
@@ -762,8 +732,18 @@ function AnnotationKey() {
         meaning="excluded from roster payroll"
       />
       <KeyEntry
-        glyph={<OptionBadge letter="P" actionable />}
-        meaning="player or team option"
+        glyph={<OptionMark letter="P" />}
+        meaning="player option"
+      />
+      <KeyEntry
+        glyph={<OptionMark letter="T" />}
+        meaning="team option"
+      />
+      <KeyEntry
+        glyph={
+          <span className="text-ui leading-none text-ink-3">—</span>
+        }
+        meaning="not under contract"
       />
     </span>
   );
