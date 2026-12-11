@@ -33,7 +33,7 @@ function PlayerCell({ id, name }: { id: unknown; name: string }) {
   const url = playerHeadshotUrl(id);
   return <span className="flex min-w-0 items-center gap-2">
     {url ? <img src={url} alt="" loading="lazy" width={30} height={20} className="h-5 w-[30px] shrink-0 rounded bg-inset object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}
-    <span className="min-w-0 truncate font-medium text-ink">{name}</span>
+    <span className="min-w-0 truncate text-ink">{name}</span>
   </span>;
 }
 
@@ -63,7 +63,7 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
     if (value != null) cellLength = Math.max(cellLength, fmtCell(value, precision).length);
   });
   const unit = unitText(column);
-  const headerLength = Math.max(columnLabel(column).length * 7.4, unit ? unit.length * 6.4 : 0);
+  const headerLength = columnLabel(column).length * 7.4 + (unit ? unit.length * 6.4 + 12 : 0) + 15;
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.1);
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
@@ -78,7 +78,7 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: S
   const available = Math.max(320, availableWidth - 1);
   if (totalNeed >= available) {
     const scale = available / totalNeed;
-    return new Map(columns.map((column, index) => [column.name, Math.max(58, needs[index] * scale)]));
+    return new Map(columns.map((column, index) => [column.name, Math.max(64, needs[index] * scale)]));
   }
   const widths = [...needs];
   const growthCaps = needs.map((need, index) => need + (index === 0 ? 28 : 40));
@@ -159,21 +159,39 @@ function displayNumber(raw: number, column: WarehouseColumn, precision: number |
   return { value: raw * 100, precision: precision == null ? null : Math.max(precision - 2, 0) };
 }
 
+function isSignedMetricColumn(name: string): boolean {
+  return /plus_?minus|net_?rating|netrtg/i.test(name) || /(^|_)diff(erence)?$/i.test(name);
+}
+
+function signedTone(value: number): string {
+  if (value > 0) return "text-green";
+  if (value < 0) return "text-red";
+  return "text-ink";
+}
+
 function cellContent(raw: unknown, column: WarehouseColumn, row: WarehouseRow, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
   if (!numeric && column.name === shape.playerNameCol && typeof raw === "string") return <PlayerCell id={shape.playerIdCol ? row[shape.playerIdCol] : null} name={raw} />;
   if (numeric && typeof raw === "number") {
     const display = displayNumber(raw, column, precision);
-    return <span className="text-ui font-medium leading-none tabular-nums text-ink-2">{fmtCell(display.value, isIdColumn(column.name) ? null : display.precision)}</span>;
+    const signed = isSignedMetricColumn(column.name);
+    const formatted = fmtCell(display.value, isIdColumn(column.name) ? null : display.precision);
+    const text = signed && display.value > 0 ? `+${formatted}` : formatted;
+    return <span className={`text-ui font-medium leading-none tabular-nums ${signed ? signedTone(display.value) : "text-ink"}`}>{text}</span>;
   }
   return fmtCell(raw);
 }
 
-function SortCaret({ direction }: { direction: false | "asc" | "desc" }) {
+function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
-  if (direction === "desc") return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
-  return <ArrowUpDown aria-hidden="true" width={11} height={11} className="shrink-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60 motion-reduce:transition-none" />;
+  return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
+}
+
+function HoverSortHint({ numeric }: { numeric: boolean }) {
+  return <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center ${numeric ? "left-0" : "right-0"}`}>
+    <ArrowUpDown width={11} height={11} className="text-ink-3 opacity-0 transition-opacity duration-150 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60 motion-reduce:transition-none" />
+  </span>;
 }
 
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, tableName, version, sorting, onSortingChange, sortable }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; tableName: string; version: unknown; sorting: SortingState; onSortingChange: React.Dispatch<React.SetStateAction<SortingState>>; sortable: boolean }) {
@@ -206,17 +224,16 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const unitFits = Boolean(unit) && (!cellWidth || cellWidth - 18 >= unit.length * 6.4);
-        const labelContent = <span className={`flex w-full min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
-          <span className="flex min-w-0 max-w-full items-center gap-1">
-            <span className={`${useFitted ? "min-w-0 break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            {sortable ? <SortCaret direction={sorted} /> : null}
-          </span>
-          {unitFits ? <span className="whitespace-nowrap font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
+        const unitFits = Boolean(unit) && (!cellWidth || cellWidth - 18 >= (unit?.length ?? 0) * 6.4 + 28);
+        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap ${numeric ? "justify-end" : "justify-start"}`}>
+          <span className="min-w-0 truncate">{columnLabel(column)}</span>
+          {unitFits ? <span className="shrink-0 font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
+          {sortable && sorted ? <SortCaret direction={sorted} /> : null}
         </span>;
         return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1.5 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
-          {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {labelContent}
+            {!sorted ? <HoverSortHint numeric={numeric} /> : null}
           </button> : labelContent}
         </th>;
       })}</tr>)}</thead>

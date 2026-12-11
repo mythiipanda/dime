@@ -147,8 +147,11 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
     assert.deepEqual(firstColumnValues(), ["Charlie Big", "Alpha Wing", "Bravo Guard"], "second click sorts ascending");
     const sortedTh = [...host.querySelectorAll("thead th")].find(th => th.getAttribute("aria-sort") === "ascending");
     assert.ok(sortedTh, "aria-sort exposes the active sort direction");
-    const labelRow = ratingHeader!.querySelector("span > span");
-    assert.ok(labelRow?.querySelector("svg"), "sort caret renders inline with the column label on the first line");
+    assert.ok(ratingHeader!.querySelector("svg"), "active sort caret renders inline with the column label");
+    const idleHeader = [...host.querySelectorAll<HTMLElement>("thead th button")].find(button => button.textContent?.includes("Player"));
+    assert.ok(idleHeader, "text header renders a sort control");
+    const idleCaret = [...idleHeader!.querySelectorAll("svg")].find(svg => !(svg.parentElement?.className.includes("absolute") ?? true));
+    assert.equal(idleCaret, undefined, "inactive sort hints stay out of the label layout");
   });
 });
 
@@ -166,7 +169,9 @@ test("Warehouse sample grid renders shortest-form units in full and caps player 
     assert.equal(unitLine(headers[1]), "g", "games unit renders in full shortest form");
     assert.equal(unitLine(headers[2]), "mpg", "minutes unit renders in full shortest form");
     assert.doesNotMatch(host.textContent!, /min\/game/, "no legacy long unit forms render");
-    assert.ok(!host.querySelector("thead .truncate"), "unit microcopy never truncates");
+    const unitSpans = [...host.querySelectorAll("thead span")].filter(span => span.className.includes("text-ink-3"));
+    assert.ok(unitSpans.every(span => !span.className.includes("truncate") && !span.className.includes("break-words")), "unit microcopy renders in full or drops, never truncates");
+    assert.ok(!host.querySelector("thead .break-words"), "header labels never wrap onto a second line");
     const playerWidth = Number.parseFloat((headers[0] as HTMLElement).style.width);
     const numericWidth = Number.parseFloat((headers[3] as HTMLElement).style.width);
     assert.ok(playerWidth < 200, `player column stays near content width instead of absorbing slack (got ${playerWidth})`);
