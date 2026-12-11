@@ -5,6 +5,7 @@ import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ds/Button";
+import { DataBarScale } from "@/components/ds/DataBar";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
@@ -312,6 +313,17 @@ export default function TradesView({
         onSwapSides={teams.length === 2 ? swapSides : undefined}
       />
 
+      {sharedMaxSalary > 0 && (
+        <div data-salary-scale className="flex items-center justify-center gap-2 px-1">
+          <span className="text-meta text-ink-3">Player salaries</span>
+          <DataBarScale
+            domain={[0, sharedMaxSalary]}
+            format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
+            showMidpoint={false}
+            className="w-28 shrink-0"
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-3 md:flex-row">
         {teams.map((abbr, index) => (
           <TradeTeamColumn
