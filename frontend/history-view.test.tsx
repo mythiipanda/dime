@@ -534,7 +534,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero controls form one compressed cluster at the identity baseline", async () => {
+test("career hero controls separate the search field from quiet demoted actions", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
@@ -542,12 +542,13 @@ test("career hero controls form one compressed cluster at the identity baseline"
     const search = host.querySelector("#history-player-search");
     assert.ok(search, "the player combobox renders in the hero controls");
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
-    const cluster = search.closest("div.rounded-control.shadow-btn");
-    assert.ok(cluster, "actions form one composite control group at the identity baseline");
-    assert.match(cluster?.className ?? "", /overflow-hidden/, "the action group reads as one bounded object rather than separate loose controls");
+    const trigger = search.closest("div.rounded-2xl");
+    assert.ok(trigger, "the player search renders as its own honest field");
+    assert.ok(!search.closest("div.rounded-control.shadow-btn"), "the search field is not fused into a segmented button strip");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc carries the primary workflow weight inside the unified group");
+    assert.notEqual((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc no longer outshouts the player identity as the surface's brightest element");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc carries a quiet surface treatment");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
     assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart is demoted to a quiet navigation action");

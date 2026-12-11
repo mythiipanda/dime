@@ -53,13 +53,13 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (totalGames > 0) cells.push({ label: "Games played", value: totalGames.toLocaleString("en-US") });
   if (!cells.length) return null;
   return (
-    <dl className="mt-3 inline-flex max-w-full flex-wrap items-end gap-x-6 gap-y-2">
+    <dl className="mt-4 inline-flex max-w-full flex-wrap items-end gap-x-8 gap-y-3">
       {cells.map((cell) => (
         <div key={cell.label} className="min-w-0">
-          <dt className="text-meta font-medium text-ink-3">{cell.label}</dt>
-          <dd className="mt-0.5 flex items-baseline gap-1.5 font-head text-lg font-bold leading-none tabular-nums text-ink sm:text-xl">
+          <dt className="text-ui font-medium text-ink-2">{cell.label}</dt>
+          <dd className="mt-1.5 flex items-baseline gap-1.5 font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
             <span>{cell.value}</span>
-            {cell.detail && <span className="font-sans text-meta font-medium text-ink-3">{cell.detail}</span>}
+            {cell.detail && <span className="font-sans text-meta font-medium tracking-normal text-ink-3">{cell.detail}</span>}
           </dd>
         </div>
       ))}
@@ -110,24 +110,25 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             <CareerStats arc={arc} />
           </div>
         </div>
-        <div className="flex max-w-full overflow-hidden rounded-control bg-surface shadow-btn max-md:grid max-md:w-full max-md:grid-cols-2">
-          {onAsk && (
-            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 min-h-8 rounded-none px-3 focus-visible:-outline-offset-2! max-md:h-11 max-md:min-h-11">
-              Analyze arc
-            </Button>
-          )}
-          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className={`h-8 min-h-8 rounded-none px-3 text-ink-2 hover:bg-hover hover:text-ink focus-visible:-outline-offset-2! max-md:h-11 max-md:min-h-11 ${onAsk ? "border-l border-line" : ""}`}>
-            Shot chart
-          </Button>
-          <div className="min-w-0 max-md:col-span-2">
+        <div className="flex max-w-full flex-col items-end gap-2.5 max-md:w-full max-md:items-stretch">
+          <div className="w-56 max-w-full max-md:w-full">
             <PlayerSearch
               id="history-player-search"
               inputLabel="Search players"
               placeholder="Search players"
+              wide
               onPick={(picked) => onPlayer(picked.full_name)}
-              triggerClassName="h-8 min-h-8 min-w-0 w-[176px] rounded-none border-0 border-l border-line bg-transparent px-3 shadow-none hover:border-line focus-within:ring-inset max-md:h-11 max-md:min-h-11 max-md:w-full max-md:border-l-0 max-md:border-t"
-              inputClassName="h-8 max-md:h-11"
             />
+          </div>
+          <div className="flex items-center gap-1 max-md:w-full">
+            {onAsk && (
+              <Button variant="secondary" size="sm" onClick={analyzeArc} className="max-md:h-11 max-md:flex-1">
+                Analyze arc
+              </Button>
+            )}
+            <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="text-ink-2 hover:text-ink max-md:h-11 max-md:flex-1">
+              Shot chart
+            </Button>
           </div>
         </div>
       </div>
@@ -208,7 +209,7 @@ function exportChartStackPng(root: HTMLElement | null, fileName: string) {
 
 function TrajectoryDataDetails({ arc }: { arc: ArcSeason[] }) {
   return (
-    <QuietDetails label="Chart data" className="mt-5">
+    <QuietDetails label="Chart data" className="mt-4">
       <div role="region" aria-label="Chart data records" tabIndex={0} className="overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-accent">
         <table className="w-full border-separate border-spacing-0 text-meta">
           <thead>
@@ -287,7 +288,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
           </Button>
         </div>
       </div>
-      <div ref={chartsRef} className="mt-5 space-y-8">
+      <div ref={chartsRef} className="mt-4 space-y-6">
         <div className={CHART_LEGIBILITY}>
           <h3 className="text-ui font-semibold text-ink">
             Scoring <span className="font-normal text-ink-3">· points per game</span>
@@ -296,7 +297,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
             series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts), tone: "accent" }]}
             xLabels={ptsSeasons.map(compactSeasonLabel)}
             title="Scoring trajectory"
-            height={176}
+            height={240}
             exportable={false}
             hideLegend
             inlineMarkLabels
@@ -338,7 +339,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10), tone: "accent" }]}
               xLabels={raptorSeasons.map(compactSeasonLabel)}
               title="RAPTOR impact trajectory"
-              height={132}
+              height={184}
               exportable={false}
               hideLegend
               inlineMarkLabels
