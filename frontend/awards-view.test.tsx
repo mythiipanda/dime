@@ -125,9 +125,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
-    assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
-    assert.match(text, /2024-25 Shai Gilgeous-Alexander/);
-    assert.match(text, /Basketball Reference/);
+    assert.match(text, /Shai Gilgeous-Alexander 2025-26 93\.9% share, 2024-25 91\.3% share/, "consecutive repeat winners collapse into one curated player mention");
+    assert.match(text, /Source: Basketball Reference/, "the provenance credit carries its colon");
     assert.match(text, /Recent winners/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
     assert.ok(playerLine);
@@ -136,7 +135,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Analyze race"));
     const actionRow = askButton?.closest("div");
-    assert.ok(actionRow?.className.includes("justify-between"), "the primary action occupies a dedicated trailing control row");
+    assert.ok(actionRow?.className.includes("justify-end"), "the primary action occupies a dedicated trailing control row");
     assert.equal(askButton?.getAttribute("data-variant"), "secondary", "the analyze action carries real button weight rather than footer-microcopy weight");
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
@@ -155,7 +154,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the case line never repeats a stat already rendered as an evidence column");
     assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its exact projection in standard-deviation units");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.ok(!ladder?.textContent?.includes("—"), "the selective evidence grid does not use bare dashes for non-driver statistics");
+    assert.ok(!ladder?.textContent?.includes("—"), "the selective evidence grid does not use em-dashes for non-driver statistics");
+    assert.ok(ladder?.textContent?.includes("–"), "a non-driver statistic renders a muted en-dash in its value position");
+    assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
     assert.ok(!chasePack?.textContent?.includes("11.5"), "a candidate's next-best driver does not migrate into a column with a different meaning");
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
     const openMarkers = [...host.querySelectorAll('[role="img"]')].map((node) => node.getAttribute("aria-label") ?? "");
@@ -174,7 +175,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
     assert.ok(!raceIndex?.textContent?.includes("trails by"), "the cross-award index does not repeat derivable gap arithmetic");
-    assert.ok(host.querySelector('[aria-label="How award evidence is scaled"]'), "methodology is available through a compact info affordance");
+    assert.match(text, /Bold values are a player's three strongest drivers/, "the driver encoding is explained persistently on the glass");
+    assert.match(text, /Index is the weighted composite in standard deviations/, "the index key is stated in plain language");
+    assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
