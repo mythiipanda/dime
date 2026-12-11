@@ -6,7 +6,7 @@ pytestmark = [pytest.mark.canonical_warehouse]
 @pytest.fixture()
 def wh(canonical_warehouse):
     from shared import store
-    con = store.get_connection()
+    con = store.connect(read_only=True)
     yield con
 
 

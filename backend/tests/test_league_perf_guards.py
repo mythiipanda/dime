@@ -99,6 +99,8 @@ def test_get_leaders_single_read_byte_identical(monkeypatch, category):
     assert all(r.get("PLAYER_ID") is not None and r.get("PLAYER_NAME") for r in res["rows"])
 
     fallback_rows, fallback_meta = league._completed_season_totals(category, res["meta"]["season"], "DESC")
+    from shared.tools.league.leaders import _leaders_uncapped_meta
+    fallback_meta = _leaders_uncapped_meta(fallback_rows, fallback_meta, "desc")
     assert json.dumps(res["meta"], sort_keys=True, default=str) == json.dumps(fallback_meta, sort_keys=True, default=str)
 
     def norm(rows):

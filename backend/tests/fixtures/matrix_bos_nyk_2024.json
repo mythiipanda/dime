@@ -4,21 +4,21 @@
     "lineups_meta": {
       "team_a": {
         "cached": true,
-        "fetched_at": "2026-09-29T11:45:39.372994+00:00",
-        "rows": 160,
+        "fetched_at": "2026-11-30T19:13:58.620818+00:00",
+        "rows": 380,
         "source": "nba_api",
         "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       },
       "team_b": {
         "cached": true,
-        "fetched_at": "2026-09-29T11:45:39.372994+00:00",
-        "rows": 115,
+        "fetched_at": "2026-11-30T19:14:17.114223+00:00",
+        "rows": 321,
         "source": "nba_api",
         "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       }
     },
     "matchup_games": 10,
@@ -190,7 +190,7 @@
         1628401,
         1630202
       ],
-      "team_a_lineup": "Horford, Holiday, Brown, White, Pritchard",
+      "team_a_lineup": "A. Horford - J. Holiday - J. Brown - D. White - P. Pritchard",
       "team_b_ids": [
         1628384,
         1628404,
@@ -198,7 +198,7 @@
         1629011,
         1630540
       ],
-      "team_b_lineup": "Anunoby, Hart, Brunson, Robinson, McBride"
+      "team_b_lineup": "O. Anunoby - J. Hart - J. Brunson - M. Robinson - M. McBride"
     },
     {
       "DEF_RATING_A": 75.0,
@@ -319,7 +319,7 @@
         1630202,
         1630573
       ],
-      "team_a_lineup": "Tatum, Kornet, Queta, Pritchard, Hauser",
+      "team_a_lineup": "J. Tatum - L. Kornet - N. Queta - P. Pritchard - S. Hauser",
       "team_b_ids": [
         1626157,
         1626166,
@@ -327,7 +327,7 @@
         1630173,
         1630540
       ],
-      "team_b_lineup": "Towns, Payne, Hart, Achiuwa, McBride"
+      "team_b_lineup": "K. Towns - C. Payne - J. Hart - P. Achiuwa - M. McBride"
     },
     {
       "DEF_RATING_A": 33.3,
@@ -391,7 +391,7 @@
         1629013,
         1630540
       ],
-      "team_b_lineup": "Towns, Payne, Robinson, Shamet, McBride"
+      "team_b_lineup": "K. Towns - C. Payne - M. Robinson - L. Shamet - M. McBride"
     },
     {
       "DEF_RATING_A": 144.4,
@@ -544,7 +544,7 @@
         1628401,
         1630202
       ],
-      "team_a_lineup": "Horford, Holiday, Brown, White, Pritchard",
+      "team_a_lineup": "A. Horford - J. Holiday - J. Brown - D. White - P. Pritchard",
       "team_b_ids": [
         1626157,
         1628384,
@@ -672,7 +672,7 @@
         1628436,
         1630202
       ],
-      "team_a_lineup": "Holiday, Brown, White, Kornet, Pritchard",
+      "team_a_lineup": "J. Holiday - J. Brown - D. White - L. Kornet - P. Pritchard",
       "team_b_ids": [
         1626157,
         1628384,
@@ -705,7 +705,7 @@
         1628436,
         1630202
       ],
-      "team_a_lineup": "Holiday, Brown, White, Kornet, Pritchard",
+      "team_a_lineup": "J. Holiday - J. Brown - D. White - L. Kornet - P. Pritchard",
       "team_b_ids": [
         1626157,
         1628384,

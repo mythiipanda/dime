@@ -4,21 +4,21 @@
     "lineups_meta": {
       "team_a": {
         "cached": true,
-        "fetched_at": "2026-09-29T10:23:44.341692+00:00",
-        "rows": 143,
+        "fetched_at": "2026-11-30T19:13:22.455900+00:00",
+        "rows": 414,
         "source": "nba_api",
         "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       },
       "team_b": {
         "cached": true,
-        "fetched_at": "2026-09-29T10:23:44.341692+00:00",
-        "rows": 158,
+        "fetched_at": "2026-11-30T19:13:17.973363+00:00",
+        "rows": 549,
         "source": "nba_api",
         "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       }
     },
     "matchup_games": 6,
@@ -411,7 +411,7 @@
         1629060,
         1631108
       ],
-      "team_a_lineup": "Davis, Russell, Wood, Hachimura, Christie",
+      "team_a_lineup": "A. Davis - D. Russell - C. Wood - R. Hachimura - M. Christie",
       "team_b_ids": [
         203967,
         1627780,
@@ -419,7 +419,7 @@
         1630541,
         1641764
       ],
-      "team_b_lineup": "Saric, II, Kuminga, Moody, Podziemski"
+      "team_b_lineup": "D. \u0160ari\u0107 - G. Payton II - J. Kuminga - M. Moody - B. Podziemski"
     },
     {
       "DEF_RATING_A": 187.5,
@@ -539,7 +539,7 @@
         1629637,
         1631108
       ],
-      "team_a_lineup": "Dinwiddie, Russell, Hachimura, Hayes, Christie",
+      "team_a_lineup": "S. Dinwiddie - D. Russell - R. Hachimura - J. Hayes - M. Christie",
       "team_b_ids": [
         202691,
         203952,
@@ -667,7 +667,7 @@
         1630559,
         1631108
       ],
-      "team_a_lineup": "James, Wood, Hachimura, Reaves, Christie",
+      "team_a_lineup": "L. James - C. Wood - R. Hachimura - A. Reaves - M. Christie",
       "team_b_ids": [
         203967,
         1627780,
@@ -675,7 +675,7 @@
         1630541,
         1641764
       ],
-      "team_b_lineup": "Saric, II, Kuminga, Moody, Podziemski"
+      "team_b_lineup": "D. \u0160ari\u0107 - G. Payton II - J. Kuminga - M. Moody - B. Podziemski"
     },
     {
       "DEF_RATING_A": 128.6,

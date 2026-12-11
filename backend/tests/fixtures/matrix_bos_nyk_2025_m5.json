@@ -7,16 +7,18 @@
         "fetched_at": "2026-11-20T07:27:49.811757+00:00",
         "rows": 544,
         "source": "nba_api",
+        "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       },
       "team_b": {
         "cached": true,
         "fetched_at": "2026-11-20T07:28:17.149009+00:00",
         "rows": 594,
         "source": "nba_api",
+        "static_season": true,
         "warehouse_id": "frozen-eval",
-        "warehouse_sha256": "4ddb90e92946f4bc8494d104f986788057f97bab592878b08ac2ef0731efed81"
+        "warehouse_sha256": "ef7fc2d77df81a09caf90d45cd6c8255b83e8f46ebdda7594404df73d8cb08e9"
       }
     },
     "matchup_games": 4,
