@@ -10,7 +10,7 @@ import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } 
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { TeamDot } from "./dime/TeamDot";
 import { AskAction } from "./dime/AskAction";
-import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardPresentation, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
@@ -20,7 +20,6 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
-import { DataBar } from "./ds/DataBar";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { SyncStatus } from "./ds/SyncStatus";
@@ -40,7 +39,7 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 
 function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
   return <Popover>
-    <PopoverTrigger asChild><Button variant="primary" size="sm"><Plus size={14} />Create custom board</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className="font-medium! text-ink-2"><Plus size={14} />Create custom board</Button></PopoverTrigger>
     <PopoverContent align="end" aria-label="Choose a custom board" className="w-72 gap-1 bg-surface p-2 text-ink">
       {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
@@ -64,53 +63,36 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   const seed = template.seed;
   if (!seed) return [];
   const seedMetric = metrics.find(metric => metric.id === seed.metric_id);
-  const seedLabel = seedMetric?.label || seed.metric_id;
-  const seedPhrase = /^[A-Z0-9%]+$/.test(seedLabel) ? seedLabel : seedLabel.charAt(0).toLowerCase() + seedLabel.slice(1);
-  const seedUnit = seedMetric?.unit === "per_game" && !/per game$/i.test(seedLabel) ? " per game" : "";
-  return [`${statsSeasonLabel} stats`, `${seed.n} players by ${seedPhrase}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : "", template.columns.includes("salary_2026_27") ? "2026–27 salary" : ""].filter(Boolean);
+  const seedLabel = seedMetric?.label || "";
+  const seedPhrase = seedLabel && (/^[A-Z0-9%]+$/.test(seedLabel) ? seedLabel : seedLabel.charAt(0).toLowerCase() + seedLabel.slice(1));
+  const pool = seedPhrase && seed.metric_id !== template.columns[0] ? `top ${seed.n} by ${seedPhrase}` : `${seed.n}-player pool`;
+  return [statsSeasonLabel, pool, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
-const compactPreviewLabels: Record<string, string> = {
-  ts_pct: "TS%",
-  reb_pct: "Reb%",
-  ast_pct: "Ast%",
-  salary_2026_27: "Salary",
-};
-
-function previewMetricLabel(metric: BoardMetric | undefined): string {
-  return metric ? compactPreviewLabels[metric.id] ?? metric.label : "";
-}
-
-function metricTitle(metric: BoardMetric | undefined): string | undefined {
-  if (!metric) return undefined;
-  return metric.definition ? `${metric.label} — ${metric.definition}` : metric.label;
-}
-
-interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null; contextValue?: number | null }
+interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
 function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
   const [preview, setPreview] = useState<TemplatePreviewRow[] | null>(() => templatePreviewCache.get(template.id) ?? null);
   useEffect(() => {
     if (!template.seed || templatePreviewCache.has(template.id)) return;
-    const metricId = template.seed.metric_id;
-    const contextMetricId = template.columns.find(id => id !== metricId);
+    const seedMetricId = template.seed.metric_id;
+    const previewMetricId = template.columns[0] ?? seedMetricId;
     const ctrl = new AbortController();
-    seedBoardRows(boardStatsSeason, { ...template.seed, n: 3 }, ctrl.signal)
+    seedBoardRows(boardStatsSeason, { ...template.seed, n: 2 }, ctrl.signal)
       .then(result => {
-        const ids = result.player_ids.slice(0, 3);
-        const rowsFor = (contextCells: Record<string, Record<string, { value: number | null }>> = {}) => ids.map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null, contextValue: contextMetricId ? contextCells[id]?.[contextMetricId]?.value ?? null : null }));
-        const rows = rowsFor();
-        setPreview(rows);
-        if (!contextMetricId || !ids.length) {
+        const ids = result.player_ids.slice(0, 2);
+        const rowsFor = (cells: typeof result.cells) => ids.map(id => ({ id, name: result.players[id]?.name || "Player not recorded", team: result.players[id]?.team || "", value: cells?.[id]?.[previewMetricId]?.value ?? null }));
+        const commit = (rows: TemplatePreviewRow[]) => {
           templatePreviewCache.set(template.id, rows);
+          setPreview(rows);
+        };
+        if (previewMetricId === seedMetricId || !ids.length) {
+          commit(rowsFor(result.cells));
           return;
         }
-        void fillBoardCells(boardStatsSeason, ids, [contextMetricId], ctrl.signal).then(filled => {
-          if (ctrl.signal.aborted) return;
-          const withContext = rowsFor(filled.cells as Record<string, Record<string, { value: number | null }>>);
-          templatePreviewCache.set(template.id, withContext);
-          setPreview(withContext);
+        void fillBoardCells(boardStatsSeason, ids, [previewMetricId], ctrl.signal).then(filled => {
+          if (!ctrl.signal.aborted) commit(rowsFor(filled.cells));
         }).catch(() => {});
       })
       .catch(() => {});
@@ -119,49 +101,52 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
   return preview;
 }
 
+function TemplateExemplar({ row, metricLabel, presentation, lead = false }: { row: TemplatePreviewRow; metricLabel: string; presentation?: BoardPresentation; lead?: boolean }) {
+  const missing = row.value == null;
+  const value = row.value == null ? "–" : formatBoardValue(row.value, presentation);
+  if (!lead) return <div className="mt-3 flex min-w-0 items-center gap-2.5 border-t border-line-soft pt-3">
+    <PlayerHeadshot id={row.id} name={row.name} className="flex size-7" />
+    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
+      <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
+    </span>
+    <span className={"shrink-0 font-head tabular-nums" + (missing ? " text-ui font-medium text-ink-3" : " text-xl font-semibold text-ink")}>{value}<span className="sr-only"> {metricLabel}</span></span>
+  </div>;
+  return <div className="flex min-w-0 items-center gap-3.5">
+    <PlayerHeadshot id={row.id} name={row.name} className="flex size-12" />
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-body font-semibold text-ink" title={row.name}>{row.name}</p>
+      <p className="mt-1 flex items-center gap-1.5 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</p>
+    </div>
+    <div className="shrink-0 text-right">
+      <p className={"font-head font-semibold leading-none tracking-[-0.02em] tabular-nums" + (missing ? " text-ui text-ink-3" : " text-[2.15rem] text-ink")}>{value}</p>
+      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-3" title={metricLabel}>{metricLabel}</p>
+    </div>
+  </div>;
+}
+
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
   const preview = useTemplatePreview(template);
-  const seedMetric = template.seed ? metrics.find(metric => metric.id === template.seed?.metric_id) : undefined;
-  const presentation = seedMetric ? metricPresentation(seedMetric) : undefined;
-  const values = (preview ?? []).map(row => row.value).filter((value): value is number => value != null);
-  const hi = values.length ? Math.max(...values) : 0;
-  const lo = values.length ? Math.min(...values) : 0;
-  const domain: readonly [number, number] = [Math.min(0, lo), hi];
-  const scaleFormat = (value: number) => formatBoardValue(value, presentation);
-  const rawValues = (preview ?? []).map(row => row.value);
-  const discriminates = new Set(rawValues.filter(value => value != null)).size > 1;
-  const ranks = rawValues.map(value => value == null ? null : 1 + new Set(rawValues.filter(other => other != null && other > value)).size);
+  const previewMetricId = template.columns[0] ?? template.seed?.metric_id;
+  const previewMetric = metrics.find(metric => metric.id === previewMetricId);
+  const presentation = previewMetric ? metricPresentation(previewMetric) : undefined;
+  const metricLabel = previewMetric?.label ?? "";
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
-  const contextMetric = template.seed ? metrics.find(metric => metric.id === template.columns.find(id => id !== template.seed?.metric_id)) : undefined;
-  const contextPresentation = contextMetric ? metricPresentation(contextMetric) : undefined;
+  const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const pool = templatePoolParts(template, metrics);
-  return <article aria-label={`${template.title} template`} className="@container flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left">
-    <h3 className="font-head text-lg font-semibold tracking-tight text-ink">{template.title}</h3>
-    <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
-    {pool.length ? <span className="mt-3 block text-meta text-ink-3">{pool.join(" · ")}</span> : null}
-    {preview?.length ? <span className="mt-1.5 block border-t border-line-soft">
-      <span className="hidden grid-cols-[1rem_2rem_minmax(8rem,1fr)_6rem_3rem_4.5rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
-        <span className="col-start-4 col-span-2 whitespace-nowrap text-right" title={metricTitle(seedMetric)}>{previewMetricLabel(seedMetric)}</span>
-        <span className="col-start-6 whitespace-nowrap text-right" title={metricTitle(contextMetric)}>{previewMetricLabel(contextMetric)}</span>
-      </span>
-      {preview.map((row, index) => {
-        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_minmax(8rem,1fr)_6rem_3rem_4.5rem]">
-          <span className="col-start-1 w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
-          <PlayerHeadshot id={row.id} name={row.name} className="col-start-2 hidden size-8 @lg:flex" />
-          <span className="col-start-2 flex min-w-0 items-baseline gap-1.5 @lg:col-start-3">
-            <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
-            <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team}</span>
-          </span>
-          {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="col-start-4 hidden w-24 shrink-0 @lg:flex" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
-          <span className="col-start-3 whitespace-nowrap text-right text-ui font-semibold tabular-nums text-ink @lg:col-start-5">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>
-          <span className="col-start-6 hidden whitespace-nowrap text-right text-ui tabular-nums text-ink-2 @lg:block">{row.contextValue != null ? formatBoardValue(row.contextValue, contextPresentation) : "-"}</span>
-        </span>;
-      })}
-      {!discriminates && values.length ? <span className="block pt-2 text-meta text-ink-3">All {values.length} players tied at {scaleFormat(values[0])} — the order carries no information.</span> : null}
-    </span> : null}
-    <span className="mt-auto flex items-center justify-between gap-3 pt-3">
-      {columnList.length ? <Popover>
-        <PopoverTrigger asChild><Button size="xs" variant="quiet" aria-label={`View the ${columnList.length} columns on the ${template.title} board`}>View {columnList.length} columns<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
+  const leader = preview?.[0];
+  const comparison = preview?.[1];
+  return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
+    <h3 className="font-head text-xl font-semibold tracking-tight text-ink">{template.title}</h3>
+    {pool.length ? <p className="mt-1 text-meta leading-4 text-ink-3">{pool.join(" · ")}</p> : null}
+    <p className="mt-2 max-w-xl text-ui leading-relaxed text-ink-2">{template.summary}</p>
+    {leader && previewMetric ? <div className="mt-5 border-t border-line-soft pt-4">
+      <TemplateExemplar row={leader} metricLabel={metricLabel} presentation={presentation} lead />
+      {comparison ? <TemplateExemplar row={comparison} metricLabel={metricLabel} presentation={presentation} /> : null}
+    </div> : null}
+    <span className="mt-auto flex items-center justify-between gap-3 pt-5">
+      {columnsReady ? <Popover>
+        <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`View the ${columnList.length} columns on the ${template.title} board`}>View {columnList.length} columns<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
         <PopoverContent align="start" aria-label={`Columns on the ${template.title} board`} className="w-80 bg-surface text-ink">
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
@@ -169,7 +154,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : <span />}
-      <Button size="sm" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="accent" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </span>
   </article>;
 }
