@@ -107,9 +107,8 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
         {ordered.map(tick => <line key={tick.key} x1={pos(tick.value)} y1="34" x2={pct(spread[tick.key] ?? 0)} y2="43" stroke={tick.color} strokeWidth="1" strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity="0.62" />)}
       </svg>
       <div className="absolute left-0 right-0 top-[28px] h-[5px] rounded-full bg-inset shadow-hairline">
-        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${payrollPos}%`, backgroundColor: `color-mix(in srgb, ${fill} 18%, transparent)` }} />
         {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 -bottom-[4px] w-[2px] -translate-x-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
-        <span aria-hidden="true" className="absolute -top-[5px] bottom-1/2 w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
+        <span aria-hidden="true" className="absolute -top-[5px] -bottom-[5px] w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
       </div>
       {ordered.map(tick => {
         const value = formatMoneyFixed(tick.value);
@@ -160,11 +159,17 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
   const restTotal = rest.reduce((sum, entry) => sum + entry.salary, 0);
   const rows: { key: string; name: string; amount: number; aggregate: boolean }[] = top.map(entry => ({ key: entry.player, name: entry.player, amount: entry.salary, aggregate: false }));
   if (rest.length) rows.push({ key: "rest", name: `${rest.length} more player${rest.length === 1 ? "" : "s"} · combined`, amount: restTotal, aggregate: true });
-  return <ul className="space-y-2">
-    {rows.map(row => <li key={row.key} className="grid grid-cols-[minmax(0,1fr)_minmax(72px,28%)_64px] items-center gap-x-3">
-      <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
-      <DataBar value={row.amount} domain={[0, payroll]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className={row.aggregate ? "opacity-45" : undefined} ariaLabel={`${row.name} ${formatMoneyFixed(row.amount)} of ${formatMoneyFixed(payroll)} team payroll`} />
-      <span className={`shrink-0 text-right text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{formatMoneyFixed(row.amount)}</span>
-    </li>)}
-  </ul>;
+  return <section aria-label="Payroll concentration">
+    <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+      <h3 className="text-ui font-semibold text-ink">Payroll concentration</h3>
+      <span className="text-meta text-ink-3">share of team payroll, before moves</span>
+    </div>
+    <ul className="space-y-2">
+      {rows.map(row => <li key={row.key} className="grid grid-cols-[minmax(0,12.5rem)_minmax(48px,1fr)_4.25rem] items-center gap-x-3">
+        <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
+        <DataBar value={row.amount} domain={[0, payroll]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className={row.aggregate ? "opacity-45" : undefined} ariaLabel={`${row.name} ${formatMoneyFixed(row.amount)} of ${formatMoneyFixed(payroll)} team payroll`} />
+        <span className={`shrink-0 text-right text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{formatMoneyFixed(row.amount)}</span>
+      </li>)}
+    </ul>
+  </section>;
 }

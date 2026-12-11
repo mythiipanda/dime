@@ -328,7 +328,7 @@ export default function ScenarioSimulatorView() {
   </> : null;
   const payrollBreakdown = payrollRows ? <>
     <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
-    <details className="mt-3 border-t border-line-soft pt-2.5">
+    <details open={!moves.length} className="mt-3 border-t border-line-soft pt-2.5">
       <summary className="cursor-pointer text-meta font-semibold text-ink-2">Full roster ledger<span className="ml-2 font-normal text-ink-3">every roster row, cap hold and dead-money charge</span></summary>
       <div className="mt-3">{payrollRows}</div>
     </details>
@@ -362,7 +362,7 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Largest commitments as a share of team payroll, before any moves" className="border-line-strong shadow-card">
+  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} className="border-line-strong shadow-card">
     {payrollBreakdown}
   </Panel> : null;
   const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
