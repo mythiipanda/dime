@@ -77,43 +77,50 @@ function impliedCapCeiling(cap: FitCap) {
   return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
 }
 
-function CapWaterfallRow({ operator, label, value, result = false }: { operator?: string; label: string; value: number | null; result?: boolean }) {
+function CapTerm({ operator, label, value }: { operator?: string; label: string; value: number | null }) {
   return (
-    <tr className={result ? "border-t border-line" : "border-t border-line-soft first:border-t-0"}>
-      <th scope="row" className={`py-1.5 pr-4 text-left ${result ? "font-semibold text-ink" : "font-normal text-ink-2"}`}>
-        <span className={`inline-block w-5 pr-1 text-right tabular-nums ${result ? "text-ink" : "text-ink-3"}`}>{operator ?? ""}</span>
-        {label}
-      </th>
-      <EvidenceTd numeric className={`py-1.5 pr-1 text-right tabular-nums ${result ? "font-semibold" : ""} ${value != null && value < 0 && result ? "text-red" : result ? "text-ink" : "text-ink-2"}`}>{money(value)}</EvidenceTd>
-    </tr>
+    <span className="whitespace-nowrap">
+      {operator ? <span className="pr-1.5 text-ink-3">{operator}</span> : null}
+      <span className="text-ink-3">{label}</span>{" "}
+      <span className="font-medium tabular-nums text-ink">{money(value)}</span>
+    </span>
   );
 }
 
-function FitCapSummary({ cap, capSeason, besideTargets = false }: { cap: FitCap | null | undefined; capSeason: string | null; besideTargets?: boolean }) {
+function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; capSeason: string | null }) {
   if (!cap) return null;
   const ceiling = impliedCapCeiling(cap);
   const retainedRoom = cap.projected_room != null && cap.fa_holds != null ? cap.projected_room - cap.fa_holds : null;
+  const roomNegative = cap.projected_room != null && cap.projected_room < 0;
+  const retainedNegative = retainedRoom != null && retainedRoom < 0;
   return (
-    <div className={`border-b border-line pb-3 ${besideTargets ? "xl:border-b-0 xl:pb-0" : ""}`}>
-      <h3 className="mb-1 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
-      <table aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="w-full max-w-[28rem] border-collapse text-left text-meta">
-        <tbody>
-          <CapWaterfallRow label="Cap ceiling" value={ceiling} />
-          <CapWaterfallRow operator="−" label="Committed salary" value={cap.committed} />
-          <CapWaterfallRow operator="−" label="Pending options" value={cap.option_salary} />
-          {cap.option_salary != null && cap.option_salary > 0 ? (
-            <tr>
-              <EvidenceTd colSpan={2} className="pb-1.5 pl-5 pr-1 pt-0">
-                <p className="leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
-              </EvidenceTd>
-            </tr>
-          ) : null}
-          <CapWaterfallRow operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
-          <CapWaterfallRow operator="=" label="Projected room before holds" value={cap.projected_room} result />
-          <CapWaterfallRow operator="−" label="Active free-agent holds" value={cap.fa_holds} />
-          <CapWaterfallRow operator="=" label="Room if current holds are retained" value={retainedRoom} result />
-        </tbody>
-      </table>
+    <div className="border-b border-line pb-4">
+      <h3 className="mb-2 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex flex-wrap items-end gap-x-8 gap-y-3">
+        <p className="min-w-0 text-ui leading-7">
+          <CapTerm label="Cap ceiling" value={ceiling} />{" "}
+          <CapTerm operator="−" label="Committed salary" value={cap.committed} />{" "}
+          <CapTerm operator="−" label="Pending options" value={cap.option_salary} />{" "}
+          <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
+        </p>
+        <span className="pb-1 text-ui text-ink-3">=</span>
+        <div>
+          <p className={`font-head text-2xl font-bold leading-none tracking-tight tabular-nums ${roomNegative ? "text-red" : "text-ink"}`}>{money(cap.projected_room)}</p>
+          <p className="mt-1 text-meta text-ink-3">Projected room before holds</p>
+        </div>
+        {retainedRoom != null ? (
+          <div>
+            <p className="text-ui leading-5">
+              <CapTerm operator="−" label="Active free-agent holds" value={cap.fa_holds} />
+            </p>
+            <p className={`mt-1 font-head text-lg font-semibold leading-none tracking-tight tabular-nums ${retainedNegative ? "text-red" : "text-ink"}`}>{money(retainedRoom)}</p>
+            <p className="mt-1 text-meta text-ink-3">Room if current holds are retained</p>
+          </div>
+        ) : null}
+      </div>
+      {cap.option_salary != null && cap.option_salary > 0 ? (
+        <p className="mt-2 max-w-xl text-meta leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
+      ) : null}
     </div>
   );
 }
@@ -215,11 +222,11 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
             <div key={group.gap?.factor ?? "all-targets"} className="min-w-0">
               {group.gap ? (
                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-line pb-1.5">
-                  <h3 className="text-meta font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
+                  <h3 className="text-ui font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
                   <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
               ) : null}
-              <table className="w-full table-fixed text-left text-meta">
+              <table className="w-full table-fixed text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
@@ -234,7 +241,7 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
-                          <span className="block truncate text-ui font-medium leading-5 text-ink">{row.name}</span>
+                          <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
@@ -325,6 +332,25 @@ const draftWorkspaceCss = `
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.draft-pin-action {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out-strong);
+}
+.draft-section:hover .draft-pin-action,
+.draft-pin-action:focus-within,
+.draft-pin-action:has([data-state="open"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .draft-pin-action {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft-pin-action {
+    transition: none;
+  }
+}
 .draft-workspace h1,
 .draft-workspace h2,
 .draft-workspace h3,
@@ -341,12 +367,17 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
   provenance: { origin: "warehouse", liveSources: [], capability: "product_draft", asOf: provenance?.as_of ?? undefined },
 });
 
-function Section({ title, cite, pin, children, sourceDetail, className = "" }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; sourceDetail?: string; className?: string }) {
+function Section({ title, cite, pin, actions, children, sourceDetail, className = "" }: { title: string; cite?: Provenance; pin?: DimeArtifact; actions?: React.ReactNode; children: React.ReactNode; sourceDetail?: string; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${className}`}>
+    <section className={`draft-section flex min-w-0 flex-col border-t border-line pt-4 ${className}`}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h2>
-        {pin && <PinButton artifact={pin} />}
+        <h2 className="font-head text-xl font-semibold tracking-tight text-ink">{title}</h2>
+        {actions || pin ? (
+          <span className="flex items-center gap-2">
+            {actions}
+            {pin && <span className="draft-pin-action"><PinButton artifact={pin} /></span>}
+          </span>
+        ) : null}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
       <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-1.5! pt-0!" />
@@ -562,11 +593,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <AskAction onAsk={onAsk} variant="quiet" className="h-8 text-ink-2" label="Scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
             </span>
           )}
-          {data && sortedBoardRows.length > 0 && (
-            <Button size="sm" variant="accent" className="ml-1 h-8" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
-              {creatingBoard ? "Creating board…" : "Create ranked board"}
-            </Button>
-          )}
         </div>
       </header>
       {boardError ? <p role="alert" className="mb-2 text-meta text-red">{boardError}</p> : null}
@@ -599,8 +625,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} className="sm:col-span-2">
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className={fitCap && fit?.targets.length ? "space-y-3 xl:grid xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-x-8 xl:space-y-0" : "space-y-3"}>
-                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} besideTargets={Boolean(fitCap && fit?.targets.length)} />
+              <div className="space-y-4">
+                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
                 <div className="min-w-0 space-y-3">
                   {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
                   {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
@@ -609,7 +635,18 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             )}
           </Section>
 
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} className="sm:col-span-2">
+          <Section
+            title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`}
+            cite={blocks.board?.provenance}
+            pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined}
+            sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)}
+            className="sm:col-span-2"
+            actions={sortedBoardRows.length > 0 ? (
+              <Button size="sm" variant="secondary" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+                {creatingBoard ? "Creating board…" : "Create ranked board"}
+              </Button>
+            ) : undefined}
+          >
             <DraftBoardPanel
               rows={blocks.board?.rows}
               season={blocks.board?.season ?? draftClass}
@@ -626,7 +663,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
               <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-meta">
+                <table className="w-full text-left text-ui">
                   <thead className=" text-meta text-ink-3">
                     <tr>{[
                       { label: "Player" },
@@ -641,7 +678,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                       <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2">{faTypeLabel(row.fa_type)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
                       </tr>
@@ -655,7 +692,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title={capRoomTitle} cite={blocks.cap_room?.provenance} pin={blocks.cap_room?.ok ? roomPin() : undefined}>
             {roomRows.length ? (
               <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-meta">
+                <table className="w-full text-left text-ui">
                   <thead className=" text-meta text-ink-3">
                     <tr>{[
                       { label: "Team" },
@@ -669,7 +706,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
-                        <EvidenceTd className="py-2 pr-3 text-meta font-medium text-ink"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
