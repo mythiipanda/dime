@@ -6,11 +6,18 @@ import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
+type SeasonTeamInput = {
+  abbr: string;
+  net_rating?: number | null;
+  ts_pct?: number | null;
+  fg3_pct?: number | null;
+};
+
 type GameInput = {
   id: string;
   date: string;
-  away: { abbr: string };
-  home: { abbr: string };
+  away: SeasonTeamInput;
+  home: SeasonTeamInput;
   away_score?: number | null;
   home_score?: number | null;
 };
@@ -50,7 +57,7 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
   if (!quarters.length) return null;
   return (
     <section aria-labelledby="quarter-flow-heading" className="min-w-0">
-      <h4 id="quarter-flow-heading" className="text-meta font-bold text-ink-2">Quarter flow</h4>
+      <h5 id="quarter-flow-heading" className="text-meta font-bold text-ink-2">Quarter flow</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Quarter scoring table" tabIndex={0}>
         <table className="w-full border-collapse text-meta">
           <thead>
@@ -102,7 +109,7 @@ function TeamGameStats({ lines, away, home }: { lines: TeamGameLine[]; away: str
   if (!awayLine || !homeLine) return null;
   return (
     <section aria-labelledby="final-team-stats-heading" className="min-w-0">
-      <h4 id="final-team-stats-heading" className="text-meta font-bold text-ink-2">Team statistics</h4>
+      <h5 id="final-team-stats-heading" className="text-meta font-bold text-ink-2">Team statistics</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Final team statistics" tabIndex={0}>
         <table className="w-full table-fixed border-collapse text-meta">
           <thead>
@@ -131,7 +138,7 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
   if (!players.length) return null;
   return (
     <section aria-labelledby="box-score-leaders-heading" className="min-w-0">
-      <h4 id="box-score-leaders-heading" className="text-meta font-bold text-ink-2">Box-score leaders</h4>
+      <h5 id="box-score-leaders-heading" className="text-meta font-bold text-ink-2">Box-score leaders</h5>
       <div className="mt-2 grid gap-y-3">
         {[away, home].map(team => {
           const rows = players.filter(player => player.team === team).slice(0, 2);
@@ -198,6 +205,142 @@ function decidingFacts(evidence: MatchupGameEvidence, away: string, home: string
   return facts;
 }
 
+type ComparisonRead = "held" | "flipped" | "new" | "erased" | "even";
+
+type ExpectationComparison = {
+  label: string;
+  season: string;
+  final: string;
+  read: ComparisonRead;
+  readLabel: string;
+};
+
+function finiteNumber(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function direction(value: number) {
+  if (Math.abs(value) < 0.05) return 0;
+  return value > 0 ? 1 : -1;
+}
+
+function edgeText(diff: number, away: string, home: string, suffix = "") {
+  const side = direction(diff);
+  if (!side) return "Even";
+  const team = side > 0 ? away : home;
+  return `${team} +${Math.abs(diff).toFixed(1)}${suffix}`;
+}
+
+function comparisonRead(seasonDiff: number, finalDiff: number): Pick<ExpectationComparison, "read" | "readLabel"> {
+  const seasonSide = direction(seasonDiff);
+  const finalSide = direction(finalDiff);
+  if (!seasonSide && !finalSide) return { read: "even", readLabel: "Even" };
+  if (!seasonSide) return { read: "new", readLabel: "New edge" };
+  if (!finalSide) return { read: "erased", readLabel: "Erased" };
+  return seasonSide === finalSide ? { read: "held", readLabel: "Held" } : { read: "flipped", readLabel: "Flipped" };
+}
+
+function outcomeComparison(game: GameInput): ExpectationComparison | null {
+  if (!finiteNumber(game.away.net_rating) || !finiteNumber(game.home.net_rating) || !finiteNumber(game.away_score) || !finiteNumber(game.home_score)) return null;
+  const seasonDiff = game.away.net_rating - game.home.net_rating;
+  const finalDiff = game.away_score - game.home_score;
+  const finalSide = direction(finalDiff);
+  const winner = finalSide > 0 ? game.away.abbr : finalSide < 0 ? game.home.abbr : null;
+  return {
+    label: "Game result",
+    season: edgeText(seasonDiff, game.away.abbr, game.home.abbr),
+    final: winner ? `${winner} by ${Math.abs(finalDiff).toFixed(0)}` : "Even",
+    ...comparisonRead(seasonDiff, finalDiff),
+  };
+}
+
+function shootingComparison(label: string, seasonAway: number | null | undefined, seasonHome: number | null | undefined, finalAway: number | null, finalHome: number | null, away: string, home: string): ExpectationComparison | null {
+  if (!finiteNumber(seasonAway) || !finiteNumber(seasonHome) || !finiteNumber(finalAway) || !finiteNumber(finalHome)) return null;
+  const seasonDiff = seasonAway - seasonHome;
+  const finalDiff = finalAway - finalHome;
+  return {
+    label,
+    season: edgeText(seasonDiff, away, home),
+    final: edgeText(finalDiff, away, home),
+    ...comparisonRead(seasonDiff, finalDiff),
+  };
+}
+
+function finalTrueShooting(line: TeamGameLine) {
+  const denominator = 2 * (line.fga + 0.44 * line.fta);
+  return denominator > 0 ? 100 * line.pts / denominator : null;
+}
+
+function finalThreePct(line: TeamGameLine) {
+  if (line.fg3Pct != null) return line.fg3Pct;
+  return line.fg3a > 0 ? 100 * line.fg3m / line.fg3a : null;
+}
+
+function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence | null): ExpectationComparison[] {
+  const rows: ExpectationComparison[] = [];
+  const outcome = outcomeComparison(game);
+  if (outcome) rows.push(outcome);
+  const awayLine = evidence?.teamLines.find(line => line.team === game.away.abbr);
+  const homeLine = evidence?.teamLines.find(line => line.team === game.home.abbr);
+  if (!awayLine || !homeLine) return rows;
+  const trueShooting = shootingComparison("True shooting", game.away.ts_pct, game.home.ts_pct, finalTrueShooting(awayLine), finalTrueShooting(homeLine), game.away.abbr, game.home.abbr);
+  if (trueShooting) rows.push(trueShooting);
+  const threes = shootingComparison("Three-point shooting", game.away.fg3_pct, game.home.fg3_pct, finalThreePct(awayLine), finalThreePct(homeLine), game.away.abbr, game.home.abbr);
+  if (threes) rows.push(threes);
+  return rows;
+}
+
+function expectationSummary(rows: ExpectationComparison[], game: GameInput) {
+  const tested = rows.filter(row => row.read === "held" || row.read === "flipped");
+  const held = tested.filter(row => row.read === "held").length;
+  const finalDiff = finiteNumber(game.away_score) && finiteNumber(game.home_score) ? game.away_score - game.home_score : 0;
+  const winner = finalDiff > 0 ? game.away.abbr : finalDiff < 0 ? game.home.abbr : null;
+  const outcome = winner ? `${winner} won by ${Math.abs(finalDiff).toFixed(0)}. ` : "";
+  if (!tested.length) return `${outcome}The season profile was even where it could be tested. The final created the separation.`;
+  if (held === tested.length) {
+    return `${outcome}${tested.length === 1 ? "The tested season edge held." : `All ${held} tested season edges held.`}`;
+  }
+  if (held === 0) {
+    return `${outcome}${tested.length === 1 ? "The tested season edge flipped." : `All ${tested.length} tested season edges flipped.`}`;
+  }
+  return `${outcome}${held} of ${tested.length} tested season edges held.`;
+}
+
+function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationComparison[]; away: string; home: string }) {
+  return (
+    <div className="mt-3 overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
+      <table className="w-full table-fixed border-collapse">
+        <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
+        <colgroup>
+          <col className="w-[24%]" />
+          <col className="w-[27%]" />
+          <col className="w-[29%]" />
+          <col className="w-[20%]" />
+        </colgroup>
+        <thead>
+          <tr className="border-b border-line text-left text-meta text-ink-3">
+            <th scope="col" className="py-2 pr-2 font-medium">Evidence</th>
+            <th scope="col" className="px-2 py-2 text-right font-medium">Season edge</th>
+            <th scope="col" className="px-2 py-2 text-right font-medium">Final edge</th>
+            <th scope="col" className="py-2 pl-2 text-right font-medium">Read</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.label} className="border-b border-line last:border-b-0">
+              <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2">{row.label}</th>
+              <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{row.season}</td>
+              <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{row.final}</td>
+              <td className="py-2.5 pl-2 text-right text-ui tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1.5 text-meta text-ink-3">Net rating is per 100 possessions. Shooting edges are percentage points.</p>
+    </div>
+  );
+}
+
 export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game: GameInput; onEvidenceStateChange?: (state: "loading" | "present" | "absent" | "error") => void }) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
   const [loading, setLoading] = useState(true);
@@ -229,33 +372,36 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
   const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
+  const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
   useEffect(() => {
     onEvidenceStateChange?.(evidenceState);
   }, [evidenceState, onEvidenceStateChange]);
 
-  if (evidenceState === "absent") return null;
-
   return (
     <section aria-labelledby="game-evidence-heading" className="mt-4">
-      <h3 id="game-evidence-heading" className="font-head text-body font-semibold leading-tight tracking-tight text-ink">What decided it?</h3>
-      {facts.length ? (
-        <dl className="mt-3 grid gap-x-6 gap-y-3 border-y border-line py-3 sm:grid-cols-2 xl:grid-cols-3">
-          {facts.map(fact => (
-            <div key={fact.label} className="min-w-0">
-              <dt className="text-meta text-ink-3">{fact.label}</dt>
-              <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
-              <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      <h3 id="game-evidence-heading" className="font-head text-body font-semibold leading-tight tracking-tight text-ink">Did the season evidence hold?</h3>
       {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
+      {!loading && comparisons.length ? (
+        <>
+          <p className="mt-2 max-w-[720px] text-ui font-medium leading-snug text-ink">{expectationSummary(comparisons, game)}</p>
+          <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
+        </>
+      ) : null}
+      {!loading && evidenceState === "absent" ? (
+        <DataState
+          tone="absent"
+          className="mt-1"
+          label="Detailed final-game statistics are unavailable."
+          detail={comparisons.length ? "The comparison uses the verified final score only." : "The season profile cannot be tested because no detailed statistics were returned."}
+        />
+      ) : null}
       {!loading && !hasEvidence && evidence?.scoreConflict ? (
         <DataState
           tone="error"
           className="mt-1"
           label="Detailed statistics do not match the verified score."
+          detail={comparisons.length ? "The comparison uses the verified final score only." : undefined}
         />
       ) : null}
       {!loading && !hasEvidence && !evidence?.scoreConflict && evidence?.errors.length ? (
@@ -273,18 +419,32 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
         />
       ) : null}
       {!loading && hasEvidence && evidence ? (
-        <div className={`mt-3 grid gap-x-8 gap-y-5 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
-          {hasTableEvidence ? (
-            <div className="min-w-0 space-y-5">
-              <QuarterFlow quarters={evidence.quarters} away={game.away.abbr} home={game.home.abbr} />
-              <TeamGameStats lines={evidence.teamLines} away={game.away.abbr} home={game.home.abbr} />
-            </div>
+        <div className="mt-5 border-t border-line pt-4">
+          <h4 className="text-ui font-bold leading-tight text-ink">What decided it?</h4>
+          {facts.length ? (
+            <dl className="mt-3 grid gap-x-6 gap-y-3 border-y border-line py-3 sm:grid-cols-2 xl:grid-cols-3">
+              {facts.map(fact => (
+                <div key={fact.label} className="min-w-0">
+                  <dt className="text-meta text-ink-3">{fact.label}</dt>
+                  <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
+                  <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
+                </div>
+              ))}
+            </dl>
           ) : null}
-          {hasPlayerEvidence ? (
-            <div className={`min-w-0 ${hasTableEvidence ? "xl:border-l xl:border-line xl:pl-6" : ""}`}>
-              <BoxScoreLeaders players={evidence.players} away={game.away.abbr} home={game.home.abbr} />
-            </div>
-          ) : null}
+          <div className={`mt-4 grid gap-x-8 gap-y-5 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
+            {hasTableEvidence ? (
+              <div className="min-w-0 space-y-5">
+                <QuarterFlow quarters={evidence.quarters} away={game.away.abbr} home={game.home.abbr} />
+                <TeamGameStats lines={evidence.teamLines} away={game.away.abbr} home={game.home.abbr} />
+              </div>
+            ) : null}
+            {hasPlayerEvidence ? (
+              <div className={`min-w-0 ${hasTableEvidence ? "xl:border-l xl:border-line xl:pl-6" : ""}`}>
+                <BoxScoreLeaders players={evidence.players} away={game.away.abbr} home={game.home.abbr} />
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </section>
