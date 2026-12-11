@@ -163,6 +163,7 @@ export function RosterAssets({
   return (
     <div ref={cardRef} className="rounded-card border border-line-soft bg-surface">
       <div role="region" aria-label={`${abbr} roster`}>
+        <RosterColumnHeader abbr={abbr} roster={roster} />
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
@@ -207,6 +208,28 @@ export function RosterAssets({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function RosterColumnHeader({ abbr, roster }: { abbr: string; roster: Assets | undefined }) {
+  const color = teamColor(abbr);
+  const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
+  return (
+    <div className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5">
+      {color ? (
+        <span
+          aria-hidden="true"
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: color }}
+        />
+      ) : null}
+      <span className="text-ui font-semibold tracking-wide text-ink">{abbr}</span>
+      {pickCount > 0 ? (
+        <span className="ml-auto shrink-0 text-meta tabular-nums text-ink-3">
+          {pickCount} {pickCount === 1 ? "pick" : "picks"}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -294,9 +317,10 @@ function RosterPlayerRow({
           tone="team"
           team={abbr}
           size="dense"
-          className="w-28"
+          className="w-20"
+          trackless
           trackClassName="rounded-full"
-          barClassName="rounded-full opacity-90"
+          barClassName="rounded-full"
           ariaLabel={`${player.name} salary ${money(player.salary)}`}
         />
         <span className="w-14 text-right text-meta tabular-nums text-ink-2">
