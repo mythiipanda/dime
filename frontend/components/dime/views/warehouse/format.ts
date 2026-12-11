@@ -65,6 +65,54 @@ export function freshnessLabel(table: WarehouseTableSummary): string {
 export const PLAYER_ID_RE = /^player_?id$/i;
 export const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
 export const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
+export const SEASON_RE = /^_?season$/i;
+export const METADATA_COLUMN_RE = /^_(source|fetched_at|entity|ingested_at|updated_at|load_id)$/i;
+
+const METRIC_VARIANT_GROUPS: string[][] = [
+  ["off_rating", "e_off_rating", "sp_work_off_rating"],
+  ["def_rating", "e_def_rating", "sp_work_def_rating"],
+  ["net_rating", "e_net_rating", "sp_work_net_rating"],
+  ["pace", "e_pace", "sp_work_pace"],
+  ["usg_pct", "e_usg_pct"],
+  ["w_pct", "win_pct", "winpct"],
+];
+
+export function splitMetricVariants(columns: { name: string }[]): { canonical: Set<string>; variants: Set<string> } {
+  const present = new Set(columns.map(column => column.name.toLowerCase()));
+  const variants = new Set<string>();
+  METRIC_VARIANT_GROUPS.forEach(group => {
+    const found = group.filter(name => present.has(name));
+    if (found.length > 1) found.slice(1).forEach(name => variants.add(name));
+  });
+  const canonical = new Set<string>();
+  METRIC_VARIANT_GROUPS.forEach(group => {
+    const found = group.filter(name => present.has(name));
+    if (found.length) canonical.add(found[0]);
+  });
+  return { canonical, variants };
+}
+
+const ANALYTICAL_PRIORITY: string[] = [
+  "gp", "g", "games", "games_played",
+  "min", "mpg", "minutes", "minutes_per_game",
+  "net_rating", "e_net_rating", "netrtg",
+  "off_rating", "e_off_rating", "ortg", "offrtg", "offensive_rating",
+  "def_rating", "e_def_rating", "drtg", "defrtg", "defensive_rating",
+  "pts", "points", "ppg",
+  "reb", "rpg", "rebounds",
+  "ast", "apg", "assists",
+  "stl", "spg", "steals",
+  "blk", "bpg", "blocks",
+  "ts_pct", "ts", "true_shooting_pct",
+  "efg_pct", "efg",
+  "usg_pct", "e_usg_pct", "usg",
+  "pie", "per", "ws", "bpm", "vorp",
+];
+const PRIORITY_INDEX = new Map(ANALYTICAL_PRIORITY.map((name, index) => [name, index]));
+
+export function analyticalRank(name: string): number {
+  return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
+}
 const ID_RE = /(^id$|_id$)/i;
 const CAMEL_ID_RE = /[a-z]ID$/;
 
