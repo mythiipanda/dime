@@ -98,7 +98,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         </Fragment>)}
       </div>
     </nav>
-    <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
+    {activeNav === "chat" && <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
       <p className="mb-2 px-2 text-meta font-semibold text-ink-3">Chats</p>
       <label className="sidebar-search mb-2 shrink-0">
         <Search width={13} height={13} aria-hidden="true" />
@@ -112,6 +112,6 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         {!recents.length && <p className="px-2 py-2 text-meta text-ink-3">No conversations yet.</p>}
         {!!recents.length && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
       </div>
-    </div>
+    </div>}
   </aside>;
 }
