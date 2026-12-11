@@ -571,7 +571,7 @@ test("draft sync failure surfaces a sonner toast instead of dying silently", asy
   }
 });
 
-test("per-season non-standard cells are quieted and disclose their exclusion", async () => {
+test("per-season non-standard cells disclose their exclusion without dimming", async () => {
   const mounted = await mountCapSheet();
   try {
     const rows = [...mounted.host.querySelectorAll("tbody tr")];
@@ -690,6 +690,18 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
 });
 
 
+test("trailing seasons with no contracts or holds are clipped from the horizon", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const headerText = [...mounted.host.querySelectorAll("th")].map((th) => th.textContent ?? "").join(" ");
+    assert.match(headerText, /2030-31/, "the last contracted season renders");
+    assert.doesNotMatch(headerText, /2031-32/, "the empty trailing season column is clipped");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /2031-32/, "no void column or zero totals render for the empty horizon");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("cap orientation is one strip without duplicate committed salary and money cells reserve the option gutter", async () => {
   const mounted = await mountCapSheet();
   try {
@@ -716,11 +728,15 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const lastCell = strip.children[strip.children.length - 1];
     assert.equal(lastCell.querySelector("dt")?.textContent, "Salary cap", "the soft-cap reference trails the binding constraints in reading order");
     assert.ok((taxCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
-    const footnoteLabel = [...mounted.host.querySelectorAll("td")].find(
-      (cell) => cell.textContent?.includes("League thresholds"),
-    ) as HTMLElement | undefined;
-    assert.ok(footnoteLabel, "league thresholds compress into one footnote row");
-    assert.match(footnoteLabel?.textContent ?? "", /cap · tax · 1st · 2nd apron/, "the footnote row declares its value order once");
+    const thresholdLabels = ["Salary cap", "Luxury tax", "First apron", "Second apron"];
+    const labelCells = [...mounted.host.querySelectorAll("td")].filter((cell) =>
+      thresholdLabels.includes((cell.textContent ?? "").trim()),
+    );
+    assert.equal(labelCells.length, 4, "each league threshold carries its own labeled footer row");
+    const capRow = labelCells.find((cell) => (cell.textContent ?? "").trim() === "Salary cap")?.closest("tr");
+    assert.match(capRow?.textContent ?? "", /\$165\.0M/, "threshold rows render unit-bearing money values, not bare positional numbers");
+    const apronRow = labelCells.find((cell) => (cell.textContent ?? "").trim() === "Second apron")?.closest("tr");
+    assert.ok((apronRow?.querySelectorAll("td").length ?? 0) > 2, "threshold rows span one value per season");
     const hueChips = [...mounted.host.querySelectorAll("td span")].filter(
       (span) => span.className.includes("rounded-full") && span.getAttribute("style")?.includes("background"),
     );
@@ -739,13 +755,17 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
     assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
     const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
+    assert.equal(guaranteedFigure?.querySelector("sup"), null, "guaranteed salary carries no caveat marker");
     assert.equal(guaranteedFigure?.querySelector(".decoration-dashed"), null, "guaranteed salary carries no underline");
-    const dimmedCell = tatumRow.querySelectorAll("td")[4];
-    const caveatedFigure = dimmedCell?.querySelector(".flex-1 .decoration-dashed");
-    assert.ok(caveatedFigure, "not-fully-guaranteed salary carries a dashed underline hugging the figure");
-    assert.match(caveatedFigure?.textContent ?? "", /^\$\d+\.\dM$/, "the underline wraps only the money figure");
-    assert.match(dimmedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "dimmed salary is interrogable");
-    assert.match(mounted.host.textContent ?? "", /not fully guaranteed or undeclared/, "the surface legend decodes the dashed-underline channel");
+    const caveatedCell = tatumRow.querySelectorAll("td")[4] as HTMLElement | undefined;
+    const caveatMarker = caveatedCell?.querySelector(".flex-1 sup");
+    assert.ok(caveatMarker, "not-fully-guaranteed salary carries a single footnote marker");
+    assert.equal(caveatMarker?.textContent?.trim(), "*", "the caveat marker is one confident glyph");
+    assert.equal(caveatedCell?.querySelector(".decoration-dashed"), null, "the dashed underline channel is gone");
+    assert.ok(caveatedCell?.className.includes("text-ink"), "caveated salary stays at full ink strength");
+    assert.ok(!caveatedCell?.className.includes("text-ink-3"), "annotated salary is never dimmed like disabled data");
+    assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
+    assert.match(mounted.host.textContent ?? "", /not fully guaranteed or undeclared/, "the surface legend decodes the footnote-marker channel");
     assert.match(mounted.host.textContent ?? "", /excl\.\s*excluded from roster payroll/, "the legend keys the exclusion tag with its own entry");
   } finally {
     await mounted.cleanup();

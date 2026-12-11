@@ -177,11 +177,32 @@ function useCapSheetData(team: string, fixture: boolean) {
   };
 }
 
+function seasonCarriesData(sheet: CapSheetResponse, season: string): boolean {
+  const contracted = sheet.players.some((player) =>
+    player.years.some((year) => year.season === season && year.salary != null),
+  );
+  if (contracted) return true;
+  const totals = sheet.totals[season];
+  if (!totals) return false;
+  return [
+    totals.roster_payroll,
+    totals.dead_money,
+    totals.cap_holds,
+    totals.pending_option,
+    totals.incomplete_roster_charges,
+  ].some((value) => (value ?? 0) !== 0);
+}
+
 function seasonsFor(sheet: CapSheetResponse | null): string[] {
   if (!sheet?.players?.length) return [];
   const all = sheet.players[0].years.map((year) => year.season);
   const current = sheet.season ?? all[0];
-  return all.filter((season) => season >= current);
+  const horizon = all.filter((season) => season >= current);
+  let lastDataIndex = -1;
+  horizon.forEach((season, index) => {
+    if (seasonCarriesData(sheet, season)) lastDataIndex = index;
+  });
+  return horizon.slice(0, Math.max(1, lastDataIndex + 1));
 }
 
 function toggleOptionMove(

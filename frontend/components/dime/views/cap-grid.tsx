@@ -99,14 +99,19 @@ function MoneyWithOption({
   return (
     <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
       <span className="min-w-0 flex-1 text-right">
+        {formatMoneyCompact(salary)}
         {guaranteeCaveat ? (
-          <span className="underline decoration-dashed decoration-1 underline-offset-[3px]">
-            {formatMoneyCompact(salary)}
-          </span>
-        ) : (
-          formatMoneyCompact(salary)
-        )}
+          <sup
+            aria-hidden="true"
+            className="ml-px text-[0.7em] font-bold leading-none text-ink-3"
+          >
+            *
+          </sup>
+        ) : null}
       </span>
+      {guaranteeCaveat ? (
+        <span className="sr-only">salary not fully guaranteed or undeclared</span>
+      ) : null}
       <span
         className={`ml-1 flex shrink-0 items-center justify-center ${excluded ? "h-4" : "size-4"}`}
       >
@@ -269,12 +274,8 @@ function PlayerSeasonCell({
   const optionTitle = guarantee ? `${optionCopy}. ${guarantee}` : optionCopy;
   return (
     <td
-      className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
+      className={`relative border-b border-line-soft text-right align-middle tabular-nums text-ink transition-colors group-hover:bg-inset ${
         clickable ? "p-0" : "px-2 py-1"
-      } ${
-        nonStandard || year.guaranteed !== true
-          ? "text-ink-3"
-          : "text-ink"
       } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
       title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
@@ -450,66 +451,42 @@ function PayrollTotalsRows({
 
 const thresholdLineKeys = ["cap", "tax", "apron1", "apron2"] as const;
 
-function bareMillions(value: number | null | undefined): string {
-  if (value == null) return "-";
-  return (value / 1_000_000).toFixed(1);
-}
-
-function thresholdLineName(line: (typeof thresholdLineKeys)[number]): string {
+function thresholdLineLabel(line: (typeof thresholdLineKeys)[number]): string {
   return line === "cap"
-    ? "salary cap"
+    ? "Salary cap"
     : line === "tax"
-      ? "luxury tax"
+      ? "Luxury tax"
       : line === "apron1"
-        ? "first apron"
-        : "second apron";
+        ? "First apron"
+        : "Second apron";
 }
 
-function ThresholdFootnoteCell({
+function ThresholdValueCell({
+  line,
   sheet,
   season,
   yearTotals,
+  first,
 }: {
+  line: (typeof thresholdLineKeys)[number];
   sheet: CapSheetResponse;
   season: string;
   yearTotals: (season: string) => YearTotals | null;
+  first: boolean;
 }) {
-  const lines = sheet.lines[season];
+  const threshold = sheet.lines[season]?.[line];
   const totals = yearTotals(season);
-  const parts = thresholdLineKeys.map((line) => {
-    const threshold = lines?.[line];
-    const breached =
-      line !== "cap" &&
-      threshold != null &&
-      totals != null &&
-      totals.payroll > threshold;
-    return { line, threshold, breached };
-  });
-  const spoken = parts
-    .map((part) =>
-      part.threshold == null
-        ? `${thresholdLineName(part.line)} unavailable`
-        : `${thresholdLineName(part.line)} $${bareMillions(part.threshold)} million`,
-    )
-    .join(", ");
+  const breached =
+    line !== "cap" &&
+    threshold != null &&
+    totals != null &&
+    totals.payroll > threshold;
   return (
-    <td className="border-t border-line-soft px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums text-ink-3">
-      <span className="sr-only">{spoken}</span>
-      <span
-        aria-hidden="true"
-        className="grid grid-cols-2 justify-items-end gap-x-1.5"
-        title={`League thresholds in millions of dollars: ${spoken}`}
-      >
-        {parts.map((part) => (
-          <span
-            key={part.line}
-            className={part.breached ? "font-semibold" : undefined}
-            style={part.breached ? { color: thresholdColor(part.line) } : undefined}
-          >
-            {bareMillions(part.threshold)}
-          </span>
-        ))}
-      </span>
+    <td
+      className={`pl-2 pr-7 py-0.5 text-right align-middle text-meta leading-4 tabular-nums ${first ? "border-t border-line-soft" : ""} ${breached ? "font-semibold" : "text-ink-2"}`}
+      style={breached ? { color: thresholdColor(line) } : undefined}
+    >
+      {formatMoneyCompact(threshold)}
     </td>
   );
 }
@@ -524,24 +501,29 @@ function ThresholdRows({
   yearTotals: (season: string) => YearTotals | null;
 }) {
   return (
-    <tr>
-      <td className="sticky left-0 z-10 border-r border-line-strong border-t border-t-line-soft bg-page px-3 py-1 leading-4">
-        <span className="block whitespace-nowrap text-meta font-medium text-ink-2">
-          League thresholds
-        </span>
-        <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
-          cap · tax · 1st · 2nd apron, $M
-        </span>
-      </td>
-      {seasons.map((season) => (
-        <ThresholdFootnoteCell
-          key={season}
-          sheet={sheet}
-          season={season}
-          yearTotals={yearTotals}
-        />
+    <>
+      {thresholdLineKeys.map((line, index) => (
+        <tr key={line}>
+          <td
+            className={`sticky left-0 z-10 border-r border-line-strong bg-page px-3 py-0.5 leading-4 ${index === 0 ? "border-t border-t-line-soft" : ""}`}
+          >
+            <span className="whitespace-nowrap text-meta text-ink-3">
+              {thresholdLineLabel(line)}
+            </span>
+          </td>
+          {seasons.map((season) => (
+            <ThresholdValueCell
+              key={season}
+              line={line}
+              sheet={sheet}
+              season={season}
+              yearTotals={yearTotals}
+              first={index === 0}
+            />
+          ))}
+        </tr>
       ))}
-    </tr>
+    </>
   );
 }
 
@@ -735,7 +717,10 @@ function GuaranteeLegend() {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Salary status legend">
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <span aria-hidden="true" className="text-ink-3 underline decoration-dashed decoration-1 underline-offset-[3px]">salary</span>
+        <span aria-hidden="true" className="text-ink">
+          salary
+          <sup className="ml-px text-[0.7em] font-bold leading-none text-ink-3">*</sup>
+        </span>
         <span>not fully guaranteed or undeclared</span>
       </span>
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
