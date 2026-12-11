@@ -440,7 +440,7 @@ export default function ScenarioSimulatorView() {
       <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{teamDisplayName(team)}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
       <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
         <div className="min-w-0">
-          <span className="block text-meta font-semibold uppercase tracking-wide text-ink-3">Payroll</span>
+          <span className="block text-meta font-semibold text-ink-3">Payroll</span>
           <span className={`mt-1.5 block font-head text-[1.9rem] font-bold leading-none tracking-[-0.02em] tabular-nums ${basePayroll != null ? "text-ink" : "text-ink-3"}`}>{basePayroll != null ? formatMoneyCompact(basePayroll) : "–"}</span>
         </div>
         {baseTaxMargin ? <p className={`pb-1 text-ui font-semibold leading-snug ${baseTaxMargin.over ? "text-orange" : "text-ink-2"}`}>{baseTaxMargin.value} {baseTaxMargin.over ? "over" : "below"} the tax line</p> : null}
@@ -495,13 +495,13 @@ export default function ScenarioSimulatorView() {
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
             {moveType === "trade" ? <>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-x-1.5">
+              <div className="grid grid-cols-1 items-end gap-x-1.5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-y-0">
                 <label className="block min-w-0"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioQuietFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
-                <ArrowLeftRight aria-hidden="true" className="mx-0.5 mb-[0.85rem] size-3.5 shrink-0 text-ink-3" />
+                <ArrowLeftRight aria-hidden="true" className="mx-0.5 mb-[0.85rem] hidden size-3.5 shrink-0 text-ink-3 sm:block" />
                 <label className="block min-w-0"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" id="scenario-partner-select" className={scenarioQuietFieldClass} value={partner} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} aria-invalid={fieldErrors.partner ? true : undefined} aria-describedby={fieldErrors.partner ? "scenario-partner-error" : undefined} /></label>
               </div>
               <FieldError id="scenario-partner-error" message={fieldErrors.partner} />
-              <div className="grid grid-cols-2 divide-x divide-line-soft overflow-hidden rounded-lg border border-line-soft bg-surface">
+              <div className="grid grid-cols-1 divide-y divide-line-soft overflow-hidden rounded-lg border border-line-soft bg-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 <TradeLane team={team} names={outgoing} playerIds={playerIds} onRemove={name => setOutgoing(current => current.filter(item => item !== name))} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
                 <TradeLane team={partner} names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to receive…" invalid={fieldErrors.incoming != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
               </div>
@@ -536,6 +536,9 @@ export default function ScenarioSimulatorView() {
           </div>
         </Panel>
         </div>
+        {!moves.length ? <Panel title="Ordered moves">
+          <p className="text-meta leading-snug text-ink-3">No moves yet. Add the first one above.</p>
+        </Panel> : null}
         {outcomeSummaryPanel}
       </div>
       <div className="min-w-0 space-y-3">
