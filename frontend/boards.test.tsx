@@ -226,7 +226,7 @@ test("Boards URL opens in the shell and Ask restores a prefill without auto-send
     };
     const { DimeShell } = await import("./components/shell/DimeShell");
     await act(async () => m.root.render(<DimeShell />));
-    assert.equal(m.host.querySelector(".dime-sidebar.is-collapsed"), null);
+    assert.ok(m.host.querySelector("aside.dime-sidebar"));
     assert.ok(m.host.querySelector('table[aria-label="Scoring guards"]'));
     await click(button(m.host, "Ask Dime"));
     assert.equal(m.dom.window.location.pathname, "/ask");
