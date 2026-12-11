@@ -1,4 +1,4 @@
-import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
+import type { WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 
 export const PAGE_SIZE = 25;
 export const PRIORITY_COLUMN_COUNT = 8;
@@ -62,12 +62,6 @@ export function freshnessLabel(table: WarehouseTableSummary): string {
   return "No freshness metadata";
 }
 
-export function coverageText(detail: TableDetail): string {
-  if (!detail.coverage.season_count) return "No season coverage column is recorded.";
-  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season (${detail.coverage.season_max})`;
-  return `${detail.coverage.season_count} seasons from ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
-}
-
 export const PLAYER_ID_RE = /^player_?id$/i;
 export const PLAYER_NAME_RE = /^(player|player_name|name|full_name)$/i;
 export const TEAM_RE = /^(team|team_abbrev|team_abbreviation|team_abbr|team_tricode|orig_team)$/i;
@@ -128,7 +122,8 @@ export function columnLabel(column: WarehouseColumn): string {
 }
 
 export function columnFullLabel(column: WarehouseColumn): string {
-  return column.unit ? `${column.name} (${column.unit})` : column.name;
+  const base = column.unit ? `${column.name} (${column.unit})` : column.name;
+  return column.note ? `${base} — ${column.note}` : base;
 }
 
 const SOURCE_TOKENS: Record<string, string> = {
