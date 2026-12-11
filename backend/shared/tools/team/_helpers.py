@@ -2,6 +2,8 @@ import sys
 from typing import Any
 from ..league._helpers import _warehouse_tables
 
+_TEAM_SEASON_GAME_LIMIT = 100
+
 
 def _pkg():
     return sys.modules[__package__]

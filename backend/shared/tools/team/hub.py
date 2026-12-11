@@ -238,6 +238,7 @@ def get_team_hub(team_id: str | int, season: str | None = None) -> dict[str, Any
         [season, f"team:{team_id}"],
         lambda: pkg.nba_stats.team_gamelog(team_id, season), season,
         entity=f"team:{team_id}", ttl_s=pkg.TTL_GAMELOG,
+        limit=pkg._TEAM_SEASON_GAME_LIMIT,
     )
     full_season_rows = False
     if not games and pkg.season_static(season) and meta.get("error"):
