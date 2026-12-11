@@ -3,6 +3,7 @@ import { FOUR_FACTOR_KEYS, formatFactorValue } from "./four-factors";
 import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
 import type { ExportDocument } from "./export-document";
 import { formatSignedNumber } from "./numeric-semantics";
+import { humanDate, humanizeMachineIdentifier } from "./provenance";
 
 export type MatchupDossierPayload = {
   team_a: string;
@@ -304,7 +305,11 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
       return `${source.team}: ${typeof player === "string" ? player : "Unknown player"} · ${typeof status === "string" ? status : "status unavailable"}`;
     });
   });
-  const provenance = [data.teamA, data.teamB].flatMap(source => (source.scout?.provenance?.sources ?? []).map(row => `${source.team} ${row.section ?? "section"}: ${row.table ?? "source unavailable"}${row.as_of ? ` fetched ${String(row.as_of).slice(0, 10)}` : ""}`));
+  const provenance = [data.teamA, data.teamB].flatMap(source => (source.scout?.provenance?.sources ?? []).map(row => {
+    const section = humanizeMachineIdentifier(row.section ?? "section");
+    const table = row.table ? humanizeMachineIdentifier(row.table) : "an unavailable source";
+    return `${source.team} ${section}: ${table}${row.as_of ? ` as of ${humanDate(row.as_of)}` : ""}`;
+  }));
   return {
     title,
     subtitle: `${payload.team_a} vs ${payload.team_b} · ${data.season}`,

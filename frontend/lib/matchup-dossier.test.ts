@@ -92,7 +92,7 @@ test("matchup export contains the core dossier sections and provenance", () => {
   };
   const doc = buildMatchupExport("BOS vs LAL", { team_a: "BOS", team_b: "LAL", season: "2025-26" }, data);
   assert.deepEqual(doc.blocks.map(block => block.heading), ["Four factors", "Lineups and rotation", "Shot-zone profile", "Direct head-to-head zones", "Key players", "Availability", "Sources"]);
-  assert.ok((doc.blocks[6].lines ?? []).some(line => line.includes("silver_lineups")));
+  assert.ok((doc.blocks[6].lines ?? []).some(line => line.includes("lineup data") && line.includes("as of Jan 1, 2026")));
 });
 
 function factorSource(offense: Record<string, number>, defense: Record<string, number>): TeamMatchupSource {
