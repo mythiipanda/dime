@@ -34,6 +34,8 @@ type TradeComposerProps = {
   removeTeam: (index: number) => void;
   onSwapSides?: () => void;
   onExampleTrade?: () => void;
+  onAddTeam?: () => void;
+  onLoadSaved?: () => void;
 };
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
@@ -113,6 +115,8 @@ export function TradeComposer({
   removeTeam,
   onSwapSides,
   onExampleTrade,
+  onAddTeam,
+  onLoadSaved,
 }: TradeComposerProps) {
   const allEmpty = teams.every((_, index) => {
     const pkg = pkgs[index];
@@ -194,11 +198,28 @@ export function TradeComposer({
           );
         })}
       </div>
-      {allEmpty && onExampleTrade ? (
-        <div className="flex justify-center border-t border-line-soft px-4 py-2">
-          <Button size="sm" variant="quiet" onClick={onExampleTrade} className="text-ink-3">
-            Use an example
-          </Button>
+      {allEmpty ? (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 pb-3">
+          <span className="text-meta text-ink-2">
+            Click a player or pick in the rosters below to add it, or drag it onto a team.
+          </span>
+          <span className="flex items-center gap-1">
+            {onExampleTrade ? (
+              <Button size="sm" variant="accent" onClick={onExampleTrade}>
+                Try a sample trade
+              </Button>
+            ) : null}
+            {onAddTeam ? (
+              <Button size="sm" variant="quiet" onClick={onAddTeam} className="text-ink-2">
+                Add team
+              </Button>
+            ) : null}
+            {onLoadSaved ? (
+              <Button size="sm" variant="quiet" onClick={onLoadSaved} className="text-ink-2">
+                Load saved
+              </Button>
+            ) : null}
+          </span>
         </div>
       ) : null}
     </section>
