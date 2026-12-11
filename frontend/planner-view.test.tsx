@@ -83,7 +83,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$30\.0M/);
     assert.match(text, /over cap/);
     assert.match(text, /\$14\.0M room/);
-    assert.equal((text.match(/lines not projected/g) ?? []).length, 1, "beyond-coverage status stays inline with its season row");
+    assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
+    assert.equal((text.match(/Cap, tax and apron lines aren’t available beyond 2027-28/g) ?? []).length, 1, "one explicit coverage explanation groups the beyond-coverage seasons");
+    assert.ok(host.querySelector('[aria-label="About missing cap, tax and apron lines"]'), "the coverage explanation exposes an accessible popover trigger");
     assert.doesNotMatch(text, /Line math|projection coverage|Cap lines aren’t projected yet/, "backend construction vocabulary stays out of the coverage copy");
     assert.match(text, /hard-capped/);
     assert.match(text, /projected/);
