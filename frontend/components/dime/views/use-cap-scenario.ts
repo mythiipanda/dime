@@ -436,7 +436,6 @@ function useSigningForm(
 ) {
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
-  const [signingOpen, setSigningOpen] = useState(false);
   const signingAmountValue = Number.parseFloat(signingAmount);
   const canAddSigning =
     signingLabel.trim().length > 0 &&
@@ -459,8 +458,6 @@ function useSigningForm(
     setSigningAmount,
     signingLabel,
     setSigningLabel,
-    signingOpen,
-    setSigningOpen,
     canAddSigning,
     addSigning,
   };

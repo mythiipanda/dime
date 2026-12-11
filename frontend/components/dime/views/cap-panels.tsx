@@ -7,7 +7,6 @@ import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture"
 import { payrollPartial, type YearTotals } from "./cap-payroll";
 import {
   ThresholdPositionedLabels,
-  thresholdColor,
   thresholdTicks,
   type ThresholdTick,
 } from "@/components/ds/ThresholdAxis";
@@ -30,21 +29,15 @@ function apronScreeningEstimate(
 }
 
 function deltaCopy(delta: number): string {
-  if (delta === 0) return "at threshold";
   const amount = formatMoneyCompact(Math.abs(delta));
   return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
-function thresholdDetail(
-  tick: ThresholdTick,
-  payroll: number,
-): { text: string; color?: string } {
-  const delta = tick.value - payroll;
-  const breached = tick.key !== "cap" && delta < 0;
-  return {
-    text: deltaCopy(delta),
-    color: breached ? thresholdColor(tick.key) : undefined,
-  };
+function scaleTickLabel(value: number, payroll: number): string {
+  const exact = formatMoneyCompact(value);
+  const delta = value - payroll;
+  if (delta === 0) return exact;
+  return `${exact} · ${deltaCopy(delta)}`;
 }
 
 function payrollAdditionParts(
@@ -119,17 +112,7 @@ function ThresholdScale({
   const zones = zoneSegments(ticks, positionOf);
   return (
     <div className={className}>
-      <span aria-hidden="true" className="relative block h-4">
-        <span
-          className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink"
-          style={{
-            left: `clamp(28px, ${payrollPosition}%, calc(100% - 28px))`,
-          }}
-        >
-          {formatMoneyCompact(payroll)}
-        </span>
-      </span>
-      <span aria-hidden="true" className="relative mt-1.5 block h-2.5 rounded-sm border border-line bg-inset">
+      <span aria-hidden="true" className="relative block h-2.5 rounded-sm border border-line bg-inset">
         <span className="absolute inset-0 overflow-hidden rounded-sm opacity-60">
           {zones.map((zone) => (
             <span
@@ -167,8 +150,7 @@ function ThresholdScale({
         quiet
         ticks={ticks}
         positionOf={positionOf}
-        format={formatMoneyCompact}
-        detailOf={(tick) => thresholdDetail(tick, payroll)}
+        format={(value) => scaleTickLabel(value, payroll)}
       />
     </div>
   );

@@ -17,7 +17,7 @@ import type { YearTotals } from "./cap-payroll";
 import { ApronStatePanel, RestrictionsPanel, type ApronState } from "./cap-panels";
 import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
 
-export function SigningForm({
+function SigningForm({
   vm,
   bordered,
 }: {
@@ -268,7 +268,7 @@ export function ScenarioAside({
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
           <span className="flex items-center gap-3">
-            {(moves.length > 0 || vm.draftSyncState !== "synced") && <SyncStatus state={vm.draftSyncState} />}
+            {moves.length > 0 && <SyncStatus state={vm.draftSyncState} />}
             {moves.length > 0 ? (
               <span className="text-meta tabular-nums text-ink-3">
                 {moves.length} move{moves.length === 1 ? "" : "s"}

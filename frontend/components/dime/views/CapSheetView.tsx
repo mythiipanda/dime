@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -19,7 +19,7 @@ import {
 import { type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
 import { CapOrientation, type ApronState } from "./cap-panels";
-import { ScenarioAside, SigningForm } from "./cap-scenario";
+import { ScenarioAside } from "./cap-scenario";
 import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
 import {
   Popover,
@@ -422,7 +422,6 @@ function CapSheetWorkspace({
         <CapGrid
           sheet={sheet}
           seasons={seasons}
-          movesEmpty={moves.length === 0}
           includePending={includePending}
           yearTotals={yearTotals}
           optionDecision={optionDecision}
@@ -431,16 +430,14 @@ function CapSheetWorkspace({
         />
       </section>
 
-      {moves.length > 0 && (
-        <ScenarioAside
-          vm={vm}
-          sheet={sheet}
-          team={team}
-          state={state}
-          yearTotals={yearTotals}
-          onAsk={onAsk}
-        />
-      )}
+      <ScenarioAside
+        vm={vm}
+        sheet={sheet}
+        team={team}
+        state={state}
+        yearTotals={yearTotals}
+        onAsk={onAsk}
+      />
     </div>
   );
 }
@@ -496,26 +493,14 @@ export default function CapSheetView({
         {sheet && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
             {moves.length === 0 && (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="font-medium max-md:min-h-11"
-                  aria-expanded={vm.signingOpen}
-                  onClick={() => vm.setSigningOpen((open) => !open)}
-                >
-                  <Plus aria-hidden="true" className="size-3.5" />
-                  Add signing
-                </Button>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
-                  onClick={vm.loadFromBoard}
-                >
-                  Load saved scenario
-                </Button>
-              </>
+              <Button
+                size="sm"
+                variant="quiet"
+                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
+                onClick={vm.loadFromBoard}
+              >
+                Load saved scenario
+              </Button>
             )}
             <ViewOptionsControl
               includePending={includePending}
@@ -525,9 +510,6 @@ export default function CapSheetView({
         )}
       </header>
 
-      {sheet && moves.length === 0 && vm.signingOpen && (
-        <div className="mt-3 max-w-xs"><SigningForm vm={vm} bordered={false} /></div>
-      )}
       {sheet && moves.length === 0 && vm.saveState && (
         <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
       )}

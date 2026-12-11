@@ -720,7 +720,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the payroll figure renders at the headline and labels the scale marker");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once, at the headline, while the scale marker stays unlabeled");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const scale = instrument.querySelector("span.bg-inset");
@@ -872,15 +872,12 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.doesNotMatch(text, /Over the second apron by/, "the instrument carries the breach without a restating headline");
-    const apronLabel = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] span')].find(
+    const apronName = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] span')].find(
       (span) => span.textContent === "apron 2",
-    )?.closest("span.flex");
-    assert.ok(apronLabel, "the second apron label renders on the scale");
-    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the breached constraint reads in direction words");
-    const detail = [...apronLabel?.querySelectorAll("span") ?? []].find(
-      (span) => span.textContent?.trim() === "$10.7M over",
-    ) as HTMLElement | undefined;
-    assert.equal(detail?.style.color, "var(--red)", "the breached constraint carries its threshold color");
+    );
+    assert.ok(apronName, "the second apron label renders on the scale");
+    const apronLabel = apronName.closest("span[class*='absolute']");
+    assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M · \$10\.7M over/, "value and delta compress into one quiet label line");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -1088,12 +1085,9 @@ test("option toggle naming follows the action activation performs", async () => 
   }
 });
 
-test("signing form labels the inputs and the primary action ignores an empty submission", async () => {
+test("the persistent scenario rail composes signings and the primary action ignores an empty submission", async () => {
   const mounted = await mountCapSheet();
   try {
-    const disclosure = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-expanded") !== null) as HTMLButtonElement;
-    assert.ok(disclosure, "the collapsed scenario rail offers an Add signing disclosure");
-    await click(disclosure);
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
     const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
     const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
