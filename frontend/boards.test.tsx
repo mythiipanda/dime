@@ -49,7 +49,7 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
   return { dom, host, options, root, cleanup: async () => { await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 25)); }); globalThis.fetch = previous; } };
 }
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
-const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Create ${title} board"]`)!;
+const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use the ${title} template"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 async function clickBlankBoard(m: { host: ParentNode; dom: { window: { document: Document } } }) {
   await click(button(m.host, "Create custom board"));
@@ -73,7 +73,8 @@ test("empty libraries use one board creation gallery", async () => {
     assert.equal(m.host.querySelector('span[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
     assert.match(m.host.querySelector('span[title="Stephen Curry"]')?.parentElement?.querySelector('span[aria-hidden="true"]')?.getAttribute("style") ?? "", /box-shadow/);
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
-    assert.match(m.host.textContent!, /High-minute guards ranked by scoring, with efficiency, usage, playmaking, shooting, and salary context\./);
+    assert.match(m.host.textContent!, /Judge whether a high-volume guard is efficient enough to build an offense around\./);
+    assert.doesNotMatch(m.host.textContent!, /ranked by .{0,80} context\./);
     assert.match(m.host.textContent!, /2025–26 stats · 10 players by points per game · 20\+ MPG · 2026–27 salary/);
     assert.ok(m.host.textContent!.includes("TS%"));
     assert.doesNotMatch(m.host.textContent!, /outplay their salaries|outrun what they cost|without wasting possessions|underpriced relative to salary/);
