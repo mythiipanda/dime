@@ -62,9 +62,9 @@ const compactTickFormat = new Intl.NumberFormat("en-US", { notation: "compact", 
 const defaultScaleFormat: DataBarScaleFormat = (value) =>
   Math.abs(value) >= 1000 ? compactTickFormat.format(value) : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 
-function fillColor(tone: DataBarTone, team: string | null | undefined): { className: string; style?: CSSProperties } {
+function fillColor(tone: DataBarTone, team: string | null | undefined, colorOverride?: string | null): { className: string; style?: CSSProperties } {
   if (tone === "team") {
-    const color = teamColor(team);
+    const color = colorOverride ?? teamColor(team);
     if (color) return { className: "", style: { backgroundColor: color } };
     return { className: toneClasses.ink };
   }
@@ -84,6 +84,7 @@ export function DataBarScale({
   markers = [],
   showMidpoint = true,
   scaleTicks = [],
+  staggerZero = false,
   className,
 }: {
   domain: DataBarDomain;
@@ -93,6 +94,7 @@ export function DataBarScale({
   markers?: readonly DataBarMarker[];
   showMidpoint?: boolean;
   scaleTicks?: readonly DataBarScaleTick[];
+  staggerZero?: boolean;
   className?: string;
 }) {
   if (!validDomain(domain)) return null;
@@ -115,7 +117,7 @@ export function DataBarScale({
     .map((tick, index) => ({ tick, index, position: positionInDomain(tick.value, domain) }))
     .filter(({ position }) => position > 0 && position < 100);
   return (
-    <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3", className)}>
+    <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3", zeroLabelVisible && staggerZero && "pb-3", className)}>
       <span className="absolute inset-x-0 top-0 h-px bg-line" />
       {tickPositions.map((position) => (
         <span key={position} className={cn("absolute top-0 h-[3px] w-px bg-line-strong", position === 0 ? null : position === 100 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${position}%` }} />
@@ -129,7 +131,7 @@ export function DataBarScale({
       ))}
       <span className="shrink-0">{scaleFormat(domain[0])}</span>
       {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
-      {zeroLabelVisible ? <span data-zero-tick className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+      {zeroLabelVisible ? <span data-zero-tick className={cn("absolute -translate-x-1/2", staggerZero && "top-3")} style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
       {visibleScaleTicks.map(({ tick, position, index }) => tick.label ? (
         <span
           key={`scale-label-${index}`}
@@ -160,6 +162,7 @@ export function DataBar({
   signed = false,
   tone = "ink",
   team,
+  color: colorOverride,
   size = "dense",
   label,
   labelPosition = "beside",
@@ -181,6 +184,7 @@ export function DataBar({
   signed?: boolean;
   tone?: DataBarTone;
   team?: string | null;
+  color?: string | null;
   size?: DataBarSize;
   label?: ReactNode;
   labelPosition?: "beside" | "inside" | "hidden";
@@ -197,7 +201,7 @@ export function DataBar({
   ariaLabel?: string;
 }) {
   const geometry = typeof value === "number" ? geometryFor(value, domain, signed) : null;
-  const color = fillColor(tone, team);
+  const color = fillColor(tone, team, colorOverride);
   const inside = labelPosition === "inside" && label != null;
   const visible = geometry != null && geometry.width > 0;
   const meterValue = ariaLabel && typeof value === "number" && Number.isFinite(value) && validDomain(domain) ? clamp(value, domain[0], domain[1]) : undefined;

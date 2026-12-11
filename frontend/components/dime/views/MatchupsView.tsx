@@ -125,16 +125,16 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
     <div className="w-full">
       <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
       <div className="overflow-x-auto" role="region" aria-label={`Season statistical comparison for ${aName} and ${bName}`} tabIndex={0}>
-        <table className="w-full min-w-[440px] max-w-[520px] table-fixed border-collapse">
+        <table className="w-auto min-w-[296px] table-fixed sm:min-w-[600px] border-collapse">
           <caption className="sr-only">Season statistical comparison for {aName} and {bName}</caption>
           <colgroup>
-            <col className="w-[32%]" />
-            <col className="w-[19%]" />
-            <col className="w-[30%]" />
-            <col className="w-[19%]" />
+            <col className="w-[96px] sm:w-[176px]" />
+            <col className="w-[56px] sm:w-[100px]" />
+            <col className="w-[88px] sm:w-[224px]" />
+            <col className="w-[56px] sm:w-[100px]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-line text-ui text-ink-2">
+            <tr className="border-b border-line text-body text-ink-2">
               <th scope="col" className="py-2 pr-3 text-left font-medium">Metric</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">
                 <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
@@ -151,9 +151,9 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
               return (
                 <tr key={r.label} className="border-b border-line last:border-b-0">
                   <th scope="row" className="py-2.5 pr-3 text-left text-body font-medium leading-snug text-ink-2">{r.label}</th>
-                  <td className="px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
+                  <td className="px-2 py-2.5 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
                   <td className="px-2 py-2.5 text-right text-body tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
-                  <td className="py-2.5 pl-2 text-right text-body font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
+                  <td className="py-2.5 pl-2 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
                 </tr>
               );
             })}
@@ -218,7 +218,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
   const unavailable = sides.filter((s) => s.entries === null);
   const heading = (
     <div className="flex items-baseline justify-between gap-3">
-      <h3 className="text-ui font-bold leading-tight text-ink">Injury report</h3>
+      <h3 className="text-body font-bold leading-tight text-ink">Injury report</h3>
       <span className="whitespace-nowrap text-meta text-ink-3">out & doubtful</span>
     </div>
   );
@@ -254,7 +254,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
         {populated.map((s) => {
           return (
             <section key={s.team.abbr} className="min-w-0">
-              <h4 className="flex items-center gap-1.5 text-meta font-bold text-ink-2">
+              <h4 className="flex items-center gap-1.5 text-ui font-bold text-ink">
                 <TeamDot abbr={s.team.abbr} />
                 {s.team.abbr}
               </h4>
@@ -270,7 +270,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
                   return (
                     <li key={i} className="min-w-0 border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-                        <span className={`min-w-0 leading-snug ${player ? "text-ui font-bold text-ink" : "text-meta font-medium text-ink-2"}`}>{player ?? note}</span>
+                        <span className={`min-w-0 leading-snug ${player ? "text-body font-semibold text-ink" : "text-ui font-medium text-ink-2"}`}>{player ?? note}</span>
                         {pill}
                       </div>
                       {player && rest && <p className="mt-0.5 text-meta leading-snug text-ink-3">{rest}</p>}
@@ -329,7 +329,7 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
             className={`flex min-h-11 select-none items-center gap-1.5 rounded-control px-2.5 py-1.5 text-ui sm:min-h-9 transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
               isActive
                 ? "bg-accent/10 outline outline-1 outline-accent"
-                : "bg-surface shadow-hairline hover:bg-hover"
+                : "border border-material-line bg-material-panel hover:bg-material-raised"
             }`}
           >
             <TeamDot abbr={game.away.abbr} color={colors.away} />
@@ -352,14 +352,16 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
 
 function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; children: ReactNode }) {
   return (
-    <article className="mt-3 min-w-0 rounded-card bg-surface shadow-card">
-      <div className="sticky top-0 z-30 rounded-t-card border-b border-line bg-surface px-4 py-3 sm:px-5">
+    <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
+      <div className="sticky top-0 z-30 rounded-t-3xl border-b border-material-line bg-material-raised px-4 py-3 sm:px-5">
         <MatchupMasthead game={game} />
       </div>
-      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-        <MatchupEvidenceContext key={game.id} game={game} />
+      <div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+        <div className="rounded-2xl bg-material-inset px-3 py-3 shadow-inset-field sm:px-4 sm:py-4">
+          <MatchupEvidenceContext key={game.id} game={game} />
+        </div>
       </div>
-      <div className="border-t border-line px-4 py-4 sm:px-5 sm:py-5">
+      <div className="border-t border-material-line px-4 py-4 sm:px-5 sm:py-5">
         {children}
       </div>
     </article>
@@ -446,11 +448,11 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
     );
   }
   return (
-    <div className="mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-6">
+    <div className="xl:grid xl:grid-cols-[600px_minmax(280px,300px)] xl:justify-start xl:gap-x-6">
       <div className="min-w-0">
         {seasonEvidence}
       </div>
-      <div className="mt-3 min-w-0 xl:mt-0 xl:self-start xl:border-l xl:border-line xl:pl-6">
+      <div className="mt-3 min-w-0 xl:mt-0 xl:self-start xl:border-l xl:border-material-line-strong xl:pl-6">
         <InjuryNotes game={game} flush />
       </div>
     </div>
@@ -612,7 +614,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8" style={{ minHeight: "max-content" }}>
+    <div className="min-h-full w-full bg-material-canvas px-4 py-6 sm:px-8">
+      <div className="mx-auto w-full max-w-[1120px]" style={{ minHeight: "max-content" }}>
       <SlateHeader data={data} loading={loading} gameCount={games.length} />
 
       {loading && <SlateLoading />}
@@ -633,11 +636,12 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       )}
 
       {!loading && !error && !active && (
-        <div className="mt-4 rounded-card bg-surface p-4 shadow-card sm:p-5">
+        <div className="mt-4 rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
           {dossierWorkspace}
         </div>
       )}
 
+      </div>
     </div>
   );
 }

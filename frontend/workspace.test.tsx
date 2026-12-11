@@ -479,7 +479,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.doesNotMatch(first.className, /table-fixed/, "numeric columns cluster instead of stretching across fixed percentage tracks");
   assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
   assert.match(document.querySelector("tbody td")!.className, /text-body/, "primary factor evidence uses body-size type");
-  assert.equal(document.querySelectorAll("tbody span[style]").length, 0, "edge values carry no invisible-scale micro-bars");
+  assert.equal(document.querySelectorAll('tbody [role="meter"]').length, 8, "each factor edge carries a visible diverging meter");
+  assert.equal(document.querySelectorAll("[data-zero-tick]").length, 2, "each direction declares the zero position on a shared scale");
+  assert.match(document.querySelector('[role="region"]')!.textContent!, /−7\.5.*0.*\+7\.5 pp/, "the edge domain leaves symmetric headroom beyond the largest value");
   dom.window.close();
 });
 

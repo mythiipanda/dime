@@ -264,6 +264,16 @@ function luminance(rgb: number[]) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 for (const [theme, palette] of [["light", light], ["dark", dark]] as const) {
+  test(`${theme} material scale is hued and stepped without replacing legacy surfaces`, () => {
+    const step = (name: string) => palette[name].replace(/oklch\(|\)/g, "").split(/[\s/]+/).filter(Boolean).map(Number);
+    const [canvasL, canvasC] = step("material-canvas");
+    const [insetL] = step("material-inset");
+    const [panelL] = step("material-panel");
+    const [raisedL] = step("material-raised");
+    assert.ok(canvasC > 0, "material charcoal carries a measured hue chroma");
+    if (theme === "dark") assert.ok(canvasL < insetL && insetL < panelL && panelL < raisedL, "dark material values step upward");
+    else assert.ok(insetL < canvasL && canvasL < panelL && panelL < raisedL, "light material values preserve canvas, inset, panel and raised roles");
+  });
   for (const foreground of ["control-edge", "accent-ink"]) {
     test(`${theme} ${foreground} on surface meets control/focus contrast`, () => {
       const l1 = luminance(color(palette[foreground]).rgb), l2 = luminance(color(palette.surface).rgb);
@@ -271,7 +281,7 @@ for (const [theme, palette] of [["light", light], ["dark", dark]] as const) {
       assert.ok(ratio >= 3, `${ratio.toFixed(2)}:1 is below 3:1`);
     });
   }
-  for (const [foreground, background] of [["ink", "page"], ["ink-2", "surface"], ["ink-3", "surface"], ["ink-3", "inset"], ["green", "green-tint"], ["orange", "orange-tint"], ["red", "red-tint"], ["accent-ink", "accent-tint"], ["page", "accent-ink"], ["page", "green"], ["page", "red"]]) {
+  for (const [foreground, background] of [["ink", "page"], ["ink-2", "surface"], ["ink-3", "surface"], ["ink-3", "inset"], ["ink", "material-panel"], ["ink-2", "material-panel"], ["ink-3", "material-inset"], ["green", "green-tint"], ["orange", "orange-tint"], ["red", "red-tint"], ["accent-ink", "accent-tint"], ["page", "accent-ink"], ["page", "green"], ["page", "red"]]) {
     test(`${theme} ${foreground} on ${background} meets normal-text contrast`, () => {
       const fg = color(palette[foreground]), bg = color(palette[background]), surface = color(palette.surface);
       const composite = bg.rgb.map((v, i) => v * bg.alpha + surface.rgb[i] * (1 - bg.alpha));

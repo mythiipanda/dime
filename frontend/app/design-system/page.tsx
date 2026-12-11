@@ -11,11 +11,13 @@ import { SyncStatus } from "@/components/ds/SyncStatus";
 import { Form, FormField, TextField } from "@/components/ds/TextField";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { DataBar, DataBarComparison } from "@/components/ds/DataBar";
+import { CompositionBar } from "@/components/ds/CompositionBar";
 import { ThresholdPositionedLabels, ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
 import { generativeFixtures } from "@/lib/generative-fixture";
+import { surfaceTeamColor } from "@/lib/team-colors";
 import { ToolChips } from "@/components/ds/ToolChips";
 import { MessageAction, MessageActions } from "@/components/ds/MessageActions";
 import { PromptBar } from "@/components/ds/PromptBar";
@@ -27,6 +29,12 @@ const foundations = [
   { name: "Inset", token: "inset", className: "bg-inset" },
   { name: "Ink", token: "ink", className: "bg-ink" },
   { name: "Accent", token: "accent-ink", className: "bg-accent-ink" },
+];
+const materialSteps = [
+  { name: "Material canvas", token: "material-canvas", className: "bg-material-canvas" },
+  { name: "Inset well", token: "material-inset", className: "bg-material-inset" },
+  { name: "Working panel", token: "material-panel", className: "bg-material-panel" },
+  { name: "Raised layer", token: "material-raised", className: "bg-material-raised" },
 ];
 const sections = ["Overview", "Foundations", "Controls", "Evidence", "Generative", "States"] as const;
 const researchRows = [
@@ -87,6 +95,7 @@ export default function DesignSystemPage() {
       <section id="foundations" tabIndex={-1} aria-label="Foundations" className="system-section mb-12">
         <PageHeader eyebrow="01 / Foundations" title="One palette, two themes." description="Semantic roles adapt to the theme. Typography, density, corners, and elevation come from the same small set of tokens." />
         <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">{foundations.map(item => <div key={item.token}><div className={`system-swatch ${item.className}`} /><p className="mt-3 text-meta font-bold">{item.name}</p><code className="mt-1 block text-meta text-ink-3">--{item.token}</code></div>)}</div>
+        <div className="mb-6 rounded-[var(--radius-panel)] bg-material-canvas p-4 shadow-material-panel"><p className="mb-3 text-meta font-bold">Stepped material scale</p><div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{materialSteps.map(item => <div key={item.token}><div className={`system-swatch ${item.className}`} /><p className="mt-3 text-meta font-bold">{item.name}</p><code className="mt-1 block text-meta text-ink-3">--{item.token}</code></div>)}</div></div>
         <div className="grid gap-5 md:grid-cols-2">
           <Panel title="Type hierarchy" description="System sans for reading and data."><p className="mb-4 text-title leading-tight font-bold tracking-tight">Your next question.</p><p className="mb-3 text-body leading-relaxed text-ink-2">Body text gives the analysis room to breathe.</p><p className="text-meta text-ink-3">Supporting text stays readable in both themes.</p><p className="mt-5 text-body tabular-nums">32.7 PPG <span className="px-2 text-ink-3">/</span> 63.7% TS</p></Panel>
           <Panel title="Density and motion" description="Compact on a pointer. Comfortable on touch."><dl className="grid grid-cols-2 gap-y-4 text-meta"><dt className="text-ink-3">Control heights</dt><dd className="text-right">28 / 32 / 36 px</dd><dt className="text-ink-3">Touch targets</dt><dd className="text-right">44 px minimum</dd><dt className="text-ink-3">Control / panel corners</dt><dd className="text-right">8 / 12 px</dd><dt className="text-ink-3">Feedback / transition</dt><dd className="text-right">150 / 200 ms</dd></dl><p className="mt-5 pt-4 text-meta leading-relaxed text-ink-2">Brief control feedback only. Reduced motion removes nonessential animation. No decorative movement in the analysis.</p></Panel>
@@ -96,7 +105,7 @@ export default function DesignSystemPage() {
         <div className="grid gap-5 sm:grid-cols-3">
           <Panel title="Space is structure" description="A 4px rhythm, not a box around every thought."><div className="system-specimen gap-2 px-4" aria-hidden="true"><span className="size-2 rounded bg-line-strong" /><span className="size-3 rounded bg-line-strong" /><span className="size-4 rounded bg-line-strong" /><span className="size-6 rounded bg-line-strong" /><span className="size-8 rounded bg-line-strong" /></div><p className="mt-3 text-meta text-ink-3">8 / 12 / 16 / 24 / 32</p></Panel>
           <Panel title="Corners have roles" description="Shaped controls. Quiet panels."><div className="system-specimen gap-3" aria-hidden="true"><span className="size-9 rounded-md border border-line-strong bg-surface" /><span className="size-9 rounded-[var(--radius-control)] border border-line-strong bg-surface" /><span className="size-12 rounded-[var(--radius-panel)] border border-line-strong bg-surface" /></div><p className="mt-3 text-meta text-ink-3">6 / 8 / 12 px</p></Panel>
-          <Panel title="Depth has a purpose" description="Only floating content needs to feel raised."><div className="system-specimen" aria-hidden="true"><span className="rounded-[var(--radius-control)] bg-surface px-4 py-2 text-meta shadow-overlay">Source details</span></div><p className="mt-3 text-meta text-ink-3">--shadow-overlay</p></Panel>
+          <Panel title="Depth has a purpose" description="Material steps first; shadows only at the working-plane boundary."><div className="system-specimen gap-3 bg-material-canvas" aria-hidden="true"><span className="rounded-[var(--radius-control)] bg-material-inset px-3 py-2 text-meta shadow-inset-field">Inset</span><span className="rounded-[var(--radius-control)] bg-material-panel px-3 py-2 text-meta shadow-material-panel">Panel</span></div><p className="mt-3 text-meta text-ink-3">canvas / inset / panel / raised</p></Panel>
         </div>
       </section>
       <section id="controls" tabIndex={-1} aria-label="Controls" className="system-section mb-12">
@@ -143,6 +152,16 @@ export default function DesignSystemPage() {
                 { label: "DEN", value: 6.8, valueLabel: "+6.8", tone: "accent" },
                 { label: "BOS", value: -4.2, valueLabel: "-4.2", team: "BOS" },
               ]} />
+              <div>
+                <p className="mb-2 text-meta text-ink-3">Part-to-whole composition — one stacked bar, quarter ticks, direct and legend labels</p>
+                <CompositionBar label="Illustrative Boston shot composition" color={surfaceTeamColor("BOS")} segments={[
+                  { key: "rim", label: "Rim", value: 0.32 },
+                  { key: "short-mid", label: "Short mid", value: 0.18 },
+                  { key: "long-mid", label: "Long mid", value: 0.1 },
+                  { key: "corner-3", label: "Corner 3", value: 0.14 },
+                  { key: "atb-3", label: "Above break 3", value: 0.26 },
+                ]} />
+              </div>
               <p className="text-meta leading-relaxed text-ink-3">Illustrative values. The domain is part of the contract, never inferred from the pair being compared.</p>
             </div>
           </Panel>

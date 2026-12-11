@@ -134,6 +134,7 @@ cue. Semantic tokens, never raw values. Source of truth:
 | Token | Use |
 |---|---|
 | `page`, `canvas`, `surface`, `inset` | Layered neutral backgrounds |
+| `material-canvas`, `material-inset`, `material-panel`, `material-raised` | Hued, stepped material backgrounds for high-focus workspaces |
 | `ink`, `ink-2`, `ink-3` | Text, strongest to faintest |
 | `line`, `line-strong`, `control-edge` | Hairlines and field edges |
 | `accent`, `accent-ink`, `accent-tint` | The one action accent: selected states, primary actions, focus emphasis |
@@ -156,11 +157,28 @@ communicates selection, interaction, warning, contrast, or a real grouping
 that spacing cannot express. Prefer spacing, alignment, typography, and a
 change in density before borders or boxes.
 
-- Open layouts stay flat: cards and panels use hairline borders and neutral
-  fills, no shadow, no gray fill, no double borders. Never wrap every section
-  or metric in a card; avoid nested panels.
-- Floating panels use `shadow-overlay`; other surfaces stay flat.
-- Depth means an overlay or a selected control, not stacked elevation.
+The material scale extends the same neutral grammar rather than introducing
+a second language. The original neutral roles (`page`, `canvas`, `surface`,
+`inset`) remain the compatibility layer for existing surfaces. High-focus
+workspaces may use the stepped material scale:
+`material-canvas` is the quiet field, `material-inset` is a sunken evidence
+well, `material-panel` is the working plane, and `material-raised` is the one
+locally elevated reading layer. The material scale carries a subtle cool hue
+in both themes; it is still charcoal, never blue decoration. Move one step at
+a time. A panel on the canvas, or an inset well inside a panel, should be
+legible through the value step before any border is added.
+
+- Material elevation is disciplined: the outer working plane may use
+  `shadow-material-panel`; a sticky masthead or genuinely raised reading layer
+  may use `shadow-material-raised`; inset wells use `shadow-inset-field` or no
+  shadow. Never stack these treatments through several nested containers.
+- Open layouts outside the material workspaces stay flat: cards and panels
+  use hairline borders and neutral fills, no shadow, no gray fill, no double
+  borders. Never wrap every section or metric in a card; avoid nested panels.
+- Hairlines are for true structural separations, sticky boundaries, table
+  rules and control edges. Do not use a hairline to simulate elevation when a
+  surface value step already says it.
+- Floating panels use `shadow-overlay`; other compatibility surfaces stay flat.
 - Focus: a visible ring in an accent or foreground tint. Never remove focus
   without a replacement.
 - No pill spam, border spam or divider spam: use space to separate ideas;

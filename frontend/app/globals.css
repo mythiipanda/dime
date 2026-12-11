@@ -17,6 +17,13 @@
   --hover: oklch(0.97 0 0);
   --hover-2: oklch(0.933 0 0);
 
+  --material-canvas: oklch(0.952 0.005 258);
+  --material-inset: oklch(0.938 0.006 258);
+  --material-panel: oklch(0.982 0.003 258);
+  --material-raised: oklch(0.998 0.001 258);
+  --material-line: oklch(0.38 0.025 258 / 0.13);
+  --material-line-strong: oklch(0.34 0.025 258 / 0.2);
+
   --ink: oklch(0.247 0 0);
   --ink-2: oklch(0.506 0 0);
   --ink-3: oklch(0.52 0 0);
@@ -54,6 +61,8 @@
   --shadow-metallic-drop: 0 8px 22px rgba(0, 0, 0, 0.16);
   --shadow-metallic-inset: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
   --shadow-inset-field: inset 0 1px 2px oklch(0 0 0 / 0.12);
+  --shadow-material-panel: inset 0 0 0 1px var(--material-line), 0 1px 2px oklch(0.25 0.02 258 / 0.05), 0 12px 32px oklch(0.25 0.02 258 / 0.06);
+  --shadow-material-raised: inset 0 0 0 1px var(--material-line), 0 1px 2px oklch(0.25 0.02 258 / 0.06), 0 18px 44px oklch(0.25 0.02 258 / 0.08);
 
   --shiki-foreground: var(--ink);
   --shiki-background: transparent;
@@ -78,6 +87,13 @@
   --inset: oklch(0.236 0.008 264);
   --hover: oklch(0.288 0.01 264);
   --hover-2: oklch(0.318 0.011 264);
+
+  --material-canvas: oklch(0.168 0.013 262);
+  --material-inset: oklch(0.204 0.015 262);
+  --material-panel: oklch(0.236 0.016 262);
+  --material-raised: oklch(0.268 0.017 262);
+  --material-line: oklch(0.88 0.02 262 / 0.11);
+  --material-line-strong: oklch(0.88 0.02 262 / 0.18);
 
   --ink: oklch(0.953 0.005 264);
   --ink-2: oklch(0.748 0.013 264);
@@ -118,6 +134,8 @@
   --shadow-overlay:
     0 0 0 1px oklch(1 0 0 / 0.15), 0 8px 28px oklch(0 0 0 / 0.34);
   --shadow-inset-field: inset 0 1px 2px oklch(0 0 0 / 0.4);
+  --shadow-material-panel: inset 0 0 0 1px var(--material-line), 0 1px 0 oklch(1 0 0 / 0.025), 0 16px 40px oklch(0 0 0 / 0.3);
+  --shadow-material-raised: inset 0 0 0 1px var(--material-line), 0 1px 0 oklch(1 0 0 / 0.04), 0 24px 56px oklch(0 0 0 / 0.38);
 
   --shiki-foreground: var(--ink);
   --shiki-background: transparent;
@@ -141,6 +159,12 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-inset: var(--inset);
+  --color-material-canvas: var(--material-canvas);
+  --color-material-inset: var(--material-inset);
+  --color-material-panel: var(--material-panel);
+  --color-material-raised: var(--material-raised);
+  --color-material-line: var(--material-line);
+  --color-material-line-strong: var(--material-line-strong);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -184,6 +208,8 @@
   --shadow-card: var(--shadow-card);
   --shadow-raised: var(--shadow-raised);
   --shadow-overlay: var(--shadow-overlay);
+  --shadow-material-panel: var(--shadow-material-panel);
+  --shadow-material-raised: var(--shadow-material-raised);
 
   --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
