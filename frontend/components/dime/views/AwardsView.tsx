@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
@@ -259,25 +259,29 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}σ`;
+function scoreSigma(value: number, digits = 1): string {
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(digits)}σ`;
 }
 
-function scorePresentation(candidates: Candidate[]): { rankFor: (candidate: Candidate) => number } {
-  const displayKey = (score: number) => score.toFixed(1);
-  const sharedRank = new Map<string, number>();
+function scorePresentation(candidates: Candidate[]): { rankFor: (candidate: Candidate) => number; digits: number } {
+  const sharedRank = new Map<number, number>();
+  const displayKeys = new Map<string, number>();
+  let digits = 1;
   for (const candidate of candidates) {
-    const key = displayKey(candidate.score);
-    const existing = sharedRank.get(key);
-    sharedRank.set(key, existing === undefined ? candidate.rank : Math.min(existing, candidate.rank));
+    const existing = sharedRank.get(candidate.score);
+    sharedRank.set(candidate.score, existing === undefined ? candidate.rank : Math.min(existing, candidate.rank));
+    const key = candidate.score.toFixed(1);
+    const seen = displayKeys.get(key);
+    if (seen !== undefined && seen !== candidate.score) digits = 2;
+    displayKeys.set(key, candidate.score);
   }
-  return { rankFor: (candidate) => sharedRank.get(displayKey(candidate.score)) ?? candidate.rank };
+  return { rankFor: (candidate) => sharedRank.get(candidate.score) ?? candidate.rank, digits };
 }
 
-function ScoreValue({ score }: { score: number }) {
+function ScoreValue({ score, digits = 1 }: { score: number; digits?: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score)}</span>
+      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score, digits)}</span>
     </div>
   );
 }
@@ -325,11 +329,7 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
 function DriverEvidence({ evidence, stat, leader = false }: { evidence?: EvidenceDatum; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
   if (!evidence) {
-    return (
-      <span aria-hidden="true" className="hidden lg:block lg:min-h-9 lg:w-full lg:min-w-0 lg:self-center lg:text-right">
-        <span className="text-ui tabular-nums leading-none text-ink-3">—</span>
-      </span>
-    );
+    return <span aria-hidden="true" className="hidden lg:block lg:min-h-9 lg:w-full lg:min-w-0 lg:self-center" />;
   }
   const valueTone = leader ? "text-ui font-bold text-ink" : "text-ui font-semibold text-ink-2";
   return (
@@ -341,11 +341,6 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
       </span>
     </span>
   );
-}
-
-function sigmaScaleTick(value: number): string {
-  if (value === 0) return "pool avg";
-  return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
 }
 
 function caseQualifierLabel(qualifier: string): string {
@@ -434,11 +429,12 @@ function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
     .map((key) => names.get(key) ?? key);
 }
 
-function LadderRow({ candidate, columns, leader, displayRank }: {
+function LadderRow({ candidate, columns, leader, displayRank, digits = 1 }: {
   candidate: Candidate;
   columns: string[];
   leader?: boolean;
   displayRank?: number;
+  digits?: number;
 }) {
   const evidence = evidenceByStat(candidate);
   const cells = columns.map((stat) => ({ stat, evidence: evidence.get(statKey(stat)) }));
@@ -457,7 +453,7 @@ function LadderRow({ candidate, columns, leader, displayRank }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
-        <ScoreValue score={candidate.score} />
+        <ScoreValue score={candidate.score} digits={digits} />
       </div>
       <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
         {cells.map((cell) => (
@@ -478,7 +474,7 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Candidate; leader?: boolean; displayRank?: number }) {
+function IndexContenderRow({ candidate, leader, displayRank, digits = 1 }: { candidate: Candidate; leader?: boolean; displayRank?: number; digits?: number }) {
   const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
@@ -490,7 +486,7 @@ function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Cand
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score, digits)}</div>
       <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
@@ -527,12 +523,13 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
               <div className="flex items-baseline justify-between gap-2 px-2 pb-1.5">
                 <h3 className="min-w-0 truncate font-head text-ui font-bold tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h3>
               </div>
-              {candidates.map((candidate, index) => (
+              {candidates.map((candidate) => (
                 <IndexContenderRow
                   key={candidate.player}
                   candidate={candidate}
-                  leader={index === 0}
+                  leader={candidate.score === candidates[0]?.score}
                   displayRank={presentation.rankFor(candidate)}
+                  digits={presentation.digits}
                 />
               ))}
             </section>
@@ -584,18 +581,16 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold leading-tight text-ink-2`}>
               Index
             </span>
-            <span className={`col-start-4 row-start-2 flex min-w-0 ${fourColumns ? "col-span-4" : "col-span-3"}`}>
-              <DataBarScale domain={[-3, 3]} signed format={sigmaScaleTick} showMidpoint={false} className="mt-0.5 w-full" />
-            </span>
           </div>
           <p className="border-b border-line px-1 py-1.5 text-meta leading-4 text-ink-3">
-            Bars show z-scores: each stat's distance from the pool average in standard deviations. The index combines them into one number; ties at this precision share a rank.
+            Bars show z-scores: each stat's distance from the pool average in standard deviations. The center tick marks the pool average on a −3σ to +3σ scale. Columns are the pool's leading driver stats. A blank cell means the stat is not one of that player's three strongest drivers. The index combines them into one number.
           </p>
           <LadderRow
             candidate={leader}
             columns={columns}
             leader
             displayRank={presentation.rankFor(leader)}
+            digits={presentation.digits}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -603,7 +598,9 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
+                leader={candidate.score === leader.score}
                 displayRank={presentation.rankFor(candidate)}
+                digits={presentation.digits}
               />
             ))}
           </section>
