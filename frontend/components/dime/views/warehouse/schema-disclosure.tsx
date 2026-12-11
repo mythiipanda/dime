@@ -5,10 +5,10 @@ import { TableScrollRegion } from "./scroll-region";
 
 export function SchemaDisclosure({ detail, schemaColumns, schemaHasNotes, query }: { detail: TableDetail; schemaColumns: WarehouseColumn[]; schemaHasNotes: boolean; query: string }) {
   return <details className="group relative">
-    <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-meta font-medium text-ink-2 transition-colors duration-100 hover:bg-hover-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-      <ChevronDown width={11} height={11} strokeWidth={2.2} className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0 motion-reduce:transition-none" />
-      <span className="font-head text-ui">Schema</span>
-      {query.trim() ? <span className="font-normal text-ink-3">{schemaColumns.length} of {detail.columns.length} columns matching search</span> : null}
+    <summary className="flex h-8 cursor-pointer select-none list-none items-center gap-1.5 rounded-control px-3 text-ui font-bold text-ink transition-colors duration-100 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+      <span>Schema</span>
+      {query.trim() ? <span className="font-normal tabular-nums text-ink-3">{schemaColumns.length} of {detail.columns.length} match</span> : null}
+      <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
     </summary>
     <div className="absolute left-0 top-full z-40 mt-1 w-[42rem] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-3 shadow-overlay">
       {schemaColumns.length ? <TableScrollRegion label={`${detail.table} schema`} maxHeight="max-h-80" version={schemaColumns.length}>

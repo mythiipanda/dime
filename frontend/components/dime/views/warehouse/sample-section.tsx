@@ -5,6 +5,7 @@ import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
+import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
@@ -17,6 +18,10 @@ function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: s
     <span className="flex size-4 shrink-0 items-center justify-center">{checked ? <Check aria-hidden="true" width={13} height={13} className="text-accent-ink" /> : null}</span>
     <span>{label}</span>
   </button>;
+}
+
+function seasonOptions(seasons: string[]) {
+  return [{ value: "", label: "All seasons" }, ...seasons.map(value => ({ value, label: value }))];
 }
 
 function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean }) {
@@ -71,13 +76,13 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sortable = detailComplete(detail);
   return <section ref={sectionRef} aria-label="Table rows">
     <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length ? <select aria-label="Filter sample rows by season" className="h-8 rounded-control bg-field px-3 text-ui font-medium text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select> : null}
+      {detail.seasons.length ? <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-auto min-w-36" contentClassName="min-w-36" /> : null}
       <div className="relative w-44 min-w-36">
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
         <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 pl-9" />
       </div>
       {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm">Columns{hiddenColumnCount ? <span className="tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={12} height={12} className="text-ink-3" /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group">Columns{hiddenColumnCount ? <span className="font-normal tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" /></Button></PopoverTrigger>
         <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-52 gap-1 p-1.5" aria-label="Column display options">
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
           {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}

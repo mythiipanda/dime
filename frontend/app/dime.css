@@ -378,7 +378,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (hover: none) { .turn-actions { opacity: 1; } }
 
 .workspace-page-compact { padding-top: 20px; }
-.workspace-page-data { padding-bottom: 0; }
+.workspace-page-data { max-width: 1760px; padding-inline: 32px; padding-bottom: 0; }
 @media (max-width: 760px) {
   .workspace-page-compact { padding-top: 16px; }
+  .workspace-page-data { padding-inline: 20px; }
 }
