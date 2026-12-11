@@ -192,6 +192,38 @@ export function columnFullLabel(column: WarehouseColumn): string {
   return column.note ? `${base} — ${column.note}` : base;
 }
 
+const PER_GAME_UNITS = new Set(["minutes_per_game", "points_per_game", "rebounds_per_game", "assists_per_game", "steals_per_game", "blocks_per_game", "possessions_per_game"]);
+const PER_100_UNITS = new Set(["per_100_possessions", "points_per_100_possessions"]);
+
+function metricBaseName(name: string): string {
+  return name.toLowerCase().replace(/^(e|sp_work)_/, "");
+}
+
+function isRatingName(base: string): boolean {
+  return /^(off|def|net)_rating$/.test(base) || /^(off|def|net)?rtg$/.test(base);
+}
+
+export function columnScaleHint(column: WarehouseColumn): string | null {
+  const unit = (column.unit ?? "").trim().toLowerCase();
+  if (PER_GAME_UNITS.has(unit)) return "per game";
+  if (PER_100_UNITS.has(unit)) return "per 100 poss";
+  if (unit) return null;
+  const base = metricBaseName(column.name);
+  if (/_rank$/.test(base)) return null;
+  if (isRatingName(base)) return "per 100 poss";
+  if (base === "pie") return "0\u20131 share";
+  return null;
+}
+
+export function columnGroupLabel(column: WarehouseColumn): string | null {
+  const base = metricBaseName(column.name);
+  if (/_rank$/.test(base)) return null;
+  if (isRatingName(base)) return "Ratings";
+  if (/^(ts|efg|fg|fg2|fg3|ft)_pct$/.test(base) || /^(ts|efg)$/.test(base)) return "Shooting";
+  if (/^(pie|per|ws|ws48|obpm|dbpm|bpm|vorp)$/.test(base)) return "Impact";
+  return null;
+}
+
 const SOURCE_TOKENS: Record<string, string> = {
   nba: "NBA",
   api: "API",

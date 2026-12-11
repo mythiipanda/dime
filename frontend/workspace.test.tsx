@@ -73,7 +73,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
-    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /Data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
     assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
@@ -103,7 +103,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(tableWidth >= 850, `fitted grid fills the container so the last column lands flush on the right edge (got ${tableWidth})`);
+    assert.ok(tableWidth > 0 && tableWidth < 850, `fitted grid stays at compact content width instead of inflating to fill the container (got ${tableWidth})`);
   });
 });
 
@@ -119,9 +119,9 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
     assert.match(host.textContent!, /53\.7/);
     assert.doesNotMatch(host.textContent!, /0\.537/);
     assert.doesNotMatch(host.textContent!, /0–1/);
-    const headerWidths = [...host.querySelectorAll<HTMLElement>("thead th")].map(th => Number.parseFloat(th.style.width ?? "0"));
+    const columnWidths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(Math.abs(headerWidths.reduce((sum, width) => sum + width, 0) - tableWidth) < 2, "column widths sum to the full table width");
+    assert.ok(Math.abs(columnWidths.reduce((sum, width) => sum + width, 0) - tableWidth) < 2, "column widths sum to the table width");
   });
 });
 
@@ -158,27 +158,54 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
   });
 });
 
-test("Warehouse sample grid keeps units out of duplicate header microcopy and caps player column growth", async () => {
+test("Warehouse sample grid carries compact scale lines in metric headers and uniform numeric pitch", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "GP", type: "INTEGER", unit: "games_played", note: null, nullable: true },
     { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
     { name: "PTS", type: "DOUBLE", unit: null, note: null, nullable: true },
+    { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
   ];
-  const rows = [{ PLAYER_ID: 1, PLAYER_NAME: "Alpha Wing", GP: 72, MIN: 34.2, PTS: 21.4 }];
+  const rows = [{ PLAYER_ID: 1, PLAYER_NAME: "Alpha Wing", GP: 72, MIN: 34.2, PTS: 21.4, NET_RATING: 4.1 }];
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={760} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
-    assert.equal(headers[1].textContent, "GP");
-    assert.equal(headers[2].textContent, "MIN");
-    assert.equal(headers[1].title, "GP (games_played)");
-    assert.equal(headers[2].title, "MIN (minutes_per_game)");
-    assert.doesNotMatch(host.textContent!, /min\/game|\bmpg\b/i, "unit metadata stays out of visible headers when the label already carries the meaning");
+    const minHeader = headers.find(th => th.textContent?.includes("MIN"));
+    const ratingHeader = headers.find(th => th.textContent?.includes("Net Rating"));
+    assert.match(minHeader?.textContent ?? "", /per game/, "per-game scale is persistently visible in the header");
+    assert.match(ratingHeader?.textContent ?? "", /per 100 poss/, "rating scale is persistently visible without schema archaeology");
+    assert.doesNotMatch(host.textContent!, /minutes_per_game/, "raw unit slugs stay in tooltips and schema metadata");
+    assert.equal(minHeader?.title, "MIN (minutes_per_game)");
     assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
     assert.ok(!host.querySelector("thead .break-words"), "header labels never wrap onto a second line");
-    const playerWidth = Number.parseFloat((headers[0] as HTMLElement).style.width);
-    const numericWidth = Number.parseFloat((headers[3] as HTMLElement).style.width);
+    const numericWidths = [1, 2, 3].map(index => Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[index]?.style.width ?? "0"));
+    assert.ok(numericWidths[0] === numericWidths[1] && numericWidths[1] === numericWidths[2], `counting-stat columns share one uniform pitch (got ${numericWidths})`);
+    assert.ok(numericWidths[0] <= 96, `numeric pitch stays tight instead of inflating toward the container (got ${numericWidths[0]})`);
+    const playerWidth = Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[0]?.style.width ?? "0");
     assert.ok(playerWidth < 200, `player column stays near content width instead of absorbing slack (got ${playerWidth})`);
-    assert.ok(playerWidth < numericWidth * 1.8, `slack distributes across columns rather than pooling in the first (player ${playerWidth}, numeric ${numericWidth})`);
+  });
+});
+
+test("Warehouse sample grid groups adjacent metric families under compact super-headers", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+    { name: "OFF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+    { name: "DEF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+    { name: "TS_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
+    { name: "EFG_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
+    { name: "PIE", type: "DOUBLE", unit: null, note: null, nullable: true },
+  ];
+  const rows = [{ PLAYER_NAME: "Alpha Wing", NET_RATING: 4.1, OFF_RATING: 118.4, DEF_RATING: 114.3, TS_PCT: 0.585, EFG_PCT: 0.542, PIE: 0.149 }];
+  await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+    const groupHeaders = [...host.querySelectorAll<HTMLElement>('thead th[scope="colgroup"]')];
+    assert.deepEqual(groupHeaders.map(th => th.textContent), ["Ratings", "Shooting"], "adjacent rating and shooting families gain compact super-headers");
+    assert.equal((groupHeaders[0] as HTMLTableCellElement | undefined)?.colSpan, 3, "the ratings super-header spans exactly the three adjacent rating columns");
+    assert.equal((groupHeaders[1] as HTMLTableCellElement | undefined)?.colSpan, 2, "the shooting super-header spans exactly the two adjacent shooting columns");
+    const pieHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("PIE"));
+    assert.match(pieHeader?.textContent ?? "", /0\u20131 share/, "PIE carries a persistent scale line instead of leaving fraction versus percent ambiguous");
+    assert.equal(groupHeaders.length, 2, "a lone impact column forms no one-column group");
+    const firstRow = host.querySelector("thead tr");
+    assert.equal(firstRow?.querySelector('th[scope="col"]'), null, "the super-header row is separate from the sortable label row");
   });
 });
 
@@ -194,10 +221,9 @@ test("Warehouse sample grid keeps long unit metadata in tooltips rather than vis
   await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
     const possHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Poss"));
-    assert.equal(possHeader?.textContent, "Poss");
+    assert.equal(possHeader?.textContent, "Possper game");
     assert.equal(possHeader?.title, "POSS (possessions_per_game)");
-    const unitLines = possHeader ? [...possHeader.querySelectorAll("span")].filter(span => span.className.includes("text-ink-3")) : [];
-    assert.equal(unitLines.length, 0, "long unit text stays in schema metadata and tooltips, not a second visible label");
+    assert.doesNotMatch(possHeader?.textContent ?? "", /possessions_per_game/, "the raw unit slug stays in schema metadata and tooltips, not the visible header");
   });
 });
 
