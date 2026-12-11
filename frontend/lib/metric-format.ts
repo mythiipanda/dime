@@ -13,7 +13,7 @@ export function formatHeadlineMetric(value: unknown, unit: string | undefined): 
   if (unit === "usd_dollars" || unit === "usd_millions") {
     const dollars = unit === "usd_millions" ? num * 1_000_000 : num;
     const abs = Math.abs(dollars);
-    const sign = dollars < 0 ? "-" : "";
+    const sign = dollars < 0 ? "−" : "";
     if (abs >= 1_000_000_000_000) return `${sign}$${(abs / 1_000_000_000_000).toFixed(1)}T`;
     if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(1)}B`;
     if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;

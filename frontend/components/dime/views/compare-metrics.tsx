@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { DataBar } from "../../ds/DataBar";
 import type { ComparePlayer, SeasonLine } from "./compare-types";
 import { playerBarClassName, playerBarTone, PlayerSlotDot, shortPlayerName } from "./compare-slots";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -145,7 +146,7 @@ export const METRICS: MetricDef[] = [
   { key: "ft_pct", label: "FT%", group: "Shooting", fmt: pct },
   { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
   { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
-  { key: "net_rating", label: "Net", group: "Impact", primary: true, fmt: v => `${v > 0 ? "+" : ""}${v.toFixed(1)}` },
+  { key: "net_rating", label: "Net", group: "Impact", primary: true, fmt: v => formatSignedNumber(v, 1) },
   { key: "off_rating", label: "ORtg", group: "Impact", fmt: v => v.toFixed(1) },
   { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
 ];

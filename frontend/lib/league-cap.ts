@@ -130,7 +130,7 @@ export async function getLeagueCapExplorer(
 
 export function moneyCompact(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—";
-  const sign = value < 0 ? "-" : "";
+  const sign = value < 0 ? "−" : "";
   const absolute = Math.abs(value);
   if (absolute >= 1_000_000)
     return `${sign}$${(absolute / 1_000_000).toFixed(1)}M`;
@@ -140,13 +140,14 @@ export function moneyCompact(value?: number | null): string {
 
 export function moneyExact(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—";
-  return `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US")}`;
+  return `${value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US")}`;
 }
 
 export function moneySignedCompact(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—";
   if (value < 0) return moneyCompact(value);
-  return `+${moneyCompact(value)}`;
+  if (value > 0) return `+${moneyCompact(value)}`;
+  return moneyCompact(value);
 }
 
 export function capStatusLabel(value?: string): string {

@@ -12,6 +12,7 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import { apiPath, rerunSql } from "@/lib/api";
 import { teamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 type TeamPayload = {
   abbr: string;
@@ -62,7 +63,7 @@ type StatRow = {
 
 const f1 = (v: number) => v.toFixed(1);
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
-const signed = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
+const signed = (v: number) => formatSignedNumber(v, 1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];

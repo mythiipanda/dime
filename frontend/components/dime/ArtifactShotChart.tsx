@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { ShotZone } from "@/lib/dime-data";
 import { SegmentedControl } from "../ds/SegmentedControl";
 import { EvidenceFootnote } from "../ds/EvidenceFootnote";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 type MappedZone = ShotZone & { cx: number; cy: number; family: ZoneFamily; side: "L" | "R" | "C" };
 type ZoneFamily = "rim" | "paint" | "midrange" | "threes" | "other";
@@ -106,7 +107,7 @@ function formatPct(value: number) {
 }
 
 function signedDelta(delta: number) {
-  return `${delta > 0 ? "+" : ""}${delta.toFixed(1)}`;
+  return formatSignedNumber(delta, 1);
 }
 
 function deltaText(delta?: number | null) {

@@ -150,6 +150,24 @@ test("evidence tables render long floats at four significant digits without touc
   dom.window.close();
 });
 
+test("evidence tables infer numeric strings, compact percents and quiet signed deltas", () => {
+  const dom = new JSDOM(renderToStaticMarkup(<RecordsTable title="Impact evidence" rows={[
+    { player: "Wing A", player_id: 1628369, efg: "31.9 %", plus_minus: "+4.2" },
+    { player: "Wing B", player_id: 1627759, efg: "30.2 %", plus_minus: "-1.8" },
+  ]} />));
+  const headers = dom.window.document.querySelectorAll("th");
+  const first = dom.window.document.querySelectorAll("tbody tr")[0];
+  assert.doesNotMatch(headers[1].className, /text-right/);
+  assert.equal(first.children[1].textContent, "1628369");
+  assert.match(headers[2].className, /text-right/);
+  assert.match(headers[3].className, /text-right/);
+  assert.equal(first.children[2].textContent, "31.9%");
+  assert.equal(first.children[3].textContent, "+4.2");
+  assert.match(first.children[3].querySelector("span")!.className, /text-green/);
+  assert.doesNotMatch(dom.window.document.body.textContent!, /31\.9 %/);
+  dom.window.close();
+});
+
 test("native field validation supplies associated feedback without an explicit error", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element, Node: dom.window.Node, Event: dom.window.Event, FormData: dom.window.FormData, IS_REACT_ACT_ENVIRONMENT: true });

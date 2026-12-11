@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { teamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 type GameInput = {
   id: string;
@@ -32,7 +33,7 @@ function pct(value: number | null) {
 
 function plusMinus(value: number | null) {
   if (value == null) return "";
-  return ` · ${value > 0 ? "+" : ""}${value.toFixed(0)}`;
+  return ` · ${formatSignedNumber(value, 0)}`;
 }
 
 function TeamName({ team }: { team: string }) {

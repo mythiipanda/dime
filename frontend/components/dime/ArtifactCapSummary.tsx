@@ -11,7 +11,7 @@ function money(value: number | undefined): string {
 
 function signedMoney(value: number): string {
   const rendered = formatHeadlineMetric(Math.abs(value), "usd_dollars");
-  return value > 0 ? `+${rendered}` : value < 0 ? `-${rendered}` : rendered;
+  return value > 0 ? `+${rendered}` : value < 0 ? `−${rendered}` : rendered;
 }
 
 function RoomRow({ label, before, after }: { label: string; before?: number; after?: number }) {

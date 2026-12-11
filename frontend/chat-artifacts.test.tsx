@@ -223,7 +223,7 @@ test("streamed shot chart artifacts encode league delta direction in hue without
   assert.ok(html.includes("saturation is distance from average"), html);
   assert.ok(html.includes("77/120"), html);
   assert.ok(html.includes("+5.2 pp"), html);
-  assert.ok(html.includes("-6.1 pp"), html);
+  assert.ok(html.includes("−6.1 pp"), html);
   assert.ok(html.includes("FG% vs league average"), html);
 });
 

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { formatFactorValue } from "@/lib/four-factors";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
 import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
 import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
@@ -23,7 +24,7 @@ function num(value: number | null | undefined, digits = 1): string {
 
 function signed(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "-";
-  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+  return formatSignedNumber(value, 1);
 }
 
 function text(value: unknown): string {

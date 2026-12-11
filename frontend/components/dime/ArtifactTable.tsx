@@ -8,6 +8,7 @@ import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
+import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "@/lib/numeric-semantics";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
 
@@ -32,16 +33,12 @@ function teamIdentityColor(text: string): string | null {
   return abbr ? teamColor(abbr) : null;
 }
 
-type Measure = { value: number; unit: string; signed: boolean };
-
-function parseMeasure(value: unknown): Measure | null {
-  if (typeof value === "number") return Number.isFinite(value) ? { value, unit: "", signed: false } : null;
-  if (typeof value !== "string") return null;
-  const match = value.trim().match(/^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|pts?|x)?$/i);
-  if (!match) return null;
-  const num = Number(match[1].replace(/,/g, ""));
-  if (!Number.isFinite(num)) return null;
-  return { value: num, unit: match[2] ?? "", signed: match[1].trim().startsWith("+") };
+function numericCellValue(value: unknown, numericFlag?: boolean): number | null {
+  const measure = parseMeasure(value);
+  if (!measure) return null;
+  if (typeof value === "number") return measure.sortValue;
+  const noisy = /^[+\-−]?\d+\.\d{4,}$/.test((value as string).trim());
+  return numericFlag || noisy ? measure.sortValue : null;
 }
 
 function statusTone(text: string): "good" | "bad" | "neutral" | null {
@@ -96,18 +93,12 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote?: string;
   registerExport?: (exportCsv: (() => void) | null) => void;
 }) {
+  const profiles = useMemo(() => rawColumns.map((column, i) => measureColumnProfile(rows.map(row => row[i]), column.key, column.label, column.numeric === true)), [rawColumns, rows]);
   const columns = useMemo(() => rawColumns.map((column, i) => {
-    if (column.numeric || column.sparkline) return column;
-    let total = 0;
-    let measures = 0;
-    for (const row of rows) {
-      const value = row[i];
-      if (value == null || value === "" || Array.isArray(value)) continue;
-      total += 1;
-      if (parseMeasure(value)) measures += 1;
-    }
-    return total >= 2 && measures / total >= 0.8 ? { ...column, numeric: true } : column;
-  }), [rawColumns, rows]);
+    if (column.sparkline) return column;
+    return profiles[i]?.numeric ? { ...column, numeric: true } : column;
+  }), [rawColumns, profiles]);
+  const columnLabels = useMemo(() => columns.map((column, i) => measureHeaderLabel(column.label, profiles[i])), [columns, profiles]);
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -158,9 +149,13 @@ export default function ArtifactTable<T extends (string | number | null | number
   }, [measureScroll, columns, rows]);
   const exportCsv = () => {
     const escape = (value: string) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-    const cellText = (value: unknown) => Array.isArray(value) ? (value as number[]).join(" ") : value == null ? "" : String(value);
-    const lines = [columns.map(col => escape(col.label)).join(",")];
-    for (const row of sorted) lines.push(columns.map((_, i) => escape(cellText(row[i]))).join(","));
+    const cellText = (value: unknown, i: number) => {
+      if (Array.isArray(value)) return (value as number[]).join(" ");
+      if (value == null) return "";
+      return formatMeasure(value, profiles[i])?.text ?? String(value);
+    };
+    const lines = [columnLabels.map(escape).join(",")];
+    for (const row of sorted) lines.push(columns.map((_, i) => escape(cellText(row[i], i))).join(","));
     const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -195,14 +190,13 @@ export default function ArtifactTable<T extends (string | number | null | number
       const vb = rb[sort.col];
       if (va == null || va === "") return vb == null || vb === "" ? 0 : 1;
       if (vb == null || vb === "") return -1;
-      const cmp =
-        typeof va === "number" && typeof vb === "number"
-          ? va - vb
-          : String(va).localeCompare(String(vb));
+      const na = numericCellValue(va, columns[sort.col]?.numeric);
+      const nb = numericCellValue(vb, columns[sort.col]?.numeric);
+      const cmp = na != null && nb != null ? na - nb : String(va).localeCompare(String(vb));
       return cmp * sort.dir;
     });
     return arr;
-  }, [rows, sort]);
+  }, [rows, sort, columns]);
 
   useEffect(() => {
     if (sort) regionRef.current?.scrollTo({ top: 0, behavior: "auto" });
@@ -215,16 +209,8 @@ export default function ArtifactTable<T extends (string | number | null | number
         : { col: i, dir: columns[i].numeric ? -1 : 1 }
     );
 
-  const numericValue = (value: unknown, numericFlag?: boolean): number | null => {
-    const measure = parseMeasure(value);
-    if (!measure) return null;
-    if (typeof value === "number") return measure.value;
-    const noisy = /^-?\d+\.\d{4,}$/.test((value as string).trim());
-    return numericFlag || noisy ? measure.value : null;
-  };
-
   const rangeByColumn = useMemo(() => columns.map((column, i) => {
-    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
+    const values = rows.map(row => numericCellValue(row[i], column.numeric)).filter((value): value is number => value != null);
     if (values.length < 3) return null;
     const min = Math.min(...values);
     const max = Math.max(...values);
@@ -260,28 +246,26 @@ export default function ArtifactTable<T extends (string | number | null | number
     return { lo, hi: range.max, max: range.max };
   }, [columns, emphasisCol, rangeByColumn]);
 
-  const precisionByColumn = useMemo(() => columns.map((column, i) => {
-    const values = rows.map(row => numericValue(row[i], column.numeric)).filter((value): value is number => value != null);
-    if (!values.length) return null;
-    if (values.every(value => Number.isInteger(value))) return 0;
-    if (values.every(value => Math.abs(value) < 1)) return 3;
-    const exactAt = (places: number) => values.every(value => Math.abs(value * 10 ** places - Math.round(value * 10 ** places)) < 1e-9);
-    return exactAt(1) ? 1 : 2;
-  }), [columns, rows]);
+  const precisionByColumn = useMemo(() => profiles.map(profile => profile.precision), [profiles]);
 
   const emphasisValueCh = useMemo(() => {
     if (emphasisCol < 0 || !emphasisBarScale) return 0;
     let widest = 0;
     for (const row of rows) {
-      const value = numericValue(row[emphasisCol], columns[emphasisCol]?.numeric);
+      const value = numericCellValue(row[emphasisCol], columns[emphasisCol]?.numeric);
       if (value == null) continue;
+      const formatted = formatMeasure(row[emphasisCol], profiles[emphasisCol]);
+      if (formatted) {
+        widest = Math.max(widest, formatted.text.length);
+        continue;
+      }
       const precision = precisionByColumn[emphasisCol] ?? (Number.isInteger(value) ? 0 : 2);
       const fixed = Math.abs(value).toFixed(precision);
       const intLen = fixed.split(".")[0].length;
       widest = Math.max(widest, fixed.length + Math.floor((intLen - 1) / 3) + (value < 0 ? 1 : 0));
     }
     return widest;
-  }, [columns, rows, emphasisCol, emphasisBarScale, precisionByColumn]);
+  }, [columns, rows, emphasisCol, emphasisBarScale, precisionByColumn, profiles]);
 
   const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
 
@@ -304,21 +288,17 @@ export default function ArtifactTable<T extends (string | number | null | number
     const lenOf = (value: unknown, i: number): number => {
       if (value == null || value === "") return 1;
       if (Array.isArray(value)) return 13;
-      if (typeof value === "number") {
-        const precision = precisionByColumn[i] ?? (Number.isInteger(value) ? 0 : 2);
-        const fixed = Math.abs(value).toFixed(precision);
-        const intLen = fixed.split(".")[0].length;
-        return fixed.length + Math.floor((intLen - 1) / 3) + (value < 0 ? 1 : 0);
-      }
+      const formatted = formatMeasure(value, profiles[i]);
+      if (formatted) return formatted.text.length;
       return String(value).length;
     };
     return columns.map((column, i) => {
       if (i === flexCol) {
-        let measure = (column.label ?? "").length;
+        let measure = (columnLabels[i] ?? column.label ?? "").length;
         for (const row of rows) measure = Math.max(measure, lenOf(row[i], i));
         return `calc(${Math.min(measure, 10)}ch + 132px)`;
       }
-      let widest = (column.label ?? "").length;
+      let widest = (columnLabels[i] ?? column.label ?? "").length;
       for (const row of rows) widest = Math.max(widest, lenOf(row[i], i));
       const key = (column.key ?? "").toLowerCase();
       const label = (column.label ?? "").toLowerCase();
@@ -329,7 +309,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       if (isTeam) extra += 16;
       return `calc(${Math.min(widest, 36)}ch + ${extra}px)`;
     });
-  }, [columns, rows, flexCol, precisionByColumn, playerIdIdx]);
+  }, [columns, rows, flexCol, precisionByColumn, playerIdIdx, profiles, columnLabels]);
 
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
@@ -363,17 +343,17 @@ export default function ArtifactTable<T extends (string | number | null | number
     }
     const status = statusTone(text);
     if (status) return <StatusPill tone={status === "bad" ? "red" : status === "good" ? "green" : "neutral"}>{text}</StatusPill>;
-    const asNumber = numericValue(value, columns[i]?.numeric);
+    const asNumber = numericCellValue(value, columns[i]?.numeric);
     if (asNumber != null) {
       const precision = precisionByColumn[i] ?? (!Number.isInteger(asNumber) ? (Math.abs(asNumber) < 1 ? 3 : 2) : 0);
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
       const yearish = /season|year/.test(key) || /season|year/.test(label) || (Number.isInteger(asNumber) && asNumber >= 1900 && asNumber <= 2100);
       if (yearish || isIdKey(key)) return <span className="tabular-nums">{String(rounded)}</span>;
-      const measure = parseMeasure(value);
-      const sign = measure?.signed && rounded >= 0 ? "+" : "";
-      const unit = measure?.unit ? (measure.unit === "%" ? "%" : ` ${measure.unit.toLowerCase()}`) : "";
-      const numText = rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
-      return <span className="tabular-nums">{sign}{numText}{unit}</span>;
+      const formatted = formatMeasure(value, profiles[i]);
+      if (formatted) {
+        const tone = formatted.tone === "good" ? " text-green" : formatted.tone === "bad" ? " text-red" : "";
+        return <span className={`tabular-nums${tone}`}>{formatted.text}</span>;
+      }
     }
     return text;
   };
@@ -427,7 +407,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 } ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}
               >
                 {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
-                <span className="min-w-0 break-words">{c.label}</span>
+                <span className="min-w-0 break-words">{columnLabels[i]}</span>
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
               </Button>
               {i === emphasisCol && emphasisBarScale ? (() => {
@@ -467,7 +447,7 @@ export default function ArtifactTable<T extends (string | number | null | number
               >
                 {(() => {
                   const emphasized = i === emphasisCol && !["player", "player_name"].includes((c.key ?? "").toLowerCase());
-                  const barValue = emphasized && emphasisBarScale ? numericValue(row[i], c.numeric) : null;
+                  const barValue = emphasized && emphasisBarScale ? numericCellValue(row[i], c.numeric) : null;
                   if (barValue != null && emphasisBarScale) {
                     const leader = barValue === emphasisBarScale.max;
                     return (
@@ -481,7 +461,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                             labelPosition="hidden"
                             className="w-full"
                             barClassName={leader ? undefined : "opacity-80"}
-                            ariaLabel={emphasisBarScale.lo > 0 ? `${c.label} ${barValue}, column range ${emphasisBarScale.lo} to ${emphasisBarScale.max}` : `${c.label} ${barValue} of column maximum ${emphasisBarScale.max}`}
+                            ariaLabel={emphasisBarScale.lo > 0 ? `${columnLabels[i]} ${barValue}, column range ${emphasisBarScale.lo} to ${emphasisBarScale.max}` : `${columnLabels[i]} ${barValue} of column maximum ${emphasisBarScale.max}`}
                           />
                         </span>
                         <span className="shrink-0 text-right font-semibold tabular-nums" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined}>{cell(row, i)}</span>
