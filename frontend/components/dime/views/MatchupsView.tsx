@@ -173,38 +173,34 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         : "even";
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[150px_minmax(0,1fr)]">
-      <div className="col-start-1 row-start-1 flex min-w-0 items-baseline justify-between gap-2 self-center whitespace-nowrap leading-tight sm:block">
+    <div className="min-w-0 border-t border-line py-2">
+      <div className="flex min-w-0 items-baseline justify-between gap-2 whitespace-nowrap leading-tight">
         <span className="truncate text-ui text-ink-2">{r.label}</span>
-        <span className={`text-meta font-bold tabular-nums leading-tight sm:mt-0.5 sm:block ${delta >= 0.05 ? "text-ink" : "text-ink-3"}`}>
+        <span className={`text-meta font-bold tabular-nums leading-tight ${delta >= 0.05 ? "text-ink" : "text-ink-3"}`}>
           {deltaText}
         </span>
       </div>
-      <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
-        <div className="min-w-0">
-          <div className="relative h-[64px]">
-            <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
-            {r.signed && (
-              <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
-            )}
-            {spanWidth > 0.5 && (
-              <span
-                aria-hidden
-                className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
-                style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
-              />
-            )}
-            {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
-            {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
-            {dotLabel(awayPos, aName, r.away, "above", awayLead, awayColor)}
-            {dotLabel(homePos, bName, r.home, "below", homeLead, homeColor)}
-          </div>
-          <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
-            <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
-            {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
-            <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
-          </div>
-        </div>
+      <div className="relative mt-1 h-[56px]">
+        <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
+        {r.signed && (
+          <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
+        )}
+        {spanWidth > 0.5 && (
+          <span
+            aria-hidden
+            className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
+            style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
+          />
+        )}
+        {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
+        {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
+        {dotLabel(awayPos, aName, r.away, "above", awayLead, awayColor)}
+        {dotLabel(homePos, bName, r.home, "below", homeLead, homeColor)}
+      </div>
+      <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
+        <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
+        {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
+        <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
       </div>
     </div>
   );
@@ -215,7 +211,7 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-meta text-ink-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-meta text-ink-3">
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: awayColor }} />
           <span className="font-bold text-ink-2">{aName}</span>
@@ -224,10 +220,49 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
           <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: homeColor }} />
           <span className="font-bold text-ink-2">{bName}</span>
         </span>
-        <span>Higher is better except defensive rating; pace is neutral. Ratings are per 100 possessions; pace is per 48 minutes.</span>
       </div>
-      {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
+      <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
+        {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
+      </div>
+      <p className="mt-1.5 text-right text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
     </div>
+  );
+}
+
+function FormSpark({ ordered }: { ordered: ("W" | "L")[] }) {
+  const step = 7;
+  const pad = 4;
+  const width = pad * 2 + Math.max(0, ordered.length - 1) * step;
+  const x = (index: number) => pad + index * step;
+  const y = (result: "W" | "L") => (result === "W" ? 4 : 13);
+  const color = (result: "W" | "L") => (result === "W" ? "var(--green)" : "var(--red)");
+  return (
+    <svg aria-hidden width={width} height={17} className="block shrink-0 overflow-visible">
+      {ordered.slice(1).map((result, index) => (
+        <path
+          key={`s${index}`}
+          d={`M ${x(index)} ${y(ordered[index])} H ${x(index + 1)} V ${y(result)}`}
+          fill="none"
+          stroke={color(result)}
+          strokeOpacity={0.4}
+          strokeWidth={1.5}
+        />
+      ))}
+      {ordered.map((result, index) => {
+        const latest = index === ordered.length - 1;
+        return (
+          <circle
+            key={`p${index}`}
+            cx={x(index)}
+            cy={y(result)}
+            r={latest ? 2.6 : 1.9}
+            fill={color(result)}
+            stroke={latest ? "var(--surface)" : "none"}
+            strokeWidth={latest ? 1.4 : 0}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
@@ -237,26 +272,14 @@ function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "lef
   const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
   return (
     <span
-      className="group relative inline-flex items-baseline gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group relative inline-flex items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       role="img"
       aria-label={caption}
       title={caption}
       tabIndex={0}
     >
       <span aria-hidden className="hidden whitespace-nowrap text-meta text-ink-3 sm:inline">last {form.length}</span>
-      <span aria-hidden className="flex items-baseline gap-[2.5px] text-meta font-bold leading-none tabular-nums">
-        {ordered.map((result, index) => {
-          const latest = index === ordered.length - 1;
-          return (
-            <span
-              key={index}
-              className={`${result === "W" ? "text-green" : "text-red"} ${latest ? "ml-[3px]" : "opacity-60"}`}
-            >
-              {result}
-            </span>
-          );
-        })}
-      </span>
+      <FormSpark ordered={ordered} />
       <span
         aria-hidden
         className={`pointer-events-none absolute bottom-full z-20 mb-1 hidden whitespace-nowrap rounded-control border border-line bg-surface px-2 py-1 text-meta font-medium text-ink shadow-overlay group-hover:block group-focus-visible:block ${align === "right" ? "right-0" : "left-0"}`}
