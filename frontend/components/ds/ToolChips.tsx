@@ -92,8 +92,8 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt }: { t
     : busy
       ? "Thinking"
       : errors > 0
-        ? `Used ${tools.length} sources, ${errors} with errors`
-        : `Used ${tools.length} ${tools.length === 1 ? "source" : "sources"}`;
+        ? `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}, ${errors} failed`
+        : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
   return (
     <section className="tool-chips" aria-label="Tool activity">
       <ToolResult
