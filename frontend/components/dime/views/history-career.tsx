@@ -29,13 +29,13 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (ast != null) stats.push({ label: "AST", value: ast.toFixed(1) });
   if (!stats.length) return null;
   return (
-    <div className="mt-3 border-t border-line/60 pt-2.5">
+    <div className="mt-4 border-t border-line/60 pt-3">
       <p className="text-meta font-medium text-ink-3">Career averages</p>
-      <dl className="mt-1 flex flex-wrap items-end gap-x-5 gap-y-2 max-sm:gap-x-4">
-        {stats.map((stat) => (
-          <div key={stat.label} className="min-w-0">
+      <dl className="mt-2 grid grid-cols-3 gap-x-4 sm:gap-x-6">
+        {stats.map((stat, index) => (
+          <div key={stat.label} className={`min-w-0 ${index ? "border-l border-line/60 pl-4 sm:pl-6" : ""}`}>
             <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
-            <dd className="mt-0.5 font-head text-lg font-bold leading-none tabular-nums text-ink">{stat.value}</dd>
+            <dd className="mt-1 font-head text-xl font-bold leading-none tabular-nums text-ink sm:text-2xl">{stat.value}</dd>
           </div>
         ))}
       </dl>
@@ -70,60 +70,60 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
     });
   };
   return (
-    <div className="grid gap-x-8 gap-y-4 border-b border-line/60 pb-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="flex min-w-0 items-start gap-4">
-        <Headshot id={headshotId} size={72} crop="square" />
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
-            <span className="truncate">{career?.meta?.player ?? player}</span>
-            {arc[arc.length - 1]?.team_abbreviation && (
-              <span className="inline-flex items-center gap-1.5">
-                <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
-                <span className="font-head text-ui font-semibold text-ink-3">{arc[arc.length - 1]?.team_abbreviation}</span>
-              </span>
-            )}
-          </p>
-          {tenure && (
-            <p className="mt-1.5 text-meta tabular-nums text-ink-3">
-              {arc.length} seasons · {tenure}
+    <div className="border-b border-line/60 pb-4">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-72 items-start gap-4">
+          <Headshot id={headshotId} size={72} crop="square" />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
+              <span className="truncate">{career?.meta?.player ?? player}</span>
+              {arc[arc.length - 1]?.team_abbreviation && (
+                <span className="inline-flex items-center gap-1.5">
+                  <TeamDot team={arc[arc.length - 1]?.team_abbreviation} />
+                  <span className="font-head text-ui font-semibold text-ink-3">{arc[arc.length - 1]?.team_abbreviation}</span>
+                </span>
+              )}
             </p>
-          )}
-          <CareerStats arc={arc} />
+            {tenure && (
+              <p className="mt-1.5 text-meta tabular-nums text-ink-3">
+                {arc.length} seasons · {tenure}
+              </p>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:w-[224px] lg:flex-col lg:items-stretch lg:self-start">
-        <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full">
+        <div className="flex flex-wrap items-center gap-1.5">
           {onAsk && (
-            <Button variant="accent" size="sm" className="lg:flex-1" onClick={analyzeArc}>
+            <Button variant="accent" size="sm" onClick={analyzeArc}>
               Analyze arc
             </Button>
           )}
-          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
+          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
             Shot chart
           </Button>
+          <form
+            role="search"
+            aria-label="Switch player"
+            className="relative flex items-center max-sm:w-full"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (query.trim()) {
+                onPlayer(query.trim());
+                onQueryChange("");
+              }
+            }}
+          >
+            <Search size={14} className="pointer-events-none absolute left-3 text-ink-3" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder="Search players"
+              aria-label="Search players"
+              className="h-8 w-[172px] rounded-full border border-line-strong bg-field pl-8 pr-3 text-ui text-ink shadow-inset-field transition-colors placeholder:text-ink-3 hover:border-[var(--control-edge)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:w-full"
+            />
+          </form>
         </div>
-        <form
-          role="search"
-          aria-label="Switch player"
-          className="relative flex items-center max-sm:w-full lg:w-full"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) {
-              onPlayer(query.trim());
-              onQueryChange("");
-            }
-          }}
-        >
-          <Search size={14} className="pointer-events-none absolute left-3 text-ink-3" aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Search players"
-            aria-label="Search players"
-            className="h-8 w-[184px] rounded-full lg:w-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:w-full"
-          />
-        </form>
       </div>
+      <CareerStats arc={arc} />
     </div>
   );
 }
@@ -280,6 +280,7 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             height={132}
             exportable={false}
             hideLegend
+            inlineMarkLabels
             anchoredAnnotations
             includeZeroY
             marks={[
@@ -444,7 +445,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search players"
             aria-label="Search players"
-            className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line bg-field px-3.5 text-ui text-ink placeholder:text-ink-3"
+            className="h-8 w-0 min-w-[140px] flex-1 rounded-full border border-line-strong bg-field px-3.5 text-ui text-ink shadow-inset-field transition-colors placeholder:text-ink-3 hover:border-[var(--control-edge)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
           <Button type="submit" variant="secondary" size="sm">
             Career arc

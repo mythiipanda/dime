@@ -399,7 +399,7 @@ test("career hero groups averages under an explicit label without duplicating th
   }
 });
 
-test("trajectory references stay out of the compressed impact plot and each chart carries one title", async () => {
+test("trajectory charts share one inline reference-label idiom and each chart carries one title", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -420,13 +420,10 @@ test("trajectory references stay out of the compressed impact plot and each char
     const raptorPanel = raptor.parentElement;
     assert.equal(raptorPanel?.querySelectorAll("h3, h4").length, 1, "impact carries exactly one visible title");
     assert.equal(raptorPanel?.querySelector("h3")?.textContent, "RAPTOR impact");
-    const referenceStrip = raptor.querySelector("figcaption");
-    assert.ok(referenceStrip, "impact references use a compact strip under the title");
-    assert.match(referenceStrip.textContent ?? "", /Career average 5\.1/);
-    assert.match(referenceStrip.textContent ?? "", /League average 0/);
+    assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
-    assert.doesNotMatch(raptorSvg, /League average/, "the zero reference label cannot collide with axis furniture");
-    assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career reference label cannot collide with the zero line");
+    assert.match(raptorSvg, /League average 0/, "the zero reference is labeled inline at the line end");
+    assert.match(raptorSvg, /Career average 5\.1/, "the career reference is labeled inline at the line end");
     assert.match(raptorSvg, /Career-high 5\.1/, "impact peak is anchored in the plot");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
   } finally {
@@ -443,9 +440,14 @@ test("career hero controls form one compressed cluster at the identity baseline"
     const search = host.querySelector('form[aria-label="Switch player"]');
     assert.ok(search, "player search renders in the hero controls");
     const cluster = search.parentElement;
-    assert.ok(cluster?.className.includes("lg:self-start"), "the control column compresses to its content height");
-    assert.ok(!cluster?.className.includes("justify-between"), "buttons and search are not split into vertical islands");
-    assert.ok(!cluster?.className.includes("self-stretch"), "the control column does not stretch into a void");
+    assert.ok(cluster?.className.includes("items-center"), "actions form one inline row at the identity baseline");
+    assert.ok(!cluster?.className.includes("flex-col"), "buttons and search are not split into vertical islands");
+    assert.ok(!cluster?.className.includes("lg:w-"), "the action row is not compressed into a fixed narrow column");
+    const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
+    assert.ok(shotChart, "shot chart action renders");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the quiet action carries a visible hairline boundary");
+    const input = search.querySelector("input");
+    assert.ok(input?.className.includes("border-line-strong"), "the search field carries a legible border");
   } finally {
     await act(async () => root.unmount());
     restore();
