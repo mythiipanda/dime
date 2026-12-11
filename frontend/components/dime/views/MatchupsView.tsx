@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -10,7 +10,7 @@ import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { apiPath, rerunSql } from "@/lib/api";
-import { surfaceTeamColor } from "@/lib/team-colors";
+import { surfaceTeamColor, surfaceTeamColorPair } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
@@ -80,8 +80,8 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
-function TeamDot({ abbr }: { abbr: string }) {
-  const color = surfaceTeamColor(abbr);
+function TeamDot({ abbr, color: givenColor }: { abbr: string; color?: string | null }) {
+  const color = givenColor ?? surfaceTeamColor(abbr);
   if (!color) return null;
   return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
@@ -103,8 +103,9 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
   const delta = Math.abs(r.away - r.home);
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
-  const awayColor = surfaceTeamColor(aName) ?? "var(--ink)";
-  const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
+  const pairColors = surfaceTeamColorPair(aName, bName);
+  const awayColor = pairColors.away ?? "var(--ink)";
+  const homeColor = pairColors.home ?? "var(--ink)";
 
 
   const marker = (pos: number, label: string, value: number, lane: "above" | "below", color: string) => {
@@ -121,14 +122,14 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
       />
     );
   };
-  const dotLabel = (pos: number, abbr: string, value: number, lane: "above" | "below", leader: boolean, color: string) => {
+  const dotLabel = (pos: number, abbr: string, value: number, lane: "above" | "below", leader: boolean) => {
     return (
       <span
         aria-hidden
         className={`absolute flex items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
         style={{ left: `clamp(36px, ${pos}%, calc(100% - 36px))`, transform: "translateX(-50%)" }}
       >
-        <span className="text-meta font-bold leading-none" style={{ color }}>{abbr}</span>
+        <span className="text-meta font-bold leading-none text-ink">{abbr}</span>
         <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{r.fmt(value)}</span>
       </span>
     );
@@ -164,8 +165,8 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         )}
         {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
         {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
-        {dotLabel(awayPos, aName, r.away, "above", awayLead, awayColor)}
-        {dotLabel(homePos, bName, r.home, "below", homeLead, homeColor)}
+        {dotLabel(awayPos, aName, r.away, "above", awayLead)}
+        {dotLabel(homePos, bName, r.home, "below", homeLead)}
       </div>
       <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
         <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
@@ -177,20 +178,8 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
-  const awayColor = surfaceTeamColor(aName) ?? "var(--ink)";
-  const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-meta text-ink-3">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: awayColor }} />
-          <span className="font-bold text-ink-2">{aName}</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block size-2 rounded-full" style={{ backgroundColor: homeColor }} />
-          <span className="font-bold text-ink-2">{bName}</span>
-        </span>
-      </div>
       <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
       </div>
@@ -199,13 +188,12 @@ function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; b
   );
 }
 
-function FormSpark({ ordered }: { ordered: ("W" | "L")[] }) {
-  const step = 7;
+function FormSpark({ ordered, compact = false }: { ordered: ("W" | "L")[]; compact?: boolean }) {
+  const step = compact ? 5 : 7;
   const pad = 4;
   const width = pad * 2 + Math.max(0, ordered.length - 1) * step;
   const x = (index: number) => pad + index * step;
   const y = (result: "W" | "L") => (result === "W" ? 4 : 13);
-  const color = (result: "W" | "L") => (result === "W" ? "var(--green)" : "var(--red)");
   return (
     <svg aria-hidden width={width} height={17} className="block shrink-0 overflow-visible">
       {ordered.slice(1).map((result, index) => (
@@ -213,22 +201,23 @@ function FormSpark({ ordered }: { ordered: ("W" | "L")[] }) {
           key={`s${index}`}
           d={`M ${x(index)} ${y(ordered[index])} H ${x(index + 1)} V ${y(result)}`}
           fill="none"
-          stroke={color(result)}
-          strokeOpacity={0.4}
+          stroke="var(--ink-3)"
+          strokeOpacity={0.35}
           strokeWidth={1.5}
         />
       ))}
       {ordered.map((result, index) => {
         const latest = index === ordered.length - 1;
+        const win = result === "W";
         return (
           <circle
             key={`p${index}`}
             cx={x(index)}
             cy={y(result)}
             r={latest ? 2.6 : 1.9}
-            fill={color(result)}
-            stroke={latest ? "var(--surface)" : "none"}
-            strokeWidth={latest ? 1.4 : 0}
+            fill={win ? "var(--ink-2)" : "var(--surface)"}
+            stroke={win ? latest ? "var(--surface)" : "none" : latest ? "var(--ink-2)" : "var(--ink-3)"}
+            strokeWidth={win ? latest ? 1.4 : 0 : 1.2}
           />
         );
       })}
@@ -236,7 +225,7 @@ function FormSpark({ ordered }: { ordered: ("W" | "L")[] }) {
   );
 }
 
-function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "left" | "right" }) {
+function FormStrip({ form, align = "left", compact = false }: { form: ("W" | "L")[]; align?: "left" | "right"; compact?: boolean }) {
   const ordered = [...form].reverse();
   const sequence = ordered.join(" ");
   const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
@@ -248,8 +237,8 @@ function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "lef
       title={caption}
       tabIndex={0}
     >
-      <span aria-hidden className="hidden whitespace-nowrap text-meta text-ink-3 sm:inline">last {form.length}</span>
-      <FormSpark ordered={ordered} />
+      {!compact && <span aria-hidden className="hidden whitespace-nowrap text-meta text-ink-3 sm:inline">last {form.length}</span>}
+      <FormSpark ordered={ordered} compact={compact} />
       <span
         aria-hidden
         className={`pointer-events-none absolute bottom-full z-20 mb-1 hidden whitespace-nowrap rounded-control border border-line bg-surface px-2 py-1 text-meta font-medium text-ink shadow-overlay group-hover:block group-focus-visible:block ${align === "right" ? "right-0" : "left-0"}`}
@@ -389,71 +378,126 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   return "upcoming";
 }
 
-function MatchupDetail({ game }: { game: MatchupGame }) {
+function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; activeId: string; onSelect: (id: string) => void }) {
+  if (games.length <= 1) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Switch game">
+      {games.map((game) => {
+        const isActive = game.id === activeId;
+        const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
+        return (
+          <button
+            key={game.id}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelect(game.id)}
+            className={`flex min-h-11 select-none items-center gap-1.5 rounded-control px-2.5 py-1.5 text-ui sm:min-h-9 transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
+              isActive
+                ? "bg-accent/10 outline outline-1 outline-accent"
+                : "bg-surface shadow-hairline hover:bg-hover"
+            }`}
+          >
+            <TeamDot abbr={game.away.abbr} color={colors.away} />
+            <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{game.away.abbr}</span>
+            <span className="text-meta text-ink-3">@</span>
+            <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{game.home.abbr}</span>
+            <TeamDot abbr={game.home.abbr} color={colors.home} />
+            {slateState(game) === "live" && (
+              <><span aria-hidden className="ml-0.5 inline-block size-1.5 rounded-full bg-orange" /><span className="sr-only">Live</span></>
+            )}
+            <span className={`ml-0.5 whitespace-nowrap text-meta tabular-nums ${slateState(game) === "live" ? "font-bold text-orange" : "text-ink-3"}`}>
+              {game.time}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; children: ReactNode }) {
+  return (
+    <article className="mt-3 min-w-0 rounded-control bg-surface shadow-hairline">
+      <div className="sticky top-0 z-30 rounded-t-control border-b border-line bg-surface px-4 py-3 sm:px-5">
+        <MatchupMasthead game={game} />
+      </div>
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+        <MatchupEvidenceContext key={game.id} game={game} />
+      </div>
+      <div className="border-t border-line px-4 py-4 sm:px-5 sm:py-5">
+        {children}
+      </div>
+    </article>
+  );
+}
+
+function MastheadTeam({ team, align, color }: { team: TeamPayload; align: "left" | "right"; color: string | null }) {
+  const right = align === "right";
+  const name = <span className="hidden min-w-0 truncate text-meta font-normal text-ink-3 lg:inline">{team.name}</span>;
+  return (
+    <div className={`min-w-0 ${right ? "text-right" : ""}`}>
+      <div className={`flex min-w-0 items-center gap-1.5 ${right ? "justify-end" : ""}`}>
+        {!right && <TeamDot abbr={team.abbr} color={color} />}
+        {right && name}
+        <span className="shrink-0 font-head text-lg font-bold leading-tight tracking-tight text-ink">{team.abbr}</span>
+        {!right && name}
+        {right && <TeamDot abbr={team.abbr} color={color} />}
+      </div>
+      <div className={`mt-0.5 flex items-center gap-2 whitespace-nowrap ${right ? "justify-end" : ""}`}>
+        <span className="text-meta tabular-nums text-ink-3">{team.record}</span>
+        {team.form.length > 0 && <FormStrip form={team.form} align={align} compact />}
+      </div>
+    </div>
+  );
+}
+
+function MatchupMasthead({ game }: { game: MatchupGame }) {
+  const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
+  const hasScore = game.away_score != null && game.home_score != null;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 sm:gap-x-4" role="group" aria-label={`${game.away.name} at ${game.home.name}`}>
+      <MastheadTeam team={game.away} align="left" color={colors.away} />
+      <div className="flex min-w-0 flex-col items-center px-1 text-center">
+        {hasScore ? (
+          <>
+            <span className="font-head text-2xl tabular-nums leading-none tracking-tight sm:text-3xl">
+              <span className={game.away_score! > game.home_score! ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
+              <span className="mx-1.5 text-lg font-normal text-ink-3">–</span>
+              <span className={game.home_score! > game.away_score! ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
+            </span>
+            <span className="mt-1 max-w-36 truncate text-meta tabular-nums text-ink-3">
+              {game.time}{game.network ? <span className="hidden sm:inline"> · {game.network}</span> : null}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="max-w-36 truncate font-head text-lg font-bold tabular-nums leading-tight text-ink">
+              {game.time}
+            </span>
+            <span className="mt-0.5 max-w-36 truncate text-meta tabular-nums text-ink-3">
+              {game.network ? <><span className="hidden sm:inline">{game.network}</span><span className="sm:hidden">at</span></> : "at"}
+            </span>
+          </>
+        )}
+      </div>
+      <MastheadTeam team={game.home} align="right" color={colors.home} />
+    </div>
+  );
+}
+
+function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
   const rows = statRows(game.away, game.home);
   const state = slateState(game);
   const [gameEvidenceState, setGameEvidenceState] = useState<"loading" | "present" | "absent" | "error">("loading");
   const inlinePregame = state === "final" && gameEvidenceState === "absent";
   return (
-    <div
-      className="rounded-control bg-surface p-4 shadow-hairline sm:p-5"
-    >
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-5">
-        <div className="order-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <TeamDot abbr={game.away.abbr} />
-            <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.away.abbr}</span>
-          </div>
-          <div className="mt-0.5 truncate text-meta text-ink-2">{game.away.name}</div>
-          <div className="text-meta tabular-nums text-ink-3">{game.away.record}</div>
-          {game.away.form.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <FormStrip form={game.away.form} />
-            </div>
-          )}
-        </div>
-        <div className="order-3 col-span-2 mt-2 flex min-w-0 flex-col items-center px-1 text-center sm:order-2 sm:col-span-1 sm:mt-0">
-          {game.away_score != null && game.home_score != null ? (
-            <>
-              <span className="font-head text-3xl tabular-nums leading-none tracking-tight">
-                <span className={game.away_score > game.home_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
-                <span className="mx-1.5 text-xl font-normal text-ink-3">–</span>
-                <span className={game.home_score > game.away_score ? "font-bold text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
-              </span>
-              <span className="mt-1 max-w-40 truncate text-meta tabular-nums text-ink-3">
-                {game.time}{game.network ? ` · ${game.network}` : ""}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="text-meta text-ink-3">at</span>
-              <span className="mt-0.5 max-w-40 truncate text-ui font-bold tabular-nums leading-tight text-ink">
-                {game.time}{game.network ? ` · ${game.network}` : ""}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="order-2 min-w-0 text-right sm:order-3">
-          <div className="flex items-center justify-end gap-2">
-            <span className="truncate font-head text-xl font-bold leading-tight tracking-tight text-ink">{game.home.abbr}</span>
-            <TeamDot abbr={game.home.abbr} />
-          </div>
-          <div className="mt-0.5 truncate text-meta text-ink-2">{game.home.name}</div>
-          <div className="text-meta tabular-nums text-ink-3">{game.home.record}</div>
-          {game.home.form.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
-              <FormStrip form={game.home.form} align="right" />
-            </div>
-          )}
-        </div>
-      </div>
-
+    <>
       {state === "final" && <MatchupGameEvidencePanel game={game} onEvidenceStateChange={setGameEvidenceState} />}
 
       {rows.length > 0 ? (
         state === "final" ? (
           inlinePregame ? (
-            <section aria-labelledby="pregame-context-heading" className="mt-4 border-t border-line pt-3">
+            <section aria-labelledby="pregame-context-heading" className="mt-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 id="pregame-context-heading" className="text-ui font-bold leading-tight text-ink">Pregame context</h3>
                 <span className="text-meta text-ink-3">season-long ratings</span>
@@ -468,7 +512,7 @@ function MatchupDetail({ game }: { game: MatchupGame }) {
             </QuietDetails>
           )
         ) : (
-          <div className="mt-4 border-t border-line pt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
+          <div className="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
             <div className="min-w-0">
               <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             </div>
@@ -483,7 +527,46 @@ function MatchupDetail({ game }: { game: MatchupGame }) {
           {state !== "final" && <InjuryNotes game={game} />}
         </>
       )}
+    </>
+  );
+}
 
+function SlateHeader({ data, loading, gameCount }: { data: MatchupsResponse | null; loading: boolean; gameCount: number }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <p className="text-meta text-ink-3">
+        {data?.season && <span>{data.season}</span>}
+        {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
+        {data?.live && data.fetched_at
+          ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
+          : ""}
+        {data?.date && !data?.live && slateDaysAgo(data.date) && (
+          <span> · {slateDaysAgo(data.date)} days ago</span>
+        )}
+      </p>
+      <span className="text-meta tabular-nums text-ink-3">
+        {loading ? "" : `${gameCount} ${gameCount === 1 ? "game" : "games"}`}
+      </span>
+    </div>
+  );
+}
+
+function SlateLoading() {
+  return (
+    <div className="mt-4" role="status" aria-label="Loading tonight's slate">
+      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-control" />)}
+      </div>
+      <Skeleton className="mt-3 h-[420px] min-w-0 rounded-control" />
+    </div>
+  );
+}
+
+function SlateError({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-4 rounded-control border border-line bg-surface p-8 text-center shadow-hairline">
+      <DataState tone="error" label={error} />
+      <Button size="sm" variant="secondary" className="mt-3" onClick={onRetry}>Try again</Button>
     </div>
   );
 }
@@ -588,99 +671,41 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   const active = games.find((m) => m.id === activeId) ?? games[0];
   const workspaceTeamA = active?.away.abbr ?? "LAL";
   const workspaceTeamB = active?.home.abbr ?? "BOS";
+  const dossierWorkspace = (
+    <MatchupDossierWorkspace
+      initialTeamA={workspaceTeamA}
+      initialTeamB={workspaceTeamB}
+      initialSeason={seasonForGameDate(active?.date)}
+      initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
+      selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
+      onAsk={onAsk}
+    />
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-8" style={{ minHeight: "max-content" }}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-meta text-ink-3">
-          {data?.season && <span>{data.season}</span>}
-          {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
-          {data?.live && data.fetched_at
-            ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
-            : ""}
-          {data?.date && !data?.live && slateDaysAgo(data.date) && (
-            <span> · {slateDaysAgo(data.date)} days ago</span>
-          )}
-        </p>
-        <span className="text-meta tabular-nums text-ink-3">
-          {loading ? "" : `${games.length} ${games.length === 1 ? "game" : "games"}`}
-        </span>
-      </div>
+      <SlateHeader data={data} loading={loading} gameCount={games.length} />
 
-      {loading && (
-        <div className="mt-4" role="status" aria-label="Loading tonight's slate">
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-control" />)}
-          </div>
-          <Skeleton className="mt-3 h-[420px] min-w-0 rounded-control" />
-        </div>
-      )}
+      {loading && <SlateLoading />}
 
-      {!loading && error && (
-        <div role="alert" className="mt-4 rounded-control border border-line bg-surface p-8 text-center shadow-hairline">
-          <DataState tone="error" label={error} />
-          <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAttempt((current) => current + 1)}>Try again</Button>
-        </div>
-      )}
+      {!loading && error && <SlateError error={error} onRetry={() => setAttempt((current) => current + 1)} />}
 
       {!loading && !error && games.length === 0 && (
-        <div className="mt-4 rounded-control bg-surface p-8 text-center text-ui text-ink-3 shadow-hairline">
-          No games on the current slate.
-        </div>
+        <p className="mt-4 text-meta text-ink-3">No games on the current slate.</p>
       )}
 
       {!loading && !error && active && (
-        <>
-          <div className="mt-4">
-            {games.length > 1 && (
-            <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Switch game">
-              {games.map((m) => {
-                const isActive = m.id === active.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => setActiveId(m.id)}
-                    className={`flex select-none items-center gap-1.5 rounded-control px-2.5 py-1.5 text-ui transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
-                      isActive
-                        ? "bg-accent/10 outline outline-1 outline-accent"
-                        : "bg-surface shadow-hairline hover:bg-hover"
-                    }`}
-                  >
-                    <TeamDot abbr={m.away.abbr} />
-                    <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{m.away.abbr}</span>
-                    <span className="text-meta text-ink-3">@</span>
-                    <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{m.home.abbr}</span>
-                    <TeamDot abbr={m.home.abbr} />
-                    {slateState(m) === "live" && (
-                      <span className="ml-0.5 inline-block size-1.5 rounded-full bg-orange" aria-label="live" />
-                    )}
-                    <span className={`ml-0.5 whitespace-nowrap text-meta tabular-nums ${slateState(m) === "live" ? "font-bold text-orange" : "text-ink-3"}`}>
-                      {m.time}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            )}
-            <div className="mt-3 min-w-0">
-              <MatchupDetail key={active.id} game={active} />
-            </div>
-          </div>
-        </>
+        <div className="mt-4">
+          <GameSwitcher games={games} activeId={active.id} onSelect={setActiveId} />
+          <ContinuousMatchupDossier game={active}>
+            {dossierWorkspace}
+          </ContinuousMatchupDossier>
+        </div>
       )}
 
-      {!loading && !error && (
-        <div className="mt-6 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
-          <MatchupDossierWorkspace
-            initialTeamA={workspaceTeamA}
-            initialTeamB={workspaceTeamB}
-            initialSeason={seasonForGameDate(active?.date)}
-            initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
-            selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
-            onAsk={onAsk}
-          />
+      {!loading && !error && !active && (
+        <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+          {dossierWorkspace}
         </div>
       )}
 

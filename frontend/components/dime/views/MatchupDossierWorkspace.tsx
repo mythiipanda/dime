@@ -35,10 +35,8 @@ function dossierTitle(payload: MatchupDossierPayload) {
 }
 
 function modeHeading(mode: WorkspaceMode) {
-  if (mode === "postgame") return "Game breakdown";
-  if (mode === "live") return "Live game breakdown";
   if (mode === "compare") return "Season comparison";
-  return "Game preview";
+  return "Season matchup context";
 }
 
 function askLabel(mode: WorkspaceMode) {
@@ -265,22 +263,24 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
   exportPrint: () => void;
   exportMarkdown: () => void;
 }) {
-  const matchesSelected = !!selectedGame && payload.team_a === selectedGame.awayAbbr && payload.team_b === selectedGame.homeAbbr;
-  const finalScore = mode === "postgame" && matchesSelected && selectedGame?.awayScore != null && selectedGame.homeScore != null
-    ? `Final ${selectedGame.awayScore}–${selectedGame.homeScore} on ${gameDateLabel(selectedGame.date)}`
-    : null;
-  const gameDate = mode !== "compare" && matchesSelected && selectedGame?.date && !finalScore ? gameDateLabel(selectedGame.date) : null;
+  const followsSelectedGame = mode !== "compare" && !!selectedGame;
   return (
-    <div className="border-b border-line pb-4">
+    <div className="pb-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h2 id="matchup-dossier-heading" className="font-head text-xl font-bold leading-tight tracking-tight text-ink">{modeHeading(mode)}</h2>
-          <p className="mt-1.5 text-ui leading-snug text-ink-2">
-            <span className="font-bold text-ink">{payload.team_a}</span>
-            <span className="text-ink-3"> vs </span>
-            <span className="font-bold text-ink">{payload.team_b}</span>
-            <span className="text-meta text-ink-3"> · {payload.season} season-long context{finalScore ? <> · <span className="whitespace-nowrap">{finalScore}</span></> : gameDate ? ` · ${gameDate}` : ""}{dirty ? "" : objectId ? " · saved" : ""}</span>
-            {dirty ? <span className="text-meta text-orange"> · unsaved changes</span> : null}
+          <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{modeHeading(mode)}</h2>
+          <p className="mt-1 text-meta leading-snug text-ink-3">
+            {!followsSelectedGame ? (
+              <>
+                <span className="font-bold text-ink">{payload.team_a}</span>
+                <span> vs </span>
+                <span className="font-bold text-ink">{payload.team_b}</span>
+                <span> · </span>
+              </>
+            ) : null}
+            <span>{payload.season}</span>
+            {!dirty && objectId ? <span> · saved</span> : null}
+            {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
           </p>
         </div>
         <div className="flex items-center gap-1.5">

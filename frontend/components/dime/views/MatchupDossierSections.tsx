@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
-import { QuietDetails } from "@/components/ds/QuietDetails";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
@@ -43,18 +42,19 @@ function h2hZoneLabel(zone: string): string {
   return labels[zone] ?? zone.replaceAll("_", " ");
 }
 
-function sourceCoverage(source: TeamMatchupSource): { summary: string; rawLines: string[] } {
+function humanList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+function sourceCoverage(source: TeamMatchupSource): string | null {
   const rows = (source.scout?.provenance?.sources ?? []).slice(0, 6);
   const labels = [...new Set(rows.map(row => row.table ? humanizeMachineIdentifier(row.table).replace(/^team /, "") : "").filter(Boolean))].sort();
   const stamps = rows.map(row => row.as_of).filter((value): value is string => !!value).sort();
-  const asOf = stamps.length ? humanDate(stamps[0]) : "";
-  const rawLines = rows.map(row => {
-    const pair = [row.section, row.table].filter(Boolean).join(" · ");
-    const fetched = row.as_of && humanDate(row.as_of) ? ` · fetched ${humanDate(row.as_of)}` : "";
-    return pair ? `${pair}${fetched}` : "";
-  }).filter(Boolean);
-  if (!labels.length) return { summary: source.scout?.provenance?.origin ?? "Source coverage unavailable", rawLines };
-  return { summary: `${labels.join(", ")}${asOf ? ` · as of ${asOf}` : ""}`, rawLines };
+  const asOf = stamps.length ? humanDate(stamps[stamps.length - 1]) : "";
+  if (!labels.length) return source.scout?.provenance?.origin ? humanizeMachineIdentifier(source.scout.provenance.origin) : null;
+  return `${humanList(labels)}${asOf ? ` as of ${asOf}` : ""}`;
 }
 
 function SectionShell({ title, subtitle, children, unavailable, detail }: { title: string; subtitle: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
@@ -306,39 +306,24 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
 }
 
 export function MatchupDossierSections({ payload, data }: { payload: MatchupDossierPayload; data: MatchupDossierData }) {
-  const coverage = [data.teamA, data.teamB].map(source => ({ team: source.team, ...sourceCoverage(source) }));
+  const coverage = [data.teamA, data.teamB].map(source => ({ team: source.team, summary: sourceCoverage(source) }));
   const sharedCoverage = coverage.length === 2 && coverage[0].summary === coverage[1].summary ? coverage[0].summary : null;
+  const sourceSentence = sharedCoverage
+    ? `Both teams draw on ${sharedCoverage}`
+    : coverage.some(source => source.summary)
+      ? coverage.map(source => source.summary ? `${source.team} draws on ${source.summary}` : `${source.team} source coverage is unavailable`).join("; ")
+      : "Source coverage is unavailable for this matchup";
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-x-8">
+    <div>
       <div className="min-w-0 space-y-5">
         <FourFactors data={data} payload={payload} />
         <RotationMatchups data={data} />
         <ShotZones data={data} payload={payload} />
         <KeyPlayers data={data} />
       </div>
-      <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
-        <div className="lg:sticky lg:top-4">
-          <h2 className="text-meta font-bold text-ink-2">Sources</h2>
-          <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season</p>
-          <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
-            {sharedCoverage ? (
-              <p><span className="font-medium text-ink-2">Both teams</span>: {sharedCoverage}</p>
-            ) : coverage.map(source => (
-              <p key={source.team}><span className="font-medium text-ink-2">{source.team}</span>: {source.summary}</p>
-            ))}
-          </div>
-          {[data.teamA, data.teamB].some(source => sourceCoverage(source).rawLines.length > 0) && (
-            <QuietDetails label="Warehouse tables" className="mt-3">
-              <ul className="space-y-1 text-meta leading-[1.5] text-ink-3">
-                {[data.teamA, data.teamB].flatMap((source, teamIndex) => sourceCoverage(source).rawLines.map((line, lineIndex) => (
-                  <li key={`${teamIndex}-${lineIndex}`} className="[overflow-wrap:anywhere]"><span className="font-medium text-ink-2">{source.team}</span> · {line}</li>
-                )))}
-              </ul>
-            </QuietDetails>
-          )}
-          <p className="mt-3 text-meta leading-[1.5] text-ink-3">A dash means the source did not declare a value; empty sections stay empty rather than zero-filled.</p>
-        </div>
-      </aside>
+      <footer className="mt-5 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">
+        <p>{sourceSentence}. A dash means the source did not declare a value; empty sections stay empty rather than zero-filled.</p>
+      </footer>
     </div>
   );
 }
