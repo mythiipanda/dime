@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
-import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
+import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
@@ -12,6 +12,7 @@ import { TeamDot } from "./dime/TeamDot";
 import { AskAction } from "./dime/AskAction";
 import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardPresentation, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
+import { measureColumnProfile } from "../lib/numeric-semantics";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable, PlayerHeadshot, formatBoardValue } from "./BoardsTable";
@@ -69,9 +70,10 @@ function templatePoolNote(template: BoardTemplate): string {
 interface TemplatePreviewRow { id: number; name: string; team: string; values: Record<string, number | null> }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
-function templatePreviewMetricId(template: BoardTemplate): string | undefined {
+function templatePreviewMetricIds(template: BoardTemplate): string[] {
   const seedMetricId = template.seed?.metric_id;
-  return template.columns.find(id => id !== seedMetricId) ?? template.columns[0] ?? seedMetricId;
+  const extras = template.columns.filter(id => id !== seedMetricId).slice(0, 2);
+  return (extras.length ? extras : [template.columns[0] ?? seedMetricId]).filter((id): id is string => !!id);
 }
 
 function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
@@ -79,9 +81,9 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
   useEffect(() => {
     if (!template.seed || templatePreviewCache.has(template.id)) return;
     const seedMetricId = template.seed.metric_id;
-    const previewMetricId = templatePreviewMetricId(template) ?? seedMetricId;
+    const previewMetricIds = templatePreviewMetricIds(template).filter(id => id !== seedMetricId);
     const ctrl = new AbortController();
-    seedBoardRows(boardStatsSeason, { ...template.seed, n: 2 }, ctrl.signal)
+    seedTemplateRows(boardStatsSeason, template, 2, ctrl.signal)
       .then(result => {
         if (ctrl.signal.aborted) return;
         const ids = result.player_ids.slice(0, 2);
@@ -89,19 +91,20 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
           id,
           name: result.players[id]?.name || "Player not recorded",
           team: result.players[id]?.team || "",
-          values: { [seedMetricId]: result.cells?.[id]?.[seedMetricId]?.value ?? null, [previewMetricId]: cells?.[id]?.[previewMetricId]?.value ?? null },
+          values: { [seedMetricId]: result.cells?.[id]?.[seedMetricId]?.value ?? null, ...Object.fromEntries(previewMetricIds.map(metricId => [metricId, cells?.[id]?.[metricId]?.value ?? result.cells?.[id]?.[metricId]?.value ?? null])) },
         }));
         const commit = (rows: TemplatePreviewRow[], cache = true) => {
           if (cache) templatePreviewCache.set(template.id, rows);
           setPreview(rows);
         };
         const seededRows = rowsFor(result.cells);
-        if (previewMetricId === seedMetricId || !ids.length) {
+        const missing = previewMetricIds.filter(metricId => ids.some(id => result.cells?.[id]?.[metricId]?.value == null));
+        if (!missing.length || !ids.length) {
           commit(seededRows);
           return;
         }
         commit(seededRows, false);
-        void fillBoardCells(boardStatsSeason, ids, [previewMetricId], ctrl.signal).then(filled => {
+        void fillBoardCells(boardStatsSeason, ids, missing, ctrl.signal).then(filled => {
           if (!ctrl.signal.aborted) commit(rowsFor(filled.cells));
         }).catch(() => {
           if (!ctrl.signal.aborted) commit(seededRows);
@@ -113,37 +116,42 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
   return preview;
 }
 
-interface ExemplarStat { presentation?: BoardPresentation; value: number | null }
+interface ExemplarStat { presentation?: BoardPresentation; value: number | null; signed: boolean }
 
 function exemplarValue(stat: ExemplarStat): string {
-  return stat.value == null ? "–" : formatBoardValue(stat.value, stat.presentation);
+  return stat.value == null ? "–" : formatBoardValue(stat.value, stat.presentation, stat.signed);
 }
 
-function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric): ExemplarStat {
-  return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null };
+function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric, signed: boolean): ExemplarStat {
+  return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null, signed };
 }
 
-function TemplatePreviewTable({ rows, columns, poolNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; className?: string }) {
+function TemplatePreviewTable({ rows, columns, poolNote, poolSize, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; poolSize: number; className?: string }) {
+  const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
-    <table className="w-full border-collapse">
+    <table className="w-full table-fixed border-collapse">
+      <colgroup>
+        <col className="w-[34%]" />
+        {columns.map(({ metric }) => <col key={metric.id} />)}
+      </colgroup>
       <thead>
         <tr>
-          <th scope="col" className="pb-2 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="whitespace-nowrap pb-2 pl-4 align-bottom text-right text-meta font-medium leading-4 text-ink-3" title={metric.label}>{metric.label}</th>)}
+          <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3">Top {rows.length} of {poolSize}</th>
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
-          <td className="w-full max-w-0 py-2.5 pr-3">
+          <td className="py-2.5 pr-3">
             <span className="flex min-w-0 items-center gap-2.5" title={row.name}>
-              <PlayerHeadshot id={row.id} name={row.name} className="flex size-8" />
+              <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
               <span className="min-w-0">
                 <span className="block truncate text-ui font-medium text-ink">{row.name}</span>
                 <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
+          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"truncate py-2.5 pl-3 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
         </tr>)}
       </tbody>
     </table>
@@ -155,12 +163,11 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const preview = useTemplatePreview(template);
   const seedMetricId = template.seed?.metric_id;
   const seedMetric = metrics.find(metric => metric.id === seedMetricId);
-  const previewMetricId = templatePreviewMetricId(template);
-  const previewMetric = metrics.find(metric => metric.id === previewMetricId);
+  const previewMetrics = templatePreviewMetricIds(template).map(id => metrics.find(metric => metric.id === id));
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const poolNote = templatePoolNote(template);
-  const previewColumns = [seedMetric, previewMetric]
+  const previewColumns = [seedMetric, ...previewMetrics]
     .filter((metric): metric is BoardMetric => !!metric)
     .filter((metric, index, list) => list.findIndex(entry => entry.id === metric.id) === index)
     .sort((a, b) => (a.id === seedMetricId ? 0 : 1) - (b.id === seedMetricId ? 0 : 1))
@@ -170,7 +177,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} /> : null}
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} poolSize={template.seed?.n ?? preview.length} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}><Info size={14} aria-hidden="true" /></Button></PopoverTrigger>
@@ -322,7 +329,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     seedAbort.current?.abort(); const ctrl = new AbortController(); seedAbort.current = ctrl;
     setSeeding(true); setError(""); setStaleValues(false);
     try {
-      const result = await seedBoardRows(current.season, template.seed, ctrl.signal);
+      const result = await seedTemplateRows(current.season, template, template.seed.n, ctrl.signal);
       if (ctrl.signal.aborted || latest.current?.id !== current.id || latest.current.season !== current.season) return;
       const active = latest.current;
       const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
