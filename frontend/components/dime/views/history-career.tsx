@@ -31,9 +31,9 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   return (
     <div className="mt-4 border-t border-line/60 pt-3">
       <p className="text-meta font-medium text-ink-3">Career averages</p>
-      <dl className="mt-2 grid grid-cols-3 gap-x-4 sm:gap-x-6">
+      <dl className="mt-2 flex flex-wrap items-stretch gap-y-2">
         {stats.map((stat, index) => (
-          <div key={stat.label} className={`min-w-0 ${index ? "border-l border-line/60 pl-4 sm:pl-6" : ""}`}>
+          <div key={stat.label} className={`min-w-0 ${index ? "ml-5 border-l border-line/60 pl-5 sm:ml-7 sm:pl-7" : ""}`}>
             <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
             <dd className="mt-1 font-head text-xl font-bold leading-none tabular-nums text-ink sm:text-2xl">{stat.value}</dd>
           </div>
