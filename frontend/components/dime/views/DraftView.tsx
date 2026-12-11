@@ -77,13 +77,18 @@ function impliedCapCeiling(cap: FitCap) {
   return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
 }
 
-function CapTerm({ operator, label, value }: { operator?: string; label: string; value: number | null }) {
+function CapLedgerRow({ operator = "", label, value, divided = false, result = false, final = false }: { operator?: string; label: string; value: number | null; divided?: boolean; result?: boolean; final?: boolean }) {
+  const negative = value != null && value < 0;
+  const boundary = divided ? "border-t border-line" : "";
+  const labelTone = final ? "font-semibold text-ink" : result ? "font-medium text-ink-2" : "text-ink-2";
+  const valueTone = negative ? "text-red" : "text-ink";
+  const valueScale = final ? "font-head text-2xl font-bold leading-none tracking-tight" : result ? "font-semibold" : "font-medium";
   return (
-    <span className="whitespace-nowrap">
-      {operator ? <span className="pr-1.5 text-ink-3">{operator}</span> : null}
-      <span className="text-ink-3">{label}</span>{" "}
-      <span className="font-medium tabular-nums text-ink">{money(value)}</span>
-    </span>
+    <div className={`col-span-3 grid grid-cols-subgrid items-baseline ${boundary}`}>
+      <span className="py-1.5 pr-2 text-right text-ink-3">{operator}</span>
+      <span className={`min-w-0 py-1.5 pr-4 leading-5 ${labelTone}`}>{label}</span>
+      <span className={`whitespace-nowrap py-1.5 text-right tabular-nums ${valueScale} ${valueTone}`}>{money(value)}</span>
+    </div>
   );
 }
 
@@ -91,32 +96,17 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   if (!cap) return null;
   const ceiling = impliedCapCeiling(cap);
   const retainedRoom = cap.projected_room != null && cap.fa_holds != null ? cap.projected_room - cap.fa_holds : null;
-  const roomNegative = cap.projected_room != null && cap.projected_room < 0;
-  const retainedNegative = retainedRoom != null && retainedRoom < 0;
   return (
-    <div className="border-b border-line pb-4">
+    <div>
       <h3 className="mb-2 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
-      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex flex-wrap items-end gap-x-8 gap-y-3">
-        <p className="min-w-0 text-ui leading-7">
-          <CapTerm label="Cap ceiling" value={ceiling} />{" "}
-          <CapTerm operator="−" label="Committed salary" value={cap.committed} />{" "}
-          <CapTerm operator="−" label="Pending options" value={cap.option_salary} />{" "}
-          <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
-        </p>
-        <span className="pb-1 text-ui text-ink-3">=</span>
-        <div>
-          <p className={`font-head text-2xl font-bold leading-none tracking-tight tabular-nums ${roomNegative ? "text-red" : "text-ink"}`}>{money(cap.projected_room)}</p>
-          <p className="mt-1 text-meta text-ink-3">Projected room before holds</p>
-        </div>
-        {retainedRoom != null ? (
-          <div>
-            <p className="text-ui leading-5">
-              <CapTerm operator="−" label="Active free-agent holds" value={cap.fa_holds} />
-            </p>
-            <p className={`mt-1 font-head text-lg font-semibold leading-none tracking-tight tabular-nums ${retainedNegative ? "text-red" : "text-ink"}`}>{money(retainedRoom)}</p>
-            <p className="mt-1 text-meta text-ink-3">Room if current holds are retained</p>
-          </div>
-        ) : null}
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="grid w-full max-w-sm grid-cols-[1.35rem_minmax(0,1fr)_auto] text-ui">
+        <CapLedgerRow label="Cap ceiling" value={ceiling} />
+        <CapLedgerRow operator="−" label="Committed salary" value={cap.committed} />
+        <CapLedgerRow operator="−" label="Pending options" value={cap.option_salary} />
+        <CapLedgerRow operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
+        <CapLedgerRow operator="=" label="Projected room before holds" value={cap.projected_room} divided result final={retainedRoom == null} />
+        {retainedRoom != null ? <CapLedgerRow operator="−" label="Active free-agent holds" value={cap.fa_holds} /> : null}
+        {retainedRoom != null ? <CapLedgerRow operator="=" label="Room if current holds are retained" value={retainedRoom} divided result final /> : null}
       </div>
       {cap.option_salary != null && cap.option_salary > 0 ? (
         <p className="mt-2 max-w-xl text-meta leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
@@ -219,20 +209,20 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
           const shown = collapsible && !expanded ? group.rows.slice(0, FIT_COLLAPSED_ROWS) : group.rows;
           const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
           return (
-            <div key={group.gap?.factor ?? "all-targets"} className="min-w-0">
+            <div key={group.gap?.factor ?? "all-targets"} className="w-fit min-w-0 max-w-full">
               {group.gap ? (
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-line pb-1.5">
+                <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-1">
                   <h3 className="text-ui font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
                   <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
               ) : null}
-              <table className="w-full table-fixed text-left text-ui">
+              <table className="w-fit max-w-full text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
-                    <EvidenceTh numeric className="w-24 pb-2 pr-3 font-normal">Prior</EvidenceTh>
-                    <EvidenceTh numeric className="w-[5.75rem] pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="hidden w-11 pb-2 pr-3 font-normal sm:table-cell">{stat.label}</EvidenceTh>)}
+                    <EvidenceTh numeric className="w-20 whitespace-nowrap pb-2 pr-3 font-normal">Prior</EvidenceTh>
+                    <EvidenceTh numeric className="w-[6.5rem] whitespace-nowrap pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="hidden w-12 whitespace-nowrap pb-2 pr-3 font-normal sm:table-cell">{stat.label}</EvidenceTh>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -244,15 +234,15 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
                         </EvidenceTd>
-                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
-                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
+                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <span className="flex items-center justify-end gap-1.5">
                             <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-10 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
                             <span className="font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
                           </span>
                         </EvidenceTd>
                         {supporting.map(stat => (
-                          <EvidenceTd numeric key={stat.key} className="hidden border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3 sm:table-cell">{oneDecimal(row[stat.key])}</EvidenceTd>
+                          <EvidenceTd numeric key={stat.key} className="hidden whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3 sm:table-cell">{oneDecimal(row[stat.key])}</EvidenceTd>
                         ))}
                       </tr>
                     );
@@ -327,7 +317,7 @@ const draftWorkspaceCss = `
   display: grid;
   gap: 20px 32px;
 }
-@container (min-width: 64.5rem) {
+@container (min-width: 54rem) {
   .draft-fit-groups.is-split {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -625,7 +615,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} className="sm:col-span-2">
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="space-y-4">
+              <div className={`grid gap-x-10 gap-y-5 ${fitCap ? "lg:grid-cols-[24rem_minmax(0,1fr)]" : ""}`}>
                 <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
                 <div className="min-w-0 space-y-3">
                   {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
