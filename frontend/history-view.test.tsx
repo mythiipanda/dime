@@ -399,13 +399,17 @@ test("career hero groups averages under an explicit label without duplicating th
   }
 });
 
-test("reference lines are labeled at the line and career peaks are anchored in the plot", async () => {
+test("trajectory references stay out of the compressed impact plot and each chart carries one title", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
+    assert.doesNotMatch(host.textContent ?? "", /Career trajectory/, "the chart stack does not add a second section heading");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
+    const scoringPanel = scoring.parentElement;
+    assert.equal(scoringPanel?.querySelectorAll("h3, h4").length, 1, "scoring carries exactly one visible title");
+    assert.match(scoringPanel?.querySelector("h3")?.textContent ?? "", /Scoring · points per game/);
     assert.equal(scoring.querySelector("figcaption"), null, "the scoring chart does not carry a floating pseudo-legend");
     const scoringSvg = scoring.querySelector("svg")?.textContent ?? "";
     assert.match(scoringSvg, /Career average 14\.1/, "career average is labeled at the reference line");
@@ -413,12 +417,35 @@ test("reference lines are labeled at the line and career peaks are anchored in t
     assert.equal((scoring.textContent?.match(/Career-high 28\.2/g) ?? []).length, 1, "the scoring peak appears exactly once");
     const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(raptor, "impact chart renders");
-    assert.equal(raptor.querySelector("figcaption"), null, "the impact chart does not carry a floating pseudo-legend");
+    const raptorPanel = raptor.parentElement;
+    assert.equal(raptorPanel?.querySelectorAll("h3, h4").length, 1, "impact carries exactly one visible title");
+    assert.equal(raptorPanel?.querySelector("h3")?.textContent, "RAPTOR impact");
+    const referenceStrip = raptor.querySelector("figcaption");
+    assert.ok(referenceStrip, "impact references use a compact strip under the title");
+    assert.match(referenceStrip.textContent ?? "", /Career average 5\.1/);
+    assert.match(referenceStrip.textContent ?? "", /League average 0/);
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
-    assert.match(raptorSvg, /League average/, "league average is labeled at the zero reference line");
-    assert.match(raptorSvg, /Career average 5\.1/, "impact career average is labeled at its reference line");
+    assert.doesNotMatch(raptorSvg, /League average/, "the zero reference label cannot collide with axis furniture");
+    assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career reference label cannot collide with the zero line");
     assert.match(raptorSvg, /Career-high 5\.1/, "impact peak is anchored in the plot");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("career hero controls form one compressed cluster at the identity baseline", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const search = host.querySelector('form[aria-label="Switch player"]');
+    assert.ok(search, "player search renders in the hero controls");
+    const cluster = search.parentElement;
+    assert.ok(cluster?.className.includes("lg:self-start"), "the control column compresses to its content height");
+    assert.ok(!cluster?.className.includes("justify-between"), "buttons and search are not split into vertical islands");
+    assert.ok(!cluster?.className.includes("self-stretch"), "the control column does not stretch into a void");
   } finally {
     await act(async () => root.unmount());
     restore();
