@@ -1,6 +1,7 @@
 "use client";
 
-import { formatMoneyFixed as formatMoney, type ProjectionSeason } from "@/lib/planner";
+import type { ProjectionSeason } from "@/lib/planner";
+import { formatMoneyCompact as formatMoney } from "@/lib/money";
 import { thresholdDelta } from "@/lib/scenario-simulator";
 import { rosterIssues } from "@/lib/scenario-step-results";
 

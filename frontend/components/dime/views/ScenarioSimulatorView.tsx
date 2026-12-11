@@ -14,7 +14,8 @@ import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { pinShare, shareLink, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
-import { fetchProjection, formatMoney, formatMoneyFixed, type ProjectionSeason } from "@/lib/planner";
+import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
+import { formatMoneyCompact } from "@/lib/money";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { scenarioUnitCount, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
@@ -55,14 +56,14 @@ function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: stri
 }
 
 function signedMoneyFixed(value: number): string {
-  return `${value >= 0 ? "+" : "\u2212"}${formatMoneyFixed(Math.abs(value))}`;
+  return `${value >= 0 ? "+" : "\u2212"}${formatMoneyCompact(Math.abs(value))}`;
 }
 
 function marginFact(payroll: number | null, line: number | null | undefined, roomLabel: string, overLabel: string, lineLabel: string): { label: string; value: string; detail: string; over: boolean } | null {
   if (payroll == null || line == null || !Number.isFinite(line)) return null;
   const margin = line - payroll;
   const over = margin < 0;
-  return { label: over ? overLabel : roomLabel, value: formatMoneyFixed(Math.abs(margin)), detail: `${lineLabel} ${formatMoneyFixed(line)}`, over };
+  return { label: over ? overLabel : roomLabel, value: formatMoneyCompact(Math.abs(margin)), detail: `${lineLabel} ${formatMoneyCompact(line)}`, over };
 }
 
 function marginTone(fact: { over: boolean } | null): string {
@@ -76,8 +77,8 @@ function optionNote(option: string | null | undefined): string | undefined {
 }
 
 function describeMove(move: ScenarioMove): string {
-  if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoney(move.first_year_amount ?? 0)}`;
-  if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoney(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
+  if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
+  if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoneyCompact(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
   if (move.kind === "trade_out") return `send ${move.player ?? "player"}`;
   if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
   if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? " · stretch provision" : ""}`;
@@ -339,7 +340,7 @@ export default function ScenarioSimulatorView() {
       <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
         <ScenarioFact label="Roster" value={baseRoster != null ? baseRoster : "–"} detail={baseRoster != null ? baseRoster === 1 ? "player" : "players" : undefined} tone={baseRoster != null ? "text-ink" : "text-ink-3"} />
-        <ScenarioFact label="Cap hit" value={basePayroll != null ? formatMoneyFixed(basePayroll) : "–"} detail={basePayroll != null ? "before moves" : undefined} tone={basePayroll != null ? "text-ink" : "text-ink-3"} />
+        <ScenarioFact label="Cap hit" value={basePayroll != null ? formatMoneyCompact(basePayroll) : "–"} detail={basePayroll != null ? "before moves" : undefined} tone={basePayroll != null ? "text-ink" : "text-ink-3"} />
         <ScenarioFact label={baseTaxMargin?.label ?? "Room to tax"} value={baseTaxMargin?.value ?? "–"} detail={baseTaxMargin?.detail} tone={marginTone(baseTaxMargin)} />
         <ScenarioFact label={baseApronMargin?.label ?? "Room to apron 1"} value={baseApronMargin?.value ?? "–"} detail={baseApronMargin?.detail} tone={marginTone(baseApronMargin)} />
       </dl>
@@ -356,7 +357,7 @@ export default function ScenarioSimulatorView() {
   const outcomeApronMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
   const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong shadow-card">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
-      <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyFixed(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
+      <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyCompact(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label="Change" value={outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"} detail={outcomeDelta != null ? outcomeDelta >= 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label={outcomeTaxMargin?.label ?? "Room to tax"} value={outcomeTaxMargin?.value ?? "–"} detail={outcomeTaxMargin?.detail} tone={marginTone(outcomeTaxMargin)} />
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />

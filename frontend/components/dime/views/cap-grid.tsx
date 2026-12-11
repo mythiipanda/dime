@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Info } from "lucide-react";
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 import { playerHeadshotUrl } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import { contractLabel } from "@/lib/contract-labels";
@@ -67,7 +67,6 @@ function compactContractType(tag: string | null | undefined): string | null {
   return line.replace("extension", "ext.").replace(" contract", "");
 }
 
-const gridMoney = { fixedDecimals: true } as const;
 
 function ExcludedTag() {
   return (
@@ -102,10 +101,10 @@ function MoneyWithOption({
       <span className="min-w-0 flex-1 text-right">
         {guaranteeCaveat ? (
           <span className="underline decoration-dashed decoration-1 underline-offset-[3px]">
-            {moneyMillions(salary, gridMoney)}
+            {formatMoneyCompact(salary)}
           </span>
         ) : (
-          moneyMillions(salary, gridMoney)
+          formatMoneyCompact(salary)
         )}
       </span>
       <span
@@ -369,7 +368,7 @@ function PayrollTotalCell({
     row === "payroll" && value != null && lines && value > lines.apron2;
   const amount = (
     <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
-      <span>{moneyMillions(value, gridMoney)}</span>
+      <span>{formatMoneyCompact(value)}</span>
     </span>
   );
   return (

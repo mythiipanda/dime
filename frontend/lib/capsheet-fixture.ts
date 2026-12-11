@@ -1,3 +1,4 @@
+import { formatMoneyCompact } from "./numeric-semantics";
 export type CapYear = {
   season: string;
   salary: number | null;
@@ -213,16 +214,10 @@ function shortSeason(season: string): string {
   return `\u2019${season.slice(5)}`;
 }
 
-function moneyMillions(value: number | null | undefined): string {
-  if (value == null) return "\u2013";
-  const sign = value < 0 ? "\u2212" : "";
-  return `${sign}$${(Math.abs(value) / 1e6).toFixed(1)}M`;
-}
-
 export function describeScenarioMove(move: ScenarioMove): string {
   switch (move.kind) {
     case "signing":
-      return `sign ${move.label ?? move.player ?? "unknown player"} (${moneyMillions(move.amount)})`;
+      return `sign ${move.label ?? move.player ?? "unknown player"} (${formatMoneyCompact(move.amount)})`;
     case "option_decision":
       return `${move.exercise ? "exercise" : "decline"} ${move.player ?? "unknown player"} ${shortSeason(move.season ?? "")} option`;
     case "waive":

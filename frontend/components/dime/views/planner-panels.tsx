@@ -1,6 +1,7 @@
 "use client";
 
-import { formatMoneyFixed, type ProjectionSeason } from "@/lib/planner";
+import type { ProjectionSeason } from "@/lib/planner";
+import { formatMoneyCompact } from "@/lib/money";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { Info } from "lucide-react";
@@ -64,7 +65,7 @@ function thresholdAnnotations(lines: LinesShape, priorLines: LinesShape | null):
 }
 
 function formatDelta(delta: number): string {
-  return `${delta >= 0 ? "+" : "\u2212"}${formatMoneyFixed(Math.abs(delta))}`;
+  return `${delta >= 0 ? "+" : "\u2212"}${formatMoneyCompact(Math.abs(delta))}`;
 }
 
 function activeConstraintKey(block: ProjectionSeason, ticks: ReturnType<typeof thresholdTicks>): string {
@@ -96,7 +97,7 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
       <span
         className="relative block h-3 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoneyFixed(block.pay_after)} against the ${formatMoneyFixed(lines.cap)} salary cap, ${formatMoneyFixed(lines.tax)} tax line, ${formatMoneyFixed(lines.apron1)} first apron and ${formatMoneyFixed(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyFixed(domain[1])}`}
+        aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} against the ${formatMoneyCompact(lines.cap)} salary cap, ${formatMoneyCompact(lines.tax)} tax line, ${formatMoneyCompact(lines.apron1)} first apron and ${formatMoneyCompact(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyCompact(domain[1])}`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -130,10 +131,10 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
       <ThresholdPositionedLabels
         ticks={labelTicks}
         positionOf={pos}
-        format={formatMoneyFixed}
+        format={formatMoneyCompact}
         className="mt-0.5"
         title={annotations
-          .map((annotation) => `${annotation.name} ${formatMoneyFixed(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
+          .map((annotation) => `${annotation.name} ${formatMoneyCompact(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
           .join(" · ")}
       />
     </div>
@@ -149,7 +150,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
       <span
         className="relative block h-3 bg-inset"
         role="meter"
-        aria-label={`${block.season} payroll of ${formatMoneyFixed(block.pay_after)} on a shared scale of $0 to ${formatMoneyFixed(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
+        aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
@@ -181,7 +182,7 @@ function SeasonIdentityLine({ season, status }: { season: string; status: string
 function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
   return (
     <div className="col-span-2 min-w-0 leading-5 md:col-span-1 md:text-right">
-      <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyFixed(value)}</span>
+      <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(value)}</span>
       {status ? <span className={`ml-2 whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
     </div>
   );
@@ -227,7 +228,7 @@ function CoverageGapNote({ lastCoveredSeason }: { lastCoveredSeason: string | nu
 function SeasonSummary({ block, domain, separator, priorLines }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; priorLines: LinesShape | null }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
-  const capStatus = block.cap_room == null ? null : over ? `${formatMoneyFixed(Math.abs(block.cap_room))} over cap` : `${formatMoneyFixed(block.cap_room)} room`;
+  const capStatus = block.cap_room == null ? null : over ? `${formatMoneyCompact(Math.abs(block.cap_room))} over cap` : `${formatMoneyCompact(block.cap_room)} room`;
   const capStatusTone = violation ? "text-red" : over ? "text-orange" : "text-ink-3";
   const hasConstraintDetails = Boolean(block.hard_cap) || (block.exception_usage ?? []).length > 0 || (block.trade_exceptions ?? []).length > 0;
   return (
@@ -247,7 +248,7 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
           ))}
           {(block.trade_exceptions ?? []).map((tpe, i) => (
             <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-              TPE ${(tpe.amount / 1_000_000).toFixed(1)}M · {exactnessLabel(tpe.exactness)}
+              TPE {formatMoneyCompact(tpe.amount)} · {exactnessLabel(tpe.exactness)}
             </span>
           ))}
         </div>
@@ -279,7 +280,7 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
       </div>
       {covered.length > 0 && (
         <div className="mt-1 grid min-w-0 gap-x-4 gap-y-1 border-t border-line/70 pt-1.5 md:grid-cols-[6.5rem_minmax(0,1fr)_minmax(8rem,auto)] md:items-center">
-          <DataBarScale domain={domain} format={formatMoneyFixed} showMidpoint={false} className="min-w-0 self-start md:col-start-2 md:row-start-1 [&>span]:text-ink-2" />
+          <DataBarScale domain={domain} format={formatMoneyCompact} showMidpoint={false} className="min-w-0 self-start md:col-start-2 md:row-start-1 [&>span]:text-ink-2" />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2 md:col-start-3 md:row-start-1 md:justify-end">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />

@@ -1,21 +1,22 @@
 "use client";
 
-import { formatMoney, type ProjectionSeason } from "@/lib/planner";
+import type { ProjectionSeason } from "@/lib/planner";
+import { formatMoneyCompact } from "@/lib/money";
 import { projectionDisclosures, projectionHasMalformedSeasonRows, projectionSeasons, projectionTruncatedSeasons, projectionWarnings, rosterIssues, stepBadge, stepErrors, stepNotes, tradeEvaluationIsClean, tradeIssues, tradeRows, validationRestrictions } from "@/lib/scenario-step-results";
 import { thresholdDelta, type SimulationStep } from "@/lib/scenario-simulator";
 
 function moneyText(value: unknown): string {
-  return typeof value === "number" && Number.isFinite(value) ? formatMoney(value) : "unavailable";
+  return typeof value === "number" && Number.isFinite(value) ? formatMoneyCompact(value) : "unavailable";
 }
 
 function deltaText(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return "unavailable";
-  return value >= 0 ? `${formatMoney(value)} below` : `${formatMoney(Math.abs(value))} over`;
+  return value >= 0 ? `${formatMoneyCompact(value)} below` : `${formatMoneyCompact(Math.abs(value))} over`;
 }
 
 function capRoomText(value: unknown): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return "unavailable";
-  return value < 0 ? `${formatMoney(Math.abs(value))} over` : formatMoney(value);
+  return value < 0 ? `${formatMoneyCompact(Math.abs(value))} over` : formatMoneyCompact(value);
 }
 
 function SeasonLedger({ season }: { season: ProjectionSeason }) {

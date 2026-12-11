@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
 import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
@@ -85,7 +85,7 @@ function serializeScenario(
   const scenario = vm.scenario;
   const lines = moves.map((move) => {
     if (move.kind === "signing")
-      return `- sign ${move.label} at ${moneyMillions(move.amount)}/yr`;
+      return `- sign ${move.label} at ${formatMoneyCompact(move.amount)}/yr`;
     if (move.kind === "option_decision")
       return `- ${move.exercise ? "exercise" : "decline"} ${move.player}'s ${move.season} option`;
     if (move.kind === "waive")
@@ -95,7 +95,7 @@ function serializeScenario(
   });
   const evaluationSeason =
     scenario?.season ?? vm.scenarioSeason ?? "mixed seasons";
-  return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? moneyMillions(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
+  return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? formatMoneyCompact(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
 }
 
 function scenarioContext(
@@ -157,7 +157,7 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
       {scenario && (
         <p className="pt-1.5 text-meta tabular-nums text-ink">
           <span className="text-ink-2">Payroll after:</span>{" "}
-          <span className="font-bold">{moneyMillions(scenario.pay_after, { fixedDecimals: true })}</span>
+          <span className="font-bold">{formatMoneyCompact(scenario.pay_after)}</span>
         </p>
       )}
     </div>

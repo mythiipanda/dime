@@ -1,12 +1,12 @@
 import { contractLabel } from "@/lib/contract-labels";
 import { provenanceLine } from "@/lib/provenance";
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import type { BoardReport, ReportBlock } from "@/lib/board-report";
 import type { ComparePlayer } from "./compare-types";
 import { formatSeasonMetric, METRICS, pct } from "./compare-metrics";
 
-const money = moneyMillions;
+const money = formatMoneyCompact;
 
 export function comparePinArtifact(players: ComparePlayer[]): DimeArtifact {
   return {
