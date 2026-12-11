@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
@@ -10,11 +10,12 @@ import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
 import { fmtRows, PRIORITY_COLUMN_COUNT } from "./format";
+import { SchemaTable } from "./schema-disclosure";
 import { countFittingColumns, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 import { detailComplete, rowsTarget } from "./use-detail-rows";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
-  return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+  return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
     <span className="flex size-4 shrink-0 items-center justify-center">{checked ? <Check aria-hidden="true" width={13} height={13} className="text-accent-ink" /> : null}</span>
     <span>{label}</span>
   </button>;
@@ -35,13 +36,14 @@ function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean
   return null;
 }
 
-export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaDisclosure }: {
+export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaColumns, schemaHasNotes }: {
   detail: TableDetail;
   season: string;
   onSeasonChange: (season: string) => void;
   query: string;
   onQueryChange: (query: string) => void;
-  schemaDisclosure: ReactNode;
+  schemaColumns: WarehouseColumn[];
+  schemaHasNotes: boolean;
   sampleColumns: WarehouseColumn[];
   sampleNoise: Set<string>;
   sampleShape: SampleShape;
@@ -84,15 +86,17 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
         <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 pl-9" />
       </div>
-      {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <Popover>
+      <Popover>
         <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group font-medium text-ink-2">Columns{hiddenColumnCount ? <span className="font-normal tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" /></Button></PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-52 gap-1 p-1.5" aria-label="Column display options">
-          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
-          {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
-          {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
+        <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
+          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
+            {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
+            {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
+            {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
+          </div> : null}
+          <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
         </PopoverContent>
-      </Popover> : null}
-      {schemaDisclosure}
+      </Popover>
     </div>
     {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
     <RowsStatus detail={detail} settled={settled} />

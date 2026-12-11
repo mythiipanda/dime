@@ -73,7 +73,14 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
   }, async host => {
-    assert.match(host.textContent!, /DECIMAL\(10,2\)/); assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    const openColumns = async () => {
+      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => candidate.textContent?.startsWith("Columns"));
+      assert.ok(button, "columns menu trigger renders");
+      await act(async () => button!.click());
+    };
+    assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    await openColumns();
+    assert.match(document.body.textContent!, /DECIMAL\(10,2\)/);
     assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
@@ -81,7 +88,9 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     const emptyOption = tableOption("Empty");
     assert.equal(emptyOption?.title.includes("silver_empty"), false, "table picker metadata does not expose the raw slug");
     await act(async () => emptyOption!.click());
-    assert.match(host.textContent!, /No rows match this selection/); assert.match(host.textContent!, /DECIMAL/);
+    assert.match(host.textContent!, /No rows match this selection/);
+    await openColumns();
+    assert.match(document.body.textContent!, /DECIMAL/);
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
     await act(async () => tableOption("Broken")!.click());
     assert.match(host.textContent!, /Could not load this table/);

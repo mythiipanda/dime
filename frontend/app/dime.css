@@ -19,9 +19,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 36px; width: 100%; border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--type-ui); white-space: nowrap; text-align: left; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .sidebar-row:not([aria-current=page]):not([data-active]):hover { background: var(--hover); color: var(--ink); }
 .sidebar-row:active { transform: scale(0.98); }
-.sidebar-row[aria-current=page], .sidebar-tools-toggle[data-active] { background: var(--hover); background-image: linear-gradient(var(--accent-ink), var(--accent-ink)); background-repeat: no-repeat; background-size: 3px 100%; color: var(--ink); font-weight: 650; }
-.sidebar-create-row { margin-block: 4px 12px; border: 1px solid color-mix(in srgb, var(--accent-ink) 20%, transparent); background: color-mix(in srgb, var(--accent-tint) 72%, var(--surface)); color: var(--accent-ink); font-weight: 650; }
-.sidebar-row.sidebar-create-row:not([aria-current=page]):not([data-active]):hover { border-color: color-mix(in srgb, var(--accent-ink) 34%, transparent); background: var(--accent-tint); color: var(--accent-ink); }
+.sidebar-row[aria-current=page], .sidebar-tools-toggle[data-active] { background: var(--hover); color: var(--ink); font-weight: 650; }
+.sidebar-create-row { margin-block: 4px 12px; border: 1px solid var(--line); color: var(--ink); font-weight: 500; }
+.sidebar-row.sidebar-create-row:not([aria-current=page]):not([data-active]):hover { border-color: var(--line-strong); background: var(--hover); color: var(--ink); }
 .sidebar-nav-scroll { margin-top: 2px; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .sidebar-group-divider { width: 24px; height: 1px; margin: 10px auto 0; background: var(--line); }
 .sidebar-nav-scroll > div > .sidebar-tools-toggle { margin-top: 8px; }
