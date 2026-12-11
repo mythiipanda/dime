@@ -147,6 +147,7 @@ export function DataBar({
   markers = [],
   className,
   trackClassName,
+  trackless = false,
   barClassName,
   baselineClassName,
   ariaLabel,
@@ -167,6 +168,7 @@ export function DataBar({
   markers?: readonly DataBarMarker[];
   className?: string;
   trackClassName?: string;
+  trackless?: boolean;
   barClassName?: string;
   baselineClassName?: string;
   ariaLabel?: string;
@@ -194,7 +196,7 @@ export function DataBar({
     .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));
   const track = (
     <span
-      className={cn("relative block min-w-8 flex-1 overflow-hidden bg-inset", sizeClasses[size], trackClassName)}
+      className={cn("relative block min-w-8 flex-1 overflow-hidden", !trackless && "bg-inset", sizeClasses[size], trackClassName)}
       role={ariaLabel ? "meter" : undefined}
       aria-label={ariaLabel}
       aria-valuemin={ariaLabel && validDomain(domain) ? domain[0] : undefined}

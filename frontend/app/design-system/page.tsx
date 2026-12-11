@@ -129,6 +129,7 @@ export default function DesignSystemPage() {
               <div><p className="mb-2 text-meta text-ink-3">Zero and missing never draw fragments</p><div className="grid gap-2"><DataBar value={0} domain={[0, 40]} label="0.0" /><DataBar value={null} domain={[0, 40]} label="-" /></div></div>
               <div><p className="mb-2 text-meta text-ink-3">Signed scale, zero-aware endpoints and baseline</p><DataBar value={-8.4} domain={[-30, 30]} signed tone="accent" label="-8.4" showScale baseline format={(v) => (v > 0 ? "+" : "") + v.toFixed(0)} /></div>
               <div><p className="mb-2 text-meta text-ink-3">Emphasis row with an inside label</p><DataBar value={24.6} domain={[0, 40]} size="emphasis" tone="accent" label="24.6 PTS" labelPosition="inside" /></div>
+              <div><p className="mb-2 text-meta text-ink-3">Trackless dense bars for long row lists</p><div className="grid gap-2"><DataBar value={57.1} domain={[0, 57.1]} trackless label="57.1" /><DataBar value={2.9} domain={[0, 57.1]} trackless label="2.9" /></div></div>
               <div><p className="mb-2 text-meta text-ink-3">Threshold axis — one legend row in fixed line order, clustered lines never collide or drop</p><ThresholdAxisExample /></div>
             </div>
           </Panel>
