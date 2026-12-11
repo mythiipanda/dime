@@ -26,6 +26,9 @@ const PROJECTION = {
         { exception: "ntmle", amount: 12_900_000, used: 0, remaining: 12_900_000, hard_caps: false, exceeds: null, unavailable: false },
         { exception: "bae", amount: 4_700_000, used: 0, remaining: 4_700_000, hard_caps: false, exceeds: null, unavailable: false },
       ],
+      cap_holds: 32_000_000,
+      cap_holds_exactness: "exact",
+      cap_hold_details: [{ player: "Fixture Wing", amount: 32_000_000, fa_type: "Bird" }],
     },
     {
       season: "2027-28", pay_before: 150_000_000, pay_after: 162_000_000, cap_room: 14_000_000,
@@ -42,6 +45,9 @@ const PROJECTION = {
       exceptions: [
         { exception: "ntmle", amount: 12_900_000, used: 12_000_000, remaining: 900_000, hard_caps: true, exceeds: null, unavailable: false },
       ],
+      cap_holds: 33_000_000,
+      cap_holds_exactness: "exact",
+      cap_hold_details: [{ player: "Fixture Wing", amount: 33_000_000, fa_type: "Bird" }],
     },
     {
       season: "2028-29", pay_before: 130_000_000, pay_after: 130_000_000, cap_room: null,
@@ -91,15 +97,16 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /over cap/);
     assert.match(text, /\$14\.0M room/);
     assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
-    assert.equal((text.match(/Cap, tax and apron lines aren’t available beyond 2027-28/g) ?? []).length, 1, "one explicit coverage explanation groups the beyond-coverage seasons");
-    assert.ok(host.querySelector('[aria-label="About missing cap, tax and apron lines"]'), "the coverage explanation exposes an accessible popover trigger");
+    assert.match(text, /After 2027-28, payroll only/, "the coverage caveat is a compact footnote rather than a mid-series band");
+    assert.ok(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), "the coverage explanation exposes an accessible popover trigger");
+    assert.match(text, /Projected cap, tax and aprons/, "projection provenance moves to a plain-language footnote");
+    assert.doesNotMatch(text, /projected lines/, "season identity stays free of data-model jargon");
     assert.doesNotMatch(text, /Line math|projection coverage|Cap lines aren’t projected yet/, "backend construction vocabulary stays out of the coverage copy");
     assert.match(text, /hard-capped/);
-    assert.match(text, /projected/);
     assert.match(text, /approximate/);
     assert.match(text, /per-year guarantee allocations unavailable/);
     assert.match(text, /one-year deals/);
-    for (const label of ["Cap planner payroll projection", "Exception usage by season"]) {
+    for (const label of ["Cap planner payroll projection", "Exception usage by season", "Cap holds by season"]) {
       const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
@@ -111,6 +118,13 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.doesNotMatch(exceptionsText, /\$13M|\$5M(?! left)/, "exception amounts never strip trailing zeros");
     const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
     assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");
+    assert.ok(exceptionsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the redundant visible entity header is accessibly preserved but visually removed");
+    assert.equal(exceptionsRegion.querySelector("table")?.style.width, "19.5rem", "the exceptions table keeps a compact financial-instrument width");
+    const capHoldsRegion = host.querySelector('[role="region"][aria-label="Cap holds by season"]')!;
+    assert.ok(capHoldsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the cap-hold entity header is accessibly preserved but visually removed");
+    assert.equal(capHoldsRegion.querySelector("table")?.style.width, "20.5rem", "the cap-holds table keeps a compact financial-instrument width");
+    const capHoldRow = [...capHoldsRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Wing"));
+    assert.deepEqual([...capHoldRow?.querySelectorAll("td") ?? []].map((cell) => cell.firstElementChild?.textContent), ["$32.0M", "$33.0M"], "cap-hold values stay keyed to their player and seasons");
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
     assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
@@ -129,9 +143,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
     assert.ok(meter, "payroll meters declare the salary-cap reference");
     assert.doesNotMatch(text, /cap lines/, "the detached threshold ledger is removed");
-    assert.match(meter.parentElement?.textContent ?? "", /cap\s*\$165\.0M/, "the cap stays direct-labeled beside the first-season payroll rail");
-    assert.doesNotMatch(meter.parentElement?.textContent ?? "", /tax\s*\$200\.4M|apron 1\s*\$209\.0M|apron 2\s*\$221\.7M/, "inactive first-season thresholds stay out of the dense inline strip");
-    const firstStrip = meter.parentElement?.querySelector("[title]");
+    const firstSeasonRow = meter.parentElement?.parentElement;
+    assert.match(firstSeasonRow?.textContent ?? "", /cap\s*\$165\.0M/, "the cap stays direct-labeled in the first season's hero column");
+    assert.doesNotMatch(firstSeasonRow?.textContent ?? "", /tax\s*\$200\.4M|apron 1\s*\$209\.0M|apron 2\s*\$221\.7M/, "inactive first-season thresholds stay out of the dense hero metadata");
+    assert.equal(meter.parentElement?.querySelector("[title]"), null, "the payroll rail itself carries no floating label strip");
+    const firstStrip = firstSeasonRow?.querySelector("[title]");
     assert.match(firstStrip?.getAttribute("title") ?? "", /apron 2 \$221\.7M/, "the complete threshold enumeration moves to hover inspect");
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
@@ -139,11 +155,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
     assert.match(text, /cap\s*\$176\.0M/, "the second season keeps its own cap-line value beside its rail");
     const meters = host.querySelectorAll('[role="meter"][aria-label*="salary cap"]');
-    const secondStrip = meters[1]?.parentElement?.querySelector("[title]");
+    const secondStrip = meters[1]?.parentElement?.parentElement?.querySelector("[title]");
     assert.match(secondStrip?.getAttribute("title") ?? "", /apron 1 \$223\.0M/, "the second season's full enumeration includes its own first-apron value on hover");
     assert.match(secondStrip?.getAttribute("title") ?? "", /cap \$176\.0M \(\+\$11\.0M vs prior season\)/, "year-over-year deltas are demoted to the hover enumeration");
     assert.doesNotMatch(text, /\(\+\$11\.0M\)(?! )/, "inline label strips drop the telemetry-style delta runs");
-    assert.doesNotMatch(meters[1]?.parentElement?.textContent ?? "", /apron 1\s*\$223\.0M/, "inactive second-season aprons stay out of the dense inline strip");
+    assert.doesNotMatch(meters[1]?.parentElement?.parentElement?.textContent ?? "", /apron 1\s*\$223\.0M/, "inactive second-season aprons stay out of the dense hero metadata");
     assert.equal((text.match(/cap \$165\.0M/g) ?? []).length, 1, "line values are annotated once per season rather than repeated in a legend grid");
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
     assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
