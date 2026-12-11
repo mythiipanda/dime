@@ -168,7 +168,7 @@ export default function PlannerView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-6 py-6">
+    <div className={`mx-auto w-full max-w-7xl px-6 py-6 ${failed && !loading ? "flex flex-col" : ""}`}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
         <Select
@@ -204,7 +204,7 @@ export default function PlannerView() {
           compact
           level={2}
           title="The cap projection couldn't be completed"
-          detail={`Dime couldn't compute ${team}'s multi-year payroll right now. Your scenario moves are saved and nothing was lost — retrying runs the same scenario again, and you can switch teams above to keep working in the meantime.`}
+          detail="Your scenario is saved. Run the same projection again or choose another team."
           onRetry={() => setAttempt((current) => current + 1)}
         />
       )}
