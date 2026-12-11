@@ -88,9 +88,12 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.dom.window.document.body.textContent!, /Compare trades/);
     assert.match(m.dom.window.document.body.textContent!, /Blank board/);
     const previewFills = requests.filter(r => r.path.endsWith("/fill"));
-    assert.equal(previewFills.length, 4);
-    assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "reb_pct", "salary_2026_27", "ts_pct"]);
+    assert.equal(previewFills.length, 5);
+    assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "net_rating", "pie", "reb_pct", "ts_pct"]);
     assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 2));
+    const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
+    assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
+    assert.match(m.host.querySelector('[aria-label="Value contracts template"]')!.textContent!, /Top 2 of 10/);
     assert.equal(m.host.querySelector('[title="Stephen Curry"]')?.getAttribute("title"), "Stephen Curry");
     assert.ok(m.host.querySelector('[title="Stephen Curry"]')?.closest("article")?.querySelector('span[style*="box-shadow"]'));
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
@@ -372,4 +375,34 @@ test("citation activation moves focus inside and makes the saved row key reachab
     assert.equal(m.dom.window.document.querySelector('[role="dialog"]'), null);
     assert.equal(m.dom.window.document.activeElement === trigger, true);
   } finally { await m.cleanup(); }
+});
+
+test("cost-adjusted templates rank production per salary dollar and drop unpaid or unmatched contracts", async () => {
+  const { seedTemplateRows } = await import("./lib/boards-api");
+  const template = boardTemplates.find(entry => entry.id === "value-contracts")!;
+  const pies: Record<number, number | null> = { 1: 18, 2: 12, 3: 9, 4: 11, 5: 8 };
+  const salaries: Record<number, number | null> = { 1: 58000000, 2: 4000000, 3: 1500000, 4: null, 5: 0 };
+  const citation = { table: "t", column: "c", season: "2025-26", sql: null, params: [], source: null, fetched_at: null, row_key: {} };
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url); const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (path.endsWith("/seed")) {
+      const ids = body.metric_id === "pie" ? [1, 2, 3] : [2, 3, 4, 5];
+      return Response.json({ ok: true, player_ids: ids, cells: {}, players: {} });
+    }
+    if (path.endsWith("/fill")) {
+      const cells = Object.fromEntries((body.player_ids as number[]).map(pid => [pid, {
+        pie: { value: pies[pid] ?? null, citation },
+        salary_2026_27: { value: salaries[pid] ?? null, citation },
+      }]));
+      return Response.json({ ok: true, cells, players: {} });
+    }
+    return Response.json({});
+  };
+  try {
+    const result = await seedTemplateRows("2025-26", template, 3);
+    assert.deepEqual(result.player_ids, [3, 2, 1], "the $1.5M rotation player outranks the max-salary star on production per dollar");
+    const single = await seedTemplateRows("2025-26", template, 1);
+    assert.deepEqual(single.player_ids, [3]);
+  } finally { globalThis.fetch = previous; }
 });
