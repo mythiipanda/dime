@@ -4,7 +4,7 @@ import { formatMoneyFixed as formatMoney, type ProjectionSeason } from "@/lib/pl
 import { thresholdDelta } from "@/lib/scenario-simulator";
 import { rosterIssues } from "@/lib/scenario-step-results";
 
-export function thresholdWords(payroll: number, threshold: number | null | undefined, format: (value: number) => string = formatMoney): { text: string; over: boolean } | null {
+function thresholdWords(payroll: number, threshold: number | null | undefined, format: (value: number) => string = formatMoney): { text: string; over: boolean } | null {
   const delta = thresholdDelta(payroll, threshold);
   if (delta == null || !Number.isFinite(delta)) return null;
   return { text: delta >= 0 ? `${format(delta)} below` : `${format(Math.abs(delta))} over`, over: delta < 0 };
