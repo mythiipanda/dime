@@ -33,6 +33,7 @@ const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive
 const scenarioFieldClass = "ds-field h-10 w-full px-4 text-ui font-medium text-ink";
 const scenarioQuietFieldClass = "ds-field h-10 w-full border-line bg-inset px-3.5 text-ui font-medium text-ink shadow-none";
 const scenarioSearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:border-[color:var(--control-edge)] [&_.bg-field]:bg-surface [&_.bg-field]:px-4 [&_input]:h-10 [&_input]:text-ui [&_input]:font-medium";
+const scenarioSearchInputClass = "focus-visible:outline-none!";
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -66,27 +67,55 @@ function evaluationDateSummary(value: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-function moveDraftReady(moveType: MoveType, canAdd: boolean, partner: string, team: string, outgoing: string[], incoming: string[], player: string, amount: string, service: string): boolean {
-  if (!canAdd) return false;
-  if (moveType === "trade") return outgoing.length > 0 && incoming.length > 0 && partner !== team;
-  if (!player.trim()) return false;
-  if (moveType === "waive") return true;
-  if (!amount.trim()) return false;
-  return moveType !== "signing" || service.trim().length > 0;
+type MoveField = "outgoing" | "incoming" | "partner" | "player" | "amount" | "years" | "service";
+type MoveFieldErrors = Partial<Record<MoveField, string>>;
+
+const MOVE_FIELD_ORDER: readonly MoveField[] = ["outgoing", "incoming", "partner", "player", "amount", "years", "service"];
+const MOVE_FIELD_INPUT_ID: Record<MoveField, string> = {
+  outgoing: "scenario-outgoing-search",
+  incoming: "scenario-incoming-search",
+  partner: "scenario-partner-select",
+  player: "scenario-player-search",
+  amount: "scenario-amount-input",
+  years: "scenario-years-select",
+  service: "scenario-service-input",
+};
+
+function focusFirstMoveFieldError(errors: MoveFieldErrors) {
+  const field = MOVE_FIELD_ORDER.find(candidate => errors[candidate]);
+  if (field) document.getElementById(MOVE_FIELD_INPUT_ID[field])?.focus();
 }
 
-function moveDraftHint(moveType: MoveType, canAdd: boolean, outgoing: string[], incoming: string[], player: string, amount: string, service: string): string | null {
-  if (!canAdd) return null;
-  if (moveType === "trade") return outgoing.length > 0 && incoming.length > 0 ? null : "Choose at least one outgoing and one incoming player.";
-  if (!player.trim()) return "Choose a player.";
-  if (moveType === "waive") return null;
-  if (!amount.trim()) return "Enter the year-one salary.";
-  if (moveType === "signing" && !service.trim()) return "Enter the years of service.";
-  return null;
+function validateMoveDraft(moveType: MoveType, partner: string, team: string, outgoing: string[], incoming: string[], player: string, amount: string, years: string, service: string): MoveFieldErrors {
+  const errors: MoveFieldErrors = {};
+  if (moveType === "trade") {
+    if (!outgoing.length) errors.outgoing = "Choose at least one player to send.";
+    if (!incoming.length) errors.incoming = "Choose at least one player to receive.";
+    if (partner === team) errors.partner = "Choose a different partner team.";
+    return errors;
+  }
+  if (!player.trim()) errors.player = "Choose a player.";
+  if (moveType === "waive") return errors;
+  const dollars = Number(amount) * 1_000_000;
+  const contractYears = Number(years);
+  if (!amount.trim()) errors.amount = "Enter the year-one salary in millions.";
+  else if (!Number.isFinite(dollars) || dollars <= 0) errors.amount = "Enter a positive year-one salary in millions.";
+  if (!Number.isInteger(contractYears) || contractYears < 1 || contractYears > 5) errors.years = "Choose a contract length from one to five years.";
+  if (moveType === "signing") {
+    const serviceYears = Number(service);
+    if (!service.trim()) errors.service = "Enter years of service.";
+    else if (!Number.isInteger(serviceYears) || serviceYears < 0) errors.service = "Years of service must be a whole number, zero or more.";
+  }
+  return errors;
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return <span id={id} role="alert" className="mt-1.5 block text-meta leading-snug text-red">{message}</span>;
 }
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
@@ -160,6 +189,7 @@ export default function ScenarioSimulatorView() {
   const [evaluationDate, setEvaluationDate] = useState("");
   const [moveType, setMoveType] = useState<MoveType>("trade");
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<MoveFieldErrors>({});
   const [partner, setPartner] = useState(() => team === "DEN" ? "ATL" : "DEN");
   const [outgoing, setOutgoing] = useState<string[]>([]);
   const [incoming, setIncoming] = useState<string[]>([]);
@@ -180,6 +210,15 @@ export default function ScenarioSimulatorView() {
 
   const rememberPlayer = useCallback((picked: { id: number; full_name: string }) => {
     setPlayerIds(current => current[picked.full_name] != null ? current : { ...current, [picked.full_name]: picked.id });
+  }, []);
+
+  const clearFieldError = useCallback((field: MoveField) => {
+    setFieldErrors(current => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -289,15 +328,14 @@ export default function ScenarioSimulatorView() {
       setFormError("This simulator evaluates at most three sequential transactions. Remove or reorder an existing move first.");
       return;
     }
+    const nextFieldErrors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
+    if (Object.keys(nextFieldErrors).length) {
+      setFieldErrors(nextFieldErrors);
+      focusFirstMoveFieldError(nextFieldErrors);
+      return;
+    }
+    setFieldErrors({});
     if (moveType === "trade") {
-      if (!outgoing.length || !incoming.length) {
-        setFormError("A trade needs at least one outgoing and one incoming player.");
-        return;
-      }
-      if (partner === team) {
-        setFormError("Choose a different partner team.");
-        return;
-      }
       const group = mintGroupId();
       const tradeMoves: ScenarioMove[] = [
         ...outgoing.map(name => ({ kind: "trade_out" as const, player: name, group })),
@@ -312,10 +350,6 @@ export default function ScenarioSimulatorView() {
       return;
     }
     const name = player.trim();
-    if (!name) {
-      setFormError("Enter the player's full name as shown in Dime.");
-      return;
-    }
     if (moveType === "waive") {
       applyMoves([...moves, { kind: "waive", player: name, stretch }]);
       setFormOpen(false);
@@ -324,15 +358,7 @@ export default function ScenarioSimulatorView() {
     }
     const dollars = Number(amount) * 1_000_000;
     const contractYears = Number(years);
-    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isInteger(contractYears) || contractYears < 1 || contractYears > 5) {
-      setFormError("Enter a positive salary in millions and a whole contract length from one to five years.");
-      return;
-    }
     const serviceYears = Number(service);
-    if (moveType === "signing" && (!service.trim() || !Number.isInteger(serviceYears) || serviceYears < 0)) {
-      setFormError("Enter a whole number of years of service of zero or more.");
-      return;
-    }
     if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]);
     else applyMoves([...moves, { kind: "extend", player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" }]);
     setFormOpen(false);
@@ -351,8 +377,6 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
-  const draftReady = moveDraftReady(moveType, canAdd, partner, team, outgoing, incoming, player, amount, service);
-  const draftHint = moveDraftHint(moveType, canAdd, outgoing, incoming, player, amount, service);
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -425,7 +449,7 @@ export default function ScenarioSimulatorView() {
   const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
   const shareHint = !objectId ? "Add a move before sharing." : saveState === "saving" ? "Available when the draft finishes saving." : undefined;
   const formCollapsed = moves.length > 0 && !formOpen;
-  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5" style={{ wordSpacing: "0.1em" }}>
+  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
     <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div>} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
@@ -449,34 +473,38 @@ export default function ScenarioSimulatorView() {
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
-              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
+              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioQuietFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} /></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" id="scenario-partner-select" className={scenarioQuietFieldClass} value={partner} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} aria-invalid={fieldErrors.partner ? true : undefined} aria-describedby={fieldErrors.partner ? "scenario-partner-error" : undefined} /></label>}
+            {moveType === "trade" && <FieldError id="scenario-partner-error" message={fieldErrors.partner} />}
             {moveType === "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel>Outgoing players</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
-                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
+                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" triggerClassName={fieldErrors.outgoing ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} /></div>
+                <FieldError id="scenario-outgoing-error" message={fieldErrors.outgoing} />
               </div>
               <div>
                 <FieldLabel>Incoming players</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
-                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
+                <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" triggerClassName={fieldErrors.incoming ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} /></div>
+                <FieldError id="scenario-incoming-error" message={fieldErrors.incoming} />
               </div>
             </div>}
             {moveType !== "trade" && <div className="space-y-3">
               <div>
                 <FieldLabel>Player</FieldLabel>
                 {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
-                {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); }} /></div> : null}
+                {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" triggerClassName={fieldErrors.player ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); clearFieldError("player"); }} /></div> : null}
+                <FieldError id="scenario-player-error" message={fieldErrors.player} />
               </div>
               {moveType !== "waive" && <div className="grid grid-cols-2 gap-2">
-                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField className={scenarioFieldClass} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="30.0" /></label>
-                <label className="block"><FieldLabel>Years</FieldLabel><Select aria-label="Years" className={scenarioQuietFieldClass} value={years} onValueChange={setYears} options={[1, 2, 3, 4, 5].map(year => ({ value: String(year), label: String(year) }))} /></label>
+                <label className="block"><FieldLabel>{moveType === "signing" ? "Year-one salary ($M)" : "Extension year-one salary ($M)"}</FieldLabel><TextField id="scenario-amount-input" className={scenarioFieldClass} inputMode="decimal" value={amount} onChange={event => { setAmount(event.target.value); clearFieldError("amount"); }} placeholder="30.0" aria-invalid={fieldErrors.amount ? true : undefined} aria-describedby={fieldErrors.amount ? "scenario-amount-error" : undefined} /><FieldError id="scenario-amount-error" message={fieldErrors.amount} /></label>
+                <label className="block"><FieldLabel>Years</FieldLabel><Select aria-label="Years" id="scenario-years-select" className={scenarioQuietFieldClass} value={years} onValueChange={next => { setYears(next); clearFieldError("years"); }} options={[1, 2, 3, 4, 5].map(year => ({ value: String(year), label: String(year) }))} aria-invalid={fieldErrors.years ? true : undefined} aria-describedby={fieldErrors.years ? "scenario-years-error" : undefined} /><FieldError id="scenario-years-error" message={fieldErrors.years} /></label>
               </div>}
               {moveType === "signing" && <div className="grid grid-cols-2 gap-2">
                 <label className="block"><FieldLabel>Mechanism</FieldLabel><Select aria-label="Mechanism" className={scenarioQuietFieldClass} value={exception} onValueChange={setException} options={EXCEPTIONS.map(value => ({ value, label: value.replace(/_/g, " ") }))} /></label>
-                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField className={scenarioQuietFieldClass} inputMode="numeric" value={service} onChange={event => setService(event.target.value)} /></label>
+                <label className="block"><FieldLabel>Years of service</FieldLabel><TextField id="scenario-service-input" className={scenarioQuietFieldClass} inputMode="numeric" value={service} onChange={event => { setService(event.target.value); clearFieldError("service"); }} aria-invalid={fieldErrors.service ? true : undefined} aria-describedby={fieldErrors.service ? "scenario-service-error" : undefined} /><FieldError id="scenario-service-error" message={fieldErrors.service} /></label>
               </div>}
               {moveType === "waive" && <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label>}
             </div>}
@@ -486,8 +514,7 @@ export default function ScenarioSimulatorView() {
             </details>
             <div className="space-y-2 pt-1">
               {formError && <p role="alert" className="rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              {draftHint ? <p id="move-draft-hint" className="text-meta leading-snug text-ink-3">{draftHint}</p> : null}
-              <Button variant="accent" size="md" className="w-full rounded-control font-semibold" onClick={addMove} disabled={!draftReady} aria-describedby={draftHint ? "move-draft-hint" : undefined}>{canAdd ? "Add move" : "Sequence full"}</Button>
+              {canAdd ? <Button variant="accent" size="md" className="w-full rounded-control font-semibold" onClick={addMove}>Add move</Button> : <p className="px-1 text-center text-meta leading-snug text-ink-3">Sequence full. Remove a move to add another.</p>}
             </div>
           </div>
         </Panel>

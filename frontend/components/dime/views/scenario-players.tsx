@@ -5,8 +5,6 @@ import { X } from "lucide-react";
 import { playerHeadshotUrl } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 
-const primaryEntityTextStyle = { letterSpacing: "0", wordSpacing: "0.22em" } as const;
-
 const HEADLINE_VERBS: Record<string, string[]> = { trade: ["trade"], signing: ["sign", "signing"], extension: ["extend", "extension"], waive: ["waive"] };
 
 export function headlineText(label: string, kind: string): string {
@@ -53,7 +51,7 @@ export function Headline({ text, playerIds }: { text: string; playerIds: Record<
     if (hit.at > 0) parts.push(rest.slice(0, hit.at));
     parts.push(<span key={key++} className="inline-flex items-center gap-1.5 align-baseline">
       <HeadshotImg id={playerIds[hit.name]} name={hit.name} boxClass="size-[1.15em]" fontSize="0.42em" />
-      <span style={primaryEntityTextStyle}>{hit.name}</span>
+      <span>{hit.name}</span>
     </span>);
     rest = rest.slice(hit.at + hit.name.length);
   }
@@ -63,7 +61,7 @@ export function Headline({ text, playerIds }: { text: string; playerIds: Record<
 function PlayerIdentity({ name, id }: { name: string; id?: number }) {
   return <span className="inline-flex items-center gap-2">
     <HeadshotImg id={id} name={name} boxClass="size-8" fontSize="10px" />
-    <span className="whitespace-nowrap font-head text-body font-bold text-ink" style={primaryEntityTextStyle}>{name}</span>
+    <span className="whitespace-nowrap font-head text-body font-bold tracking-[-0.01em] text-ink">{name}</span>
   </span>;
 }
 
