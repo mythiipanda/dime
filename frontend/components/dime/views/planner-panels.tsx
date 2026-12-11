@@ -3,8 +3,10 @@
 import type { ProjectionSeason } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
+import { Info } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const BASE_SEASON = "2026-27";
 
@@ -126,24 +128,17 @@ function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { bl
           />
         )}
         {ticks.map((tick) =>
-          tick.key === "cap" || tick.key === activeKey ? (
-            <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
-          ) : (
-            <span
-              key={tick.key}
-              aria-hidden="true"
-              className="absolute inset-y-0 w-px -translate-x-1/2"
-              style={{ left: `${pos(tick.value)}%`, backgroundColor: "color-mix(in srgb, var(--ink) 28%, transparent)" }}
-            />
-          ),
+          tick.key === "cap" || tick.key === activeKey ? <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} /> : null,
         )}
         {payPos > 0 && payPos < 100 && (
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
-      <ThresholdTickLabels
+      <ThresholdPositionedLabels
         ticks={labelTicks}
+        positionOf={pos}
         format={formatMoneyTenth}
+        className="mt-0.5"
         title={annotations
           .map((annotation) => `${annotation.name} ${formatMoneyTenth(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
           .join(" · ")}
@@ -201,12 +196,37 @@ function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number
 
 function BeyondCoverageSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   return (
-    <div className={separator ? "border-t border-line/70" : ""} title={block.coverage_disclosure}>
+    <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} status={null} />
         <PayrollContinuationRail block={block} domain={domain} />
-        <PayrollHeroLine value={block.pay_after} status="lines not projected" />
+        <PayrollHeroLine value={block.pay_after} />
       </div>
+    </div>
+  );
+}
+
+function CoverageGapNote({ lastCoveredSeason }: { lastCoveredSeason: string | null }) {
+  return (
+    <div className="border-t border-line/70 py-2 text-meta leading-[1.5] text-ink-3">
+      <span>
+        {lastCoveredSeason
+          ? `Cap, tax and apron lines aren’t available beyond ${lastCoveredSeason} — the seasons below show payroll only.`
+          : "Cap, tax and apron lines aren’t available for these seasons — payroll only."}
+      </span>{" "}
+      <Popover>
+        <PopoverTrigger
+          aria-label="About missing cap, tax and apron lines"
+          className="inline-flex h-4 w-4 translate-y-[2px] items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <Info width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="w-80 text-meta leading-[1.55]">
+          <p className="text-ink-2">
+            Payroll figures for these seasons are still complete. What’s missing are the league-set lines — the salary cap, luxury tax and the two aprons — so the bars can’t place payroll against them and over-cap or apron status isn’t determined.
+          </p>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -220,7 +240,7 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
-        <SeasonIdentityLine season={block.season} status={block.lines_projected ? "projected" : null} />
+        <SeasonIdentityLine season={block.season} status={block.lines_projected ? "projected lines" : null} />
         <PayrollThresholdBar block={block} domain={domain} priorLines={priorLines} />
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
       </div>
@@ -259,8 +279,9 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         {covered.map((block, index) => (
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} priorLines={index > 0 ? covered[index - 1]?.lines ?? null : null} />
         ))}
+        {beyond.length > 0 && <CoverageGapNote lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />}
         {beyond.map((block, index) => (
-          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
+          <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0} />
         ))}
       </div>
       {covered.length > 0 && (

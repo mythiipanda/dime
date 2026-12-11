@@ -402,26 +402,41 @@ function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: 
 }
 
 export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const overflowX = useHorizontalOverflow(scrollRef);
   if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
   if (withHolds.length === 0) return null;
   const rows = capHoldRows(withHolds);
+  const fadeRight = overflowX && !scrolled;
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Cap holds</h2>
-      <div role="region" aria-label="Cap holds by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="w-full min-w-[24rem] table-fixed border-collapse text-ui">
+      <div className="relative">
+      <div
+        ref={scrollRef}
+        role="region"
+        aria-label="Cap holds by season"
+        tabIndex={0}
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          setScrolled(node.scrollLeft + node.clientWidth >= node.scrollWidth - 1);
+        }}
+        className="mt-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      >
+        <table className="w-full min-w-[19rem] table-fixed border-collapse text-ui">
           <colgroup>
-            <col className="w-[9.5rem]" />
+            <col />
             {withHolds.map((block) => (
-              <col key={block.season} className="w-[6.5rem]" />
+              <col key={block.season} className="w-[4.5rem]" />
             ))}
           </colgroup>
           <thead>
             <tr className="text-left">
               <th className="py-1.5 pr-2 align-bottom text-ui font-medium text-ink-3">Player</th>
               {withHolds.map((block) => (
-                <th key={block.season} className="whitespace-nowrap px-1.5 py-1.5 text-right align-bottom text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} className="whitespace-nowrap px-1 py-1.5 text-right align-bottom text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -437,7 +452,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   </span>
                 </th>
                 {row.cells.map((cell, seasonIndex) => (
-                  <td key={withHolds[seasonIndex].season} className="group/cell relative px-1.5 py-2 text-right">
+                  <td key={withHolds[seasonIndex].season} className="group/cell relative px-1 py-2 text-right">
                     {cell == null ? (
                       <span className="text-ink-3/50">–</span>
                     ) : (
@@ -472,11 +487,11 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
             <tr className="border-t border-line-strong">
               <th scope="row" className="py-2 pr-2 text-left text-ui font-semibold text-ink-2">Total</th>
               {withHolds.map((block) => (
-                <td key={block.season} className="px-1.5 py-2 text-right">
+                <td key={block.season} className="px-1 py-2 text-right">
                   <span className="flex flex-col items-end">
                     <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoney(block.cap_holds) : "unpriced"}</span>
                     {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                      <span className="text-meta font-normal text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
+                      <span className="text-right text-meta font-normal leading-[1.3] text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
                     )}
                   </span>
                 </td>
@@ -484,6 +499,8 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
             </tr>
           </tfoot>
         </table>
+      </div>
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface via-surface/80 to-transparent transition-opacity duration-150 ${fadeRight ? "opacity-100" : "opacity-0"}`} />
       </div>
     </div>
   );
