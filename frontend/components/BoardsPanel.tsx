@@ -115,7 +115,7 @@ function exemplarValue(stat: ExemplarStat): string {
 function TemplateExemplar({ row, primary, secondary, lead = false }: { row: TemplatePreviewRow; primary: ExemplarStat; secondary?: ExemplarStat; lead?: boolean }) {
   const missing = primary.value == null;
   const value = exemplarValue(primary);
-  const secondaryLine = secondary ? <p className="mt-1 whitespace-nowrap text-meta tabular-nums text-ink-3" title={`${secondary.label} ${exemplarValue(secondary)}`}><span className="font-medium text-ink-2">{exemplarValue(secondary)}</span> {secondary.label}</p> : null;
+  const secondaryLine = secondary ? <p className="mt-1 whitespace-nowrap text-meta tabular-nums" title={`${secondary.label} ${exemplarValue(secondary)}`}><span className="font-semibold text-ink">{exemplarValue(secondary)}</span> <span className="text-ink-3">{secondary.label}</span></p> : null;
   if (!lead) return <div className="mt-3 flex min-w-0 items-center gap-2.5 border-t border-line-soft pt-3">
     <PlayerHeadshot id={row.id} name={row.name} className="flex size-7" />
     <span className="flex min-w-0 flex-1 items-baseline gap-2">
@@ -135,7 +135,7 @@ function TemplateExemplar({ row, primary, secondary, lead = false }: { row: Temp
     </div>
     <div className="shrink-0 text-right">
       <p className={"font-head font-semibold leading-none tracking-[-0.02em] tabular-nums" + (missing ? " text-ui text-ink-3" : " text-[2.15rem] text-ink")}>{value}</p>
-      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-3" title={primary.label}>{primary.label}</p>
+      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-2" title={primary.label}>{primary.label}</p>
       {secondaryLine}
     </div>
   </div>;
@@ -163,12 +163,12 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   });
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <h3 className="font-head text-xl font-semibold tracking-tight text-ink">{template.title}</h3>
-    {pool.length ? <p className="mt-1 text-meta leading-4 text-ink-3">{pool.join(" · ")}</p> : null}
-    {columnsReady ? <ul aria-label={`Metrics on the ${template.title} board`} className="mt-3 flex flex-wrap gap-1.5">
-      {columnList.map(({ id, metric }) => <li key={id} className="rounded-md bg-inset px-2 py-1 text-meta font-medium leading-none text-ink-2">{metric?.label}</li>)}
-    </ul> : null}
-    <p className="mt-3 max-w-xl text-ui leading-relaxed text-ink-3">{template.summary}</p>
-    {leader && (seedMetric || previewMetric) ? <div className="mt-5 border-t border-line-soft pt-4">
+    {pool.length || columnsReady ? <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-meta leading-5 tabular-nums">
+      {pool.length ? <span className="font-medium text-ink-2">{pool.join(" · ")}</span> : null}
+      {columnsReady ? <span className="text-ink-3">{columnList.map(({ id, metric }, index) => <span key={id}>{index ? ", " : ""}<span className="whitespace-nowrap">{metric?.label}</span></span>)}</span> : null}
+    </p> : null}
+    <p className="mt-1.5 max-w-xl text-ui leading-snug text-ink-3">{template.summary}</p>
+    {leader && (seedMetric || previewMetric) ? <div className="mt-4 border-t border-line-soft pt-4">
       <TemplateExemplar row={leader} {...statFor(leader)} lead />
       {comparison ? <TemplateExemplar row={comparison} {...statFor(comparison)} /> : null}
     </div> : null}
