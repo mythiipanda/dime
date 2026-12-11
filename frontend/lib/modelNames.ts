@@ -21,6 +21,32 @@ const OVERRIDES: Record<string, string> = {
   "mercury-2.5": "Mercury 2.5",
 };
 
+const PROPER_TOKENS: Record<string, string> = {
+  deepseek: "DeepSeek",
+  nemotron: "Nemotron",
+  gemini: "Gemini",
+  qwen: "Qwen",
+  glm: "GLM",
+  minimax: "MiniMax",
+  gemma: "Gemma",
+  kimi: "Kimi",
+  llama: "Llama",
+  mistral: "Mistral",
+  ministral: "Ministral",
+  agnes: "Agnes",
+  mercury: "Mercury",
+  gpt: "GPT",
+  oss: "OSS",
+};
+
+function isNoiseToken(token: string): boolean {
+  return (
+    /^a\d+b?$/i.test(token) ||
+    /^\d{4,}$/.test(token) ||
+    /^(nvfp4|fp8|fp16|free|it|instruct|preview)$/.test(token)
+  );
+}
+
 
 
 
@@ -40,9 +66,12 @@ export function modelDisplayName(id: string): string {
   const hit = OVERRIDES[slug];
   if (hit) return hit;
   const base = slug.split("/").pop() || slug;
-  return base
-    .split("-")
+  const tokens = base.split("-").filter((tok) => tok && !isNoiseToken(tok));
+  const kept = tokens.length ? tokens : base.split("-");
+  return kept
     .map((tok) => {
+      const proper = PROPER_TOKENS[tok.toLowerCase()];
+      if (proper) return proper;
       if (/^[0-9]/.test(tok)) return tok.toUpperCase();
       if (/^[a-z]{2,3}$/.test(tok)) return tok.toUpperCase();
       if (/[0-9]/.test(tok)) return tok.toUpperCase();

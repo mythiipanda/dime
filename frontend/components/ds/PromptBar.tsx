@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
+import { ArrowUp, Check, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -126,7 +126,6 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
   const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
   const [open, setOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [sendOpen, setSendOpen] = useState(false);
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -458,38 +457,6 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                 ) : null}
               </AnimatePresence>
             </span>
-            <Popover open={sendOpen} onOpenChange={setSendOpen}>
-              <PopoverTrigger asChild>
-                <button type="button" className="composer-send-menu" aria-label="Send options" title="Send options">
-                  <ChevronDown aria-hidden="true" className="size-4" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-64 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
-                <div className="grid gap-0.5" role="group" aria-label="Send options">
-                  <button type="button" className="composer-menu-row" disabled={!value.trim() || (!busy && !canSend)} onClick={() => {
-                    setSendOpen(false);
-                    submit();
-                  }}>
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="block font-medium text-ink">{busy ? "Queue follow-up" : "Send message"}</span>
-                      <span className="mt-0.5 block text-meta text-ink-2">Enter</span>
-                    </span>
-                  </button>
-                  <div className="composer-menu-hint">
-                    <span className="block font-medium text-ink">New line</span>
-                    <span className="mt-0.5 block text-meta text-ink-2">Shift + Enter</span>
-                  </div>
-                  {busy ? (
-                    <button type="button" className="composer-menu-row" onClick={() => {
-                      setSendOpen(false);
-                      onStop();
-                    }}>
-                      <span className="min-w-0 flex-1 text-left font-medium text-ink">Stop response</span>
-                    </button>
-                  ) : null}
-                </div>
-              </PopoverContent>
-            </Popover>
           </div>
           </div>
         </div>
