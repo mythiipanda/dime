@@ -60,13 +60,6 @@ function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }:
 
 const statsSeasonLabel = boardStatsSeason.replace("-", "–");
 
-function templatePoolNote(template: BoardTemplate): string {
-  const seed = template.seed;
-  if (!seed) return "";
-  const parts = [seed.min_mpg ? `averaging ${seed.min_mpg}+ minutes a game` : "", seed.min_gp ? `appearing in ${seed.min_gp}+ games` : ""].filter(Boolean);
-  return parts.length ? `Players ${parts.join(", ")}` : "";
-}
-
 interface TemplatePreviewRow { id: number; name: string; team: string; values: Record<string, number | null> }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
@@ -129,7 +122,16 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric, signed: bool
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null, signed };
 }
 
-function TemplatePreviewTable({ rows, columns, poolNote, poolSize, rankNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; poolSize: number; rankNote?: string; className?: string }) {
+function previewCaption(template: BoardTemplate, rowsShown: number): string {
+  const seed = template.seed;
+  const parts = [`Top ${rowsShown} of ${seed?.n ?? rowsShown}`];
+  if (seed?.min_mpg) parts.push(`${seed.min_mpg}+ MPG`);
+  if (seed?.min_gp) parts.push(`${seed.min_gp}+ games`);
+  parts.push(statsSeasonLabel);
+  return parts.join(" · ");
+}
+
+function TemplatePreviewTable({ rows, columns, caption, rankNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; caption: string; rankNote?: string; className?: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
     <table className="w-full table-fixed border-collapse">
@@ -139,7 +141,7 @@ function TemplatePreviewTable({ rows, columns, poolNote, poolSize, rankNote, cla
       </colgroup>
       <thead>
         <tr>
-          <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3">Preview: top {rows.length} of {poolSize}</th>
+          <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
           {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
@@ -158,8 +160,7 @@ function TemplatePreviewTable({ rows, columns, poolNote, poolSize, rankNote, cla
         </tr>)}
       </tbody>
     </table>
-    {rankNote ? <p className="mt-2 text-meta text-ink-3">{rankNote}</p> : null}
-    {poolNote ? <p className="mt-2 text-meta text-ink-3">{poolNote}</p> : null}
+    <p className="mt-2 text-meta text-ink-3">{caption}{rankNote ? ` · ${rankNote}` : ""}</p>
   </div>;
 }
 
@@ -171,8 +172,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const costMetric = metrics.find(metric => metric.id === template.cost_metric_id);
-  const rankNote = template.cost_metric_id && seedMetric && costMetric ? `Ranked by production per dollar: ${seedMetric.label} relative to ${costMetric.label}.` : undefined;
-  const poolNote = templatePoolNote(template);
+  const rankNote = template.cost_metric_id && seedMetric && costMetric ? `ranked by ${seedMetric.label} relative to ${costMetric.label}` : undefined;
   const previewColumns = [seedMetric, ...previewMetrics]
     .filter((metric): metric is BoardMetric => !!metric)
     .filter((metric, index, list) => list.findIndex(entry => entry.id === metric.id) === index)
@@ -183,10 +183,8 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {columnsReady ? <ul aria-label={`Columns in the ${template.title} board`} className="mt-3 flex flex-wrap gap-1.5">
-      {columnList.map(({ id, metric }) => <li key={id} className="rounded-full border border-line-soft px-2 py-0.5 text-meta text-ink-3">{metric?.label}</li>)}
-    </ul> : null}
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} poolSize={template.seed?.n ?? preview.length} rankNote={rankNote} /> : null}
+    {columnsReady ? <p className="mt-3 text-meta leading-relaxed text-ink-3">{columnList.map(({ metric }) => metric?.label).filter(Boolean).join(" · ")}</p> : null}
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} caption={previewCaption(template, preview.length)} rankNote={rankNote} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}><Info size={14} aria-hidden="true" /></Button></PopoverTrigger>
@@ -231,20 +229,6 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
-const templateGroups: readonly { label: string; ids: readonly string[] }[] = [
-  { label: "Offense", ids: ["scoring-guards", "playmakers"] },
-  { label: "Defense", ids: ["rim-protectors"] },
-  { label: "Value", ids: ["value-contracts"] },
-];
-
-function groupedTemplates(templates: BoardTemplate[]): { label: string | null; templates: BoardTemplate[] }[] {
-  const seeded = templates.filter(template => template.seed);
-  const groups = templateGroups.map(group => ({ label: group.label, templates: group.ids.map(id => seeded.find(template => template.id === id)).filter((template): template is BoardTemplate => !!template) })).filter(group => group.templates.length);
-  const groupedIds = new Set(templateGroups.flatMap(group => group.ids));
-  const rest = seeded.filter(template => !groupedIds.has(template.id));
-  return rest.length ? [...groups, { label: null, templates: rest }] : groups;
-}
-
 function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTemplate, creationChooser, headingHidden }: { trailing: boolean; metrics: BoardMetric[]; showStartBlank: boolean; onCreate: (template: BoardTemplate) => void; blankTemplate: BoardTemplate | undefined; creationChooser?: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }; headingHidden?: boolean }) {
   return <section aria-labelledby={headingHidden ? undefined : "board-templates-heading"} className={trailing ? "mt-10 mb-2 border-t border-line-soft pt-5" : "mb-2"}>
     {headingHidden ? null : <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -254,14 +238,7 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
-    <p className="mb-3 text-meta text-ink-3">Each template opens with a 10-player pool from the {statsSeasonLabel} season.</p>
-    <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">{groupedTemplates([...boardTemplates]).map(group => {
-      const multi = group.templates.length > 1;
-      return <div key={group.label ?? "other"} className={multi ? "min-w-0 xl:col-span-2" : "min-w-0"}>
-        {group.label ? <h3 className="mb-3 text-meta font-medium text-ink-3">{group.label}</h3> : null}
-        <div className={"grid gap-4" + (multi ? " xl:grid-cols-2" : "")}>{group.templates.map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
-      </div>;
-    })}</div>
+    <div className="grid gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
