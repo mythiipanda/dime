@@ -20,7 +20,6 @@ import { Skeleton } from "../../ds/Skeleton";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { Select } from "../../ds/Select";
-import { StatusPill } from "../../ds/StatusPill";
 
 import { formatMoneyCompact } from "@/lib/money";
 
@@ -60,44 +59,69 @@ function gapRankText(gap: Gap) {
   return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst in the league`;
 }
 
-function CapStat({ label, value }: { label: string; value: number | null }) {
+type FitCap = {
+  cap_season?: string | null;
+  committed: number | null;
+  option_salary: number | null;
+  fa_holds: number | null;
+  roster_charges?: number | null;
+  projected_cap?: number | null;
+  projected_room: number | null;
+};
+
+function impliedCapCeiling(cap: FitCap) {
+  if (cap.projected_cap != null) return cap.projected_cap;
+  const parts = [cap.committed, cap.option_salary, cap.roster_charges, cap.projected_room];
+  if (parts.some(value => typeof value !== "number" || !Number.isFinite(value))) return null;
+  return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
+}
+
+function CapWaterfallRow({ operator, label, value, result = false }: { operator?: string; label: string; value: number | null; result?: boolean }) {
   return (
-    <div className="min-w-0">
-      <dt className="whitespace-nowrap text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">{label}</dt>
-      <dd className="mt-0.5 text-ui font-semibold leading-5 tabular-nums text-ink">{money(value)}</dd>
-    </div>
+    <tr className={result ? "border-t border-line" : "border-t border-line-soft first:border-t-0"}>
+      <th scope="row" className={`py-1.5 pr-4 text-left ${result ? "font-semibold text-ink" : "font-normal text-ink-2"}`}>
+        <span className={`inline-block w-5 pr-1 text-right tabular-nums ${result ? "text-ink" : "text-ink-3"}`}>{operator ?? ""}</span>
+        {label}
+      </th>
+      <EvidenceTd numeric className={`py-1.5 pr-1 text-right tabular-nums ${result ? "font-semibold" : ""} ${value != null && value < 0 && result ? "text-red" : result ? "text-ink" : "text-ink-2"}`}>{money(value)}</EvidenceTd>
+    </tr>
   );
 }
 
-function FitCapSummary({ cap, capSeason, gaps }: { cap: { committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null | undefined; capSeason: string | null; gaps: Gap[] }) {
-  if (!cap && !gaps.length) return null;
+function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; capSeason: string | null }) {
+  if (!cap) return null;
+  const ceiling = impliedCapCeiling(cap);
+  const retainedRoom = cap.projected_room != null && cap.fa_holds != null ? cap.projected_room - cap.fa_holds : null;
   return (
-    <div className="flex flex-wrap items-end gap-x-10 gap-y-3 border-b border-line pb-3">
-      {cap && (
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-          <div className="min-w-0">
-            <div className="text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">Projected room{capSeason ? ` for ${capSeason}` : ""}</div>
-            <div className={`mt-0.5 text-[1.375rem] font-bold leading-7 tabular-nums ${cap.projected_room != null && cap.projected_room < 0 ? "text-red" : "text-ink"}`}>{money(cap.projected_room)}</div>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-5 gap-y-2 pb-0.5 sm:grid-cols-3">
-            <CapStat label="Committed" value={cap.committed} />
-            <CapStat label="Options" value={cap.option_salary} />
-            <CapStat label="FA holds" value={cap.fa_holds} />
-          </dl>
-        </div>
-      )}
-      {Boolean(gaps.length) && (
-        <div className="min-w-0 flex-1 basis-72 pb-0.5">
-          <div className="text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-ink-3">Roster gaps</div>
-          <ul className="mt-1 flex flex-wrap gap-1.5">
-            {gaps.map(gap => (
-              <li key={gap.factor}>
-                <StatusPill dot={false} className="h-5 border border-line px-2 text-meta font-semibold">{gap.label}</StatusPill>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+    <div className="border-b border-line pb-3">
+      <h3 className="mb-1 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
+      <div className="grid gap-x-10 gap-y-3 xl:grid-cols-[30rem_minmax(0,1fr)]">
+        <table aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="w-full border-collapse text-left text-meta">
+          <tbody>
+            <CapWaterfallRow label="Cap ceiling" value={ceiling} />
+            <CapWaterfallRow operator="−" label="Committed salary" value={cap.committed} />
+            <CapWaterfallRow operator="−" label="Pending options" value={cap.option_salary} />
+            <CapWaterfallRow operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
+            <CapWaterfallRow operator="=" label="Projected room before holds" value={cap.projected_room} result />
+            <CapWaterfallRow operator="−" label="Active free-agent holds" value={cap.fa_holds} />
+            <CapWaterfallRow operator="=" label="Room if current holds are retained" value={retainedRoom} result />
+          </tbody>
+        </table>
+        {cap.option_salary != null && cap.option_salary > 0 ? (
+          <table aria-label="Pending option scenarios" className="w-full self-start border-collapse text-left text-meta leading-5">
+            <tbody>
+              <tr className="border-t border-line-soft first:border-t-0">
+                <th scope="row" className="w-32 py-1 pr-3 align-top font-normal text-ink-3">Current equation</th>
+                <td className="py-1 text-ink-2">Pending options counted as exercised</td>
+              </tr>
+              <tr className="border-t border-line-soft">
+                <th scope="row" className="w-32 py-1 pr-3 align-top font-normal text-ink-3">If not exercised</th>
+                <td className="py-1 text-ink-2">Up to {money(cap.option_salary)} of relief; exact room is recalculated with incomplete-roster charges</td>
+              </tr>
+            </tbody>
+          </table>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -123,13 +147,13 @@ function formatFitStat(key: FitKeyStat, value: number | null) {
 }
 
 type FitGroup = { gap: Gap | null; key: FitKeyStat; keyLabel: string; rows: Target[] };
-type FitGrouping = { groups: FitGroup[]; omitted: Target[]; keyLabels: string[] };
+type FitGrouping = { groups: FitGroup[]; omitted: Target[]; keyLabels: string[]; unrepresentedGaps: Gap[] };
 
 function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   const usable = gaps.filter(gap => GAP_KEY_STATS[gap.factor]);
   if (!usable.length) {
     const rows = targets.filter(row => row.ppg != null).sort((a, b) => (b.ppg ?? -Infinity) - (a.ppg ?? -Infinity));
-    return { groups: rows.length ? [{ gap: null, key: "ppg", keyLabel: "PPG", rows }] : [], omitted: targets.filter(row => row.ppg == null), keyLabels: ["PPG"] };
+    return { groups: rows.length ? [{ gap: null, key: "ppg", keyLabel: "PPG", rows }] : [], omitted: targets.filter(row => row.ppg == null), keyLabels: ["PPG"], unrepresentedGaps: [] };
   }
   const groups: FitGroup[] = usable.map(gap => ({ gap, key: GAP_KEY_STATS[gap.factor].key, keyLabel: GAP_KEY_STATS[gap.factor].label, rows: [] }));
   const keyLabels = Array.from(new Set(groups.map(group => group.keyLabel)));
@@ -155,7 +179,12 @@ function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   for (const group of groups) {
     group.rows.sort((a, b) => (fitKeyStatValue(b, group.key) ?? -Infinity) - (fitKeyStatValue(a, group.key) ?? -Infinity));
   }
-  return { groups: groups.filter(group => group.rows.length), omitted, keyLabels };
+  return {
+    groups: groups.filter(group => group.rows.length),
+    omitted,
+    keyLabels,
+    unrepresentedGaps: groups.flatMap(group => group.gap && !group.rows.length ? [group.gap] : []),
+  };
 }
 
 const FIT_COLLAPSED_ROWS = 4;
@@ -168,7 +197,7 @@ const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
 function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Target[]; gaps: Gap[] }) {
   const [expanded, setExpanded] = useState(false);
   const grouping = useMemo(() => groupFitTargets(targets, gaps), [targets, gaps]);
-  const { groups, omitted, keyLabels } = grouping;
+  const { groups, omitted, keyLabels, unrepresentedGaps } = grouping;
   const collapsible = groups.some(group => group.rows.length > FIT_COLLAPSED_ROWS);
   const hiddenCount = collapsible && !expanded ? groups.reduce((sum, group) => sum + Math.max(0, group.rows.length - FIT_COLLAPSED_ROWS), 0) : 0;
   const priorDomain = barDomain(targets.map(row => row.prior_salary));
@@ -181,6 +210,9 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
   }, [groups, targets]);
   return (
     <div>
+      {unrepresentedGaps.length ? (
+        <p className="mb-2 text-meta leading-5 text-ink-2">Additional roster gap{unrepresentedGaps.length === 1 ? "" : "s"}: {unrepresentedGaps.map(gap => `${gap.label} — ${gapRankText(gap)}`).join(" · ")}</p>
+      ) : null}
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         {groups.length ? (
         <div className={`draft-fit-groups${groups.length > 1 ? " is-split" : ""}`}>
@@ -283,7 +315,7 @@ type Draft = {
     board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: DraftBoardRow[]; available_seasons?: string[]; coverage?: { rows?: number; stats_matched?: number; stats_missing?: number } }>;
     free_agents: Block<{ rows: AgentRow[] }>;
     cap_room: Block<{ rows: RoomRow[]; cap_season?: string | null }>;
-    fit: Block<{ team: string; cap_season?: string | null; gaps: Gap[]; cap: { cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; projected_room: number | null } | null; targets: Target[]; errors: string[] }>;
+    fit: Block<{ team: string; cap_season?: string | null; gaps: Gap[]; cap: FitCap | null; targets: Target[]; errors: string[] }>;
   };
 };
 
@@ -406,6 +438,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
+  const shownTeamRoom = roomRows.find(row => row.team === shownTeam);
+  const fitCap = fit?.cap ? { ...fit.cap, roster_charges: fit.cap.roster_charges ?? shownTeamRoom?.roster_charges ?? null } : null;
   const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
   const classChoices = Array.from(new Set([blocks?.board?.season ?? draftClass, ...(blocks?.board?.available_seasons ?? [])].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
@@ -434,7 +468,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board?.season ?? ""}`,
-    [boardOrderLabel.toLowerCase(), "player", "pos", "school", "gp", "pts", "reb", "ast", "ts%", "usg"],
+    [boardOrderLabel.toLowerCase(), "player", "pos", "school · club", "gp", "pts", "reb", "ast", "ts%", "usg"],
     boardRows.map((row: DraftBoardRow) => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
     blocks?.board?.provenance);
 
@@ -461,7 +495,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     report.push({
       heading: boardTitle,
       meta: [`season ${blocks?.board?.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
-      table: { columns: [boardOrderLabel, "Player", "Pos", "School", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
+      table: { columns: [boardOrderLabel, "Player", "Pos", "School · club", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
       lines: [boardSemantics, `${provenanceLine(blocks?.board?.provenance?.table, blocks?.board?.provenance?.as_of)}`],
     });
     report.push({
@@ -477,7 +511,10 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     if (fit) {
       const lines: string[] = [];
       if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapRankText(gap)}`).join(" · ")}`);
-      if (fit.cap) lines.push(`Projected room${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(fit.cap.projected_room)} · committed ${money(fit.cap.committed)}`);
+      if (fitCap) {
+        lines.push(`Cap room equation${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(impliedCapCeiling(fitCap))} ceiling − ${money(fitCap.committed)} committed − ${money(fitCap.option_salary)} pending options − ${money(fitCap.roster_charges)} roster charges = ${money(fitCap.projected_room)} before active holds`);
+        if (fitCap.fa_holds != null && fitCap.projected_room != null) lines.push(`Active free-agent holds: ${money(fitCap.fa_holds)} · room if retained: ${money(fitCap.projected_room - fitCap.fa_holds)}`);
+      }
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
@@ -581,7 +618,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
               <div className="space-y-3">
-                <FitCapSummary cap={fit?.cap} capSeason={fitCapSeason} gaps={fit?.gaps ?? []} />
+                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
                 {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
                 {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
               </div>

@@ -27,7 +27,7 @@ export const draftSortColumns: { key: DraftSortKey; label: string; numeric?: boo
   { key: "board_order", label: "Rank", numeric: true },
   { key: "name", label: "Player" },
   { key: "position", label: "Pos" },
-  { key: "school", label: "School", hideBelow: "md" },
+  { key: "school", label: "School · club", hideBelow: "md" },
   { key: "age", label: "Age", numeric: true, hideBelow: "md" },
   { key: "gp", label: "GP", numeric: true, hideBelow: "sm" },
   { key: "pts", label: "PTS", numeric: true },
@@ -64,7 +64,7 @@ export function sortDraftRows(rows: DraftBoardRow[], sort: DraftSort): DraftBoar
 
 export function formatDraftValue(row: DraftBoardRow, key: DraftSortKey): string {
   const value = draftValue(row, key);
-  if (value == null || value === "") return "-";
+  if (value == null || value === "") return "–";
   if (key === "ts_pct" && typeof value === "number") return `${(value * 100).toFixed(1)}%`;
   if (key === "usg" && typeof value === "number") return `${value.toFixed(1)}%`;
   if ((key === "pts" || key === "reb" || key === "ast" || key === "age") && typeof value === "number") return value.toFixed(1);

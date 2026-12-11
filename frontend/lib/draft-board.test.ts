@@ -19,7 +19,7 @@ test("sortDraftRows sorts board order ascending", () => {
 });
 
 test("formatDraftValue preserves missing values as dashes instead of zeroes", () => {
-  assert.equal(formatDraftValue(rows[2], "pts"), "-");
+  assert.equal(formatDraftValue(rows[2], "pts"), "–");
   assert.equal(formatDraftValue(rows[0], "ts_pct"), "60.0%");
   assert.equal(formatDraftValue(rows[0], "usg"), "25.0%");
 });
