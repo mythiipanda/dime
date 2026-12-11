@@ -31,21 +31,21 @@ type SelectedGameContext = {
 };
 
 function dossierTitle(payload: MatchupDossierPayload) {
-  return `${payload.team_a} vs ${payload.team_b} matchup dossier`;
+  return `${payload.team_a} vs ${payload.team_b} matchup`;
 }
 
 function modeHeading(mode: WorkspaceMode) {
-  if (mode === "postgame") return "Postgame decision dossier";
-  if (mode === "live") return "Live game dossier";
-  if (mode === "compare") return "Season matchup comparison";
-  return "Game-prep dossier";
+  if (mode === "postgame") return "Game breakdown";
+  if (mode === "live") return "Live game breakdown";
+  if (mode === "compare") return "Season comparison";
+  return "Game preview";
 }
 
 function askLabel(mode: WorkspaceMode) {
-  if (mode === "postgame") return "Ask Dime for a decision brief";
-  if (mode === "live") return "Ask Dime for a live brief";
-  if (mode === "compare") return "Ask Dime for a matchup brief";
-  return "Ask Dime for a game-prep brief";
+  if (mode === "postgame") return "Ask about this game";
+  if (mode === "live") return "Ask about this game";
+  if (mode === "compare") return "Ask about this matchup";
+  return "Ask about this game";
 }
 
 function gameDateLabel(date: string) {
@@ -236,7 +236,7 @@ function useDossierActions(workspace: ReturnType<typeof useDossierState>, data: 
     const url = URL.createObjectURL(new Blob([exportDocumentMarkdown(doc)], { type: "text/markdown;charset=utf-8;" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${payload.team_a}-${payload.team_b}-matchup-dossier.md`;
+    a.download = `${payload.team_a}-${payload.team_b}-matchup.md`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -285,8 +285,8 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
         </div>
         <div className="flex items-center gap-1.5">
           <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} />
-          <OverflowMenu label="Dossier actions">
-            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save dossier"}</OverflowMenuItem>
+          <OverflowMenu label="Matchup actions">
+            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
@@ -332,7 +332,7 @@ function WorkspaceNotices({ validPair, saveState, shareState, shareUrl, copied, 
         </div>
       )}
       {savedObjects.length > 0 && (
-        <QuietDetails label="Saved dossiers" className="mt-3">
+        <QuietDetails label="Saved matchups" className="mt-3">
           <div className="flex flex-wrap items-center gap-2 text-meta text-ink-3">
             {savedObjects.map(object => (
               <button key={object.object_id} type="button" onClick={() => openSaved(object.object_id)} className={`max-w-full [overflow-wrap:anywhere] text-left underline underline-offset-4 transition-colors ${object.object_id === objectId ? "font-semibold text-accent" : "text-ink-3 hover:text-ink"}`}>
@@ -353,10 +353,10 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   error: string | null;
   validPair: boolean;
 }) {
-  if (loading) return <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading matchup dossier…</div>;
-  if (error && !data) return <DataState tone="error" label="This matchup dossier cannot be loaded right now." detail={error} />;
+  if (loading) return <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading matchup…</div>;
+  if (error && !data) return <DataState tone="error" label="This matchup cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
-  if (validPair) return <DataState tone="absent" label="No matchup dossier is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />;
+  if (validPair) return <DataState tone="absent" label="No matchup is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />
   return null;
 }
 

@@ -12,11 +12,11 @@ function disclosure(object: SharedMatchupDossierObject) {
 
 export function SharedMatchupDossierView({ object, data, token }: { object: SharedMatchupDossierObject; data: MatchupDossierData | null; token: string }) {
   return (
-    <SharedFrame label="shared matchup dossier" fork={{ readToken: token, kind: "matchup_dossier", payload: object.payload as unknown as Record<string, unknown> }} disclosure={disclosure(object)}>
+    <SharedFrame label="shared matchup" fork={{ readToken: token, kind: "matchup_dossier", payload: object.payload as unknown as Record<string, unknown> }} disclosure={disclosure(object)}>
       <div className="mt-6">
         <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">{object.payload.team_a} vs {object.payload.team_b} · {object.payload.season} · shared {sharedDate(object.updated_at)}</p>
-        <p className="mt-3 max-w-2xl text-meta leading-relaxed text-ink-3">This read-only dossier is composed live from the warehouse scouting, rotation, lineup and shot-zone sources. Missing warehouse sections remain empty rather than zero-filled.</p>
+        <p className="mt-3 max-w-2xl text-meta leading-relaxed text-ink-3">This read-only matchup is composed live from the warehouse scouting, rotation, lineup and shot-zone sources. Missing warehouse sections remain empty rather than zero-filled.</p>
       </div>
       <div className="mt-6">
         {data ? <MatchupDossierSections payload={object.payload} data={data} /> : (

@@ -91,7 +91,7 @@ test("matchup export contains the core dossier sections and provenance", () => {
     teamB: { team: "LAL", scout: null, scoutError: "unavailable", shots: null, shotError: null },
   };
   const doc = buildMatchupExport("BOS vs LAL", { team_a: "BOS", team_b: "LAL", season: "2025-26" }, data);
-  assert.deepEqual(doc.blocks.map(block => block.heading), ["Four factors", "Lineups and rotation", "Shot-zone profile", "Direct head-to-head zones", "Key players", "Availability", "Provenance"]);
+  assert.deepEqual(doc.blocks.map(block => block.heading), ["Four factors", "Lineups and rotation", "Shot-zone profile", "Direct head-to-head zones", "Key players", "Availability", "Sources"]);
   assert.ok((doc.blocks[6].lines ?? []).some(line => line.includes("silver_lineups")));
 });
 

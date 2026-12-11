@@ -316,7 +316,7 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
       { heading: "Direct head-to-head zones", table: { columns: ["Team", "Zone", "Attempts", "FG%"], rows: directZones }, lines: directZones.length ? [] : ["No direct head-to-head shot rows returned."] },
       { heading: "Key players", table: { columns: ["Team", "Player", "MPG", "PPG", "On/off diff"], rows: players } },
       { heading: "Availability", lines: availability },
-      { heading: "Provenance", lines: provenance.length ? provenance : ["Warehouse provenance unavailable for this export."] },
+      { heading: "Sources", lines: provenance.length ? provenance : ["Source coverage unavailable for this export."] },
     ],
   };
 }
