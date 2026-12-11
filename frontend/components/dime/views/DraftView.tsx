@@ -108,33 +108,39 @@ function formatFitStat(key: FitKeyStat, value: number | null) {
 }
 
 type FitGroup = { gap: Gap | null; key: FitKeyStat; keyLabel: string; rows: Target[] };
+type FitGrouping = { groups: FitGroup[]; omitted: Target[]; keyLabels: string[] };
 
-function groupFitTargets(targets: Target[], gaps: Gap[]): FitGroup[] {
+function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   const usable = gaps.filter(gap => GAP_KEY_STATS[gap.factor]);
   if (!usable.length) {
-    return [{ gap: null, key: "ppg", keyLabel: "PPG", rows: [...targets].sort((a, b) => (b.ppg ?? -Infinity) - (a.ppg ?? -Infinity)) }];
+    const rows = targets.filter(row => row.ppg != null).sort((a, b) => (b.ppg ?? -Infinity) - (a.ppg ?? -Infinity));
+    return { groups: rows.length ? [{ gap: null, key: "ppg", keyLabel: "PPG", rows }] : [], omitted: targets.filter(row => row.ppg == null), keyLabels: ["PPG"] };
   }
   const groups: FitGroup[] = usable.map(gap => ({ gap, key: GAP_KEY_STATS[gap.factor].key, keyLabel: GAP_KEY_STATS[gap.factor].label, rows: [] }));
+  const keyLabels = Array.from(new Set(groups.map(group => group.keyLabel)));
   const fractions = groups.map(group => {
     const order = targets.map((row, index) => ({ index, value: fitKeyStatValue(row, group.key) }))
       .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    const measured = order.filter(entry => entry.value != null).length;
     const map = new Map<number, number>();
-    order.forEach((entry, position) => map.set(entry.index, entry.value == null ? 1 : position / Math.max(1, targets.length - 1)));
+    order.forEach((entry, position) => map.set(entry.index, entry.value == null ? Infinity : position / Math.max(1, measured - 1)));
     return map;
   });
+  const omitted: Target[] = [];
   targets.forEach((row, index) => {
-    let best = 0;
+    let best = -1;
     let bestFraction = Infinity;
     fractions.forEach((map, groupIndex) => {
-      const fraction = map.get(index) ?? 1;
+      const fraction = map.get(index) ?? Infinity;
       if (fraction < bestFraction) { bestFraction = fraction; best = groupIndex; }
     });
-    groups[best].rows.push(row);
+    if (best === -1) omitted.push(row);
+    else groups[best].rows.push(row);
   });
   for (const group of groups) {
     group.rows.sort((a, b) => (fitKeyStatValue(b, group.key) ?? -Infinity) - (fitKeyStatValue(a, group.key) ?? -Infinity));
   }
-  return groups.filter(group => group.rows.length);
+  return { groups: groups.filter(group => group.rows.length), omitted, keyLabels };
 }
 
 const FIT_COLLAPSED_ROWS = 4;
@@ -146,7 +152,8 @@ const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
 
 function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Target[]; gaps: Gap[] }) {
   const [expanded, setExpanded] = useState(false);
-  const groups = useMemo(() => groupFitTargets(targets, gaps), [targets, gaps]);
+  const grouping = useMemo(() => groupFitTargets(targets, gaps), [targets, gaps]);
+  const { groups, omitted, keyLabels } = grouping;
   const collapsible = groups.some(group => group.rows.length > FIT_COLLAPSED_ROWS);
   const hiddenCount = collapsible && !expanded ? groups.reduce((sum, group) => sum + Math.max(0, group.rows.length - FIT_COLLAPSED_ROWS), 0) : 0;
   const priorDomain = barDomain(targets.map(row => row.prior_salary));
@@ -160,6 +167,7 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
   return (
     <div>
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        {groups.length ? (
         <div className={`draft-fit-groups${groups.length > 1 ? " is-split" : ""}`}>
         {groups.map(group => {
           const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
@@ -212,7 +220,9 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
           );
         })}
         </div>
+        ) : <p className="rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">No targets have the key statistics needed for a ranked fit list.</p>}
       </div>
+      {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
       {collapsible ? (
         <button
           type="button"
@@ -285,78 +295,6 @@ const draftWorkspaceCss = `
 .draft-workspace h3,
 .draft-workspace .font-head {
   word-spacing: 0.1em;
-}
-.draft-board-tiers div[aria-label$="prospect board"] {
-  max-height: none;
-  overflow: visible;
-}
-.draft-board-tiers table[aria-label$="prospect board"] tbody tr td {
-  border-top: 1px solid var(--line-soft);
-}
-.draft-board-tiers table[aria-label$="prospect board"] tbody tr:first-child td {
-  border-top: 0;
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) {
-  position: relative;
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
-  background-color: color-mix(in srgb, var(--ink-3) 5%, var(--surface));
-  padding-top: 27px;
-  padding-bottom: 8px;
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td {
-  border-top: 0;
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td {
-  border-top: 2px solid var(--line-strong);
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:is(:nth-child(1), :nth-child(11), :nth-child(21), :nth-child(31), :nth-child(41), :nth-child(51)) td:nth-child(3)::before {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 7px;
-  padding-inline: 12px;
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  line-height: 15px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(1) td:nth-child(3)::before {
-  content: "Ranks 1-10";
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(11) td:nth-child(3)::before {
-  content: "Ranks 11-20";
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(21) td:nth-child(3)::before {
-  content: "Ranks 21-30";
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(31) td:nth-child(3)::before {
-  content: "Ranks 31-40";
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(41) td:nth-child(3)::before {
-  content: "Ranks 41-50";
-}
-.draft-board-tiers table[aria-label$="prospect board"]:has(thead tr th:nth-child(2)[aria-sort="ascending"]) tbody tr:nth-child(51) td:nth-child(3)::before {
-  content: "Ranks 51-60";
-}
-@media (min-width: 768px) {
-  .draft-board-tiers table[aria-label$="prospect board"] thead tr th:first-child,
-  .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child {
-    padding-left: 6px;
-    padding-right: 0;
-  }
-  .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child {
-    width: 32px;
-  }
-  .draft-board-tiers table[aria-label$="prospect board"] tbody tr td:first-child label {
-    width: 24px;
-    height: 24px;
-  }
 }
 `;
 
@@ -612,19 +550,17 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
-            <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
-              <DraftBoardPanel
-                rows={blocks.board?.rows}
-                season={blocks.board?.season ?? draftClass}
-                availableSeasons={blocks.board?.available_seasons ?? []}
-                boardKind={blocks.board?.board}
-                orderSemantics={blocks.board?.order_semantics}
-                error={blocks.board?.error}
-                onSeasonChange={setDraftClass}
-                sort={boardSort}
-                onSortChange={setBoardSort}
-              />
-            </div>
+            <DraftBoardPanel
+              rows={blocks.board?.rows}
+              season={blocks.board?.season ?? draftClass}
+              availableSeasons={blocks.board?.available_seasons ?? []}
+              boardKind={blocks.board?.board}
+              orderSemantics={blocks.board?.order_semantics}
+              error={blocks.board?.error}
+              onSeasonChange={setDraftClass}
+              sort={boardSort}
+              onSortChange={setBoardSort}
+            />
           </Section>
 
           <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>

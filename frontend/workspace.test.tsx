@@ -650,6 +650,72 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
   });
 });
 
+test("Draft board compare selection is explicit and persistent", async () => {
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async host => {
+    assert.match(host.textContent!, /0 of 4 selected for comparison/);
+    const firstCheckbox = host.querySelector<HTMLInputElement>("input[aria-label='Compare AJ Dybantsa']")!;
+    assert.ok(firstCheckbox);
+    assert.doesNotMatch(firstCheckbox.className, /opacity-0/);
+    assert.equal([...host.querySelectorAll("th")].find(header => header.textContent === "Compare") != null, true);
+    const playerCell = [...firstCheckbox.closest("tr")!.querySelectorAll("td")].find(cell => cell.textContent?.includes("AJ Dybantsa"))!;
+    await act(async () => { playerCell.click(); });
+    assert.equal(firstCheckbox.checked, false, "the row body is not a hidden selection button");
+    assert.match(host.textContent!, /0 of 4 selected for comparison/);
+    await act(async () => { firstCheckbox.click(); });
+    assert.equal(firstCheckbox.checked, true);
+    assert.match(host.textContent!, /1 of 4 selected for comparison/);
+  });
+});
+
+test("Draft board rank bands are semantic headings when the board is in rank order", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    board_order: index + 1,
+    pick: index + 1,
+    name: `Prospect ${index + 1}`,
+    position: "G",
+    school: "Test U",
+    gp: 20,
+    pts: 10,
+    reb: 4,
+    ast: 3,
+    ts_pct: 0.55,
+    usg: 22,
+    stats_available: true,
+  }));
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    board: { ...draftFixture.blocks.board, rows },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const board = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
+    const headings = [...board.querySelectorAll("tbody th")].map(item => item.textContent);
+    assert.deepEqual(headings, ["Ranks 1–10", "Ranks 11–12"]);
+    assert.equal(board.querySelectorAll("tbody tr[data-prospect-row]").length, 12);
+  });
+});
+
+test("Draft fit never ranks a target by an unavailable key statistic", async () => {
+  const target = (name: string, fg3_pct: number | null, apg: number | null) => ({
+    name, team: "ATL", fa_type: "ufa", prior_salary: 10000000, cap_hold: 12000000,
+    ppg: 12, rpg: 4, apg, spg: 1, bpg: 0, fg3_pct, gp: 70,
+  });
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit,
+      targets: [target("Spacing Wing", 0.402, 2.1), target("Mason Plumlee", null, 8.4), target("Unmeasured Big", null, null)],
+    },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    const groups = [...fitRegion.querySelectorAll(".draft-fit-groups > div")];
+    const shooting = groups.find(group => group.textContent?.includes("Shooting"))!;
+    const ballSecurity = groups.find(group => group.textContent?.includes("Ball security"))!;
+    assert.match(shooting.textContent!, /Spacing Wing/);
+    assert.match(shooting.textContent!, /40\.2%/);
+    assert.doesNotMatch(shooting.textContent!, /Mason Plumlee|Unmeasured Big/);
+    assert.match(ballSecurity.textContent!, /Mason Plumlee/);
+    assert.match(host.textContent!, /1 target is not ranked because the key statistics are unavailable: APG, 3P%\./);
+  });
+});
+
 test("Draft fit team listbox changes the requested team", async () => {
   const requestedTeams: string[] = [];
   await mount(<DraftView initialTeam="NYK" />, async input => {
