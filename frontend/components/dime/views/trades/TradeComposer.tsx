@@ -33,6 +33,7 @@ type TradeComposerProps = {
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
   onSwapSides?: () => void;
+  onExampleTrade?: () => void;
 };
 
 function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
@@ -111,9 +112,21 @@ export function TradeComposer({
   setTeamAt,
   removeTeam,
   onSwapSides,
+  onExampleTrade,
 }: TradeComposerProps) {
+  const allEmpty = teams.every((_, index) => {
+    const pkg = pkgs[index];
+    return !pkg || (pkg.players.length === 0 && pkg.picks.length === 0);
+  });
   return (
-    <section aria-label="Trade transaction" className="overflow-hidden rounded-card bg-surface shadow-card">
+    <section
+      aria-label="Trade transaction"
+      className={
+        allEmpty
+          ? "rounded-card border border-dashed border-line-strong transition-colors"
+          : "overflow-hidden rounded-card bg-surface shadow-card"
+      }
+    >
       <div className="flex flex-col md:flex-row md:items-stretch">
         {teams.map((abbr, index) => {
           const pkg = pkgs[index] ?? emptyPackage();
@@ -176,6 +189,7 @@ export function TradeComposer({
                   abbr={abbr}
                   roster={roster}
                   active={active}
+                  bare={allEmpty}
                   playerIds={playerIds}
                   removeItem={removeItem}
                 />
@@ -185,6 +199,16 @@ export function TradeComposer({
           );
         })}
       </div>
+      {allEmpty && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 pb-3">
+          <span className="text-meta text-ink-3">Click or drag players and picks here</span>
+          {onExampleTrade ? (
+            <Button size="sm" variant="accent" onClick={onExampleTrade}>
+              Try an example trade
+            </Button>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

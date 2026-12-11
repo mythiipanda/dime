@@ -14,6 +14,7 @@ type TradePackageProps = {
   abbr: string;
   roster: Assets | undefined;
   active: boolean;
+  bare?: boolean;
   playerIds: Record<string, number>;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
 };
@@ -24,7 +25,21 @@ function placeName(abbr: string) {
   return name.split(" ").slice(0, -1).join(" ") || name;
 }
 
-function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
+function EmptyPackageSlot({ abbr, active, bare }: { abbr: string; active: boolean; bare: boolean }) {
+  if (bare) {
+    return (
+      <div
+        role="group"
+        aria-label={`${abbr} outgoing package`}
+        className="flex h-8 items-center justify-between gap-2 px-1 transition-colors"
+      >
+        <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
+        {active ? (
+          <span className="truncate text-meta font-medium text-accent-ink">Release to add</span>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div
       role="group"
@@ -49,11 +64,12 @@ export function TradePackage({
   abbr,
   roster,
   active,
+  bare = false,
   playerIds,
   removeItem,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
-  if (isEmpty) return <EmptyPackageSlot abbr={abbr} active={active} />;
+  if (isEmpty) return <EmptyPackageSlot abbr={abbr} active={active} bare={bare} />;
   const playerCount = `${pkg.players.length} ${pkg.players.length === 1 ? "player" : "players"}`;
   const pickCount = `${pkg.picks.length} ${pkg.picks.length === 1 ? "pick" : "picks"}`;
   return (
