@@ -678,7 +678,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
   const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983, 1629029, 1628369, 203076, 203507, 2544, 201142];
   const teaserFixture = {
     ok: true, season: "2025-26",
-    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: 26.4, rpg: 12.4, apg: 9.0 } } })),
+    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: id === 203999 ? 27.7 : id === 203954 ? 26.9 : 26.4, rpg: 12.4, apg: 9.0 } } })),
   };
   const compareCalls: string[] = [];
   await mount(<CompareView initialPicks={[]} />, async input => {
@@ -704,6 +704,15 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /Embiid/);
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
+    const firstExample = rail?.querySelector("button");
+    assert.equal(firstExample?.children.length, 3);
+    assert.equal(firstExample?.children[1]?.textContent, "PTS");
+    assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
+    assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
+    assert.match(firstExample?.children[0]?.textContent ?? "", /\+0\.8/);
+    assert.match(firstExample?.children[2]?.textContent ?? "", /PHI/);
+    assert.match(firstExample?.children[2]?.textContent ?? "", /26\.9/);
+    assert.equal(firstExample?.querySelector("svg"), null);
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "Search players…");
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
@@ -731,7 +740,7 @@ test("Compare composer reveals optional slots progressively", async () => {
     async () => Response.json({ ok: true }),
     async host => {
       assert.match(host.textContent!, /Player 3/);
-      assert.match(host.textContent!, /2 of 4 players/);
+      assert.doesNotMatch(host.textContent!, /2 of 4 players/);
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search players…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
