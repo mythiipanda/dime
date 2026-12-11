@@ -4,7 +4,7 @@ import test from "node:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { DataBar, DataBarLegend } from "./components/ds/DataBar";
+import { DataBar, DataBarLegend, DataBarScale } from "./components/ds/DataBar";
 
 async function render(ui: React.ReactElement) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -157,6 +157,20 @@ test("DataBarLegend refuses invalid domains", async () => {
   const { host, dom, root } = await render(<DataBarLegend domain={[10, 5]} />);
   try {
     assert.equal(host.textContent, "", "inverted domain renders nothing");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("scale ticks add aligned hairlines with selective labels", async () => {
+  const money = (value: number) => `$${(value / 1_000_000).toFixed(1)}M`;
+  const { host, dom, root } = await render(<DataBarScale domain={[0, 250_000_000]} format={money} showMidpoint={false} scaleTicks={[{ value: 50_000_000, label: false }, { value: 100_000_000, label: true }]} />);
+  try {
+    const scaleRow = host.querySelector("[class*='justify-between']")!;
+    assert.equal(scaleRow.querySelectorAll("[class*='h-[3px]']").length, 4, "custom ticks join the endpoint hairlines");
+    assert.ok((host.textContent ?? "").includes("$100.0M"), "a selected intermediate tick carries its formatted label");
+    assert.ok(!(host.textContent ?? "").includes("$50.0M"), "unselected intermediate ticks stay label-free");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
