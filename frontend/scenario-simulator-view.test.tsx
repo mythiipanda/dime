@@ -109,6 +109,17 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await chooseSelect(host, "Team", "Denver Nuggets");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
+    await act(async () => {
+      swap.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.ok(host.querySelector("[aria-label='Team trade lane']")!.textContent?.includes("Jayson Tatum"), "swap preserves the transaction by moving the received player into the new team lane");
+    assert.ok(host.querySelector("[aria-label='Partner trade lane']")!.textContent?.includes("Nikola Jokic"), "swap moves the original outgoing player into the new partner lane");
+    await act(async () => {
+      swap.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
     const outgoingBefore = host.querySelector("#scenario-outgoing-search");
     const incomingBefore = host.querySelector("#scenario-incoming-search");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
@@ -195,15 +206,36 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.match(host.textContent!, /Choose at least one player to send\./);
     assert.match(host.textContent!, /Choose at least one player to receive\./);
     assert.equal(dom.window.document.activeElement, host.querySelector("#scenario-outgoing-search"), "submit moves focus to the first field that needs input");
-    assert.match(host.textContent!, /BOS sends/, "the outgoing lane is titled by the team's side of the trade");
-    assert.match(host.textContent!, /DEN sends/, "the incoming lane is titled by the partner's side of the trade");
+    const outgoingLane = host.querySelector("[aria-label='Team trade lane']")!;
+    const incomingLane = host.querySelector("[aria-label='Partner trade lane']")!;
+    assert.ok(outgoingLane.textContent?.includes("Boston Celtics"), "the outgoing lane carries team selection in its own heading");
+    assert.ok(incomingLane.textContent?.includes("Denver Nuggets"), "the incoming lane carries partner selection in its own heading");
+    assert.equal((outgoingLane.querySelector("input") as HTMLInputElement).placeholder, "Player to send…", "the outgoing lane keeps the trade direction legible");
+    assert.equal((incomingLane.querySelector("input") as HTMLInputElement).placeholder, "Player to receive…", "the incoming lane keeps the trade direction legible");
     const outgoingSearch = host.querySelector("#scenario-outgoing-search")!;
     const incomingSearch = host.querySelector("#scenario-incoming-search")!;
-    const lanePair = outgoingSearch.closest(".divide-y");
-    assert.ok(lanePair, "the two trade lanes share one divided container so they read as sides of one exchange");
-    assert.ok(lanePair!.contains(incomingSearch), "both lanes live inside the shared exchange container");
-    assert.equal(lanePair!.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
-    assert.equal(lanePair!.className.includes("sm:grid-cols-2"), true, "wider layouts sit the lanes side by side");
+    const lanePair = host.querySelector("[data-trade-lanes]")!;
+    assert.ok(lanePair, "the two trade lanes compose as one flat exchange");
+    assert.ok(lanePair.contains(outgoingSearch), "the outgoing search lives in the exchange");
+    assert.ok(lanePair.contains(incomingSearch), "the incoming search lives in the exchange");
+    assert.equal(lanePair.className.includes("border"), false, "the exchange is not nested inside another bordered card");
+    assert.equal(lanePair.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
+    assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"), true, "wider layouts sit the lanes beside a real swap control");
+    const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
+    assert.ok(swap, "the swap glyph is a keyboard-accessible control");
+    assert.equal(swap.type, "button");
+    await act(async () => {
+      swap.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.equal(selectTrigger(host, "Team").textContent, "Denver Nuggets", "swap makes the partner the scenario team");
+    assert.equal(selectTrigger(host, "Partner").textContent, "Boston Celtics", "swap moves the original team to the partner lane");
+    await act(async () => {
+      swap.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.equal(selectTrigger(host, "Team").textContent, "Boston Celtics");
+    assert.equal(selectTrigger(host, "Partner").textContent, "Denver Nuggets");
     await act(async () => {
       dateDetails!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -595,11 +627,14 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
       await new Promise(resolve => setTimeout(resolve, 30));
     });
     assert.equal(details!.open, true, "ledger expands on demand");
-    assert.match(host.textContent!, /Ordered moves/, "the zero-move sequence has a visible destination instead of a void");
-    assert.match(host.textContent!, /No moves yet\. Add the first one above\./);
+    assert.doesNotMatch(host.textContent!, /Ordered moves/, "the zero-move composer is the empty state rather than a hollow destination panel");
+    assert.doesNotMatch(host.textContent!, /No moves yet\. Add the first one above\./);
+    assert.match(host.textContent!, /Up to three moves, evaluated in order/, "the working composer states the sequence capacity");
     assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
-    assert.doesNotMatch(host.textContent!, /payroll \$190\.0M/i, "the payroll value is not repeated as a floating scale label");
+    const payrollScaleLabel = host.querySelector("[data-payroll-scale-label]")!;
+    assert.ok(payrollScaleLabel, "the scale names the payroll handle directly");
+    assert.match(payrollScaleLabel.textContent!, /Payroll\$190\.0M/, "the payroll handle carries the exact value beside the scale");
     assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
     assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
     assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
@@ -608,13 +643,11 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(scaleRegion, "scale is present with an accessible summary");
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
     assert.equal([...scaleRegion.querySelectorAll("span")].some(element => element.style.opacity === "0.18"), false, "the scale does not duplicate the stated tax margin as a second filled encoding");
-    assert.ok(scaleRegion.querySelector(".h-\\[8px\\]"), "the scale track has enough visual weight for the cap landmarks");
-    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("h-[14px]")).map(element => Number.parseFloat(element.style.left));
-    assert.equal(tickPositions.length, 4, "every cap-system landmark is drawn on the track");
+    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-px") && element.className.includes("opacity-75")).map(element => Number.parseFloat(element.style.left));
+    assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the track as a secondary hairline");
     assert.ok(Math.min(...tickPositions) < 10, "the salary cap anchors the left end of the scale");
     assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
-    const payrollMarker = [...scaleRegion.querySelectorAll("span")].find(element => element.className.includes("-bottom-[5px]"));
-    assert.ok(payrollMarker, "a full-height payroll marker remains visually dominant");
+    assert.ok(scaleRegion.querySelector(".size-\\[13px\\]"), "payroll uses a distinct round handle rather than another vertical tick");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
