@@ -64,7 +64,7 @@ function luminanceChannel(channel: number): number {
   return srgb <= 0.03928 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
 }
 
-export function relativeLuminance(hexColor: string): number {
+function relativeLuminance(hexColor: string): number {
   const red = parseInt(hexColor.slice(1, 3), 16);
   const green = parseInt(hexColor.slice(3, 5), 16);
   const blue = parseInt(hexColor.slice(5, 7), 16);
@@ -76,7 +76,7 @@ function mixTowardWhite(hexColor: string, amount: number): string {
   return `#${lift(parseInt(hexColor.slice(1, 3), 16))}${lift(parseInt(hexColor.slice(3, 5), 16))}${lift(parseInt(hexColor.slice(5, 7), 16))}`;
 }
 
-export const TEAM_DARK_LUMINANCE_FLOOR = 0.12;
+const TEAM_DARK_LUMINANCE_FLOOR = 0.12;
 
 export function liftTeamColor(color: string, floor: number = TEAM_DARK_LUMINANCE_FLOOR): string {
   if (relativeLuminance(color) >= floor) return color;
