@@ -203,9 +203,9 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           event.preventDefault();
           slotRef.current?.querySelector("input")?.focus({ preventScroll: true });
         }}
-        className="flex min-h-[6.25rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2"
+        className="flex min-h-[7.5rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2"
       >
-        <span className="mb-1.5 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
+        <span className="mb-2 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
         <PlayerSearch
           id={activeSearch ? "compare-player-search" : `compare-player-search-slot-${index}`}
           wide
@@ -213,19 +213,19 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder="Search players…"
-          triggerClassName="h-12 min-w-0 rounded-xl border-line-strong px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-          inputClassName="h-12 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
+          triggerClassName="h-14 min-w-0 rounded-xl border-line-strong px-4 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
+          inputClassName="h-14 text-body placeholder:text-ink-3 focus-visible:outline-none!"
         />
       </div>
     );
   }
   return (
-    <div className="relative flex min-h-[6.25rem] items-center px-3 py-2">
-      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-14 rounded-full" />
-      <span className="ml-3 min-w-0 pr-6">
+    <div className="relative flex min-h-[7.5rem] items-center px-3 py-2">
+      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-16 rounded-full" />
+      <span className="ml-3.5 min-w-0 pr-6">
         <span className="flex items-center gap-1.5 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
-        <span className="mt-1 block truncate text-ui font-bold leading-tight text-ink">{pick.name}</span>
-        <span className="mt-0.5 block text-meta text-ink-3">{pick.season}</span>
+        <span className="mt-1 block truncate text-[1.0625rem] font-bold leading-tight text-ink">{pick.name}</span>
+        <span className="mt-1 block text-meta text-ink-3">{pick.season}</span>
       </span>
       <button
         type="button"
@@ -285,16 +285,16 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="m-auto grid w-full min-w-0 items-start gap-6 py-6 sm:py-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-8">
-        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-7 xl:self-center">
+      <div className="m-auto w-full min-w-0 max-w-[34rem] py-8 sm:py-10">
+        <section aria-labelledby="compare-composer-title" className="min-w-0">
           <h1 id="compare-composer-title" className="sr-only">Compare players</h1>
-          <p id="compare-composer-status" role="status" className="text-body font-semibold leading-relaxed text-ink">{compareStatus(picks.length)}</p>
-          <div className="mt-4">
+          <p id="compare-composer-status" role="status" className="font-head text-[1.375rem] font-bold leading-snug tracking-[-0.015em] text-ink">{compareStatus(picks.length)}</p>
+          <div className="-mx-3 mt-5">
             <div className="grid sm:grid-cols-[minmax(0,1fr)_2.25rem_minmax(0,1fr)]">
               {renderSlot(0)}
               <span aria-hidden="true" className="relative flex items-center justify-center">
                 <span className="absolute inset-x-0 top-1/2 h-px bg-line sm:inset-y-0 sm:left-1/2 sm:right-auto sm:top-0 sm:h-auto sm:w-px" />
-                <span className="relative bg-surface px-1.5 py-0.5 text-meta font-semibold text-ink-3">vs</span>
+                <span className="relative bg-page px-1.5 py-0.5 text-meta font-semibold text-ink-3">vs</span>
               </span>
               {renderSlot(1)}
             </div>
@@ -304,13 +304,21 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               </div>
             )}
           </div>
-          <div className="mt-5 flex flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-line pt-4 sm:pt-5">
-            {visibleSlots > 2 && <p className="mr-auto text-meta tabular-nums text-ink-3">{picks.length} of 4 players</p>}
-            <Button id="compare-composer-submit" variant="primary" onClick={onCompare} disabled={!canCompare} aria-describedby="compare-composer-status" className="max-sm:w-full sm:h-11 sm:min-w-36 sm:px-6">Compare</Button>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            {visibleSlots > 2 && <p className="text-meta tabular-nums text-ink-3">{picks.length} of 4 players</p>}
+            <Button
+              id="compare-composer-submit"
+              variant={canCompare ? "primary" : "quiet"}
+              size={canCompare ? "md" : "sm"}
+              onClick={onCompare}
+              disabled={!canCompare}
+              aria-describedby="compare-composer-status"
+              className={canCompare ? "max-sm:w-full sm:h-11 sm:min-w-36 sm:px-6" : "max-sm:w-full"}
+            >Compare</Button>
           </div>
-          {starterError && <p role="alert" className="mt-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+          {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
-        <aside className="min-w-0 xl:border-l xl:border-line-soft xl:pl-5" aria-labelledby="compare-examples-title">
+        <aside className="mt-10 min-w-0 border-t border-line-soft pt-6" aria-labelledby="compare-examples-title">
           <div className="px-1">
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
             <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
