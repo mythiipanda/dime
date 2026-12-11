@@ -12,7 +12,6 @@ import { EraLeaderboard } from "./history-leaderboard";
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const initialPlayer = initialParams?.get("player") || "Jayson Tatum";
-  const [query, setQuery] = useState("");
   const [player, setPlayer] = useState(initialPlayer);
   const [resolvedPlayerId, setResolvedPlayerId] = useState<number | null>(null);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
@@ -68,7 +67,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
       params.set("season", season);
       window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
     }
-    setQuery("");
     setPendingSeason({ player: name, season });
     setPlayer(name);
   };
@@ -77,7 +75,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     setPin,
     setWinStart,
     setWinEnd,
-    setQuery,
     setPendingSeason,
     setPlayer,
     setSelectedSeason,
@@ -98,8 +95,6 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
         selectedSeason={selectedSeason}
         onSelectSeason={setSelectedSeason}
         onAsk={onAsk}
-        query={query}
-        onQueryChange={setQuery}
         onPlayer={setPlayer}
       />
 
