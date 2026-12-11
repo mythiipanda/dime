@@ -144,11 +144,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Analyze race"));
-    const actionRow = askButton?.closest("div");
-    assert.ok(actionRow?.className.includes("justify-end"), "the primary action occupies a dedicated trailing control row");
+    const winnersFooter = host.querySelector('[aria-label="Historical award reference"]');
+    assert.ok(askButton && winnersFooter?.contains(askButton), "the analyze action composes into one footer bar with the winners provenance");
+    assert.ok(winnersFooter?.className.includes("justify-end"), "the footer bar anchors its action at the trailing edge");
     assert.equal(askButton?.getAttribute("data-variant"), "secondary", "the analyze action carries real button weight rather than footer-microcopy weight");
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
+    assert.ok(seasonChip?.className.includes("text-meta"), "the season reads as quiet page meta rather than a peer of the bold award tabs");
     const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
@@ -175,6 +177,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
     assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
     assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
+    assert.ok(seasonChip && !selectorRegion.contains(seasonChip), "the season context lives outside the tab strip so the strip holds only real choices");
     const raceIndex = host.querySelector('[aria-label="Other award races"]');
     assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
@@ -184,7 +187,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Index is the weighted composite in standard deviations/, "the index key is not stated as instructional prose");
     const indexInfo = [...host.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === "About the projection index and evidence columns");
     assert.ok(indexInfo, "the projection index carries a visible information affordance rather than a hover-only tooltip");
-    assert.match(indexInfo.textContent ?? "", /Projection index/, "the decisive column is renamed in plain language");
+    assert.equal(indexInfo.textContent?.trim(), "Index", "the decisive column header fits its terminal column on one line while the popover carries the full term");
     assert.ok(!host.textContent?.includes("weighted composite"), "no hover-only title attribute carries the methodology anymore");
     await act(async () => { indexInfo.click(); });
     await flush();
