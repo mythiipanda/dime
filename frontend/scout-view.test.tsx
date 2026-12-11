@@ -75,25 +75,22 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /NYK rotation shape/i);
     assert.doesNotMatch(host.textContent!, /NYK four factors/i);
     assert.doesNotMatch(host.textContent!, /NYK shot profile/i);
-    assert.ok(host.querySelector("tfoot td[colspan='5']"), "the edge footer uses the remaining comparison width for its context");
+    assert.equal(host.querySelector("tfoot"), null, "provenance no longer shares a table footer with the decision readout");
     assert.match(host.textContent!, /Last 10: 7-3/, "recent form owns the last-ten record");
     assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
     assert.doesNotMatch(host.textContent!, /1 out · 1 questionable/, "injury status counts are not concatenated into hero copy");
     assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
     assert.doesNotMatch(host.textContent!, /updated Sep 7/, "provenance no longer leads with updated");
     assert.doesNotMatch(host.textContent!, /Team games/, "source names stay out of section headers");
-    assert.match(host.textContent!, /Offense/, "four-factor legend labels the offense series");
-    assert.match(host.textContent!, /Defense/, "four-factor legend labels the defense series");
-    const dumbbell = host.querySelector('[role="img"][aria-label*="eFG%"]');
-    assert.ok(dumbbell, "four factors render as comparative dumbbells");
-    const dumbbellLabel = dumbbell?.getAttribute("aria-label") ?? "";
-    assert.match(dumbbellLabel, /offense 55\.0%, defense 52\.0%/, "dumbbell exposes both values to assistive tech");
-    assert.match(dumbbellLabel, /scale 45\.0% to 60\.0%/, "the dumbbell scale declares its endpoints");
-    assert.match(dumbbellLabel, /better direction: offense higher, defense lower/, "the dumbbell scale declares each better direction");
-    assert.equal(dumbbell?.textContent, "45.0%60.0%", "scale endpoints render beside the track");
-    assert.match(dumbbell?.parentElement?.textContent ?? "", /→55\.0%/, "the offense value carries its better-direction arrow");
-    assert.match(dumbbell?.parentElement?.textContent ?? "", /←52\.0%/, "the defense value carries its better-direction arrow");
-    assert.match(host.textContent!, /Arrows point in the better direction/, "the compact legend explains the direction arrows");
+    const factorMeter = host.querySelector('[role="meter"][aria-label*="eFG%"]');
+    assert.ok(factorMeter, "four factors render as normalized delta meters");
+    const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
+    assert.match(factorLabel, /offense 55\.0%, defense 52\.0%/, "the factor meter exposes both values to assistive tech");
+    assert.match(factorLabel, /offense stronger by 3\.0 percentage points/, "the factor meter declares the directional gap");
+    assert.match(host.textContent!, /Offense \+3\.0 pp/, "the visible edge encodes the gap directly");
+    assert.doesNotMatch(host.textContent!, /Arrows point in the better direction/, "the factor chart needs no instruction line");
+    assert.doesNotMatch(host.textContent!, /→55\.0%|←52\.0%/, "factor values no longer carry repeated direction arrows");
+    assert.equal(host.querySelector('[role="img"][aria-label*="eFG%"]'), null, "the prototype dumbbell is replaced by the delta scale");
     const action = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Create game plan");
     assert.ok(action, "the game-plan action uses terse task language");
     assert.match(action?.closest("div")?.textContent ?? "", /Scouting NYK: rotation, lineups and tendencies/, "the game-plan action sits beside the scouting context line");
@@ -133,7 +130,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
         },
         provenance: { warehouse_id: "warehouse-test", sources: [] },
         sections: {
-          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55, ftr: 0.358 }, defense: { efg_pct: 0.52, ftr: 0.201 } } },
+          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55, tov_pct: 0.15, ftr: 0.358 }, defense: { efg_pct: 0.52, tov_pct: 0.12, ftr: 0.201 } } },
           injuries: {
             source: "silver_injury_entries",
             rows: [
@@ -161,16 +158,78 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     assert.match(host.textContent!, /per 48/, "the column header declares the normalized units");
     assert.match(host.textContent!, /35\.8%/, "free-throw rate renders as a percentage");
     assert.doesNotMatch(host.textContent!, /0\.358/, "free-throw rate no longer renders as a bare decimal");
-    const ftrScale = host.querySelector('[role="img"][aria-label*="FTr"]')?.getAttribute("aria-label") ?? "";
-    assert.match(ftrScale, /scale 15\.0% to 35\.8%/, "the visible scale expands instead of clipping an outlying value");
+    const ftrDelta = host.querySelector('[role="meter"][aria-label*="FTr"]')?.getAttribute("aria-label") ?? "";
+    assert.match(ftrDelta, /offense stronger by 15\.7 percentage points/, "the directional delta uses the full outlying values instead of clipping them");
+    const tovDelta = host.querySelector('[role="meter"][aria-label*="TOV%"]')?.getAttribute("aria-label") ?? "";
+    assert.match(tovDelta, /defense stronger by 3\.0 percentage points/, "lower-is-better factors normalize onto the same edge direction");
     const injurySection = host.textContent!;
     assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
     assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
     assert.doesNotMatch(injurySection, /1 out · 2 earlier/, "no concatenated injury count copy anywhere on the surface");
     assert.doesNotMatch(injurySection, /0 current/, "injury copy never leads with a zero count");
+    const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
+    assert.ok(injuryHeading?.closest("section")?.querySelector(":scope > div.mt-5"), "active injury material keeps the expanded report");
     const details = host.querySelector("details");
     assert.ok(details && !details.open, "stale entries render collapsed");
     assert.ok(details?.textContent?.includes("Stale Guard"), "demoted entries remain inspectable");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});
+
+test("scout compacts an empty injury report below the shot and factor evidence", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=scout" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const previousFetch = globalThis.fetch;
+  const stale = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/scout-dossier")) {
+      return Response.json({
+        ok: true,
+        season: "2025-26",
+        pack: {
+          team: { abbrev: "BOS", record: "46-24", net_rating: 5.8 },
+          opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9 },
+        },
+        sections: {
+          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
+          shot_profile: { source: "silver_shots", rows: [{ zone: "Restricted area", fga: 120, share: 0.4, fg_pct: 0.62 }] },
+          injuries: { source: "silver_injury_entries", rows: [{ player: "Stale Guard", status: "Day-to-day", date: stale }] },
+        },
+      });
+    }
+    throw new Error(`Unexpected fetch ${url}`);
+  };
+  const { default: ScoutView } = await import("./components/dime/views/ScoutView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScoutView />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const text = host.textContent!;
+    assert.ok(text.includes("No current injuries listed"), "the empty injury state remains visible");
+    assert.ok(text.includes("Shot profile"), "shot evidence renders");
+    assert.ok(text.includes("Four factors"), "factor evidence renders");
+    assert.ok(text.indexOf("Shot profile") < text.indexOf("Four factors"), "shot evidence leads the right rail when injuries are empty");
+    assert.ok(text.indexOf("Four factors") < text.indexOf("Injury report"), "the compact injury state yields to factor evidence");
+    const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
+    assert.ok(injuryHeading, "the compact injury state keeps a named heading");
+    assert.equal(injuryHeading?.closest("section")?.querySelector(":scope > div.mt-5"), null, "the compact injury state does not use the premium section body");
+    const details = host.querySelector("details");
+    assert.ok(details && !details.open, "stale short-term entries stay collapsed inside the compact state");
+    assert.ok(details?.textContent?.includes("Stale Guard"), "the earlier injury remains inspectable");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

@@ -92,10 +92,10 @@ function SectionShell({ title, asOf, stale, error, children, className }: { titl
   );
 }
 
-function DataTable({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+function DataTable({ label, children, className, widthClassName = "w-full" }: { label: string; children: ReactNode; className?: string; widthClassName?: string }) {
   return (
     <div className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label={label} tabIndex={0}>
-      <table className={cn("w-full border-collapse", className)}>{children}</table>
+      <table className={cn(widthClassName, "border-collapse", className)}>{children}</table>
     </div>
   );
 }
@@ -117,21 +117,12 @@ type FactorKey = keyof typeof FACTOR_LABELS;
 type FactorDirection = "high" | "low";
 const FACTOR_KEYS = Object.keys(FACTOR_LABELS) as FactorKey[];
 
-const FACTOR_DOMAINS: Record<FactorKey, [number, number]> = {
-  efg_pct: [0.45, 0.6],
-  tov_pct: [0.1, 0.18],
-  oreb_pct: [0.2, 0.38],
-  ftr: [0.15, 0.35],
+const FACTOR_OFFENSE_DIRECTIONS: Record<FactorKey, FactorDirection> = {
+  efg_pct: "high",
+  tov_pct: "low",
+  oreb_pct: "high",
+  ftr: "high",
 };
-
-const FACTOR_DIRECTIONS: Record<FactorKey, { offense: FactorDirection; defense: FactorDirection }> = {
-  efg_pct: { offense: "high", defense: "low" },
-  tov_pct: { offense: "low", defense: "high" },
-  oreb_pct: { offense: "high", defense: "low" },
-  ftr: { offense: "high", defense: "low" },
-};
-
-const FACTOR_TICK_POSITIONS = [0, 25, 50, 75, 100];
 
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
   return (
@@ -158,89 +149,79 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorValue({ value, direction, emphasis }: { value: number | null; direction: FactorDirection; emphasis?: boolean }) {
-  return (
-    <span className={cn("flex items-center justify-end gap-1 text-right text-ui tabular-nums", emphasis ? "font-bold text-ink" : "text-ink-2")}>
-      <span className="w-3 text-center text-meta font-normal leading-none text-ink-3" aria-hidden="true">{direction === "high" ? "→" : "←"}</span>
-      <span>{formatFactorValue(value)}</span>
-    </span>
-  );
+function finiteFactor(value: number | null | undefined) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function FactorDumbbell({ label, offense, defense, team, domain, directions }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string; domain: [number, number]; directions: { offense: FactorDirection; defense: FactorDirection } }) {
-  const off = typeof offense === "number" && Number.isFinite(offense) ? offense : null;
-  const def = typeof defense === "number" && Number.isFinite(defense) ? defense : null;
-  const observed = [off, def].filter((value): value is number => value != null);
-  const floor = Math.min(domain[0], ...observed);
-  const ceiling = Math.max(domain[1], ...observed);
-  const span = Math.max(ceiling - floor, 0.0001);
-  const position = (value: number) => Math.min(100, Math.max(0, ((value - floor) / span) * 100));
-  const tint = teamColor(team);
-  const offenseDirection = directions.offense === "high" ? "offense higher" : "offense lower";
-  const defenseDirection = directions.defense === "high" ? "defense higher" : "defense lower";
-  const summary = `${label}: offense ${formatFactorValue(off)}, defense ${formatFactorValue(def)}; scale ${formatFactorValue(floor)} to ${formatFactorValue(ceiling)}; better direction: ${offenseDirection}, ${defenseDirection}`;
-  const low = off != null && def != null ? Math.min(off, def) : null;
-  const high = off != null && def != null ? Math.max(off, def) : null;
-  return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_3.5rem] items-center gap-x-3">
-      <span className="text-ui text-ink">{label}</span>
-      <span className="relative block h-8" role="img" aria-label={summary}>
-        <span className="absolute inset-x-0 top-2.5 h-0.5 -translate-y-1/2 bg-line" aria-hidden="true" />
-        {FACTOR_TICK_POSITIONS.map((tick) => (
-          <span
-            key={tick}
-            className={cn("absolute top-2.5 w-px -translate-y-1/2 bg-line-strong", tick === 0 || tick === 100 ? "h-1.5" : "h-1", tick === 0 ? "" : tick === 100 ? "-translate-x-full" : "-translate-x-1/2")}
-            style={{ left: `${tick}%` }}
-            aria-hidden="true"
-          />
-        ))}
-        {low != null && high != null ? (
-          <span
-            className="absolute top-2.5 h-0.5 -translate-y-1/2 bg-line-strong"
-            style={{ left: `${position(low)}%`, width: `${position(high) - position(low)}%` }}
-            aria-hidden="true"
-          />
-        ) : null}
-        {def != null ? (
-          <span className="absolute top-2.5 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-2 bg-page" style={{ left: `${position(def)}%` }} aria-hidden="true" />
-        ) : null}
-        {off != null ? (
-          <span
-            className={cn("absolute top-2.5 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full", tint ? "" : "bg-accent-ink")}
-            style={{ left: `${position(off)}%`, ...(tint ? { backgroundColor: tint } : {}) }}
-            aria-hidden="true"
-          />
-        ) : null}
-        <span className="absolute left-0 top-5 text-meta leading-none tabular-nums text-ink-3" aria-hidden="true">{formatFactorValue(floor)}</span>
-        <span className="absolute right-0 top-5 text-meta leading-none tabular-nums text-ink-3" aria-hidden="true">{formatFactorValue(ceiling)}</span>
-      </span>
-      <FactorValue value={off} direction={directions.offense} emphasis />
-      <FactorValue value={def} direction={directions.defense} />
-    </div>
-  );
+function directionalFactorDelta(key: FactorKey, offense: number | null, defense: number | null) {
+  if (offense == null || defense == null) return null;
+  const delta = FACTOR_OFFENSE_DIRECTIONS[key] === "high" ? offense - defense : defense - offense;
+  return delta * 100;
 }
 
-function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel["factors"]>; team?: string }) {
+function factorEdgeLabel(delta: number | null) {
+  if (delta == null) return "-";
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0) return "Even";
+  return `${rounded > 0 ? "Offense" : "Defense"} +${Math.abs(rounded).toFixed(1)} pp`;
+}
+
+function factorSummary(label: string, offense: number | null, defense: number | null, delta: number | null) {
+  const base = `${label}: offense ${formatFactorValue(offense)}, defense ${formatFactorValue(defense)}`;
+  if (delta == null) return `${base}; difference unavailable`;
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0) return `${base}; offense and defense are even`;
+  return `${base}; ${rounded > 0 ? "offense" : "defense"} stronger by ${Math.abs(rounded).toFixed(1)} percentage points`;
+}
+
+const FACTOR_GRID = "grid-cols-[3rem_3.25rem_minmax(3rem,1fr)_3.25rem] sm:grid-cols-[3.25rem_3.5rem_minmax(3.5rem,1fr)_3.5rem_6.5rem]";
+
+function FactorsComparison({ factors }: { factors: NonNullable<ScoutModel["factors"]> }) {
   const { offense, defense } = factors;
-  const tint = teamColor(team);
+  const rows = FACTOR_KEYS.map((key) => {
+    const off = finiteFactor(offense[key]);
+    const def = finiteFactor(defense[key]);
+    return { key, label: FACTOR_LABELS[key], offense: off, defense: def, delta: directionalFactorDelta(key, off, def) };
+  });
+  const largestDelta = rows.reduce((largest, row) => Math.max(largest, Math.abs(row.delta ?? 0)), 5);
+  const limit = Math.ceil(largestDelta);
+  const domain: DataBarDomain = [-limit, limit];
   return (
-    <div className="grid gap-y-3" role="group" aria-label="Four factors on offense and defense">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <span className="min-w-0 text-meta leading-none text-ink-3">Arrows point in the better direction</span>
-        <span className="flex items-center gap-4 text-meta font-bold leading-none text-ink-2">
-          <span className="flex items-center gap-1.5">
-            <span className={cn("inline-block size-2.5 rounded-full", tint ? "" : "bg-accent-ink")} style={tint ? { backgroundColor: tint } : undefined} aria-hidden="true" />
-            Offense
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block size-3 rounded-full border-2 border-ink-2 bg-page" aria-hidden="true" />
-            Defense
-          </span>
+    <div className="grid gap-y-2.5" role="group" aria-label="Four factors on offense and defense">
+      <div className={cn("grid items-end gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
+        <span className="text-meta font-bold leading-none text-ink-3">Factor</span>
+        <span className="text-right text-meta font-bold leading-none text-ink-3">Defense</span>
+        <span className="min-w-0">
+          <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => value === 0 ? "" : formatSignedNumber(value, 0)} unit="pp" className="hidden w-full sm:flex" />
         </span>
+        <span className="text-right text-meta font-bold leading-none text-ink-3">Offense</span>
+        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Edge</span>
       </div>
-      {FACTOR_KEYS.map((key) => (
-        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} domain={FACTOR_DOMAINS[key]} directions={FACTOR_DIRECTIONS[key]} />
-      ))}
+      {rows.map((row) => {
+        const edge = factorEdgeLabel(row.delta);
+        return (
+          <div key={row.key} className={cn("grid items-center gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
+            <span className="text-ui text-ink">{row.label}</span>
+            <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(row.defense)}</span>
+            <span className="min-w-0 py-1">
+              <DataBar
+                value={row.delta}
+                domain={domain}
+                signed
+                tone="ink"
+                size="dense"
+                trackClassName="h-1.5 bg-line"
+                labelPosition="hidden"
+                className="w-full"
+                ariaLabel={factorSummary(row.label, row.offense, row.defense, row.delta)}
+              />
+              <span className="mt-1 block whitespace-nowrap text-center text-meta leading-none text-ink-2 sm:hidden">{edge}</span>
+            </span>
+            <span className="text-right text-ui font-bold tabular-nums text-ink">{formatFactorValue(row.offense)}</span>
+            <span className="hidden whitespace-nowrap text-right text-meta font-bold tabular-nums text-ink sm:block">{edge}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -255,21 +236,29 @@ export function TeamColorDot({ abbrev, className }: { abbrev?: string; className
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
-function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam; b: PackTeam; winnerSide: PackTeam | null; tied: boolean; trailing?: ReactNode }) {
-  const headCell = "whitespace-nowrap px-3 pb-2 text-right text-meta font-bold text-ink-2 last:pr-0 sm:px-4";
-  const numCell = "whitespace-nowrap px-3 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0 sm:px-4";
-  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
+function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
+  const headCell = "whitespace-nowrap px-2 pb-2 text-right text-meta font-bold text-ink-2 last:pr-0";
+  const numCell = "whitespace-nowrap px-2 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
   return (
-    <DataTable label="Team comparison" className="w-full table-auto tabular-nums">
+    <DataTable label="Team comparison" className="table-fixed tabular-nums" widthClassName="w-max">
+      <colgroup>
+        <col className="w-16" />
+        <col className="w-[4.75rem]" />
+        <col className="w-11" />
+        <col className="w-[4.25rem]" />
+        <col className="w-0 sm:w-[4.25rem]" />
+        <col className="w-0 sm:w-[4.25rem]" />
+        <col className="w-0 md:w-40" />
+      </colgroup>
       <thead>
         <tr>
-          <th scope="col" className="pb-2 pr-3 text-left"><span className="sr-only">Team</span></th>
+          <th scope="col" className="pb-2 pr-2 text-left"><span className="sr-only">Team</span></th>
           <th scope="col" className={cn(headCell, "text-ink")}>Net</th>
           <th scope="col" className={cn(headCell, "font-normal text-ink-3")}>Rk</th>
           <th scope="col" className={headCell}>Record</th>
           <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Off</th>
           <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Def</th>
-          <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Top unit +/- per 48</th>
+          <th scope="col" className={cn(headCell, "hidden md:table-cell")}>Top unit +/- per 48</th>
         </tr>
       </thead>
       <tbody>
@@ -280,22 +269,22 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
           const topUnitPer48 = topUnit != null && topUnitMin != null ? (topUnit / topUnitMin) * 48 : null;
           return (
             <tr key={side.abbrev} className="border-t border-line">
-              <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left">
+              <th scope="row" className="whitespace-nowrap py-2.5 pr-2 text-left">
                 <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
                   <TeamColorDot abbrev={side.abbrev} />
                   {side.abbrev}
                 </span>
               </th>
-              <td className="whitespace-nowrap px-3 py-2 text-right align-baseline tabular-nums text-lg font-bold leading-7 text-ink sm:px-4">
+              <td className="whitespace-nowrap px-2 py-2 text-right align-baseline tabular-nums text-lg font-bold leading-7 text-ink">
                 {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
               </td>
-              <td className="whitespace-nowrap px-3 py-2.5 text-right align-baseline tabular-nums text-meta text-ink-3 sm:px-4">
+              <td className="whitespace-nowrap px-2 py-2.5 text-right align-baseline tabular-nums text-meta text-ink-3">
                 {side.net_rank != null ? `#${side.net_rank}` : "-"}
               </td>
               <td className={cn(numCell, "font-semibold text-ink")}>{side.record ?? "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
-              <td className={cn(numCell, "hidden sm:table-cell")}>
+              <td className={cn(numCell, "hidden md:table-cell")}>
                 {topUnitPer48 != null ? (
                   <span className="whitespace-nowrap">
                     <span className="font-semibold text-ink">{formatSigned(topUnitPer48)}</span>
@@ -307,18 +296,6 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
           );
         })}
       </tbody>
-      <tfoot>
-        <tr className="border-t border-line-strong">
-          <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left text-meta font-bold text-ink-3">Net edge</th>
-          <td className="whitespace-nowrap px-3 py-2 text-right align-baseline tabular-nums sm:px-4">
-            <span className="inline-flex items-center gap-1.5 text-body font-bold leading-7 text-ink">
-              {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
-              {tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}
-            </span>
-          </td>
-          <td colSpan={5} className="py-1.5 pl-4 text-right align-middle">{trailing}</td>
-        </tr>
-      </tfoot>
     </DataTable>
   );
 }
@@ -680,6 +657,28 @@ function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   );
 }
 
+function CompactInjuryStatus({ injuries, asOf, stale }: { injuries: ScoutModel["injuries"]; asOf?: string; stale?: boolean }) {
+  const { stale: earlier } = prepareInjuries(injuries);
+  return (
+    <section aria-label="Injury report" className="py-1">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-ui font-bold text-ink">Injury report</h2>
+        <p className="text-ui text-ink-3">No current injuries listed</p>
+        {stale ? <StaleNote asOf={asOf} /> : null}
+      </div>
+      {earlier.length > 0 ? (
+        <QuietDetails className="mt-1.5" label={`${earlier.length} earlier short-term ${earlier.length === 1 ? "entry" : "entries"}`}>
+          <div className="divide-y divide-line">
+            {earlier.map((injury, index) => (
+              <InjuryEntry key={`compact-stale-${String(injury.player ?? index)}-${index}`} injury={injury} />
+            ))}
+          </div>
+        </QuietDetails>
+      ) : null}
+    </section>
+  );
+}
+
 function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"] }) {
   if (!provenance) return null;
   return (
@@ -703,20 +702,32 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
+  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
   const thin = [a, b]
     .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
     .map((side) => side.abbrev ?? "");
   const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
-  const trailing = (
-    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-      {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Dossier as of {canonicalDate}</span> : null}
-      {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
-    </div>
-  );
   return (
     <div className="w-full min-w-0">
-      <EdgeComparisonTable a={a} b={b} winnerSide={winnerSide} tied={tied} trailing={trailing} />
-      {thin.length > 0 ? <div className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
+      <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[max-content_minmax(9rem,1fr)] lg:items-center">
+        <div className="min-w-0">
+          <EdgeComparisonTable a={a} b={b} />
+          {thin.length > 0 ? <div className="mt-1.5 whitespace-nowrap text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
+        </div>
+        <div className="min-w-0 lg:justify-self-end lg:text-right">
+          <div className="text-meta font-bold text-ink-3">Net edge</div>
+          <div className="mt-1 flex items-center gap-2 font-head text-title font-bold leading-tight tracking-tight text-ink lg:justify-end">
+            {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
+            <span className="tabular-nums">{tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
+          </div>
+        </div>
+      </div>
+      {canonicalDate || provenance ? (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Dossier as of {canonicalDate}</span> : null}
+          {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -757,6 +768,10 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   const { sections } = model;
   const { staleKeys } = dossierFreshness(sections);
   const freshness = (key: string) => ({ asOf: sections[key]?.as_of, stale: staleKeys.has(key) });
+  const injuryFreshness = freshness("injuries");
+  const injuryError = sectionError(sections.injuries, sections.injuries?.rows == null);
+  const injuriesActive = prepareInjuries(model.injuries).active.length > 0;
+  const injuryExpanded = injuryError != null || injuriesActive;
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
@@ -770,17 +785,21 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-5">
-        <SectionShell title="Injury report" {...freshness("injuries")} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
-          <InjuryList injuries={model.injuries} />
-        </SectionShell>
-
-        <SectionShell title="Four factors" {...freshness("four_factors")} error={sectionError(sections.four_factors, !model.factors)}>
-          {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
-        </SectionShell>
+        {injuryExpanded ? (
+          <SectionShell title="Injury report" {...injuryFreshness} error={injuryError}>
+            <InjuryList injuries={model.injuries} />
+          </SectionShell>
+        ) : null}
 
         <SectionShell title="Shot profile" {...freshness("shot_profile")} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} opponent={shownOpponent} />
         </SectionShell>
+
+        <SectionShell title="Four factors" {...freshness("four_factors")} error={sectionError(sections.four_factors, !model.factors)}>
+          {model.factors ? <FactorsComparison factors={model.factors} /> : null}
+        </SectionShell>
+
+        {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
       </div>
 
       <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} error={sectionError(sections.recent_form, !model.form)}>
