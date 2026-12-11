@@ -89,6 +89,18 @@ def main(argv=None) -> int:
             have.add(entity)
     except Exception as exc:
         print(f"freshness scan failed for {TABLE}; fetching all pairs: {exc}")
+    try:
+        neg = con.execute(
+            "SELECT entity, MAX(TRY_CAST(fetched_at AS TIMESTAMP)) FROM fetch_log"
+            " WHERE dataset = ? AND season = ? GROUP BY entity",
+            [TABLE, args.season]).fetchall()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        for entity, ts in neg:
+            if args.force or ts is None or (now - ts).total_seconds() > WEEK_SECONDS:
+                continue
+            have.add(entity)
+    except Exception:
+        pass
     todo = [(int(p), int(t)) for p, t in pairs if f"wowy:{int(p)}" not in have]
     if args.limit:
         todo = todo[:args.limit]
@@ -126,6 +138,12 @@ def main(argv=None) -> int:
                     con.execute("INSERT INTO silver_wowy VALUES (?,?,?,?,?,?,?)",
                                 list(parsed))
                     ins += 1
+                try:
+                    con.execute("INSERT INTO fetch_log VALUES (?,?,?,?,?,?)",
+                                [TABLE, args.season, f"wowy:{pid}", "pbpstats",
+                                 fetched_at, 1 if parsed is not None else 0])
+                except Exception:
+                    pass
                 if done % 50 == 0:
                     print(f"  {done}/{len(todo)} fetched, {ins} written, {fail} empty/failed")
         con.execute("CHECKPOINT")
