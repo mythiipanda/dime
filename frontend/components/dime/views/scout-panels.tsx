@@ -302,7 +302,7 @@ function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
 
 const ROTATION_CORE_ROWS = 9;
 
-function RotationRow({ player, ppgDomain, teamAbbrev }: { player: RotationPlayer; ppgDomain: DataBarDomain; teamAbbrev?: string }) {
+function RotationRow({ player, mpgDomain, teamAbbrev }: { player: RotationPlayer; mpgDomain: DataBarDomain; teamAbbrev?: string }) {
   const name = String(player.PLAYER ?? "?");
   const mpg = rotationNumber(player.MPG);
   const pts = rotationNumber(player.PPG);
@@ -310,23 +310,23 @@ function RotationRow({ player, ppgDomain, teamAbbrev }: { player: RotationPlayer
   return (
     <tr>
       <th scope="row" className={cn(tableCell, "overflow-hidden text-ellipsis whitespace-nowrap font-normal text-ink")} title={name}>{name}</th>
-      <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={tableNumeric}>
         <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
           <DataBar
-            value={pts}
-            domain={ppgDomain}
+            value={mpg}
+            domain={mpgDomain}
             tone="team"
             team={teamAbbrev}
             trackClassName="h-2 bg-line-strong"
             labelPosition="hidden"
             format={(value) => value.toFixed(0)}
             className="w-full"
-            ariaLabel={`${name} points per game`}
+            ariaLabel={`${name} minutes per game`}
           />
-          <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
+          <span className="text-right font-bold text-ink">{mpg == null ? "-" : mpg.toFixed(1)}</span>
         </span>
       </td>
+      <td className={tableNumeric}>{pts == null ? "-" : pts.toFixed(1)}</td>
       <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
   );
@@ -349,8 +349,8 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
   const fringe = tiers.fringe;
   const all = [...core, ...bench, ...fringe];
   const tiered = core.length > 0 && bench.length + fringe.length > 0;
-  const maxPts = Math.max(...all.map((player) => rotationNumber(player.PPG) ?? 0), 0.01);
-  const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
+  const maxMinutes = Math.max(...all.map((player) => rotationNumber(player.MPG) ?? 0), 0.01);
+  const mpgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxMinutes))];
 
   let visible: RotationPlayer[];
   let grouped: { label: string; players: RotationPlayer[] }[] = [];
@@ -366,28 +366,28 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
   }
   const hiddenCount = all.length - visible.length;
   const collapsible = hiddenCount > 0 || expanded;
-  const rowProps = { ppgDomain, teamAbbrev };
+  const rowProps = { mpgDomain, teamAbbrev };
   const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
 
   return (
     <div className="min-w-0">
-      <DataTable label={`${all.length} player rotation rows`} className="table-fixed">
+      <DataTable label={`${all.length} player rotation rows`} className="min-w-[24rem] table-fixed">
         <colgroup>
-          <col className="w-36" />
-          <col className="w-14" />
+          <col className="w-40 sm:w-48" />
           <col />
+          <col className="w-14" />
           <col className="w-16" />
         </colgroup>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
-            <th scope="col" className={tableHeadNumeric}>MPG</th>
             <th scope="col" className={tableHeadNumeric}>
               <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
-                <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} showMidpoint={false} className="w-full" />
-                <span className="text-right">PPG</span>
+                <DataBarScale domain={mpgDomain} format={(value) => value.toFixed(0)} showMidpoint={false} className="w-full" />
+                <span className="text-right">MPG</span>
               </span>
             </th>
+            <th scope="col" className={tableHeadNumeric}>PPG</th>
             <th scope="col" className={tableHeadNumeric}>On/off</th>
           </tr>
         </thead>
@@ -705,46 +705,36 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-function NetRatingScale({ a, b }: { a: PackTeam; b: PackTeam }) {
+function NetEdgeBar({ a, b }: { a: PackTeam; b: PackTeam }) {
   const aRating = Number(a.net_rating);
   const bRating = Number(b.net_rating);
   if (!Number.isFinite(aRating) || !Number.isFinite(bRating)) return null;
-  const low = Math.min(aRating, bRating);
-  const high = Math.max(aRating, bRating);
-  const extent = Math.max(10, Math.ceil(Math.max(Math.abs(aRating), Math.abs(bRating))));
+  const gap = aRating - bRating;
+  const leader = gap > 0 ? a : gap < 0 ? b : null;
+  const extent = Math.max(10, Math.ceil(Math.abs(gap)));
   const domain: DataBarDomain = [-extent, extent];
-  const width = domain[1] - domain[0];
-  if (!(width > 0)) return null;
-  const position = (value: number) => ((value - domain[0]) / width) * 100;
-  const lowSide = aRating <= bRating ? a : b;
-  const highSide = lowSide === a ? b : a;
-  const lowPos = position(low);
-  const highPos = position(high);
-  const dots = [
-    { side: lowSide, pos: lowPos, rating: low },
-    { side: highSide, pos: highPos, rating: high },
-  ];
-  const summary = dots
-    .map(({ side, rating }) => `${side.abbrev} net rating ${formatSigned(rating)}`)
-    .join(", ");
+  const magnitude = Math.abs(gap);
+  const rounded = Math.round(magnitude * 10) / 10;
+  const summary = rounded === 0 || leader == null
+    ? `${a.abbrev} and ${b.abbrev} are even in net rating`
+    : `${leader.abbrev} leads by ${rounded.toFixed(1)} net points per 100 possessions`;
   return (
-    <div className="relative" role="img" aria-label={`Net ratings on a shared scale: ${summary}`}>
+    <div>
       <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => formatSignedNumber(value, 0)} className="w-full" />
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0">
-        <span className="absolute top-0 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong" style={{ left: `${position(0)}%` }} />
-        {highPos - lowPos > 0.5 ? (
-          <span className="absolute top-0 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" style={{ left: `${lowPos}%`, width: `${highPos - lowPos}%` }} />
-        ) : null}
-        {dots.map(({ side, pos }) => {
-          const color = teamColor(side.abbrev);
-          return (
-            <span
-              key={`${side.abbrev}-${pos}`}
-              className={cn("absolute top-0 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", !color && "bg-ink")}
-              style={{ left: `${pos}%`, ...(color ? { backgroundColor: color } : {}) }}
-            />
-          );
-        })}
+      <div className="mt-1.5">
+        <DataBar
+          value={gap}
+          domain={domain}
+          signed
+          tone={leader ? "team" : "ink"}
+          team={leader?.abbrev}
+          trackClassName="h-2.5 bg-line"
+          baselineClassName="w-[2px] -translate-x-1/2"
+          labelPosition="hidden"
+          format={(value) => formatSignedNumber(value, 0)}
+          className="w-full"
+          ariaLabel={summary}
+        />
       </div>
     </div>
   );
@@ -774,7 +764,7 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
             </span>
           </div>
           <div className="mt-2.5">
-            <NetRatingScale a={a} b={b} />
+            <NetEdgeBar a={a} b={b} />
           </div>
         </div>
       </div>
