@@ -16,11 +16,13 @@ import { ShotsExplorer } from "./components/shell/ShotsExplorer";
 import TradesView from "./components/dime/views/TradesView";
 import MorningPage from "./components/dime/views/MorningPage";
 import MatchupsView from "./components/dime/views/MatchupsView";
+import { MatchupDossierSections } from "./components/dime/views/MatchupDossierSections";
 import CompareView from "./components/dime/views/CompareView";
 import { CompareEmptyState } from "./components/dime/views/compare-starter";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
+import type { MatchupDossierData, TeamMatchupSource } from "./lib/matchup-dossier";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
 const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
@@ -338,7 +340,7 @@ test("Morning page shows the backend error without substituting data", async () 
 });
 
 test("Matchup comparison markers position ratings on the shared signed scale", async () => {
-  const team = (abbr: string, net: number, pace = 100) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  const team = (abbr: string, net: number, pace = 100) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace, ts_pct: 58, fg3_pct: 37, form: ["W", "L", "W", "W", "L", "W", "L", "W", "W", "L"], injuries: null });
   await mount(<MatchupsView />, async input => {
     if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10, 103), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
     return Response.json({ ok: true });
@@ -356,7 +358,32 @@ test("Matchup comparison markers position ratings on the shared signed scale", a
     assert.doesNotMatch(host.textContent!, /Higher is better/);
     assert.match(host.textContent!, /3\.0 apart/);
     assert.doesNotMatch(host.textContent!, /BBB by 3\.0/);
+    const glyphs = [...host.querySelectorAll("span")].filter(node => /^[WL]$/.test(node.textContent ?? ""));
+    assert.equal(glyphs.length, 20, "both mastheads spell out ten explicit results");
+    assert.equal((host.textContent!.match(/last 10/g) ?? []).length, 2);
+    assert.equal((host.textContent!.match(/latest/g) ?? []).length, 2);
   });
+});
+
+test("Four factors pairs each attack with the opposing defense", () => {
+  const source = (team: string, offense: Record<string, number>, defense: Record<string, number>): TeamMatchupSource => ({
+    team,
+    scout: { ok: true, sections: { four_factors: { rows: { offense, defense } } } },
+    scoutError: null,
+    shots: null,
+    shotError: null,
+  });
+  const data: MatchupDossierData = {
+    season: "2026-27",
+    teamA: source("BOS", { efg_pct: 0.565, tov_pct: 0.122, oreb_pct: 0.286, ftr: 0.255 }, { efg_pct: 0.531, tov_pct: 0.139, oreb_pct: 0.255, ftr: 0.228 }),
+    teamB: source("DET", { efg_pct: 0.548, tov_pct: 0.132, oreb_pct: 0.312, ftr: 0.271 }, { efg_pct: 0.552, tov_pct: 0.128, oreb_pct: 0.276, ftr: 0.249 }),
+  };
+  const html = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={data} />);
+  const dom = new JSDOM(html);
+  const document = dom.window.document;
+  assert.deepEqual([...document.querySelectorAll('th[scope="colgroup"]')].map(node => node.textContent), ["BOS attack", "DET attack"]);
+  assert.deepEqual([...document.querySelectorAll("tbody tr:first-child td")].map(node => node.textContent), ["56.5%", "1.3", "55.2%", "54.8%", "1.7", "53.1%"]);
+  dom.window.close();
 });
 
 test("Matchup dossier follows the selected game until compare is customized", async () => {

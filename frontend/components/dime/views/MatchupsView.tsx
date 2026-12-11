@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { DataState } from "@/components/ds/DataState";
@@ -83,13 +83,26 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
 function TeamDot({ abbr, color: givenColor }: { abbr: string; color?: string | null }) {
   const color = givenColor ?? surfaceTeamColor(abbr);
   if (!color) return null;
-  return <span aria-hidden className="inline-block size-[7px] shrink-0 rounded-full" style={{ backgroundColor: color }} />;
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-[7px] shrink-0 rounded-full bg-[var(--team-dot)] dark:bg-[var(--team-dot-dark)]"
+      style={{ "--team-dot": color, "--team-dot-dark": `color-mix(in srgb, ${color} 58%, white)` } as CSSProperties}
+    />
+  );
 }
 
 function scalePosition(value: number, domain: readonly [number, number]): number {
   const [min, max] = domain;
   if (!(max > min) || !Number.isFinite(value)) return 0;
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+}
+
+function endpointColorStyle(color: string): CSSProperties {
+  return {
+    "--endpoint-color": `color-mix(in srgb, ${color} 92%, black)`,
+    "--endpoint-color-dark": `color-mix(in srgb, ${color} 58%, white)`,
+  } as CSSProperties;
 }
 
 function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: string }) {
@@ -107,7 +120,6 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const awayColor = pairColors.away ?? "var(--ink)";
   const homeColor = pairColors.home ?? "var(--ink)";
 
-
   const marker = (pos: number, label: string, value: number, lane: "above" | "below", color: string) => {
     return (
       <span
@@ -122,15 +134,14 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
       />
     );
   };
-  const dotLabel = (pos: number, abbr: string, value: number, lane: "above" | "below", leader: boolean) => {
+  const dotLabel = (pos: number, value: number, lane: "above" | "below", leader: boolean, color: string) => {
     return (
       <span
         aria-hidden
-        className={`absolute flex items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
-        style={{ left: `clamp(36px, ${pos}%, calc(100% - 36px))`, transform: "translateX(-50%)" }}
+        className={`absolute whitespace-nowrap leading-none tabular-nums text-ui text-[var(--endpoint-color)] dark:text-[var(--endpoint-color-dark)] ${leader ? "font-bold" : "font-medium opacity-85"} ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
+        style={{ ...endpointColorStyle(color), left: `clamp(24px, ${pos}%, calc(100% - 24px))`, transform: "translateX(-50%)" }}
       >
-        <span className="text-meta font-bold leading-none text-ink">{abbr}</span>
-        <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{r.fmt(value)}</span>
+        {r.fmt(value)}
       </span>
     );
   };
@@ -151,94 +162,71 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
           {deltaText}
         </span>
       </div>
-      <div className="relative mt-1 h-[56px]">
+      <div
+        className="relative mt-1 h-[56px]"
+        title={`${r.label} scale: ${r.fmt(r.domain[0]).replace(/^\+/, "")} to ${r.fmt(r.domain[1]).replace(/^\+/, "")}`}
+      >
         <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
         {r.signed && (
-          <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
+          <span aria-hidden className="absolute top-1/2 h-2 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong" style={{ left: `${zeroPos}%` }} />
         )}
         {spanWidth > 0.5 && (
           <span
             aria-hidden
-            className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
+            className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-25"
             style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: "var(--ink-3)" }}
           />
         )}
         {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
         {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
-        {dotLabel(awayPos, aName, r.away, "above", awayLead)}
-        {dotLabel(homePos, bName, r.home, "below", homeLead)}
-      </div>
-      <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
-        <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
-        {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
-        <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
+        {dotLabel(awayPos, r.away, "above", awayLead, awayColor)}
+        {dotLabel(homePos, r.home, "below", homeLead, homeColor)}
       </div>
     </div>
   );
 }
 
 function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
+  const colors = surfaceTeamColorPair(aName, bName);
   return (
     <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pb-1 text-meta leading-tight text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={aName} color={colors.away} /><span className="font-bold text-ink-2">{aName}</span></span>
+          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={bName} color={colors.home} /><span className="font-bold text-ink-2">{bName}</span></span>
+        </div>
+        <span>Ratings per 100 possessions · pace per 48 minutes</span>
+      </div>
       <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
       </div>
-      <p className="mt-1.5 text-right text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
     </div>
   );
 }
 
-function FormSpark({ ordered, compact = false }: { ordered: ("W" | "L")[]; compact?: boolean }) {
-  const step = compact ? 5 : 7;
-  const pad = 4;
-  const width = pad * 2 + Math.max(0, ordered.length - 1) * step;
-  const x = (index: number) => pad + index * step;
-  const y = (result: "W" | "L") => (result === "W" ? 4 : 13);
-  return (
-    <svg aria-hidden width={width} height={17} className="block shrink-0 overflow-visible">
-      {ordered.slice(1).map((result, index) => (
-        <path
-          key={`s${index}`}
-          d={`M ${x(index)} ${y(ordered[index])} H ${x(index + 1)} V ${y(result)}`}
-          fill="none"
-          stroke="var(--ink-3)"
-          strokeOpacity={0.35}
-          strokeWidth={1.5}
-        />
-      ))}
-      {ordered.map((result, index) => {
-        const latest = index === ordered.length - 1;
-        const win = result === "W";
-        return (
-          <circle
-            key={`p${index}`}
-            cx={x(index)}
-            cy={y(result)}
-            r={latest ? 2.6 : 1.9}
-            fill={win ? "var(--ink-2)" : "var(--surface)"}
-            stroke={win ? latest ? "var(--surface)" : "none" : latest ? "var(--ink-2)" : "var(--ink-3)"}
-            strokeWidth={win ? latest ? 1.4 : 0 : 1.2}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-function FormStrip({ form, align = "left", compact = false }: { form: ("W" | "L")[]; align?: "left" | "right"; compact?: boolean }) {
+function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "left" | "right" }) {
   const ordered = [...form].reverse();
   const sequence = ordered.join(" ");
   const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
   return (
     <span
-      className="group relative inline-flex items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group relative hidden max-w-full items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex"
       role="img"
       aria-label={caption}
-      title={caption}
       tabIndex={0}
     >
-      {!compact && <span aria-hidden className="hidden whitespace-nowrap text-meta text-ink-3 sm:inline">last {form.length}</span>}
-      <FormSpark ordered={ordered} compact={compact} />
+      <span aria-hidden className="whitespace-nowrap text-meta text-ink-3">last {form.length}</span>
+      <span aria-hidden className="inline-flex h-4 shrink-0 items-center gap-0.5">
+        {ordered.map((result, index) => (
+          <span
+            key={`${result}${index}`}
+            className={`w-3 text-center text-meta font-bold leading-none ${result === "W" ? "text-green" : "text-ink-3"}`}
+          >
+            {result}
+          </span>
+        ))}
+      </span>
+      <span aria-hidden className="whitespace-nowrap text-meta leading-none text-ink-3">latest</span>
       <span
         aria-hidden
         className={`pointer-events-none absolute bottom-full z-20 mb-1 hidden whitespace-nowrap rounded-control border border-line bg-surface px-2 py-1 text-meta font-medium text-ink shadow-overlay group-hover:block group-focus-visible:block ${align === "right" ? "right-0" : "left-0"}`}
@@ -273,7 +261,7 @@ function splitInjuryNote(note: string): { player: string | null; rest: string } 
 
 function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boolean }) {
   const wrap = flush
-    ? "mt-3 border-t border-line pt-3 lg:mt-0 lg:border-t-0 lg:pt-0"
+    ? "mt-3 border-t border-line pt-3 xl:mt-0 xl:border-t-0 xl:pt-0"
     : "mt-3 border-t border-line pt-3";
   const sides = [
     { team: game.away, entries: game.away.injuries },
@@ -443,9 +431,9 @@ function MastheadTeam({ team, align, color }: { team: TeamPayload; align: "left"
         {!right && name}
         {right && <TeamDot abbr={team.abbr} color={color} />}
       </div>
-      <div className={`mt-0.5 flex items-center gap-2 whitespace-nowrap ${right ? "justify-end" : ""}`}>
-        <span className="text-meta tabular-nums text-ink-3">{team.record}</span>
-        {team.form.length > 0 && <FormStrip form={team.form} align={align} compact />}
+      <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${right ? "justify-end" : ""}`}>
+        <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{team.record}</span>
+        {team.form.length > 0 && <FormStrip form={team.form} align={align} />}
       </div>
     </div>
   );
@@ -512,11 +500,11 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
             </QuietDetails>
           )
         ) : (
-          <div className="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-x-6">
+          <div className="mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-6">
             <div className="min-w-0">
               <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             </div>
-            <div className="mt-3 min-w-0 lg:mt-0 lg:self-start lg:border-l lg:border-line lg:pl-6">
+            <div className="mt-3 min-w-0 xl:mt-0 xl:self-start xl:border-l xl:border-line xl:pl-6">
               <InjuryNotes game={game} flush />
             </div>
           </div>
