@@ -22,6 +22,10 @@ const PROJECTION = {
       effects: [], moves_in_season: 0, ordering_notes: [],
       lines: { cap: 164_961_000, tax: 200_428_000, apron1: 209_015_000, apron2: 221_686_000 },
       lines_projected: false,
+      exceptions: [
+        { exception: "ntmle", amount: 12_900_000, used: 0, remaining: 12_900_000, hard_caps: false, exceeds: null, unavailable: false },
+        { exception: "bae", amount: 4_700_000, used: 0, remaining: 4_700_000, hard_caps: false, exceeds: null, unavailable: false },
+      ],
     },
     {
       season: "2027-28", pay_before: 150_000_000, pay_after: 162_000_000, cap_room: 14_000_000,
@@ -35,6 +39,9 @@ const PROJECTION = {
       moves_in_season: 2, ordering_notes: [],
       lines: { cap: 176_000_000, tax: 214_000_000, apron1: 223_000_000, apron2: 237_000_000 },
       lines_projected: true,
+      exceptions: [
+        { exception: "ntmle", amount: 12_900_000, used: 12_000_000, remaining: 900_000, hard_caps: true, exceeds: null, unavailable: false },
+      ],
     },
     {
       season: "2028-29", pay_before: 130_000_000, pay_after: 130_000_000, cap_room: null,
@@ -97,6 +104,13 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
+    const exceptionsRegion = host.querySelector('[role="region"][aria-label="Exception usage by season"]')!;
+    const exceptionsText = exceptionsRegion.textContent ?? "";
+    assert.match(exceptionsText, /\$12\.9M/, "exception amounts use the surface's fixed-tenth money precision");
+    assert.match(exceptionsText, /\$0\.9M left/, "partially used exceptions keep fixed-tenth precision on the remainder");
+    assert.doesNotMatch(exceptionsText, /\$13M|\$5M(?! left)/, "exception amounts never strip trailing zeros");
+    const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
+    assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
     assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
