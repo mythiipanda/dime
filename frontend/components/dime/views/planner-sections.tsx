@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { formatMoney, type ProjectionSeason } from "@/lib/planner";
+import { formatMoneyFixed, type ProjectionSeason } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
@@ -324,46 +324,58 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   );
 }
 
+const EXCEPTION_ORDER = ["ntmle", "tmle", "bae", "room_exception"] as const;
+
+function exceptionRowLabel(name: string): string {
+  if (name === "ntmle") return "Non-taxpayer MLE";
+  if (name === "tmle") return "Taxpayer MLE";
+  if (name === "bae") return "Bi-annual";
+  return "Room";
+}
+
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
-  const hasData = seasons.map((block) => (block.exceptions ?? []).length > 0);
+  const visible = seasons.filter((block) => (block.exceptions ?? []).length > 0);
+  if (visible.length === 0) return null;
+  const rows = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
+  if (rows.length === 0) return null;
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="w-full min-w-[26.25rem] table-fixed border-collapse text-ui">
+        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${8 + visible.length * 6}rem` }}>
           <colgroup>
-            <col className="w-[7.25rem]" />
-            {seasons.map((block, index) => (
-              <col key={block.season} style={{ width: hasData[index] ? "5.5rem" : "4rem" }} />
+            <col className="w-[8rem]" />
+            {visible.map((block) => (
+              <col key={block.season} className="w-[6rem]" />
             ))}
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="py-1.5 pr-2 text-ui font-medium text-ink-3">Exception</th>
-              {seasons.map((block, index) => (
-                <th key={block.season} className={`whitespace-nowrap px-1.5 py-1.5 text-right text-ui font-medium tabular-nums ${hasData[index] ? "text-ink-3" : "text-ink-3/60"}`}>
+              <th className="py-2 pr-3 text-ui font-medium text-ink-3">Exception</th>
+              {visible.map((block) => (
+                <th key={block.season} className="whitespace-nowrap px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {["ntmle", "tmle", "bae", "room_exception"].map((name) => (
+            {rows.map((name) => (
               <tr key={name} className="border-t border-line/70 first:border-t-0">
-                <td className="whitespace-nowrap py-2 pr-2 text-ui font-medium text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
-                {seasons.map((block, seasonIndex) => {
+                <td className="whitespace-nowrap py-2.5 pr-3 text-ui font-medium text-ink">{exceptionRowLabel(name)}</td>
+                {visible.map((block) => {
                   const row = (block.exceptions ?? []).find((e) => e.exception === name);
                   if (!row)
                     return (
-                      <td key={block.season} className="px-1.5 py-2 text-right text-ink-3/50">
+                      <td key={block.season} className="px-2 py-2.5 text-right text-ink-3/50">
                         –
                       </td>
                     );
                   return (
-                    <td key={block.season} className={`px-1.5 py-2 text-right ${hasData[seasonIndex] ? "" : "opacity-60"}`}>
+                    <td key={block.season} className="px-2 py-2.5 text-right">
                       <span className="flex flex-col items-end gap-0.5">
-                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoney(row.remaining)} left` : formatMoney(row.amount)}</span>
-                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoney(row.amount)}</span>}
+                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyFixed(row.remaining)} left` : formatMoneyFixed(row.amount)}</span>
+                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoneyFixed(row.amount)}</span>}
                         {row.hard_caps && <span className="whitespace-nowrap rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
                         {row.exceeds != null && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
                         {row.unavailable && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
@@ -425,18 +437,18 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         }}
         className="mt-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="w-full min-w-[19rem] table-fixed border-collapse text-ui">
+        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${10 + withHolds.length * 5}rem` }}>
           <colgroup>
             <col />
             {withHolds.map((block) => (
-              <col key={block.season} className="w-[4.5rem]" />
+              <col key={block.season} className="w-[5rem]" />
             ))}
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="py-1.5 pr-2 align-bottom text-ui font-medium text-ink-3">Player</th>
+              <th className="py-2 pr-3 align-bottom text-ui font-medium text-ink-3">Player</th>
               {withHolds.map((block) => (
-                <th key={block.season} className="whitespace-nowrap px-1 py-1.5 text-right align-bottom text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} className="whitespace-nowrap px-2 py-2 text-right align-bottom text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -445,19 +457,19 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           <tbody>
             {rows.map((row) => (
               <tr key={row.player} className="border-t border-line/70 first:border-t-0">
-                <th scope="row" className="py-2 pr-2 text-left text-ui font-medium text-ink">
+                <th scope="row" className="py-2.5 pr-3 text-left text-ui font-medium text-ink">
                   <span className="flex min-w-0 items-baseline gap-1.5">
                     <span className="min-w-0 truncate">{row.player}</span>
                     <span className="shrink-0 text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>
                   </span>
                 </th>
                 {row.cells.map((cell, seasonIndex) => (
-                  <td key={withHolds[seasonIndex].season} className="group/cell relative px-1 py-2 text-right">
+                  <td key={withHolds[seasonIndex].season} className="group/cell relative px-2 py-2.5 text-right">
                     {cell == null ? (
                       <span className="text-ink-3/50">–</span>
                     ) : (
                       <>
-                        <span className="tabular-nums text-ink">{cell.amount != null ? formatMoney(cell.amount) : "unpriced"}</span>
+                        <span className="tabular-nums text-ink">{cell.amount != null ? formatMoneyFixed(cell.amount) : "unpriced"}</span>
                         {cell.amount != null && (
                           <span className="absolute inset-0 flex items-center justify-center bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/cell:opacity-100">
                             <button
@@ -485,11 +497,11 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           </tbody>
           <tfoot>
             <tr className="border-t border-line-strong">
-              <th scope="row" className="py-2 pr-2 text-left text-ui font-semibold text-ink-2">Total</th>
+              <th scope="row" className="py-2.5 pr-3 text-left text-ui font-semibold text-ink-2">Total</th>
               {withHolds.map((block) => (
-                <td key={block.season} className="px-1 py-2 text-right">
+                <td key={block.season} className="px-2 py-2.5 text-right">
                   <span className="flex flex-col items-end">
-                    <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoney(block.cap_holds) : "unpriced"}</span>
+                    <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoneyFixed(block.cap_holds) : "unpriced"}</span>
                     {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
                       <span className="text-right text-meta font-normal leading-[1.3] text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
                     )}
@@ -522,7 +534,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
                   <span className="text-ink-2">{effect.detail}</span>
                   <span className={`tabular-nums ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
                     {effect.delta >= 0 ? "+" : "−"}
-                    {formatMoney(Math.abs(effect.delta))}
+                    {formatMoneyFixed(Math.abs(effect.delta))}
                   </span>
                   {effect.exactness !== "exact" && <span className="text-meta text-ink-3">{exactnessLabel(effect.exactness)}</span>}
                   {effect.disclosure && <span className="w-full text-meta leading-[1.5] text-ink-3">{effect.disclosure}</span>}
