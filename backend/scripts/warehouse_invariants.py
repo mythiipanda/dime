@@ -621,6 +621,57 @@ def check_draft_pick_invariants(con) -> list[str]:
     return problems
 
 
+def check_team_games_entity_invariants(con) -> list[str]:
+    problems: list[str] = []
+    present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "silver_team_games" not in present:
+        return problems
+    cols = {r[0] for r in con.execute('DESCRIBE "silver_team_games"').fetchall()}
+    if not {"Team_ID", "Game_ID", "_season", "_entity"} <= cols:
+        return problems
+    dual = con.execute(
+        "SELECT COUNT(*) FROM ("
+        'SELECT _season, "Game_ID", "Team_ID" FROM silver_team_games '
+        "GROUP BY 1, 2, 3 HAVING COUNT(DISTINCT _entity) > 1) q").fetchone()[0]
+    if dual:
+        worst = con.execute(
+            'SELECT _season, "Game_ID", "Team_ID", COUNT(DISTINCT _entity) e '
+            "FROM silver_team_games GROUP BY 1, 2, 3 HAVING e > 1 "
+            "ORDER BY 1 DESC LIMIT 3").fetchall()
+        problems.append(
+            f"silver_team_games: {dual} (Game_ID, Team_ID) pairs materialized "
+            "under multiple _entity values within a season — dual-entity "
+            "layout double-counts every league-wide self-join; reseed the "
+            f"current season so rows canonicalize to team:<tid>; worst: {worst}")
+    mixed = con.execute(
+        "SELECT COUNT(*) FROM ("
+        "SELECT _season FROM silver_team_games "
+        "GROUP BY _season HAVING COUNT(DISTINCT CASE "
+        "WHEN _entity = 'league' THEN 'league' ELSE 'team' END) > 1) q"
+    ).fetchone()[0]
+    if mixed:
+        seasons = [r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_team_games "
+            "WHERE _entity = 'league' AND _season IN ("
+            "SELECT DISTINCT _season FROM silver_team_games "
+            "WHERE _entity != 'league') ORDER BY 1").fetchall()]
+        problems.append(
+            "silver_team_games: _entity='league' rows coexist with team-scoped "
+            f"rows in {seasons} — the seeded layout is one entity per season; "
+            "mixed layout means a partial legacy-write merge and self-joins "
+            "mis-pair or double-count")
+    mismatched = con.execute(
+        "SELECT COUNT(*) FROM silver_team_games "
+        "WHERE _entity != 'league' AND _entity != 'team:' || CAST(\"Team_ID\" "
+        "AS VARCHAR)").fetchone()[0]
+    if mismatched:
+        problems.append(
+            f"silver_team_games: {mismatched} rows whose _entity does not match "
+            "team:<Team_ID> of the row — team-scoped readers key on "
+            "_entity='team:<tid>' and miss misplaced rows")
+    return problems
+
+
 def check_team_identity_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}

@@ -3,7 +3,6 @@ import os
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
 from pathlib import Path
 
 import polars as pl
@@ -136,19 +135,31 @@ def build_team_games(season: str, dry_run: bool) -> int:
     if dry_run:
         print(f"silver_team_games: {df.height} rows (dry-run)")
         return 0
-    fetched = datetime.now(timezone.utc).isoformat()
-    df = df.with_columns([
-        pl.lit(SRC_TGL).alias("_source"),
-        pl.lit(season).alias("_season"),
-        pl.lit(fetched).alias("_fetched_at"),
-        pl.lit("league").alias("_entity"),
-    ])
-    res = FetchResult(frame=df, meta=FetchMeta(source=SRC_TGL, season=season,
-                                             fetched_at=fetched))
-    n = store.save_frame("silver_team_games", res, entity="league",
-                         replace_season=True)
-    print(f"silver_team_games: {n} rows")
-    return n
+    con = store.connect(read_only=False)
+    try:
+        with store.write_guard():
+            present = {r[0] for r in con.execute(
+                "SELECT table_name FROM information_schema.tables").fetchall()}
+            if "silver_team_games" in present:
+                con.execute(
+                    "DELETE FROM silver_team_games WHERE _season = ? "
+                    "AND _entity = 'league'", [season])
+            if "fetch_log" in present:
+                con.execute(
+                    "DELETE FROM fetch_log WHERE dataset = 'silver_team_games' "
+                    "AND season = ? AND entity = 'league'", [season])
+    finally:
+        con.close()
+    total = 0
+    team_ids = sorted({int(t) for t in df["Team_ID"].to_list() if t is not None})
+    for team_id in team_ids:
+        slice_df = df.filter(pl.col("Team_ID") == team_id)
+        res = FetchResult(frame=slice_df,
+                          meta=FetchMeta(source=SRC_TGL, season=season))
+        total += store.save_frame("silver_team_games", res,
+                                  entity=f"team:{team_id}")
+    print(f"silver_team_games: {total} rows")
+    return total
 
 
 def _true_shooting_pct() -> pl.Expr:
