@@ -11,6 +11,7 @@ import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
+import { answerContentEmpty } from "@/lib/stream/sanitize";
 import {
   assistantMessageFromSnapshot,
   REFERENCE_TAB,
@@ -39,6 +40,13 @@ function resolveEditIndex(rows: ChatMsg[], target: EditTarget): number {
     if (seen === target.occurrence) return index;
   }
   return -1;
+}
+
+function assistantTurnRetryable(msg: ChatMsg): boolean {
+  if (msg.role !== "assistant" || msg.inFlight) return false;
+  const omitted = msg.carry?.submission?.omitted ?? [];
+  const emptyContent = answerContentEmpty(msg.text, msg.carry, msg.artifacts);
+  return !!msg.failure || !!msg.payloadNoise || omitted.length > 0 || emptyContent;
 }
 
 export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: (question: string) => void }) {
@@ -337,8 +345,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
     const msgs = messagesByTab[tabId] ?? [];
-    const failedMsg = msgs[index];
-    if (!failedMsg || failedMsg.role !== "assistant" || !failedMsg.failure || !canSubmit()) return;
+    const target = msgs[index];
+    if (!target || !assistantTurnRetryable(target) || !canSubmit()) return;
     let userText: string | null = null;
     for (let i = index - 1; i >= 0; i -= 1) {
       if (msgs[i].role === "user") { userText = msgs[i].text; break; }

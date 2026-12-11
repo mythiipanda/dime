@@ -1,25 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { StreamingText } from "../ds/StreamingText";
-import { AnswerVerification, OmittedNote, StoppedNote, TurnFailure } from "../site/harness/AnswerView";
+import { AnswerVerification, StoppedNote, TurnFailure, TurnIssue } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
 import { citationDetails } from "../../lib/citation-details";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
-import { normalizeAnswerText } from "../../lib/stream/sanitize";
+import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
-import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter, MessageHeader } from "../motion/agents/message";
+import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
 
 const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
@@ -80,16 +80,6 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
   </div>)}</>;
 }
 
-function PayloadNoiseNote({ empty }: { empty: boolean }) {
-  return (
-    <div className="payload-noise-note" role="note">
-      {empty
-        ? "This answer arrived in a format that couldn't be displayed — try asking again."
-        : "Part of this answer arrived in a format that couldn't be displayed."}
-    </div>
-  );
-}
-
 function InFlightNotice() {
   return (
     <div className="my-4 flex items-center gap-3 rounded-lg border border-line bg-inset px-4 py-3 text-meta" aria-label="Analysis still running">
@@ -126,19 +116,6 @@ function CopyAnswerAction({ text }: { text: string }) {
   );
 }
 
-function formatTurnMeta(durationMs?: number, tools?: number, artifacts?: number): string | null {
-  const segments: string[] = [];
-  if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
-    const totalSeconds = Math.round(durationMs / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    segments.push(minutes > 0 ? `${minutes} min ${seconds} s` : `${seconds} s`);
-  }
-  if (tools) segments.push(`${tools} tool call${tools === 1 ? "" : "s"}`);
-  if (artifacts) segments.push(`${artifacts} artifact${artifacts === 1 ? "" : "s"}`);
-  return segments.length ? segments.join(" · ") : null;
-}
-
 function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onFollowUp: (text: string) => void }) {
   if (!suggestions.length) return null;
   return (
@@ -148,32 +125,39 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   );
 }
 
+const recoveryPrompts = [
+  "Try a narrower version",
+  "Answer in a short paragraph",
+  "Use a simple table if it helps",
+];
+
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
-  const turnMeta = formatTurnMeta(message.durationMs, message.tools?.length, message.artifacts.length);
   const omitted = message.carry?.submission?.omitted ?? [];
-  const emptyContent = !message.text.trim() && !message.carry?.submission?.blocks.length && !message.artifacts.length;
+  const emptyContent = answerContentEmpty(message.text, message.carry, message.artifacts);
   const figuresInAnswer = /\d/.test(message.text) || message.artifacts.length > 0;
+  const contentlessRecovery = emptyContent && !message.inFlight;
+  const recovery = contentlessRecovery ? <div className="turn-issue-recovery"><FollowUpPills suggestions={recoveryPrompts} onFollowUp={onFollowUp} /></div> : null;
+  const degraded = !message.failure && (!!message.payloadNoise || omitted.length > 0 || contentlessRecovery);
+  const suggestedFollowUps = message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? []);
+  const followUps = contentlessRecovery ? [] : suggestedFollowUps;
   return <Message from="assistant" className="assistant-turn">
     <MessageContent className="gap-0">
-      {turnMeta && !message.failure && <MessageHeader className="turn-meta">{turnMeta}</MessageHeader>}
-      <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} />
+      <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
-      {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} />}
+      {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry}>{recovery}</TurnFailure>}
+      {degraded ? <TurnIssue payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} stopped={!!message.stopped} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry}>{recovery}</TurnIssue> : null}
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
-      {!message.failure && message.payloadNoise ? <PayloadNoiseNote empty={emptyContent} /> : null}
-      {!message.failure && omitted.length ? <OmittedNote omitted={omitted} figuresInAnswer={figuresInAnswer} /> : null}
-      {message.stopped ? <StoppedNote /> : null}
+      {message.stopped && !emptyContent ? <StoppedNote /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
       <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
-        <div className="min-w-0 grow"><AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} /></div>
+        <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
         <MessageActions>
-          {onRetry && message.failure ? <MessageAction label="Retry this answer" onClick={onRetry}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction> : null}
           {message.text ? <CopyAnswerAction text={message.text} /> : null}
         </MessageActions>
       </MessageFooter>
-      <MessageFooter className="block min-h-0"><FollowUpPills suggestions={message.suggestions.length > 0 ? message.suggestions : (message.carry?.submission?.followups ?? [])} onFollowUp={onFollowUp} /></MessageFooter>
+      <MessageFooter className="block min-h-0"><FollowUpPills suggestions={followUps} onFollowUp={onFollowUp} /></MessageFooter>
     </MessageContent>
   </Message>;
 }

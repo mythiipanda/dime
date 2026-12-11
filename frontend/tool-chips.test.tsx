@@ -40,7 +40,7 @@ test("tool chrome hides SQL payloads and internal error detail while keeping hum
     assert.match(text, /Pulled standings/);
     assert.match(text, /season=2025-26/);
     assert.match(text, /tables=silver_hist_shots/);
-    assert.match(text, /Error/);
+    assert.match(text, /Failed/);
     assert.doesNotMatch(text, /SELECT player, pts/);
     assert.doesNotMatch(text, /Binder Error/);
     assert.doesNotMatch(text, /does not exist/);

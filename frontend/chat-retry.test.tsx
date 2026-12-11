@@ -88,6 +88,35 @@ test("failed run renders a Try again button that resubmits without duplicating t
   }
 });
 
+test("contentless run renders Try again and resubmits without duplicating the user turn", async () => {
+  const submission = { blocks: [], omitted: ["compare chart could not render"], followups: [] };
+  const rawNoise = "```json" + JSON.stringify(submission) + "```";
+  const noiseStream = () => new Response(`event: final_answer\ndata: ${JSON.stringify({ text: rawNoise, carry: { verification: "unknown", submission } })}\n\nevent: graph_end\ndata: {}\n\n`, { headers: { "content-type": "text/event-stream" } });
+  const env = await boot("thread-contentless-retry", [noiseStream]);
+  try {
+    await act(async () => env.root.render(<env.ChatView thread="thread-contentless-retry" replay={null} onRunDone={() => {}} />));
+    await flush();
+    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
+    assert.ok(suggestion, "suggested prompt renders");
+    await act(async () => (suggestion as HTMLElement).click());
+    const send = [...env.host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));
+    assert.ok(send, "send button renders");
+    await act(async () => (send as HTMLElement).click());
+    await flush(160);
+    assert.equal(env.calls(), 1, "first stream call fired");
+    assert.ok(env.host.textContent?.includes("No readable answer came through"), "contentless recovery renders");
+    const retry = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim() === "Try again");
+    assert.ok(retry, "Try again is available without a typed failure");
+    await act(async () => (retry as HTMLElement).click());
+    await flush(160);
+    assert.equal(env.calls(), 2, "retry resubmits a degraded contentless turn");
+    assert.equal(env.host.querySelectorAll(".user-turn").length, 1, "retry does not duplicate the user turn");
+  } finally {
+    await act(async () => env.root.unmount());
+    env.restore();
+  }
+});
+
 test("edit action repopulates the composer and resend collapses the replaced turn", async () => {
   const original = "How much cap space can the Nets create this summer?";
   const edited = "How much cap space can the Nets create in 2026?";
@@ -147,14 +176,26 @@ test("edit action repopulates the composer and resend collapses the replaced tur
   }
 });
 
-test("reconcileRetryRuns drops a failed run superseded by an identical-question retry, keeps honest history otherwise", async () => {
+test("reconcileRetryRuns drops retryable turns superseded by an identical-question retry, keeps honest history otherwise", async () => {
   const { reconcileRetryRuns } = await import("./lib/chat-persistence");
   const fail = (q: string) => ({ question: q, snapshot: { failed: { kind: "connection", message: "x" } } as never });
-  const ok = (q: string) => ({ question: q, snapshot: { failed: null } as never });
+  const ok = (q: string) => ({ question: q, snapshot: { failed: null, text: "answer", artifacts: [] } as never });
   assert.deepEqual(reconcileRetryRuns([fail("a"), ok("a")]).map(r => r.question), ["a"], "failed run superseded by adjacent identical retry is dropped");
   assert.equal(reconcileRetryRuns([fail("a"), ok("a")]).length, 1);
   assert.deepEqual(reconcileRetryRuns([fail("a"), ok("b")]).map(r => r.question), ["a", "b"], "different follow-up question keeps the failure");
   assert.deepEqual(reconcileRetryRuns([ok("a"), fail("b")]).map(r => r.question), ["a", "b"], "trailing failure with no retry survives");
   assert.deepEqual(reconcileRetryRuns([fail("a"), fail("a"), ok("a")]).map(r => r.question), ["a"], "a chain of retries collapses to the final run");
   assert.deepEqual(reconcileRetryRuns([ok("a"), ok("a")]).map(r => r.question), ["a", "a"], "successful duplicates are never collapsed");
+  const submission = { blocks: [], omitted: ["compare chart could not render"], followups: [] };
+  const degraded = (q: string) => ({
+    question: q,
+    snapshot: {
+      failed: null,
+      text: "```json" + JSON.stringify(submission) + "```",
+      artifacts: [],
+      carry: { verification: "unknown", submission },
+    } as never,
+  });
+  assert.deepEqual(reconcileRetryRuns([degraded("a"), ok("a")]).map(r => r.question), ["a"], "degraded contentless run superseded by its retry is dropped");
+  assert.deepEqual(reconcileRetryRuns([degraded("a"), ok("b")]).map(r => r.question), ["a", "b"], "degraded run remains when the next question differs");
 });

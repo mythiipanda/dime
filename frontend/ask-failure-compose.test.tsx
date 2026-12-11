@@ -39,14 +39,15 @@ test("a failed turn composes one failure block instead of stacked notes", () => 
     />,
   );
   assert.match(html, /This took too long/, "severity title renders once");
-  assert.ok((html.match(/Try again/g) ?? []).length >= 1, "retry action present inline");
-  assert.match(html, /2 data lookups · 1 failed · 47 s/, "telemetry demoted to one quiet meta line");
-  assert.match(html, />Details</, "diagnostics behind a single disclosure");
-  assert.equal(html.includes("Technical details"), false, "no separate technical-details disclosure outside the block");
-  const blockAt = html.indexOf("turn-failure");
+  assert.equal((html.match(/Try again/g) ?? []).length, 1, "one retry action, not repeated copy and furniture");
+  assert.match(html, /Technical details/, "diagnostics behind a single disclosure");
+  const activityAt = html.indexOf("2 data lookups · 1 failed · 47 s");
+  assert.ok(activityAt > html.indexOf("Technical details"), "tool telemetry is demoted into technical details");
+  const blockAt = html.indexOf("turn-issue");
   const noiseNoteAt = html.indexOf("payload-noise-note");
   assert.equal(noiseNoteAt, -1, "payload noise note is folded into the failure block, not stacked");
   assert.ok(blockAt > -1, "composed block renders");
+  assert.equal((html.match(/class="turn-issue\s/g) ?? []).length, 1, "one structured failure block");
 });
 
 test("failure consequence mentions hidden output only when noise was suppressed", () => {
@@ -56,7 +57,7 @@ test("failure consequence mentions hidden output only when noise was suppressed"
       prefix="fc-n-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(noisy, /arrived in a format that couldn&#x27;t be displayed|arrived in a format that couldn't be displayed/);
+  assert.match(noisy, /arrived in a format Dime couldn&#x27;t display|arrived in a format Dime couldn't display/);
   const clean = renderToStaticMarkup(
     <AssistantTurn
       message={message({ failure: { kind: "timeout", message: "x" } }) as never}
@@ -97,7 +98,8 @@ test("tool activity counts lookups, not sources", () => {
       prefix="fc-t-" thread="t" onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /Made 2 data lookups, 1 failed/);
+  assert.match(html, /Made 2 data lookups/);
+  assert.equal(html.includes("Made 2 data lookups, 1 failed"), false, "failed-lookup forensics stay out of the collapsed summary");
   assert.equal(html.includes("sources, 1 with errors"), false);
 });
 
@@ -111,12 +113,74 @@ test("failed turn header telemetry is not duplicated outside the failure block",
   assert.equal(html.includes("turn-meta"), false, "no separate turn-meta header stacked on a failure");
 });
 
-test("non-failure turns keep the turn meta header", () => {
+test("completed turns confine duration and lookup count to the collapsed tool row", () => {
   const html = renderToStaticMarkup(
     <AssistantTurn
       message={message({ tools, durationMs: 47000 }) as never}
       prefix="fc-h2-" thread="t" onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /turn-meta/);
+  assert.equal(html.includes("turn-meta"), false, "no process-telemetry header");
+  assert.match(html, /Made 2 data lookups/);
+  assert.match(html, /47 s/);
+  assert.equal(html.includes("tool call"), false);
+});
+
+test("a contentless noisy turn becomes a composed recovery state", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", payloadNoise: true, tools, durationMs: 47000 }) as never}
+      prefix="fc-empty-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /No readable answer came through/);
+  assert.match(html, /The model&#x27;s reply arrived in a format Dime couldn&#x27;t display|The model's reply arrived in a format Dime couldn't display/);
+  assert.match(html, /The question is still unanswered/);
+  assert.match(html, /Try again/);
+  for (const prompt of ["Try a narrower version", "Answer in a short paragraph", "Use a simple table if it helps"]) assert.match(html, new RegExp(prompt));
+  assert.match(html, /role="alert"/, "contentless recovery is announced as the turn outcome");
+  assert.equal(html.includes("payload-noise-note"), false);
+  assert.equal(html.includes("Not verified"), false, "empty turns do not stack a meaningless verification postscript");
+});
+
+test("a silently empty turn still becomes a recovery state", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "" }) as never}
+      prefix="fc-blank-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /No readable answer came through/);
+  assert.match(html, /Dime finished without producing readable prose or a visual/);
+  assert.match(html, /Try a narrower version/);
+});
+
+test("a stopped empty turn names the stop without claiming partial content", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", stopped: true }) as never}
+      prefix="fc-stop-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /Stopped before an answer arrived/);
+  assert.equal(html.includes("Partial answer shown"), false);
+  assert.match(html, /Try a narrower version/);
+});
+
+test("partial noise and omissions compose one warning block", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({
+        payloadNoise: true,
+        carry: { submission: { blocks: [], omitted: ["compare chart could not render"], followups: [] }, verification: "unknown", sources: [], gaps: [], gapsReadable: true, verifiedClaims: null },
+      }) as never}
+      prefix="fc-partial-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.equal((html.match(/class="turn-issue\s/g) ?? []).length, 1, "one structured issue block");
+  assert.match(html, /Part of this answer is missing/);
+  assert.match(html, /The comparison chart couldn&#x27;t be rendered and part of the answer arrived|The comparison chart couldn't be rendered and part of the answer arrived/);
+  assert.match(html, /Technical details/);
+  assert.equal(html.includes("payload-noise-note"), false);
+  assert.equal(html.includes("Partial answer."), false);
 });
