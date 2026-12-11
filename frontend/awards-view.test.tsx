@@ -126,9 +126,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 6, "sigma numerals are reserved for projection index values and the single shared evidence scale key");
-    assert.match(text, /−3σ[\s\S]*pool avg[\s\S]*\+3σ/, "the evidence header carries a compact sigma scale key");
-    assert.equal((text.match(/pool avg/g) ?? []).length, 1, "one shared sigma scale keys every evidence column instead of repeating per-column rulers");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 6, "sigma numerals are reserved for projection index values and the scale range stated in the explainer");
+    assert.match(text, /−3σ to \+3σ/, "the explainer states the meter range once instead of drawing a cross-column axis");
+    assert.equal(host.querySelector('[data-zero-tick]'), null, "no shared scale floats across the evidence columns");
     assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
     assert.match(text, /10\.0 · pool average 8\.0/, "a weakness outside the fixed evidence columns still surfaces in the case line");
@@ -168,14 +168,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(leaderRow.textContent ?? "", /Relative weakness\s*RPG\s*10\.0/, "the leader keeps the non-duplicative counterpoint as its curated case");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
     assert.ok(meter?.parentElement?.className.includes("lg:w-full"), "evidence meters own their full column width instead of floating as fixed-width micro-tracks");
-    const scaleStart = [...host.querySelectorAll("span")].find((node) => node.textContent === "−3σ");
-    const scaleShell = scaleStart?.parentElement?.parentElement;
-    assert.ok(scaleShell?.className.includes("col-start-4"), "the sigma scale anchors at the first evidence column");
-    assert.ok(scaleShell?.className.includes("col-span-4"), "the zero-centered sigma scale spans every evidence column it governs");
     assert.ok(chasePack?.textContent?.includes("+1.1σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 2, "a statistic outside a player's strongest drivers renders an em-dash, not a void");
-    assert.ok(!ladder?.textContent?.includes("–"), "absence reads as a single deliberate em-dash glyph");
+    assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 0, "a statistic outside a player's strongest drivers reads as a blank cell, not a missing-value dash");
     assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
     assert.equal(host.querySelectorAll('[role="img"]').length, 0, "no absence glyphs remain anywhere in the ladder");
@@ -194,7 +189,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Bold values are a player's three strongest drivers/, "the ladder no longer narrates its own visual language in a prose legend");
     assert.doesNotMatch(text, /Index is the weighted composite in standard deviations/, "the index key is not stated as instructional prose");
     assert.match(text, /Bars show z-scores: each stat's distance from the pool average in standard deviations/, "the z-score methodology sits in persistent microcopy instead of a popover");
-    assert.match(text, /ties at this precision share a rank/, "the shared-rank rule is stated where the ladder is read");
+    assert.match(text, /center tick marks the pool average/, "the per-meter center tick is named where the ladder is read");
+    assert.match(text, /blank cell means the stat is not one of that player's three strongest drivers/, "blank evidence cells are labeled as driver-scope absence, not missing statistics");
     assert.equal(host.querySelector('button[aria-label="About the projection index and evidence columns"]'), null, "the methodology no longer hides behind a popover glyph");
     assert.ok(![...host.querySelectorAll("span")].some((node) => node.textContent === "Team win rate" && node.hasAttribute("title")), "no hover-only title attribute carries the methodology anymore");
     assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
@@ -261,17 +257,18 @@ async function renderAwards(payload: unknown) {
   return { host, root, dom, previousFetch };
 }
 
-test("awards holds stable one-decimal precision and shares rank when scores collide", async () => {
+test("awards ranks from unrounded scores and reserves shared ranks for true ties", async () => {
   const close = await renderAwards(tiedPayload([2.31, 2.34]));
   try {
     const text = close.host.textContent ?? "";
-    assert.doesNotMatch(text, /\+2\.31σ|\+2\.34σ/, "a near-collision never escalates the ladder to hundredths precision");
-    assert.equal((text.match(/\+2\.3σ/g) ?? []).length, 2, "both sides of the collision hold the same stable display precision");
+    assert.match(text, /\+2\.31σ/, "a display collision escalates to the precision that separates the scores");
+    assert.match(text, /\+2\.34σ/, "both sides of the collision carry the same escalated precision");
     const ladder = close.host.querySelector('[aria-label="Award race ladder"]');
     const closeRanks = [...(ladder?.querySelectorAll("[class*='tabular-nums']") ?? [])]
       .map((node) => node.textContent)
       .filter((value) => value === "1" || value === "2");
-    assert.deepEqual(closeRanks.slice(0, 2), ["1", "1"], "candidates level at display precision share one rank instead of fake precision");
+    assert.deepEqual(closeRanks.slice(0, 2), ["1", "2"], "distinct underlying scores never share a rank");
+    assert.equal(close.host.querySelectorAll('[aria-label$="projection leader"]').length, 1, "a near-collision crowns exactly one leader");
   } finally {
     await act(async () => close.root.unmount());
     globalThis.fetch = close.previousFetch;
@@ -282,6 +279,7 @@ test("awards holds stable one-decimal precision and shares rank when scores coll
     const text = distinct.host.textContent ?? "";
     assert.match(text, /\+2\.3σ/, "distinct scores keep their one-decimal index values");
     assert.match(text, /\+2\.4σ/, "a real gap at one decimal remains visible");
+    assert.doesNotMatch(text, /\+2\.31σ|\+2\.36σ/, "no hundredths precision appears without a display collision");
   } finally {
     await act(async () => distinct.root.unmount());
     globalThis.fetch = distinct.previousFetch;
@@ -293,7 +291,8 @@ test("awards holds stable one-decimal precision and shares rank when scores coll
     const ranks = [...(ladder?.querySelectorAll("[class*='tabular-nums']") ?? [])]
       .map((node) => node.textContent)
       .filter((value) => value === "1" || value === "2");
-    assert.deepEqual(ranks.slice(0, 2), ["1", "1"], "candidates level at display precision share one rank instead of an arbitrary ordering");
+    assert.deepEqual(ranks.slice(0, 2), ["1", "1"], "a true underlying tie shares one rank");
+    assert.equal(level.host.querySelectorAll('[aria-label$="projection leader"]').length, 2, "true co-leaders carry visually equal leader treatment");
   } finally {
     await act(async () => level.root.unmount());
     globalThis.fetch = level.previousFetch;
