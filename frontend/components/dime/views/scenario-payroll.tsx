@@ -34,7 +34,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const over = margin < 0;
   const labelledTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   const ariaLabel = Math.abs(margin) < 1 ? "Payroll is at the luxury tax line" : `Payroll is ${formatMoneyCompact(Math.abs(margin))} ${over ? "over" : "below"} the luxury tax line`;
-  return <div className="mt-5">
+  return <div className="mt-2.5">
     <div className="relative h-[20px] select-none" role="img" aria-label={ariaLabel}>
       <div className="absolute left-0 right-0 top-[8px] h-[4px] rounded-full bg-line">
         {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
@@ -93,7 +93,7 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
         const money = formatMoneyCompact(row.amount);
         return <li key={row.key} className="contents">
           <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
-          <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone={row.aggregate ? "ink" : "accent"} barClassName={row.aggregate ? "opacity-30" : undefined} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
+          <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone="ink" barClassName={row.aggregate ? "opacity-30" : undefined} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
           <span className="grid shrink-0 justify-items-end gap-0.5 whitespace-nowrap leading-none">
             <span className={`text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{share.toFixed(1)}%</span>
             <span className="text-meta tabular-nums text-ink-3">{money}</span>
