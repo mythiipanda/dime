@@ -340,10 +340,10 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const rows = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
   if (rows.length === 0) return null;
   return (
-    <div className="mt-4 w-fit max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
+    <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="table-fixed border-collapse text-ui" style={{ width: `${7.5 + visible.length * 6}rem`, minWidth: `${7.5 + visible.length * 6}rem` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${7.5 + visible.length * 6}rem` }}>
           <colgroup>
             <col className="w-[7.5rem]" />
             {visible.map((block) => (
@@ -395,6 +395,26 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
 
 type CapHoldCell = { amount: number | null; fa_type: string } | null;
 
+const FA_TYPE_PRESENTATION: Record<string, string> = {
+  ufa: "UFA",
+  rfa: "RFA",
+  bird: "Bird rights",
+  early_bird: "Early Bird rights",
+  "early bird": "Early Bird rights",
+  non_bird: "Non-Bird rights",
+  "non-bird": "Non-Bird rights",
+  team_option: "Team option",
+  player_option: "Player option",
+  two_way: "Two-way",
+  non_guaranteed: "Non-guaranteed",
+};
+
+function faTypePresentation(raw: string): string | null {
+  const key = raw.trim().toLowerCase();
+  if (!key) return null;
+  return FA_TYPE_PRESENTATION[key] ?? null;
+}
+
 function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: string[]; cells: CapHoldCell[] }[] {
   const players = [...new Set(withHolds.flatMap((block) => (block.cap_hold_details ?? []).map((hold) => hold.player)))];
   return players
@@ -403,7 +423,14 @@ function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: 
         const hold = (block.cap_hold_details ?? []).find((entry) => entry.player === player);
         return hold ? { amount: hold.amount, fa_type: hold.fa_type } : null;
       });
-      const faTypes = [...new Set(cells.filter((cell): cell is NonNullable<CapHoldCell> => cell != null).map((cell) => cell.fa_type || "rights held"))];
+      const faTypes = [
+        ...new Set(
+          cells
+            .filter((cell): cell is NonNullable<CapHoldCell> => cell != null)
+            .map((cell) => faTypePresentation(cell.fa_type))
+            .filter((label): label is string => label != null),
+        ),
+      ];
       return { player, faTypes, cells };
     })
     .sort((a, b) => {
@@ -424,7 +451,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
   const rows = capHoldRows(withHolds);
   const fadeRight = overflowX && !scrolled;
   return (
-    <div className="mt-4 w-fit max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
+    <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Cap holds</h2>
       <div className="relative">
       <div
@@ -438,7 +465,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         }}
         className="mt-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="table-fixed border-collapse text-ui" style={{ width: `${10.5 + withHolds.length * 5}rem`, minWidth: `${10.5 + withHolds.length * 5}rem` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${10.5 + withHolds.length * 5}rem` }}>
           <colgroup>
             <col />
             {withHolds.map((block) => (
@@ -461,7 +488,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                 <th scope="row" className="py-2.5 pr-3 text-left text-ui font-medium text-ink">
                   <span className="flex min-w-0 items-baseline gap-1.5">
                     <span className="min-w-0 truncate">{row.player}</span>
-                    <span className="shrink-0 text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>
+                    {row.faTypes.length > 0 && <span className="shrink-0 text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>}
                   </span>
                 </th>
                 {row.cells.map((cell, seasonIndex) => (
