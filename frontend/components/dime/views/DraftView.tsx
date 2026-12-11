@@ -32,10 +32,10 @@ function barDomain(values: (number | null | undefined)[]): DataBarDomain {
   return hi > lo ? [lo, hi] : [0, 1];
 }
 
-function BarCell({ value, domain, compact = false, children }: { value: number | null | undefined; domain: DataBarDomain; compact?: boolean; children: React.ReactNode }) {
+function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
   return (
-    <span className={`flex items-center justify-end ${compact ? "gap-1" : "gap-2.5"}`}>
-      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className={compact ? "w-10 flex-none" : "w-16 shrink-0"} trackClassName={compact ? "bg-transparent" : undefined} labelPosition="hidden" />
+    <span className="flex items-center justify-end gap-2.5">
+      <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
       <span className="tabular-nums">{children}</span>
     </span>
   );
@@ -103,8 +103,8 @@ function FitCapSummary({ cap, capSeason, besideTargets = false }: { cap: FitCap 
           <CapWaterfallRow operator="−" label="Pending options" value={cap.option_salary} />
           {cap.option_salary != null && cap.option_salary > 0 ? (
             <tr>
-              <EvidenceTd colSpan={2} className="pb-1.5 pl-5 pr-1 pt-0.5">
-                <p className="rounded-md bg-inset px-2 py-1.5 leading-5 text-ink-3"><span className="font-medium text-ink-2">Counted as exercised.</span> If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
+              <EvidenceTd colSpan={2} className="pb-1.5 pl-5 pr-1 pt-0">
+                <p className="leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
               </EvidenceTd>
             </tr>
           ) : null}
@@ -192,7 +192,6 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
   const { groups, omitted, keyLabels, unrepresentedGaps } = grouping;
   const collapsible = groups.some(group => group.rows.length > FIT_COLLAPSED_ROWS);
   const hiddenCount = collapsible && !expanded ? groups.reduce((sum, group) => sum + Math.max(0, group.rows.length - FIT_COLLAPSED_ROWS), 0) : 0;
-  const priorDomain = barDomain(targets.map(row => row.prior_salary));
   const keyDomains = useMemo(() => {
     const domains = new Map<FitKeyStat, DataBarDomain>();
     for (const group of groups) {
@@ -238,9 +237,7 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                           <span className="block truncate text-ui font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
                         </EvidenceTd>
-                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
-                          <BarCell value={row.prior_salary} domain={priorDomain} compact>{money(row.prior_salary)}</BarCell>
-                        </EvidenceTd>
+                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <span className="flex items-center justify-end gap-1.5">
                             <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-10 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
@@ -352,7 +349,7 @@ function Section({ title, cite, pin, children, sourceDetail, className = "" }: {
         {pin && <PinButton artifact={pin} />}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
-      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-3 border-t border-line/70" />
+      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-1.5! pt-0!" />
     </section>
   );
 }
