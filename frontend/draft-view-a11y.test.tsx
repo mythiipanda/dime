@@ -82,7 +82,7 @@ test("draft workspace horizontal tables expose named keyboard-focusable scroll r
     const firstFitCells = fitRegion.querySelectorAll("tbody tr:first-child td");
     assert.ok(firstFitCells[0].className.includes("border-b"), "fit rows carry hairline rules");
     assert.equal(firstFitCells[0].getAttribute("title"), "Fixture Wing");
-    assert.equal(firstFitCells[4].childElementCount, 0, "fit per-game stats render as plain numerals");
+    assert.match(firstFitCells[4].textContent ?? "", /70 games/, "fit availability is explicit in the decision row");
     assert.equal(host.querySelector("header")?.querySelector('button[aria-label*="to a board"]'), null, "the workspace header does not pin the board artifact");
     const boardHeading = [...host.querySelectorAll("h2")].find(element => element.textContent?.includes("Big board"));
     assert.ok(boardHeading?.closest("section")?.querySelector('button[aria-label*="to a board"]'), "the board pin lives on the board section");

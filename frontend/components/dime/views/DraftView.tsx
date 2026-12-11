@@ -56,8 +56,27 @@ function ordinal(value: number) {
   return `${value}${suffix}`;
 }
 
-function gapRankText(gap: Gap) {
-  return `${ordinal(Math.max(1, gap.of - gap.rank + 1))}-worst in the league`;
+const GAP_MEASURES: Record<string, { unit: string; percent?: boolean; direction: "higher" | "lower" }> = {
+  off_rating: { unit: "ORtg", direction: "higher" },
+  def_rating: { unit: "DRtg", direction: "lower" },
+  rebounding: { unit: "REB%", percent: true, direction: "higher" },
+  shooting: { unit: "eFG%", percent: true, direction: "higher" },
+  ball_security: { unit: "TOV%", percent: true, direction: "lower" },
+};
+
+function formatGapValue(gap: Gap) {
+  const measure = GAP_MEASURES[gap.factor];
+  if (!measure || !Number.isFinite(gap.value)) return null;
+  const scaled = measure.percent ? gap.value * 100 : gap.value;
+  return `${scaled.toFixed(1)} ${measure.unit}`;
+}
+
+function gapEvidenceText(gap: Gap) {
+  const measure = GAP_MEASURES[gap.factor];
+  const value = formatGapValue(gap);
+  const standing = `${ordinal(Math.max(1, gap.rank))} of ${gap.of}`;
+  const direction = measure ? measure.direction === "lower" ? "lower is better" : "higher is better" : null;
+  return [gap.season ?? null, value, standing, direction].filter(Boolean).join(" · ");
 }
 
 type FitCap = {
@@ -81,7 +100,7 @@ function CapTerm({ operator = "", label, value, final = false }: { operator?: st
   const negative = value != null && value < 0;
   const valueScale = final ? "font-head text-lg font-bold leading-none tracking-tight" : "text-ui font-medium leading-none";
   return (
-    <div className={`flex items-baseline justify-between gap-8 py-1 ${final ? "mt-0.5 border-t border-line pt-2" : ""}`}>
+    <div className={`flex items-baseline justify-between gap-4 py-1 ${final ? "mt-0.5 border-t border-line pt-2" : ""}`}>
       <span className={`text-meta leading-4 ${final ? "font-semibold text-ink-2" : "text-ink-3"}`}>{label}</span>
       <span className="flex items-baseline gap-1 whitespace-nowrap">
         {operator ? <span aria-hidden="true" className={`${final ? "text-ui" : "text-meta"} text-ink-3`}>{operator}</span> : null}
@@ -107,7 +126,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
         {!zeroTerm(cap.roster_charges ?? null) ? <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} /> : null}
         <CapTerm operator="=" label="Projected room before holds" value={cap.projected_room} final={retainedRoom == null} />
         {retainedRoom != null ? <CapTerm operator="−" label="Active free-agent holds" value={holds} /> : null}
-        {retainedRoom != null ? <CapTerm operator="=" label="Room if current holds are retained" value={retainedRoom} final /> : null}
+        {retainedRoom != null ? <CapTerm operator="=" label="Room after current holds" value={retainedRoom} final /> : null}
       </div>
       {cap.option_salary != null && cap.option_salary > 0 ? (
         <p className="mt-2 max-w-xl text-meta leading-5 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
@@ -178,11 +197,29 @@ function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   };
 }
 
-const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
-  { key: "ppg", label: "PPG" },
-  { key: "rpg", label: "RPG" },
-  { key: "apg", label: "APG" },
-];
+function fitContextText(row: Target, key: FitKeyStat) {
+  const stocks = fitKeyStatValue(row, "stocks");
+  const pieces: (string | null)[] = key === "ppg"
+    ? [row.fg3_pct != null ? `${fractionPct(row.fg3_pct)} 3P` : null, row.apg != null ? `${oneDecimal(row.apg)} APG` : null]
+    : key === "stocks"
+      ? [row.rpg != null ? `${oneDecimal(row.rpg)} RPG` : null]
+      : key === "rpg"
+        ? [stocks != null ? `${oneDecimal(stocks)} STL + BLK` : null]
+        : key === "fg3_pct"
+          ? [row.ppg != null ? `${oneDecimal(row.ppg)} PPG` : null, row.apg != null ? `${oneDecimal(row.apg)} APG` : null]
+          : [row.ppg != null ? `${oneDecimal(row.ppg)} PPG` : null, row.fg3_pct != null ? `${fractionPct(row.fg3_pct)} 3P` : null];
+  return pieces.filter(Boolean).join(" · ");
+}
+
+function capHoldStatus(row: Target) {
+  if (row.cap_hold == null) return null;
+  const faType = String(row.fa_type ?? "");
+  const dependency = row.scenario_dependency ?? (faType.includes("option") ? "option_decision_required" : faType === "ufa" || faType === "rfa" ? "active_expired_contract" : "active_type_unknown");
+  if (dependency === "option_decision_required") return "option decision required";
+  if (row.active_in_baseline === false) return "not currently counted";
+  if (dependency === "active_expired_contract" || row.active_in_baseline) return row.team ? `against ${row.team}'s cap` : "against the current team's cap";
+  return "status unavailable";
+}
 
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
@@ -200,46 +237,61 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         {!groups.length ? <p className="rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">No targets have the key statistics needed for a ranked fit list.</p> : null}
         {populated.length ? (
-        <div className={`draft-fit-groups${populated.length > 1 ? " is-split" : ""}`}>
+        <div className="draft-fit-groups">
         {populated.map(group => {
-          const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
           const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
           return (
             <div key={group.gap?.factor ?? "all-targets"} className="min-w-0 max-w-full">
               {group.gap ? (
-                <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-1">
-                  <h3 className="text-ui font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
+                <div className="mb-1.5 pb-1">
+                  <h3 className="text-ui font-bold text-ink">{group.gap.label}</h3>
+                  <p className="mt-0.5 text-meta leading-4 text-ink-3">{gapEvidenceText(group.gap)}</p>
                 </div>
               ) : null}
               {group.rows.length ? (
-              <table className="w-full max-w-full text-left text-ui">
+              <table className="draft-fit-table w-full max-w-full text-left text-ui">
+                <colgroup>
+                  <col className="draft-fit-col-player" />
+                  <col className="draft-fit-col-evidence" />
+                  <col className="draft-fit-col-money" />
+                  <col className="draft-fit-col-hold" />
+                  <col className="draft-fit-col-availability" />
+                </colgroup>
                 <thead className="text-meta text-ink-3">
                   <tr>
-                    <EvidenceTh className="w-full pb-2 pr-3 font-normal">Player</EvidenceTh>
-                    <EvidenceTh numeric className="w-20 whitespace-nowrap pb-2 pr-3 font-normal">Prior</EvidenceTh>
+                    <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
                     <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="hidden w-12 whitespace-nowrap pb-2 pr-3 font-normal sm:table-cell">{stat.label}</EvidenceTh>)}
+                    <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-3 font-normal">Prior salary</EvidenceTh>
+                    <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-3 font-normal">Cap hold</EvidenceTh>
+                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">Availability</EvidenceTh>
                   </tr>
                 </thead>
                 <tbody>
                   {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
+                    const context = fitContextText(row, group.key);
+                    const holdStatus = capHoldStatus(row);
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
                         </EvidenceTd>
-                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-2">{money(row.prior_salary)}</EvidenceTd>
-                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
-                          <span className="flex items-center justify-end gap-1.5">
-                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" trackless className="w-14 shrink-0" labelPosition="hidden" />
+                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
+                          <span className="flex items-center justify-end gap-2">
+                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" trackless className="w-12 shrink-0" labelPosition="hidden" />
                             <span className="w-11 text-right font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
                           </span>
+                          {context ? <span className="mt-0.5 block truncate text-right text-meta leading-4 text-ink-3">{context}</span> : null}
                         </EvidenceTd>
-                        {supporting.map(stat => (
-                          <EvidenceTd numeric key={stat.key} className="hidden whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3 sm:table-cell">{oneDecimal(row[stat.key])}</EvidenceTd>
-                        ))}
+                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums font-medium text-ink-2">{money(row.prior_salary)}</EvidenceTd>
+                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
+                          <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
+                          {holdStatus ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdStatus}</span> : null}
+                        </EvidenceTd>
+                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 align-middle tabular-nums text-ink-2">
+                          {row.gp != null ? <><span className="font-medium text-ink">{row.gp}</span> <span className="text-meta text-ink-3">games</span></> : "-"}
+                        </EvidenceTd>
                       </tr>
                     );
                   })}
@@ -253,7 +305,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         ) : null}
         {unaddressed.map(group => (
           <p key={group.gap!.factor} className="mt-3 text-meta leading-5 text-ink-3">
-            <span className="font-semibold text-ink-2">{group.gap!.label} — {gapRankText(group.gap!)}</span>
+            <span className="font-semibold text-ink-2">{group.gap!.label} · {gapEvidenceText(group.gap!)}</span>
             {" · No free-agent targets address this gap."}
           </p>
         ))}
@@ -281,8 +333,8 @@ import { TeamDot } from "../TeamDot";
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
 type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
-type Gap = { factor: string; label: string; value: number; rank: number; of: number };
-type Target = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null; ppg: number | null; rpg: number | null; apg: number | null; spg: number | null; bpg: number | null; fg3_pct: number | null; gp: number | null };
+type Gap = { factor: string; label: string; value: number; rank: number; of: number; season?: string | null };
+type Target = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null; ppg: number | null; rpg: number | null; apg: number | null; spg: number | null; bpg: number | null; fg3_pct: number | null; gp: number | null; scenario_dependency?: string | null; active_in_baseline?: boolean | null };
 
 type Draft = {
   ok: boolean;
@@ -302,19 +354,41 @@ const draftWorkspaceCss = `
   min-height: max-content;
   position: relative;
 }
-.draft-fit-scroll {
+.draft-fit-shell {
   container-type: inline-size;
+}
+.draft-fit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+@container (min-width: 62rem) {
+  .draft-fit-layout.has-targets {
+    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+}
+.draft-fit-targets {
+  min-width: 0;
+}
+.draft-fit-targets-wide {
+  grid-column: 1 / -1;
 }
 .draft-fit-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px 32px;
+  gap: 24px;
 }
-@container (min-width: 54rem) {
-  .draft-fit-groups.is-split {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.draft-fit-table {
+  table-layout: fixed;
+  min-width: 42rem;
 }
+.draft-fit-col-player { width: 22%; }
+.draft-fit-col-evidence { width: 24%; }
+.draft-fit-col-money { width: 15%; }
+.draft-fit-col-hold { width: 26%; }
+.draft-fit-col-availability { width: 13%; }
 .draft-pin-action {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out-strong);
@@ -423,6 +497,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const roomRows = blocks?.cap_room?.rows ?? [];
   const fit = blocks?.fit;
   const fitGrouping = useMemo(() => fit?.targets?.length ? groupFitTargets(fit.targets, fit.gaps ?? []) : null, [fit]);
+  const hasFitTargets = Boolean(fit?.targets?.length && fitGrouping);
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
   const boardKind = blocks?.board?.board;
@@ -513,7 +588,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     });
     if (fit) {
       const lines: string[] = [];
-      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapRankText(gap)}`).join(" · ")}`);
+      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapEvidenceText(gap)}`).join(" · ")}`);
       if (fitCap) {
         lines.push(`Cap room equation${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(impliedCapCeiling(fitCap))} ceiling − ${money(fitCap.committed)} committed − ${money(fitCap.option_salary)} pending options − ${money(fitCap.roster_charges)} roster charges = ${money(fitCap.projected_room)} before active holds`);
         if (fitCap.fa_holds != null && fitCap.projected_room != null) lines.push(`Active free-agent holds: ${money(fitCap.fa_holds)} · room if retained: ${money(fitCap.projected_room - fitCap.fa_holds)}`);
@@ -614,11 +689,17 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             className="sm:col-span-2"
           >
             {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="space-y-5">
-                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
-                <div className="min-w-0 space-y-3">
-                  {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
-                  {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
+              <div className="draft-fit-shell">
+                <div className={`draft-fit-layout${fitCap && hasFitTargets ? " has-targets" : ""}`}>
+                  {fitCap ? (
+                    <div className="min-w-0">
+                      <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
+                    </div>
+                  ) : null}
+                  <div className={`draft-fit-targets space-y-3${fitCap ? "" : " draft-fit-targets-wide"}`}>
+                    {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
+                    {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
+                  </div>
                 </div>
               </div>
             )}
