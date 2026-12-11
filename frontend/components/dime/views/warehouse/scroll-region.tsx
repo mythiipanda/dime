@@ -34,6 +34,7 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
   const horizontal = edges.maxScroll > 1;
   const thumbWidth = horizontal ? Math.max(44, (edges.clientWidth / edges.scrollWidth) * edges.clientWidth) : 44;
   const keyboardStep = Math.max(1, Math.round(edges.clientWidth / 8));
+  const overflowClass = clampY ? "overflow-auto" : horizontal ? "overflow-x-auto" : "overflow-x-clip";
   return <div>
     {horizontal ? <input
       type="range"
@@ -50,14 +51,14 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
       <div
         ref={ref}
         style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) var(--inset)", maxHeight: clampY && fillHeight ? `${fillHeight}px` : undefined }}
-        className={`${clampY ? (fillHeight ? "" : maxHeight) : ""} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-scrollbar]:h-2! [&::-webkit-scrollbar]:w-2! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!`}
+        className={`${clampY ? (fillHeight ? "" : maxHeight) : ""} ${overflowClass} border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-scrollbar]:h-2! [&::-webkit-scrollbar]:w-2! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!`}
         role="region"
         aria-label={label}
         tabIndex={0}
       >{children}</div>
       <span aria-hidden="true" style={{ left: `${fadeStart}px` }} className={`pointer-events-none absolute inset-y-0 z-40 w-8 bg-gradient-to-r from-page via-page/80 to-transparent transition-opacity duration-150 ${edges.left ? "opacity-100" : "opacity-0"}`} />
       <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-40 w-8 bg-gradient-to-l from-page via-page/80 to-transparent transition-opacity duration-150 ${edges.right ? "opacity-100" : "opacity-0"}`} />
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 h-2 bg-gradient-to-t from-page to-transparent transition-opacity duration-150 ${edges.bottom ? "opacity-100" : "opacity-0"}`} />
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 h-2 bg-gradient-to-t from-page to-transparent transition-opacity duration-150 ${clampY && edges.bottom ? "opacity-100" : "opacity-0"}`} />
     </div>
   </div>;
 }

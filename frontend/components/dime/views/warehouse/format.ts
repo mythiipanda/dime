@@ -1,6 +1,5 @@
 import type { WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 
-export const PAGE_SIZE = 25;
 export const PRIORITY_COLUMN_COUNT = 8;
 
 export function fmtRows(n: number) {
@@ -113,6 +112,26 @@ const PRIORITY_INDEX = new Map(ANALYTICAL_PRIORITY.map((name, index) => [name, i
 export function analyticalRank(name: string): number {
   return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
 }
+const MINUTES_COLUMN_RE = /^(min|mpg|minutes|minutes_per_game)$/i;
+const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses)$/i;
+
+export function defaultSortColumn(columns: WarehouseColumn[]): string | null {
+  const numeric = columns.filter(column => isNumericType(column.type));
+  const minutes = numeric.find(column => MINUTES_COLUMN_RE.test(column.name));
+  if (minutes) return minutes.name;
+  let best: string | null = null;
+  let bestRank = 1000;
+  numeric.forEach(column => {
+    if (COUNTING_COLUMN_RE.test(column.name) || /rank$/i.test(column.name)) return;
+    const rank = analyticalRank(column.name);
+    if (rank < bestRank) {
+      bestRank = rank;
+      best = column.name;
+    }
+  });
+  return best;
+}
+
 const ID_RE = /(^id$|_id$)/i;
 const CAMEL_ID_RE = /[a-z]ID$/;
 

@@ -2,13 +2,14 @@ import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { HomeContent, HomeView } from "./components/shell/WorkspaceViews";
 import WarehouseView from "./components/dime/views/WarehouseView";
 import { WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
+import type { SortingState } from "@tanstack/react-table";
 import { tableDisplayName } from "./components/dime/views/warehouse/table-identity";
 import { PromptBar } from "./components/ds/PromptBar";
 import { ShotsExplorer } from "./components/shell/ShotsExplorer";
@@ -88,7 +89,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
 test("Warehouse sample grid renders only data columns with a contained scrollbar", async () => {
   const columns = Array.from({ length: 9 }, (_, index) => ({ name: `c${index + 1}`, type: "VARCHAR", unit: null, note: null, nullable: true }));
   const row = Object.fromEntries(columns.map((column, index) => [column.name, index === 8 ? "hidden-value" : `value-${index}`]));
-  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} />, async () => Response.json({}), async host => {
+  await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerIdCol: null, playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('input[aria-label*="vertical scroll"]'), null);
     assert.equal((host.querySelector('[role="region"]') as HTMLElement).style.scrollbarWidth, "thin");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
@@ -97,7 +98,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(tableWidth > 0 && tableWidth < 750, `unused grid width stays after the last column instead of inflating cells (got ${tableWidth})`);
+    assert.ok(tableWidth >= 850, `fitted grid fills the container so the last column lands flush on the right edge (got ${tableWidth})`);
   });
 });
 
@@ -107,14 +108,43 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
     { name: "W_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
     { name: "E_OFF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
   ];
-  await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} />, async () => Response.json({}), async host => {
+  await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.match(host.textContent!, /Win %/);
     assert.match(host.textContent!, /Est\. Offensive Rating/);
     assert.match(host.textContent!, /53\.7/);
     assert.doesNotMatch(host.textContent!, /0\.537/);
     assert.doesNotMatch(host.textContent!, /0–1/);
-    const numericWidth = Number.parseFloat([...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Est. Offensive Rating"))?.style.width ?? "0");
-    assert.ok(numericWidth <= 120, `numeric columns stay content-capped (got ${numericWidth})`);
+    const headerWidths = [...host.querySelectorAll<HTMLElement>("thead th")].map(th => Number.parseFloat(th.style.width ?? "0"));
+    const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
+    assert.ok(Math.abs(headerWidths.reduce((sum, width) => sum + width, 0) - tableWidth) < 2, "column widths sum to the full table width");
+  });
+});
+
+test("Warehouse sample grid sorts rows on header click with descending-first numerics", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+  ];
+  const rows = [
+    { PLAYER_NAME: "Alpha Wing", NET_RATING: 2.1 },
+    { PLAYER_NAME: "Bravo Guard", NET_RATING: 9.4 },
+    { PLAYER_NAME: "Charlie Big", NET_RATING: -3.2 },
+  ];
+  function Harness() {
+    const [sorting, setSorting] = useState<SortingState>([]);
+    return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={sorting} onSortingChange={setSorting} sortable />;
+  }
+  await mount(<Harness />, async () => Response.json({}), async host => {
+    const firstColumnValues = () => [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
+    assert.deepEqual(firstColumnValues(), ["Alpha Wing", "Bravo Guard", "Charlie Big"]);
+    const ratingHeader = [...host.querySelectorAll<HTMLElement>("thead th button")].find(button => button.textContent?.includes("Net Rating"));
+    assert.ok(ratingHeader, "numeric header renders a sort control");
+    await act(async () => ratingHeader!.click());
+    assert.deepEqual(firstColumnValues(), ["Bravo Guard", "Alpha Wing", "Charlie Big"], "first numeric click sorts descending");
+    await act(async () => ratingHeader!.click());
+    assert.deepEqual(firstColumnValues(), ["Charlie Big", "Alpha Wing", "Bravo Guard"], "second click sorts ascending");
+    const sortedTh = [...host.querySelectorAll("thead th")].find(th => th.getAttribute("aria-sort") === "ascending");
+    assert.ok(sortedTh, "aria-sort exposes the active sort direction");
   });
 });
 
