@@ -239,17 +239,22 @@ export function TeamColorDot({ abbrev, className }: { abbrev?: string; className
 function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
   const headCell = "whitespace-nowrap px-2 pb-2 text-right text-meta font-bold text-ink-2 last:pr-0";
   const numCell = "whitespace-nowrap px-2 py-2.5 text-right align-baseline tabular-nums text-ui text-ink-2 last:pr-0";
+  const tied = a.net_rating === b.net_rating;
+  const leader = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
+  const trailing = leader === a ? b : a;
+  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
   return (
-    <DataTable label="Team comparison" className="table-fixed tabular-nums" widthClassName="w-max">
-      <colgroup>
-        <col className="w-16" />
-        <col className="w-[4.75rem]" />
-        <col className="w-11" />
-        <col className="w-[4.25rem]" />
-        <col className="w-0 sm:w-[4.25rem]" />
-        <col className="w-0 sm:w-[4.25rem]" />
-        <col className="w-0 md:w-40" />
-      </colgroup>
+    <DataTable label="Team comparison" className="tabular-nums" widthClassName="w-full">
+      <caption className="pb-3 text-left">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-ui font-bold text-ink">Net edge</h2>
+          <div className="flex min-w-0 items-center gap-1.5 text-ui text-ink-3">
+            {leader ? <TeamColorDot abbrev={leader.abbrev} /> : null}
+            <span className="font-head font-bold tabular-nums text-ink">{tied ? "Even" : `${leader?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
+            <span>{tied ? "in net rating per 100 possessions" : `ahead of ${trailing.abbrev} per 100 possessions`}</span>
+          </div>
+        </div>
+      </caption>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-2 text-left"><span className="sr-only">Team</span></th>
@@ -466,27 +471,18 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
   );
 }
 
-function zoneFill(color: string | null, zones: ShotZone[]) {
-  const lastIndex = Math.max(zones.length - 1, 1);
-  const base = color ?? "var(--ink)";
-  return zones.map((zone, index) => {
-    const strength = Math.round(100 - (index / lastIndex) * 55);
-    return `color-mix(in srgb, ${base} ${strength}%, white)`;
-  });
-}
-
-function ShotCompositionBar({ zones, fills }: { zones: ShotZone[]; fills: string[] }) {
+function ShotCompositionBar({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
   const visible = zones.some((zone) => Number.isFinite(zone.share) && zone.share > 0);
   if (!visible) return null;
-  const summary = zones.map((zone) => `${zone.zone} ${pct1(zone.share)}`).join(", ");
+  const summary = zones.map((zone) => `${zone.zone} ${pct1(zone.share)} of attempts, ${pct1(zone.fg_pct)} shooting`).join(", ");
   return (
-    <div role="img" aria-label={`Shot frequency composition: ${summary}`} className="flex h-3 w-full overflow-hidden">
-      {zones.map((zone, index) => (
+    <div role="img" aria-label={`${opponent ? `${opponent} ` : ""}shot frequency composition: ${summary}`} className="flex h-3 w-full overflow-hidden bg-inset">
+      {zones.map((zone) => (
         <span
           key={zone.zone}
           aria-hidden="true"
-          className="block h-full border-r border-surface last:border-r-0"
-          style={{ width: `${Math.min(Math.max(zone.share, 0), 1) * 100}%`, backgroundColor: fills[index] }}
+          className="block h-full border-r border-surface bg-ink-3/50 last:border-r-0"
+          style={{ width: `${Math.min(Math.max(zone.share, 0), 1) * 100}%` }}
         />
       ))}
     </div>
@@ -494,24 +490,36 @@ function ShotCompositionBar({ zones, fills }: { zones: ShotZone[]; fills: string
 }
 
 function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
-  const fills = zoneFill(teamColor(opponent), zones);
   return (
     <div>
-      <ShotCompositionBar zones={zones} fills={fills} />
-      <div className="mt-3 grid gap-y-2">
-        {zones.map((zone, index) => {
-          const fill = fills[index];
-          return (
-            <div key={zone.zone} className="grid grid-cols-[minmax(0,1fr)_3.25rem] items-baseline gap-x-3 sm:grid-cols-[minmax(0,1fr)_3.25rem_auto]">
-              <span className="flex min-w-0 items-center gap-2">
-                <span aria-hidden="true" className="size-2.5 shrink-0" style={{ backgroundColor: fill }} />
-                <span className="min-w-0 truncate text-ui text-ink">{zone.zone}</span>
-              </span>
-              <span className="text-right text-ui font-bold tabular-nums text-ink">{pct1(zone.share)}</span>
-              <span className="hidden whitespace-nowrap text-right text-meta tabular-nums text-ink-3 sm:block">{zone.fga.toLocaleString()} FGA · {pct1(zone.fg_pct)} FG</span>
-            </div>
-          );
-        })}
+      <ShotCompositionBar zones={zones} opponent={opponent} />
+      <div className="mt-3">
+        <DataTable label="Shot zones by frequency and accuracy" className="table-fixed">
+          <colgroup>
+            <col />
+            <col className="w-14" />
+            <col className="w-14" />
+            <col className="w-0 sm:w-16" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" className={tableHeadCell}>Zone</th>
+              <th scope="col" className={tableHeadNumeric}>Share</th>
+              <th scope="col" className={tableHeadNumeric}>FG%</th>
+              <th scope="col" className={cn(tableHeadNumeric, "hidden sm:table-cell")}>FGA</th>
+            </tr>
+          </thead>
+          <tbody>
+            {zones.map((zone) => (
+              <tr key={zone.zone}>
+                <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")}>{zone.zone}</th>
+                <td className={cn(tableNumeric, "font-bold text-ink")}>{pct1(zone.share)}</td>
+                <td className={cn(tableNumeric, "font-bold text-ink")}>{pct1(zone.fg_pct)}</td>
+                <td className={cn(tableNumeric, "hidden text-meta text-ink-3 sm:table-cell")}>{zone.fga.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </DataTable>
       </div>
     </div>
   );
@@ -720,72 +728,18 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-function NetEdgeBar({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const aRating = Number(a.net_rating);
-  const bRating = Number(b.net_rating);
-  if (!Number.isFinite(aRating) || !Number.isFinite(bRating)) return null;
-  const gap = aRating - bRating;
-  const leader = gap > 0 ? a : gap < 0 ? b : null;
-  const extent = Math.max(2, Math.ceil(Math.abs(gap) * 1.5));
-  const domain: DataBarDomain = [-extent, extent];
-  const magnitude = Math.abs(gap);
-  const rounded = Math.round(magnitude * 10) / 10;
-  const summary = rounded === 0 || leader == null
-    ? `${a.abbrev} and ${b.abbrev} are even in net rating`
-    : `${leader.abbrev} leads by ${rounded.toFixed(1)} net points per 100 possessions`;
-  return (
-    <div>
-      <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => formatSignedNumber(value, 0)} className="w-full" />
-      <div className="mt-1.5">
-        <DataBar
-          value={gap}
-          domain={domain}
-          signed
-          tone={leader ? "team" : "ink"}
-          team={leader?.abbrev}
-          trackClassName="h-2.5 bg-line"
-          baselineClassName="w-[2px] -translate-x-1/2"
-          labelPosition="hidden"
-          format={(value) => formatSignedNumber(value, 0)}
-          className="w-full"
-          ariaLabel={summary}
-        />
-      </div>
-    </div>
-  );
-}
-
 function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
-  const tied = a.net_rating === b.net_rating;
-  const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
-  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
   const thin = [a, b]
     .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
     .map((side) => side.abbrev ?? "");
   const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
   return (
     <div className="w-full min-w-0">
-      <div className="grid gap-x-10 gap-y-4 lg:grid-cols-[max-content_minmax(10rem,1fr)] lg:items-center">
-        <div className="min-w-0">
-          <EdgeComparisonTable a={a} b={b} />
-          {thin.length > 0 ? <div className="mt-1.5 whitespace-nowrap text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-meta font-bold text-ink-3">Net edge</span>
-              {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">as of {canonicalDate}</span> : null}
-              {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
-            </span>
-            <span className="flex items-center gap-2 font-head text-xl font-bold leading-tight tracking-tight text-ink">
-              {winnerSide ? <TeamColorDot abbrev={winnerSide.abbrev} /> : null}
-              <span className="tabular-nums">{tied ? "Even" : `${winnerSide?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}</span>
-            </span>
-          </div>
-          <div className="mt-2.5">
-            <NetEdgeBar a={a} b={b} />
-          </div>
-        </div>
+      <EdgeComparisonTable a={a} b={b} />
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-5 tabular-nums text-ink-3">
+        {thin.length > 0 ? <span className="whitespace-nowrap">Lineup sample: {thin.join(" and ")} 50–100 min</span> : null}
+        {canonicalDate ? <span className="whitespace-nowrap">as of {canonicalDate}</span> : null}
+        {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
     </div>
   );
@@ -798,7 +752,7 @@ export function EdgeSection({ data }: { data: Dossier }) {
   if (!quantitative && !data.edge) return null;
   const { canonicalAsOf } = dossierFreshness(data.sections);
   return (
-    <section className="mt-2 w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
+    <section className="mt-5 w-full border-y border-line bg-surface px-4 py-3 sm:px-5">
       {quantitative ? (
         <EdgeAnalysis a={a} b={b} provenance={data.provenance} canonicalAsOf={canonicalAsOf} />
       ) : (
