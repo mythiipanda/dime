@@ -297,6 +297,9 @@ function expectationSummary(rows: ExpectationComparison[], game: GameInput) {
   const finalDiff = finiteNumber(game.away_score) && finiteNumber(game.home_score) ? game.away_score - game.home_score : 0;
   const winner = finalDiff > 0 ? game.away.abbr : finalDiff < 0 ? game.home.abbr : null;
   const outcome = winner ? `${winner} won by ${Math.abs(finalDiff).toFixed(0)}. ` : "";
+  if (rows.length === 1 && rows[0].label === "Game result" && (rows[0].read === "held" || rows[0].read === "flipped")) {
+    return `${outcome}The season edge in net rating (${rows[0].season} per 100 possessions) ${rows[0].read}.`;
+  }
   if (!tested.length) return `${outcome}The season profile was even where it could be tested. The final created the separation.`;
   if (held === tested.length) {
     return `${outcome}${tested.length === 1 ? "The tested season edge held." : `All ${held} tested season edges held.`}`;
@@ -307,11 +310,20 @@ function expectationSummary(rows: ExpectationComparison[], game: GameInput) {
   return `${outcome}${held} of ${tested.length} tested season edges held.`;
 }
 
+function expectationFootnote(rows: ExpectationComparison[]): string {
+  const notes: string[] = [];
+  if (rows.some(row => row.label === "Game result")) notes.push("net rating is per 100 possessions");
+  if (rows.some(row => row.label !== "Game result")) notes.push("shooting edges are percentage points");
+  if (!notes.length) return "";
+  const joined = notes.join(" and ");
+  return joined.charAt(0).toUpperCase() + joined.slice(1) + ".";
+}
+
 function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationComparison[]; away: string; home: string }) {
   return (
-    <div className="mt-3 max-w-[720px]">
+    <div className="mt-3">
       <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-        <table className="max-w-full table-auto border-collapse">
+        <table className="w-full table-auto border-collapse">
           <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
           <thead>
             <tr className="border-b border-line text-left text-meta text-ink-3">
@@ -333,7 +345,7 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
           </tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-meta text-ink-3">Net rating is per 100 possessions. Shooting edges are percentage points.</p>
+      <p className="mt-1.5 text-meta text-ink-3">{expectationFootnote(rows)}</p>
     </div>
   );
 }
@@ -375,24 +387,42 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
     <section aria-labelledby="game-evidence-heading" className="mt-4">
       <h3 id="game-evidence-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">Did the season evidence hold?</h3>
       {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
-      {!loading && comparisons.length ? (
-        <>
-          <p className="mt-2 max-w-[720px] text-ui font-medium leading-snug text-ink">{expectationSummary(comparisons, game)}</p>
-          <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
-        </>
+      {!loading && (comparisons.length > 0 || facts.length > 0 || evidenceState === "absent") ? (
+        <div className={facts.length ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] xl:gap-x-6" : ""}>
+          <div className="min-w-0">
+            {comparisons.length ? (
+              <>
+                <p className="mt-2 text-ui font-medium leading-snug text-ink">{expectationSummary(comparisons, game)}</p>
+                {comparisons.length > 1 ? (
+                  <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
+                ) : null}
+              </>
+            ) : null}
+            {!loading && evidenceState === "absent" ? (
+              <p className="mt-2 text-meta leading-snug text-ink-3">
+                {comparisons.length
+                  ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
+                  : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
+              </p>
+            ) : null}
+          </div>
+          {facts.length ? (
+            <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-3 xl:mt-1 xl:grid-cols-1 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0">
+              {facts.map(fact => (
+                <div key={fact.label} className="min-w-0">
+                  <dt className="text-meta text-ink-3">{fact.label}</dt>
+                  <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
+                  <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+        </div>
       ) : null}
       {!loading && seasonEvidence && hasEvidence ? (
         <QuietDetails label="Season ratings" className="mt-3">
           {seasonEvidence}
         </QuietDetails>
-      ) : null}
-      {!loading && evidenceState === "absent" ? (
-        <DataState
-          tone="absent"
-          className="mt-1"
-          label="Detailed final-game statistics are unavailable."
-          detail={comparisons.length ? "The comparison uses the verified final score only." : "The season profile cannot be tested because no detailed statistics were returned."}
-        />
       ) : null}
       {!loading && !hasEvidence && evidence?.scoreConflict ? (
         <DataState
@@ -425,17 +455,6 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
       {!loading && hasEvidence && evidence ? (
         <div className="mt-5 border-t border-line pt-4">
           <h4 className="text-ui font-bold leading-tight text-ink">What decided it?</h4>
-          {facts.length ? (
-            <dl className="mt-3 grid gap-x-6 gap-y-3 border-y border-line py-3 sm:grid-cols-2 xl:grid-cols-3">
-              {facts.map(fact => (
-                <div key={fact.label} className="min-w-0">
-                  <dt className="text-meta text-ink-3">{fact.label}</dt>
-                  <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
-                  <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
           <div className={`mt-4 grid gap-x-8 gap-y-5 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
             {hasTableEvidence ? (
               <div className="min-w-0 space-y-5">
