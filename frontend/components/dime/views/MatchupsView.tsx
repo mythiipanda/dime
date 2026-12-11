@@ -146,16 +146,20 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         aria-valuemin={r.domain[0]}
         aria-valuemax={r.domain[1]}
         aria-valuenow={value}
-        className={`absolute size-3 -translate-x-1/2 rounded-full ${lane === "above" ? "top-[3px]" : "bottom-[3px]"}`}
+        className={`absolute size-3 -translate-x-1/2 rounded-full ${lane === "above" ? "bottom-[calc(50%+1px)]" : "top-[calc(50%+1px)]"}`}
         style={{ left: `${pos}%`, backgroundColor: color, boxShadow: "0 0 0 2px var(--surface)" }}
       />
     );
   };
-  const valueTag = (abbr: string, value: string, leader: boolean, side: "left" | "right", color: string) => {
+  const dotLabel = (pos: number, abbr: string, value: number, lane: "above" | "below", leader: boolean, color: string) => {
     return (
-      <span className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${side === "left" ? "flex-row-reverse" : ""}`}>
-        <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{value}</span>
+      <span
+        aria-hidden
+        className={`absolute flex items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
+        style={{ left: `${pos}%`, transform: `translateX(-${pos}%)` }}
+      >
         <span className="text-meta font-bold leading-none" style={{ color }}>{abbr}</span>
+        <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{r.fmt(value)}</span>
       </span>
     );
   };
@@ -167,13 +171,6 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
       : leaderAbbr
         ? `${leaderAbbr} by ${deltaValue}${r.deltaSuffix ?? ""}`
         : "even";
-  const awayIsLeft = r.away <= r.home;
-  const leftTag = awayIsLeft
-    ? valueTag(aName, r.fmt(r.away), awayLead, "left", awayColor)
-    : valueTag(bName, r.fmt(r.home), homeLead, "left", homeColor);
-  const rightTag = awayIsLeft
-    ? valueTag(bName, r.fmt(r.home), homeLead, "right", homeColor)
-    : valueTag(aName, r.fmt(r.away), awayLead, "right", awayColor);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-line py-1.5 sm:grid-cols-[150px_minmax(0,1fr)]">
@@ -184,31 +181,29 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
         </span>
       </div>
       <div className="col-start-1 row-start-2 min-w-0 self-center sm:col-start-2 sm:row-start-1">
-        <div className="flex items-center gap-2">
-          {leftTag}
-          <div className="min-w-0 flex-1">
-            <div className="relative h-6">
-              <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
-              {r.signed && (
-                <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
-              )}
-              {spanWidth > 0.5 && (
-                <span
-                  aria-hidden
-                  className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
-                  style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
-                />
-              )}
-              {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
-              {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
-            </div>
-            <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
-              <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
-              {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
-              <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
-            </div>
+        <div className="min-w-0">
+          <div className="relative h-[64px]">
+            <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
+            {r.signed && (
+              <span aria-hidden className="absolute top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3" style={{ left: `${zeroPos}%` }} />
+            )}
+            {spanWidth > 0.5 && (
+              <span
+                aria-hidden
+                className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
+                style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
+              />
+            )}
+            {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
+            {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
+            {dotLabel(awayPos, aName, r.away, "above", awayLead, awayColor)}
+            {dotLabel(homePos, bName, r.home, "below", homeLead, homeColor)}
           </div>
-          {rightTag}
+          <div aria-hidden className="relative mt-0.5 h-3 text-meta font-medium leading-none tabular-nums text-ink-3">
+            <span className="absolute left-0 top-0">{r.fmt(r.domain[0]).replace(/^\+/, "")}</span>
+            {r.signed && <span className="absolute top-0 -translate-x-1/2" style={{ left: `${zeroPos}%` }}>0</span>}
+            <span className="absolute right-0 top-0">{r.fmt(r.domain[1]).replace(/^\+/, "")}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -242,20 +237,25 @@ function FormStrip({ form, align = "left" }: { form: ("W" | "L")[]; align?: "lef
   const caption = `Last ${form.length} games, oldest to newest: ${sequence}`;
   return (
     <span
-      className="group relative inline-flex items-center gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group relative inline-flex items-baseline gap-1.5 rounded-control px-0.5 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       role="img"
       aria-label={caption}
       title={caption}
       tabIndex={0}
     >
-      <span aria-hidden className="whitespace-nowrap text-meta text-ink-3">last {form.length}</span>
-      <span aria-hidden className="flex h-3.5 items-center gap-[3px]">
-        {ordered.map((result, index) => (
-          <span
-            key={index}
-            className={`h-2.5 w-[3px] rounded-full ${result === "W" ? "bg-green" : "bg-red/65"}`}
-          />
-        ))}
+      <span aria-hidden className="hidden whitespace-nowrap text-meta text-ink-3 sm:inline">last {form.length}</span>
+      <span aria-hidden className="flex items-baseline gap-[2.5px] text-meta font-bold leading-none tabular-nums">
+        {ordered.map((result, index) => {
+          const latest = index === ordered.length - 1;
+          return (
+            <span
+              key={index}
+              className={`${result === "W" ? "text-green" : "text-red"} ${latest ? "ml-[3px]" : "opacity-60"}`}
+            >
+              {result}
+            </span>
+          );
+        })}
       </span>
       <span
         aria-hidden
@@ -369,13 +369,18 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
   );
 }
 
-function slateStaleness(dateIso: string): string | null {
+function slateDaysAgo(dateIso: string): number | null {
   if (!dateIso) return null;
   const slate = new Date(dateIso + "T12:00:00Z").getTime();
   if (Number.isNaN(slate)) return null;
   const days = Math.floor((Date.now() - slate) / 86400000);
-  if (days <= 2) return null;
-  return `slate data is ${days} days behind today`;
+  return days > 2 ? days : null;
+}
+
+function slateDateLabel(dateIso: string): string {
+  const parsed = new Date(dateIso + "T12:00:00Z");
+  if (Number.isNaN(parsed.getTime())) return dateIso;
+  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function seasonForGameDate(date?: string): string {
@@ -596,12 +601,12 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-meta text-ink-3">
           {data?.season && <span>{data.season}</span>}
-          {data?.date && <span>{data?.season ? " · " : ""}Slate date {data.date}</span>}
+          {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
           {data?.live && data.fetched_at
             ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
             : ""}
-          {data?.date && !data?.live && slateStaleness(data.date) && (
-            <span className="text-orange"> · {slateStaleness(data.date)}</span>
+          {data?.date && !data?.live && slateDaysAgo(data.date) && (
+            <span> · {slateDaysAgo(data.date)} days ago</span>
           )}
         </p>
         <span className="text-meta tabular-nums text-ink-3">
