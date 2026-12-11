@@ -321,8 +321,12 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.ok(career.includes('<Button variant="accent" size="sm" onClick={analyzeArc}>'), "analyze arc is the one visually primary action in the career header");
+  assert.ok(career.includes('<Button variant="secondary" size="sm" onClick={analyzeArc}>'), "analyze arc is demoted to a secondary action — selecting a season is the primary analytical move");
   assert.ok(career.includes('<Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>'), "shot chart is demoted to a quiet navigation action");
+  assert.ok(career.includes('aria-label="Select a season to compare eras"'), "a persistent season picker makes the era-comparison workflow explicit");
+  assert.ok(career.includes("Export PNG"), "the chart-stack export is an explicit labeled action scoped to the trajectory panel");
+  assert.ok(!career.includes('aria-label="Download career trajectory charts as PNG"'), "the mis-scoped icon-only download is gone");
+  assert.ok(career.includes("rowSpan={teamSpans[rowIndex]}"), "repeated teams collapse into deliberate rowspans instead of blank holes");
   assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
 });
 
