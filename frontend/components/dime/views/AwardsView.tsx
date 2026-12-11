@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -510,11 +510,11 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
     .filter((group) => group.candidates.length > 0);
   if (groups.length === 0) return null;
   return (
-    <section aria-label="Other award races" className="mt-8 xl:mt-0">
+    <section aria-label="Other award races" className="mt-8">
       <div className="flex items-baseline px-1 pb-2">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
       </div>
-      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2 xl:grid-cols-1 xl:gap-y-7">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2 xl:grid-cols-4 xl:gap-y-7">
         {groups.map(({ board, candidates }) => {
           const presentation = scorePresentation(candidates);
           return (
@@ -566,23 +566,17 @@ function LadderInfoPopover() {
   );
 }
 
-function sigmaScaleTick(value: number): string {
-  if (value === 0) return "0";
-  return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
-}
-
 function displayWinnerSource(source: string): string {
   const label = humanizeSourceName(source);
   return label === "Basketball reference" ? "Basketball Reference" : label;
 }
 
-function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerReference[]; action?: ReactNode }) {
+function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
   const evidenceColumnCount = useEvidenceColumnCount();
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
         <DataState tone={board.error && board.state !== "empty" ? "error" : "absent"} label={board.error || "No projection available for this award yet."} />
-        {action ? <div className="mt-2 flex justify-center">{action}</div> : null}
       </div>
     );
   }
@@ -610,8 +604,8 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                     domain={[-3, 3]}
                     signed
                     showMidpoint={false}
-                    format={sigmaScaleTick}
-                    className="mt-0.5 font-normal"
+                    showScaleLabels={false}
+                    className="mt-0.5"
                   />
                 </span>
               ))}
@@ -644,31 +638,28 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {action || winners.length > 0 ? (
+      {winners.length > 0 ? (
         <section
-          aria-label={winners.length > 0 ? "Historical award reference" : undefined}
-          className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-line px-1 py-2"
+          aria-label="Historical award reference"
+          className="border-t border-line px-1 py-2"
         >
-          {winners.length > 0 ? (
-            <p className="mr-auto min-w-0 flex-1 basis-72 break-words text-meta leading-5 text-ink-3">
-              <span className="font-semibold text-ink-2">Recent winners</span>
-              {groupWinnersByPlayer(winners).map((group, groupIndex) => (
-                <span key={`${group.player}-${groupIndex}`}>
-                  {" · "}
-                  <span className="text-ink-2">{group.player}</span>
-                  {group.entries.map((entry, entryIndex) => (
-                    <span key={entry.season}>
-                      {entryIndex > 0 ? ", " : " "}
-                      <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
-                      {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
-                    </span>
-                  ))}
-                </span>
-              ))}
-              {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
-            </p>
-          ) : null}
-          {action ? <div className="shrink-0">{action}</div> : null}
+          <p className="min-w-0 break-words text-meta leading-5 text-ink-3">
+            <span className="font-semibold text-ink-2">Recent winners</span>
+            {groupWinnersByPlayer(winners).map((group, groupIndex) => (
+              <span key={`${group.player}-${groupIndex}`}>
+                {" · "}
+                <span className="text-ink-2">{group.player}</span>
+                {group.entries.map((entry, entryIndex) => (
+                  <span key={entry.season}>
+                    {entryIndex > 0 ? ", " : " "}
+                    <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
+                    {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
+                  </span>
+                ))}
+              </span>
+            ))}
+            {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
+          </p>
         </section>
       ) : null}
     </div>
@@ -772,7 +763,28 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
   });
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
-  const hasRaceIndex = Boolean(active) && boards.some((board) => board.award !== active?.award && board.ok && board.candidates.length > 0);
+  const raceAction = active && onAsk ? (
+    <AskAction
+      onAsk={onAsk}
+      label="Analyze race"
+      variant="secondary"
+      className="shrink-0"
+      text={
+        active.candidates.length > 0
+          ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
+          : `The ${data?.season ?? ""} ${active.award} race has no qualified candidates in the warehouse yet. When do players typically become eligible, and who would be the early favorites from last season's form?`
+      }
+      context={{
+        kind: "awards_race",
+        summary: `${active.award} race · ${data?.season ?? ""}`,
+        entities: {
+          award: active.award,
+          season: data?.season,
+          candidates: active.candidates.slice(0, 8).map((c) => ({ rank: c.rank, player: c.player, team: c.team, score: c.score })),
+        },
+      }}
+    />
+  ) : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -798,8 +810,9 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
             </RadioGroup.Root>
           </div>
         ) : <span className="flex-1" />}
+        {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
         {data?.season ? (
-          <span className="ml-auto shrink-0 whitespace-nowrap border-l border-line py-0.5 pl-3 text-meta font-normal tabular-nums leading-none text-ink-3">
+          <span className="shrink-0 whitespace-nowrap border-l border-line py-0.5 pl-3 text-meta font-normal tabular-nums leading-none text-ink-3">
             {data.season}
           </span>
         ) : null}
@@ -845,35 +858,12 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
-              <div key={active.award} className={`flex min-h-full flex-col${hasRaceIndex ? " xl:grid xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start xl:gap-x-10" : ""}`}>
+              <div key={active.award} className="flex min-h-full flex-col">
                 <div className="min-w-0">
-                <Board
-                  board={active}
-                  winners={winnerHistory[active.award] ?? []}
-                  action={onAsk ? (
-                    <AskAction
-                      onAsk={onAsk}
-                      label="Analyze race"
-                      size="sm"
-                      variant="secondary"
-                      className="shrink-0"
-                      text={
-                        active.candidates.length > 0
-                          ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
-                          : `The ${data?.season ?? ""} ${active.award} race has no qualified candidates in the warehouse yet. When do players typically become eligible, and who would be the early favorites from last season\'s form?`
-                      }
-                      context={{
-                        kind: "awards_race",
-                        summary: `${active.award} race · ${data?.season ?? ""}`,
-                        entities: {
-                          award: active.award,
-                          season: data?.season,
-                          candidates: active.candidates.slice(0, 8).map((c) => ({ rank: c.rank, player: c.player, team: c.team, score: c.score })),
-                        },
-                      }}
-                    />
-                  ) : undefined}
-                />
+                  <Board
+                    board={active}
+                    winners={winnerHistory[active.award] ?? []}
+                  />
                 </div>
                 <AwardRaceIndex boards={boards} activeAward={active.award} />
               </div>
