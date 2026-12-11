@@ -175,6 +175,8 @@ function signedTone(value: number): string {
   return "text-ink";
 }
 
+const CONTEXT_COLUMN_RE = /^(gp|g|gs|games|games_played|games_started|min|mpg|minutes|minutes_per_game|age|w|l|wins|losses)$/i;
+
 function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, numeric: boolean, precision: number | null): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
   if (numeric && typeof raw === "number" && isIdColumn(column.name)) return <span className="font-mono text-ink-3">{String(raw)}</span>;
@@ -185,7 +187,8 @@ function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, 
     const signed = isSignedMetricColumn(column.name);
     const formatted = fmtCell(display.value, isIdColumn(column.name) ? null : display.precision);
     const text = signed && display.value > 0 ? `+${formatted}` : formatted;
-    return <span className={`tabular-nums ${signed ? signedTone(display.value) : "text-ink"}`}>{text}</span>;
+    const tone = signed ? signedTone(display.value) : CONTEXT_COLUMN_RE.test(column.name) ? "text-ink-2" : "text-ink";
+    return <span className={`tabular-nums ${tone}`}>{text}</span>;
   }
   return fmtCell(raw);
 }
@@ -231,8 +234,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         if (cell.kind === "covered") return null;
         const pinned = columnIndex === 0 && !useFitted;
         const pinnedClass = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="border-b border-line px-2 pt-1.5 text-center font-normal leading-4 text-ink-3">{cell.label}</th>;
-        return <td key={column.name} className={`border-b border-line px-2 pt-1.5 ${pinnedClass}`} />;
+        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="border-b border-line px-2 pt-1 text-center font-normal leading-4 text-ink-3">{cell.label}</th>;
+        return <td key={column.name} className={`border-b border-line px-2 pt-1 ${pinnedClass}`} />;
       })}</tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
@@ -250,7 +253,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
           </span>
           {hint ? <span className="whitespace-nowrap font-normal leading-4 text-ink-3">{hint}</span> : null}
         </span>;
-        return <th key={header.id} scope="col" title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1.5 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {labelContent}
             {!sorted ? <HoverSortHint numeric={numeric} /> : null}
