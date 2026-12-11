@@ -87,6 +87,145 @@ function FitCapSummary({ cap, capSeason, gaps }: { cap: { committed: number | nu
   );
 }
 
+type FitKeyStat = "ppg" | "rpg" | "apg" | "fg3_pct" | "stocks";
+
+const GAP_KEY_STATS: Record<string, { key: FitKeyStat; label: string }> = {
+  off_rating: { key: "ppg", label: "PPG" },
+  def_rating: { key: "stocks", label: "STL + BLK" },
+  rebounding: { key: "rpg", label: "RPG" },
+  shooting: { key: "fg3_pct", label: "3P%" },
+  ball_security: { key: "apg", label: "APG" },
+};
+
+function fitKeyStatValue(row: Target, key: FitKeyStat) {
+  if (key === "stocks") return row.spg == null && row.bpg == null ? null : (row.spg ?? 0) + (row.bpg ?? 0);
+  return row[key];
+}
+
+function formatFitStat(key: FitKeyStat, value: number | null) {
+  if (value == null) return "-";
+  return key === "fg3_pct" ? fractionPct(value) : oneDecimal(value);
+}
+
+type FitGroup = { gap: Gap | null; key: FitKeyStat; keyLabel: string; rows: Target[] };
+
+function groupFitTargets(targets: Target[], gaps: Gap[]): FitGroup[] {
+  const usable = gaps.filter(gap => GAP_KEY_STATS[gap.factor]);
+  if (!usable.length) {
+    return [{ gap: null, key: "ppg", keyLabel: "PPG", rows: [...targets].sort((a, b) => (b.ppg ?? -Infinity) - (a.ppg ?? -Infinity)) }];
+  }
+  const groups: FitGroup[] = usable.map(gap => ({ gap, key: GAP_KEY_STATS[gap.factor].key, keyLabel: GAP_KEY_STATS[gap.factor].label, rows: [] }));
+  const fractions = groups.map(group => {
+    const order = targets.map((row, index) => ({ index, value: fitKeyStatValue(row, group.key) }))
+      .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+    const map = new Map<number, number>();
+    order.forEach((entry, position) => map.set(entry.index, entry.value == null ? 1 : position / Math.max(1, targets.length - 1)));
+    return map;
+  });
+  targets.forEach((row, index) => {
+    let best = 0;
+    let bestFraction = Infinity;
+    fractions.forEach((map, groupIndex) => {
+      const fraction = map.get(index) ?? 1;
+      if (fraction < bestFraction) { bestFraction = fraction; best = groupIndex; }
+    });
+    groups[best].rows.push(row);
+  });
+  for (const group of groups) {
+    group.rows.sort((a, b) => (fitKeyStatValue(b, group.key) ?? -Infinity) - (fitKeyStatValue(a, group.key) ?? -Infinity));
+  }
+  return groups.filter(group => group.rows.length);
+}
+
+const FIT_COLLAPSED_ROWS = 4;
+const FIT_SUPPORTING_STATS: { key: "ppg" | "rpg" | "apg"; label: string }[] = [
+  { key: "ppg", label: "PPG" },
+  { key: "rpg", label: "RPG" },
+  { key: "apg", label: "APG" },
+];
+
+function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Target[]; gaps: Gap[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const groups = useMemo(() => groupFitTargets(targets, gaps), [targets, gaps]);
+  const collapsible = groups.some(group => group.rows.length > FIT_COLLAPSED_ROWS);
+  const hiddenCount = collapsible && !expanded ? groups.reduce((sum, group) => sum + Math.max(0, group.rows.length - FIT_COLLAPSED_ROWS), 0) : 0;
+  const priorDomain = barDomain(targets.map(row => row.prior_salary));
+  const keyDomains = useMemo(() => {
+    const domains = new Map<FitKeyStat, DataBarDomain>();
+    for (const group of groups) {
+      if (!domains.has(group.key)) domains.set(group.key, barDomain(targets.map(row => fitKeyStatValue(row, group.key))));
+    }
+    return domains;
+  }, [groups, targets]);
+  return (
+    <div>
+      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        {groups.map((group, groupIndex) => {
+          const supporting = FIT_SUPPORTING_STATS.filter(stat => stat.key !== group.key);
+          const shown = collapsible && !expanded ? group.rows.slice(0, FIT_COLLAPSED_ROWS) : group.rows;
+          const keyDomain = keyDomains.get(group.key) ?? [0, 1] as DataBarDomain;
+          return (
+            <div key={group.gap?.factor ?? "all-targets"} className={groupIndex > 0 ? "mt-4" : ""}>
+              {group.gap ? (
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-line pb-1.5">
+                  <h3 className="text-meta font-bold text-ink">{group.gap.label}<span className="font-normal text-ink-3"> — {gapRankText(group.gap)}</span></h3>
+                  <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
+                </div>
+              ) : null}
+              <table className="w-full min-w-[640px] table-fixed text-left text-meta">
+                <thead className="text-meta text-ink-3">
+                  <tr>
+                    <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
+                    <EvidenceTh numeric className="w-[15%] pb-2 pr-3 font-normal">Prior</EvidenceTh>
+                    <EvidenceTh numeric className="w-[15%] pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="w-[12%] pb-2 pr-3 font-normal">{stat.label}</EvidenceTh>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map(row => {
+                    const keyValue = fitKeyStatValue(row, group.key);
+                    return (
+                      <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
+                        <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
+                          <span className="block truncate text-ui font-medium leading-5 text-ink">{row.name}</span>
+                          <span className="mt-0.5 flex items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" />{row.team} · {faTypeLabel(row.fa_type)}</span>
+                        </EvidenceTd>
+                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
+                          <BarCell value={row.prior_salary} domain={priorDomain} compact>{money(row.prior_salary)}</BarCell>
+                        </EvidenceTd>
+                        <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
+                          <span className="flex items-center justify-end gap-1.5">
+                            <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" className="w-8 flex-none" trackClassName="bg-transparent" labelPosition="hidden" />
+                            <span className="font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
+                          </span>
+                        </EvidenceTd>
+                        {supporting.map(stat => (
+                          <EvidenceTd numeric key={stat.key} className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3">{oneDecimal(row[stat.key])}</EvidenceTd>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        })}
+      </div>
+      {collapsible ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-control py-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        >
+          <ChevronDown className={`size-3.5 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+          {expanded ? "Show fewer" : `${hiddenCount} more`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
   const total = coverage?.rows ?? rows.length;
   const matched = coverage?.stats_matched ?? rows.filter(row => row.stats_available ?? [
@@ -457,46 +596,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
-            {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="space-y-3">
-                <FitCapSummary cap={fit?.cap} capSeason={fitCapSeason} gaps={fit?.gaps ?? []} />
-                {fit?.targets.length ? (
-                  <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <table className="w-full min-w-[680px] max-w-[960px] table-fixed text-left text-meta">
-                      <thead className=" text-meta text-ink-3">
-                        <tr>{[
-                          { label: "Player", width: "w-[22%]" },
-                          { label: "Team", width: "w-[8%]" },
-                          { label: "Type", width: "w-[11%]" },
-                          { label: "Prior", numeric: true, width: "w-[17%]" },
-                          { label: "PPG", numeric: true, width: "w-[14%]" },
-                          { label: "RPG", numeric: true, width: "w-[14%]" },
-                          { label: "APG", numeric: true, width: "w-[14%]" },
-                        ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${column.width}`}>{column.label}</EvidenceTh>)}</tr>
-                      </thead>
-                      <tbody className="">
-                        {fit!.targets.map(row => (
-                          <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
-                            <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3 font-medium text-ink" title={row.name}>{row.name}</EvidenceTd>
-                            <EvidenceTd className="border-b border-line-soft py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
-                            <EvidenceTd className="border-b border-line-soft py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.ppg)}</EvidenceTd>
-                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
-                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
-                {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
-              </div>
-            )}
-          </Section>
-
-
           <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
             <div className="draft-board-tiers [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))]:bg-surface [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty)):hover]:bg-inset/70 [&_table[aria-label$='prospect_board']_tbody_tr:has(td:last-child:not(:empty))_td:nth-child(n+7):nth-child(-n+12)]:text-ink-3">
               <DraftBoardPanel
@@ -511,6 +610,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 onSortChange={setBoardSort}
               />
             </div>
+          </Section>
+
+          <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
+            {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
+              <div className="space-y-3">
+                <FitCapSummary cap={fit?.cap} capSeason={fitCapSeason} gaps={fit?.gaps ?? []} />
+                {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
+                {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
+              </div>
+            )}
           </Section>
 
           <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
