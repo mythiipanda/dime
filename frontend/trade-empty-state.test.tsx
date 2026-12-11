@@ -65,7 +65,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(composerText, /Dallas sends/, "the first empty slot names its outgoing package");
     assert.match(composerText, /New York sends/, "the second empty slot names its outgoing package");
     assert.equal((composerText.match(/0 players/g) ?? []).length, 0, "empty slots do not impersonate package measurements");
-    assert.equal((composerText.match(/out\s+\$0/g) ?? []).length, 2, "each column reads its outgoing total as a live instrument at zero before assets are added");
+    assert.equal((composerText.match(/out\s+\$0/g) ?? []).length, 0, "empty packages suppress the zero outgoing total instead of reading as instrumented telemetry");
+    assert.equal((composerText.match(/out\s/g) ?? []).length, 0, "no outgoing readout renders at all before a package exists");
     assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 0, "the duplicated per-slot instruction copy is gone");
     assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 0, "the detached centered instruction strip is gone");
     assert.equal((composerText.match(/Click or drag from the roster below/g) ?? []).length, 0, "the duplicated per-slot caption is gone");
@@ -93,10 +94,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bborder-dashed\b/, "resting wells read as drop targets before the drag starts");
-    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Drop players or picks here/, "resting wells name the drop interaction in their own space");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Click or drag players and picks here/, "resting wells name both the click and drag paths in their own space");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("or click them in the roster below"), false, "the click-path narration is gone — the roster rows are visibly buttons");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "resting packages read as quiet inset rows");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-10\b/, "empty wells collapse to one slim line-height target instead of a tall void");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-14\b/, "empty wells hold a composed working height inside the elevated composer");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bitems-center\b/, "the slim well composes its label and hint on a single line");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
     for (const zone of dropZones) assert.equal(zone.querySelector("svg"), null, "the fake plus picker hint is gone — no icon promises an action the well does not perform");
@@ -173,9 +174,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(affordance, undefined, "the per-row plus pseudo-button is gone — the whole row is the control");
     const plusIcon = row.querySelector("svg");
     assert.ok(plusIcon, "unpicked rows keep a plain-icon add affordance");
-    assert.match(plusIcon.getAttribute("class") ?? "", /\bopacity-0\b/, "the per-row plus demotes to a hover and focus reveal instead of persistent noise");
-    assert.match(plusIcon.getAttribute("class") ?? "", /group-hover:opacity-100/, "the plus reveals on row hover");
-    assert.match(plusIcon.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "the plus reveals on keyboard focus");
+    assert.equal((plusIcon.getAttribute("class") ?? "").includes("opacity-0"), false, "the per-row plus is persistent rather than hover-discovered");
+    assert.match(plusIcon.getAttribute("class") ?? "", /\btext-ink-3\b/, "the persistent plus stays quiet at rest");
+    assert.match(plusIcon.getAttribute("class") ?? "", /group-hover:text-accent-ink/, "the plus intensifies on row hover");
+    assert.match(plusIcon.getAttribute("class") ?? "", /group-focus-visible:text-accent-ink/, "the plus intensifies on keyboard focus");
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
     assert.match(row.getAttribute("class") ?? "", /\bhover:bg-hover\b/, "the row itself lifts on hover");
     assert.equal(row.getAttribute("aria-pressed"), "false", "the row exposes its selection state");
