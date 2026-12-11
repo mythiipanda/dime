@@ -12,7 +12,8 @@
     "flags": [],
     "is_best_net_unit": true,
     "off_poss": 85,
-    "poss": 165
+    "poss": 165,
+    "rating_basis": "official advanced measure"
   },
   "meta": {
     "blowout_rule": "flagged at 50% of possessions with a 20+ point margin",
@@ -39,7 +40,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 598,
-      "poss": 1203
+      "poss": 1203,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 104.8,
@@ -54,7 +56,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 514,
-      "poss": 1033
+      "poss": 1033,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 107.1,
@@ -69,7 +72,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 435,
-      "poss": 873
+      "poss": 873,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 113.0,
@@ -84,7 +88,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 415,
-      "poss": 832
+      "poss": 832,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 110.0,
@@ -99,7 +104,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 376,
-      "poss": 756
+      "poss": 756,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 102.3,
@@ -114,7 +120,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 254,
-      "poss": 503
+      "poss": 503,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 127.4,
@@ -129,7 +136,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 219,
-      "poss": 439
+      "poss": 439,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 111.8,
@@ -144,7 +152,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 214,
-      "poss": 429
+      "poss": 429,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 102.9,
@@ -159,7 +168,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 191,
-      "poss": 385
+      "poss": 385,
+      "rating_basis": "official advanced measure"
     },
     {
       "DEF_RATING": 111.0,
@@ -174,7 +184,8 @@
       "flags": [],
       "is_best_net_unit": false,
       "off_poss": 180,
-      "poss": 357
+      "poss": 357,
+      "rating_basis": "official advanced measure"
     }
   ],
   "tool": "get_lineup_stats"

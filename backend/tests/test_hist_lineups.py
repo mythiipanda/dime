@@ -89,7 +89,9 @@ def test_get_on_off_hist_season_returns_rows():
 
 @pytest.mark.canonical_warehouse
 def test_get_lineup_stats_current_season_still_serves_warehouse():
-    res = get_lineup_stats.invoke({"team": "BOS", "season": "2025-26"})
+    from shared.tools._core import warehouse_max_season
+    season = warehouse_max_season()
+    res = get_lineup_stats.invoke({"team": "BOS", "season": season})
     assert res["ok"] is True
     assert len(res["rows"]) > 0
     assert res["meta"].get("coverage") != "historical_lineups"

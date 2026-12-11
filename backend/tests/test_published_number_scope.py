@@ -312,7 +312,9 @@ def test_per_game_minutes_cannot_answer_the_total_minutes_floor():
     with _warehouse() as con:
         season = con.execute(
             "SELECT _season FROM silver_advanced"
-            " WHERE _season IS NOT NULL ORDER BY _season DESC LIMIT 1"
+            " WHERE _season IS NOT NULL"
+            " GROUP BY _season HAVING MAX(GP * MIN) >= 1000"
+            " ORDER BY _season DESC LIMIT 1"
         ).fetchone()[0]
     out = league_mod.get_leaders.invoke(
         {"stat_category": "TS_PCT", "season": season})
