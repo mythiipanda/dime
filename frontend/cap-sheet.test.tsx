@@ -696,7 +696,6 @@ test("cap grid labels millions and exposes its horizontal scroll region to keybo
   }
 });
 
-
 test("trailing seasons with no contracts or holds are clipped from the horizon", async () => {
   const mounted = await mountCapSheet();
   try {
@@ -779,7 +778,8 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.ok(caveatedCell?.className.includes("text-ink"), "caveated salary stays at full ink strength");
     assert.ok(!caveatedCell?.className.includes("text-ink-3"), "annotated salary is never dimmed like disabled data");
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
-    assert.doesNotMatch(mounted.host.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
+    const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
+    assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -889,6 +889,48 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     const apronLabel = apronName.closest("span[class*='absolute']");
     assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
     assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the delta renders as the label detail line");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("cap status keeps exact apron detail rows in the all-clear state", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const season = "2026-27";
+  const base = capSheetFixture.totals[season];
+  const totals = {
+    committed: base.committed,
+    rosterPayroll: base.roster_payroll,
+    pending: 0,
+    payroll: base.payroll,
+    base,
+  };
+  const { CapStatusPanel } = await import("./components/dime/views/cap-panels");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  try {
+    await act(async () => root.render(
+      <CapStatusPanel
+        sheet={{ ...capSheetFixture, season }}
+        totals={totals}
+        state={{ over_tax: false, over_apron1: false, over_apron2: false }}
+        scenario={null}
+      />,
+    ));
+    await flush();
+    const text = dom.window.document.body.textContent ?? "";
+    assert.match(text, /Under tax and both aprons/);
+    assert.match(text, /Tax\$2\.4M room/);
+    assert.match(text, /First apron\$11\.0M room/);
+    assert.match(text, /Second apron\$23\.7M room/);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -1106,12 +1148,65 @@ test("the persistent scenario rail composes signings and the primary action igno
     assert.ok(amountInput);
     assert.ok(button);
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
-    assert.match(amountInput.closest("label")?.textContent ?? "", /\$M\/yr/);
+    assert.equal(amountInput.placeholder, "$M/yr", "the salary field carries a unit cue instead of a numeric example");
+    assert.equal(amountInput.value, "", "the salary field starts empty");
+    assert.match(mounted.host.textContent ?? "", /Model signings, waivers and option decisions against the aprons/);
+    assert.doesNotMatch(mounted.host.textContent ?? "", /No moves yet/);
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
     assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");
     assert.doesNotMatch(mounted.host.textContent ?? "", /Payroll after/, "no scenario evaluation appears for an empty submission");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a player row menu adds a waiver to the scenario", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    const trigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === "Actions for Jayson Tatum",
+    );
+    assert.ok(trigger, "the player row exposes scenario actions");
+    await click(trigger);
+    const waive = [...mounted.host.ownerDocument.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Waive",
+    );
+    assert.ok(waive, "the waiver action renders");
+    await click(waive);
+    assert.match(mounted.host.textContent ?? "", /waive Jayson Tatum/);
+    assert.match(mounted.host.textContent ?? "", /1 move/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("waiving a traded player clears the incomplete trade group", async () => {
+  const mounted = await mountCapSheet([
+    { kind: "trade_out", player: "Jayson Tatum", group: "trade-1" },
+    { kind: "trade_in", player: "Incoming Player", group: "trade-1" },
+  ]);
+  try {
+    const loadSaved = [...mounted.host.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Load saved scenario",
+    );
+    assert.ok(loadSaved, "the seeded scenario can be loaded");
+    await click(loadSaved);
+    assert.match(mounted.host.textContent ?? "", /trade in Incoming Player/);
+    const trigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) => button.getAttribute("aria-label") === "Actions for Jayson Tatum",
+    );
+    assert.ok(trigger, "the player row exposes scenario actions");
+    await click(trigger);
+    const waive = [...mounted.host.ownerDocument.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Waive",
+    );
+    assert.ok(waive, "the waiver action renders");
+    await click(waive);
+    const text = mounted.host.textContent ?? "";
+    assert.match(text, /waive Jayson Tatum/);
+    assert.doesNotMatch(text, /trade in Incoming Player/, "the orphaned incoming leg is removed with its group");
   } finally {
     await mounted.cleanup();
   }

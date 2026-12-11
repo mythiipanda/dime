@@ -1,7 +1,6 @@
 "use client";
 
 import { formatMoneyCompact } from "@/lib/money";
-import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
@@ -60,16 +59,17 @@ function scalePositions(
   const low = Math.min(...values);
   const high = Math.max(...values);
   const span = Math.max(high - low, 1);
-  const pad = span * 0.07;
+  const pad = span * 0.025;
   const positionOf = (value: number) =>
     ((value - low + pad) / (span + pad * 2)) * 100;
   return { positionOf, payrollPosition: positionOf(payroll) };
 }
 
 const ZONE_TINT: Record<string, string> = {
-  tax: "var(--accent-tint)",
-  apron1: "var(--orange-tint)",
-  apron2: "var(--red-tint)",
+  cap: "color-mix(in srgb, var(--ink) 7%, transparent)",
+  tax: "color-mix(in srgb, var(--accent) 28%, transparent)",
+  apron1: "color-mix(in srgb, var(--orange) 30%, transparent)",
+  apron2: "color-mix(in srgb, var(--red) 30%, transparent)",
 };
 
 function zoneSegments(
@@ -105,8 +105,8 @@ function ThresholdScale({
   const zones = zoneSegments(ticks, positionOf);
   return (
     <div className={className}>
-      <span aria-hidden="true" className="relative block h-2.5 rounded-sm border border-line bg-inset">
-        <span className="absolute inset-0 overflow-hidden rounded-sm opacity-60">
+      <span aria-hidden="true" className="relative block h-4 rounded-sm border border-line bg-inset">
+        <span className="absolute inset-0 overflow-hidden rounded-sm">
           {zones.map((zone) => (
             <span
               key={zone.key}
@@ -122,7 +122,7 @@ function ThresholdScale({
         {ticks.map((tick) => (
           <span
             key={tick.key}
-            className="absolute inset-y-0 w-px -translate-x-1/2"
+            className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full"
             style={{
               left: `${positionOf(tick.value)}%`,
               backgroundColor: tick.color,
@@ -140,7 +140,6 @@ function ThresholdScale({
       </span>
       <ThresholdPositionedLabels
         className="mt-1.5"
-        quiet
         ticks={ticks}
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
@@ -228,28 +227,48 @@ export function CapOrientation({
   );
 }
 
-function ApronDetailRows({ state }: { state: ApronState }) {
+function ApronDetailRows({
+  state,
+  lines,
+  payroll,
+}: {
+  state: ApronState;
+  lines: CapSheetResponse["lines"][string] | undefined;
+  payroll: number | null;
+}) {
+  const rows = [
+    ["tax", "Tax", state.over_tax],
+    ["apron1", "First apron", state.over_apron1],
+    ["apron2", "Second apron", state.over_apron2],
+  ] as const;
   return (
-    <div className="space-y-1 text-meta">
-      {(
-        [
-          ["Tax", state.over_tax],
-          ["First apron", state.over_apron1],
-          ["Second apron", state.over_apron2],
-        ] as const
-      ).map(([label, over]) => (
-        <div
-          key={label}
-          className="flex items-baseline justify-between gap-3"
-        >
-          <span className="text-ink-2">{label}</span>
-          {over ? (
-            <StatusPill tone="red">over</StatusPill>
-          ) : (
-            <span className="text-ink-3">under</span>
-          )}
-        </div>
-      ))}
+    <div className="space-y-1.5 text-meta">
+      {rows.map(([key, label, over]) => {
+        const threshold = lines?.[key];
+        const margin =
+          threshold != null && payroll != null ? threshold - payroll : null;
+        const marginAgrees =
+          margin != null && (margin === 0 || over === (margin < 0));
+        const detail =
+          margin == null || !marginAgrees
+            ? over
+              ? "over"
+              : "under"
+            : margin === 0
+              ? "at the line"
+              : deltaCopy(margin);
+        return (
+          <div
+            key={key}
+            className="flex items-baseline justify-between gap-3"
+          >
+            <span className="text-ink-2">{label}</span>
+            <span className={`whitespace-nowrap tabular-nums ${over ? "text-red" : "text-ink-2"}`}>
+              {detail}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -298,28 +317,35 @@ export function CapStatusPanel({
   const anyOver = !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
   const allClear = !!state && !anyOver && restrictions.length === 0;
   const screening = state != null && apronScreeningEstimate(sheet, totals);
+  const evaluationSeason = scenario?.season ?? sheet.season;
+  const lines = sheet.lines[evaluationSeason];
+  const payroll = scenario?.pay_after ?? totals?.payroll ?? null;
   return (
     <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
+      <h2 className="font-head text-body font-bold text-ink">Cap status</h2>
       {!state ? (
-        <DataState
-          tone="absent"
-          label="Apron state unavailable."
-        />
-      ) : allClear ? (
-        <p className="text-meta leading-5 text-ink-2">
-          Under tax and both aprons
-          {scenario ? " · no restrictions active" : ""}
-        </p>
+        <div className="mt-2">
+          <DataState
+            tone="absent"
+            label="Apron state unavailable."
+          />
+        </div>
       ) : (
-        <div className="space-y-2">
-          <ApronDetailRows state={state} />
+        <div className="mt-2 space-y-2">
+          {allClear && (
+            <p className="text-ui font-medium leading-5 text-ink">
+              Under tax and both aprons
+              {scenario ? " · no restrictions active" : ""}
+            </p>
+          )}
+          <ApronDetailRows state={state} lines={lines} payroll={payroll} />
           {restrictions.length > 0 && (
             <div className="border-t border-line-soft pt-2">
               <RestrictionList restrictions={restrictions} />
             </div>
           )}
           {screening && (
-            <p className="text-meta leading-5 text-ink-3">
+            <p className="border-t border-line-soft pt-2 text-meta leading-5 text-ink-3">
               Screening estimate from the salary ledger; not a final
               CBA legality determination.
             </p>
