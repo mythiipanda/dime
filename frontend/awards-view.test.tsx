@@ -22,7 +22,6 @@ const awardsPayload = {
             { stat: "team win%", value: 0.78, z: 1.4 },
             { stat: "TS%", value: 0.62, z: 1.1 },
             { stat: "PPG", value: 25.0, z: 0.8 },
-            { stat: "RPG", value: 10.0, z: 0.7 },
           ],
           case_for: "leads the pool in team win% at 78.0",
           case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
@@ -117,8 +116,10 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /Player/, "the identity column does not promise a case that may be intentionally deduplicated");
     assert.doesNotMatch(text, /Player & case/, "the fixed evidence matrix does not overpromise an always-visible case");
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
-    assert.match(text, /standard deviations from the pool average/, "the ladder explains the sigma unit once for every viewport");
-    assert.match(text, /\+1\.4σ/, "pool-relative evidence uses normalized sigma notation");
+    assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
+    assert.doesNotMatch(text, /\+1\.4σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 4, "visible sigma numerals are reserved for projection index values");
+    assert.equal(host.querySelectorAll('[role="meter"]').length, 5, "each visible driver carries a visual pool-distance meter");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
     assert.doesNotMatch(text, /10\.0 · pool average 8\.0/, "the case line does not repeat a weakness already visible as a fixed evidence column");
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
@@ -126,15 +127,17 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /0\.78\s*team win%/);
     assert.match(text, /2025-26 Shai Gilgeous-Alexander 93\.9% share/);
     assert.match(text, /2024-25 Shai Gilgeous-Alexander/);
-    assert.match(text, /basketball-reference/);
+    assert.match(text, /Basketball Reference/);
+    assert.match(text, /Recent winners/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Analyze race"));
-    const header = askButton?.closest("div");
-    assert.ok(header?.className.includes("flex-wrap"), "the narrow header wraps instead of compressing the season chip");
+    const actionRow = askButton?.closest("div");
+    assert.ok(actionRow?.className.includes("justify-between"), "the primary action occupies a dedicated trailing control row");
+    assert.equal(askButton?.getAttribute("data-variant"), "secondary", "the analyze action carries real button weight rather than footer-microcopy weight");
     const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
     assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
     const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
@@ -152,9 +155,15 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the case line never repeats a stat already rendered as an evidence column");
     assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its exact projection in standard-deviation units");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.ok(ladder?.textContent?.includes("—"), "a missing fixed-column statistic renders as absent rather than being substituted");
+    assert.ok(!ladder?.textContent?.includes("—"), "the selective evidence grid does not use bare dashes for non-driver statistics");
     assert.ok(!chasePack?.textContent?.includes("11.5"), "a candidate's next-best driver does not migrate into a column with a different meaning");
-    assert.ok(chasePack?.textContent?.includes("trails by 0.31σ"), "each chase row labels its exact gap to the leader with its unit");
+    assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
+    const openMarkers = [...host.querySelectorAll('[role="img"]')].map((node) => node.getAttribute("aria-label") ?? "");
+    assert.ok(openMarkers.some((label) => label.includes("PPG is outside")), "a non-driver column gets an explicit non-data visual state");
+    assert.ok(openMarkers.some((label) => label.includes("RPG is outside")), "the chase pack distinguishes outside-driver evidence from missing data");
+    assert.ok(leaderRow.querySelectorAll('[role="img"]').length === 0, "the leader row never holes out because columns are chosen from its available evidence");
+    const leaderRpg = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "10.0" && node.className.includes("tabular-nums"));
+    assert.ok(leaderRpg?.className.includes("text-ink-3"), "a real non-driver value renders muted rather than disappearing behind an absence marker");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -164,7 +173,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
-    assert.ok(raceIndex?.textContent?.includes("trails by 0.18σ"), "the cross-award index labels the runner-up gap exactly with its unit");
+    assert.ok(!raceIndex?.textContent?.includes("trails by"), "the cross-award index does not repeat derivable gap arithmetic");
+    assert.ok(host.querySelector('[aria-label="How award evidence is scaled"]'), "methodology is available through a compact info affordance");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

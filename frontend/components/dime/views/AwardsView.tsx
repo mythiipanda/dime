@@ -4,14 +4,19 @@ import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
+import { DataBar } from "@/components/ds/DataBar";
+import { Tooltip } from "@/components/motion/tooltip";
 import { AskAction } from "../AskAction";
 import { DataState } from "@/components/ds/DataState";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
+import { humanizeSourceName } from "@/lib/provenance";
+import { Info } from "lucide-react";
 
 type Driver = { stat: string; value: number; z: number };
+type EvidenceDatum = { stat: string; value?: string; z?: number; driver: boolean };
 type Candidate = {
   rank: number;
   player: string;
@@ -137,12 +142,42 @@ function formatMetricValue(stat: string, rawValue: number | string): string {
   return `${signed}${scaled.toFixed(1)}${percent ? "%" : ""}`;
 }
 
-function formatPoolSigma(z: number): string {
-  return `${z >= 0 ? "+" : "−"}${Math.abs(z).toFixed(1)}σ`;
-}
-
 function driverParts(driver: Driver): { value: string; label: string } {
   return { value: formatMetricValue(driver.stat, driver.value), label: displayStatLabel(driver.stat) };
+}
+
+function statKey(stat: string): string {
+  return stat.trim().toLowerCase();
+}
+
+function evidenceByStat(candidate: Candidate): Map<string, EvidenceDatum> {
+  const evidence = new Map<string, EvidenceDatum>();
+  const drivers = Array.isArray(candidate.drivers) ? candidate.drivers : [];
+  for (const driver of drivers) {
+    const key = statKey(driver.stat ?? "");
+    if (!key) continue;
+    evidence.set(key, {
+      stat: driver.stat,
+      value: formatMetricValue(driver.stat, driver.value),
+      z: typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : undefined,
+      driver: true,
+    });
+  }
+  const fragments = [
+    candidate.case_for ? parseCaseFor(candidate.case_for) : null,
+    candidate.case_against ? parseCaseAgainst(candidate.case_against) : null,
+  ];
+  for (const fragment of fragments) {
+    if (!fragment?.value) continue;
+    const key = statKey(fragment.stat);
+    if (!key || evidence.has(key)) continue;
+    evidence.set(key, {
+      stat: fragment.stat,
+      value: formatMetricValue(fragment.stat, fragment.value),
+      driver: false,
+    });
+  }
+  return evidence;
 }
 
 function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null; name: string; team: string; size: number }) {
@@ -232,16 +267,10 @@ function scoreSigma(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
 }
 
-function ScoreValue({ score, delta }: { score: number; delta?: number }) {
-  const gap = delta !== undefined && delta !== 0 ? delta : null;
+function ScoreValue({ score }: { score: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className="text-ui font-bold leading-none tabular-nums text-ink-2">{scoreSigma(score)}</span>
-      {gap !== null ? (
-        <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
-          trails by {Math.abs(gap).toFixed(2)}σ
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -270,23 +299,43 @@ function useEvidenceColumnCount() {
   return count;
 }
 
-function DriverEvidence({ driver, stat, leader = false }: { driver?: Driver; stat: string; leader?: boolean }) {
+function DriverMagnitude({ z, label, leader = false }: { z: number; label: string; leader?: boolean }) {
+  const direction = z >= 0 ? "above" : "below";
+  return (
+    <DataBar
+      value={z}
+      domain={[-3, 3]}
+      signed
+      tone={leader ? "accent" : "ink"}
+      ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
+      className="w-7 flex-none lg:w-11"
+      trackClassName="h-[3px] bg-line"
+      barClassName={leader ? "opacity-90" : "opacity-65"}
+    />
+  );
+}
+
+function DriverEvidence({ evidence, stat, leader = false }: { evidence?: EvidenceDatum; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
-  if (!driver) {
+  if (!evidence) {
     return (
-      <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
+      <span className="flex min-h-6 items-center gap-2 whitespace-nowrap lg:min-h-9 lg:justify-end">
         <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span className="text-ui font-bold tabular-nums text-ink-3 lg:text-right">—</span>
+        <span role="img" aria-label={`${label} is outside the player's three strongest drivers`} className="inline-flex h-4 w-4 items-center justify-center">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full border border-line-strong bg-transparent" />
+        </span>
       </span>
     );
   }
-  const parts = driverParts(driver);
+  const valueTone = evidence.driver
+    ? leader ? "font-bold text-ink" : "font-semibold text-ink-2"
+    : "font-normal text-ink-3";
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
+    <span className="flex items-baseline gap-2 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
-        <span className={`text-ui tabular-nums lg:text-right ${leader ? "font-bold text-ink" : "font-semibold text-ink-2"}`}>{parts.value}</span>
-        <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3 lg:w-12">{formatPoolSigma(driver.z)}</span>
+      <span className="flex flex-col items-start gap-0.5 whitespace-nowrap lg:items-end lg:gap-1">
+        <span className={`text-ui tabular-nums lg:text-right ${valueTone}`}>{evidence.value ?? "—"}</span>
+        {typeof evidence.z === "number" ? <DriverMagnitude z={evidence.z} label={label} leader={leader} /> : null}
       </span>
     </span>
   );
@@ -349,36 +398,34 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
 }
 
 function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
-  const stats = new Map<string, { count: number; maxZ: number }>();
+  const counts = new Map<string, number>();
   for (const candidate of board.candidates) {
-    for (const driver of candidate.drivers) {
-      const entry = stats.get(driver.stat) ?? { count: 0, maxZ: 0 };
-      entry.count += 1;
-      entry.maxZ = Math.max(entry.maxZ, driver.z);
-      stats.set(driver.stat, entry);
+    for (const driver of Array.isArray(candidate.drivers) ? candidate.drivers : []) {
+      const key = statKey(driver.stat ?? "");
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
   const leader = rankedCandidates(board)[0];
-  const leaderStats = new Set((leader?.drivers ?? []).map((driver) => driver.stat));
-  return [...stats.entries()]
+  if (!leader) return [];
+  const leaderEvidence = [...evidenceByStat(leader).values()];
+  const leaderOrder = new Map(leaderEvidence.map((datum, index) => [statKey(datum.stat), index]));
+  return leaderEvidence
     .sort((a, b) => {
-      const leaderGap = Number(leaderStats.has(b[0])) - Number(leaderStats.has(a[0]));
-      return b[1].count - a[1].count || leaderGap || b[1].maxZ - a[1].maxZ;
+      const countGap = (counts.get(statKey(b.stat)) ?? 0) - (counts.get(statKey(a.stat)) ?? 0);
+      return countGap || (leaderOrder.get(statKey(a.stat)) ?? 0) - (leaderOrder.get(statKey(b.stat)) ?? 0);
     })
     .slice(0, columnCount)
-    .map(([stat]) => stat);
+    .map((datum) => datum.stat);
 }
 
-function LadderRow({ candidate, columns, leaderScore, leader }: {
+function LadderRow({ candidate, columns, leader }: {
   candidate: Candidate;
   columns: string[];
-  leaderScore: number;
   leader?: boolean;
 }) {
-  const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
-  const cells = columns.map((stat) => ({ stat, driver: byStat.get(stat) }));
-  const shownStats = cells.filter((cell) => cell.driver).map((cell) => cell.stat);
-  const delta = leader ? undefined : candidate.score - leaderScore;
+  const evidence = evidenceByStat(candidate);
+  const cells = columns.map((stat) => ({ stat, evidence: evidence.get(statKey(stat)) }));
+  const shownStats = cells.filter((cell) => cell.evidence).map((cell) => cell.stat);
   const fourColumns = columns.length === 4;
   return (
     <div
@@ -393,14 +440,14 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
-        <ScoreValue score={candidate.score} delta={delta} />
+        <ScoreValue score={candidate.score} />
       </div>
       <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
         {cells.map((cell) => (
           <DriverEvidence
             key={cell.stat}
             stat={cell.stat}
-            driver={cell.driver}
+            evidence={cell.evidence}
             leader={leader}
           />
         ))}
@@ -414,8 +461,8 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; leader?: boolean; gap?: number | null }) {
-  const edge = [...candidate.drivers].sort((a, b) => b.z - a.z)[0];
+function IndexContenderRow({ candidate, leader }: { candidate: Candidate; leader?: boolean }) {
+  const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
     <div className={`grid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
@@ -436,9 +483,6 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
           </>
         ) : null}
       </span>
-      {typeof gap === "number" && gap !== 0 ? (
-        <div className="col-start-4 row-start-2 self-center whitespace-nowrap text-right text-meta tabular-nums text-ink-3">trails by {Math.abs(gap).toFixed(2)}σ</div>
-      ) : null}
     </div>
   );
 }
@@ -456,7 +500,6 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       </div>
       <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2">
         {groups.map(({ board, candidates }) => {
-          const leaderScore = candidates[0]?.score ?? 0;
           return (
             <section
               key={board.award}
@@ -471,7 +514,6 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
                   key={candidate.player}
                   candidate={candidate}
                   leader={index === 0}
-                  gap={index === 0 ? null : candidate.score - leaderScore}
                 />
               ))}
             </section>
@@ -480,6 +522,34 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       </div>
     </section>
   );
+}
+
+function MethodologyInfo() {
+  return (
+    <Tooltip
+      side="top"
+      align="start"
+      className="rounded-2xl px-3 py-2 leading-4"
+      content={(
+        <span className="block max-w-64">
+          Bars show direction and distance from the qualified pool average. Muted values and open markers sit outside the player's three strongest drivers. Index is the weighted composite in standard deviations.
+        </span>
+      )}
+    >
+      <button
+        type="button"
+        aria-label="How award evidence is scaled"
+        className="inline-flex size-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Info aria-hidden="true" className="size-3.5" strokeWidth={2.1} />
+      </button>
+    </Tooltip>
+  );
+}
+
+function displayWinnerSource(source: string): string {
+  const label = humanizeSourceName(source);
+  return label === "Basketball reference" ? "Basketball Reference" : label;
 }
 
 function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerReference[]; action?: ReactNode }) {
@@ -495,7 +565,6 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
   const ranked = rankedCandidates(board);
   const leader = ranked[0];
   const chase = ranked.slice(1);
-  const leaderScore = leader?.score ?? 0;
   const columns = evidenceColumns(board, evidenceColumnCount);
   const fourColumns = columns.length === 4;
   return (
@@ -518,7 +587,6 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
           <LadderRow
             candidate={leader}
             columns={columns}
-            leaderScore={leaderScore}
             leader
           />
           <section aria-label="Chase pack">
@@ -527,33 +595,23 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
                 key={candidate.player}
                 candidate={candidate}
                 columns={columns}
-                leaderScore={leaderScore}
               />
             ))}
           </section>
         </section>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
-        <p className="min-w-0 flex-1 text-meta leading-5 text-ink-3">Evidence statistics show standard deviations from the pool average. The index is their weighted composite.</p>
+      <div className="flex min-h-10 items-center justify-between gap-3 px-1">
+        <MethodologyInfo />
         {action}
       </div>
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
       {winners.length > 0 ? (
         <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta leading-4 text-ink-3">
-            {winners.length > 0 ? (
-              <span>
-                <span className="mr-1 font-bold text-ink-2">Winners</span>
-                {winners.map(winnerLabel).join(" · ")}
-              </span>
-            ) : null}
-            {winners[0]?.source ? (
-              <span className="whitespace-nowrap">
-                <span className="mr-1 font-bold text-ink-2">Source</span>
-                {winners[0].source}
-              </span>
-            ) : null}
-          </div>
+          <p className="min-w-0 break-words text-meta leading-4 text-ink-3">
+            <span className="text-ink-2">Recent winners</span>{" "}
+            {winners.map(winnerLabel).join(" · ")}
+            {winners[0]?.source ? <span> · Source {displayWinnerSource(winners[0].source)}</span> : null}
+          </p>
         </section>
       ) : null}
     </div>
@@ -736,9 +794,9 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
                     <AskAction
                       onAsk={onAsk}
                       label="Analyze race"
-                      size="xs"
-                      variant="quiet"
-                      className="-mr-2 text-ink-2"
+                      size="sm"
+                      variant="secondary"
+                      className="shrink-0"
                       text={
                         active.candidates.length > 0
                           ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`
