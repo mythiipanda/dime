@@ -5,7 +5,13 @@ import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
-import { THRESHOLD_LINES, thresholdColor, type ThresholdKey } from "@/components/ds/ThresholdAxis";
+import {
+  ThresholdPositionedLabels,
+  ThresholdTickMark,
+  thresholdColor,
+  thresholdTicks,
+  type ThresholdTick,
+} from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
   over_tax: boolean;
@@ -24,58 +30,22 @@ function apronScreeningEstimate(
   );
 }
 
-type ThresholdDelta = {
-  key: ThresholdKey;
-  threshold: number;
-};
-
-function thresholdDeltas(
-  lines: CapSheetResponse["lines"][string],
-): ThresholdDelta[] {
-  return [
-    { key: "tax", threshold: lines.tax },
-    { key: "apron1", threshold: lines.apron1 },
-    { key: "apron2", threshold: lines.apron2 },
-    { key: "cap", threshold: lines.cap },
-  ];
-}
-
-function thresholdName(key: ThresholdDelta["key"]): string {
-  return THRESHOLD_LINES.find((line) => line.key === key)?.fullName ?? key;
-}
-
-function thresholdLabel(key: ThresholdDelta["key"]): string {
-  const fullName = thresholdName(key);
-  return fullName.charAt(0).toUpperCase() + fullName.slice(1);
-}
-
-
 function deltaCopy(delta: number): string {
   if (delta === 0) return "at threshold";
   const amount = formatMoneyCompact(Math.abs(delta));
   return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
-type BindingConstraint = {
-  key: Exclude<ThresholdKey, "cap">;
-  delta: number;
-};
-
-function bindingConstraint(
+function thresholdDetail(
+  tick: ThresholdTick,
   payroll: number,
-  lines: CapSheetResponse["lines"][string],
-): BindingConstraint {
-  const rows = (["tax", "apron1", "apron2"] as const).map((key) => ({
-    key,
-    delta: lines[key] - payroll,
-  }));
-  for (const key of ["apron2", "apron1", "tax"] as const) {
-    const row = rows.find((entry) => entry.key === key);
-    if (row && row.delta <= 0) return row;
-  }
-  return rows.reduce((closest, row) =>
-    row.delta < closest.delta ? row : closest,
-  );
+): { text: string; color?: string } {
+  const delta = tick.value - payroll;
+  const breached = tick.key !== "cap" && delta < 0;
+  return {
+    text: deltaCopy(delta),
+    color: breached ? thresholdColor(tick.key) : undefined,
+  };
 }
 
 function payrollAdditionParts(
@@ -97,43 +67,66 @@ function payrollAdditionParts(
   return parts;
 }
 
-function ThresholdDeltaCells({
+function scalePositions(
+  payroll: number,
+  ticks: readonly ThresholdTick[],
+): { positionOf: (value: number) => number; payrollPosition: number } {
+  const values = [...ticks.map((tick) => tick.value), payroll];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = Math.max(high - low, 1);
+  const pad = span * 0.07;
+  const positionOf = (value: number) =>
+    ((value - low + pad) / (span + pad * 2)) * 100;
+  return { positionOf, payrollPosition: positionOf(payroll) };
+}
+
+function ThresholdScale({
   payroll,
   lines,
-  bindingKey,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
-  bindingKey: ThresholdKey;
 }) {
+  const ticks = thresholdTicks(lines);
+  const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
+  const clamped = Math.min(Math.max(payrollPosition, 8), 92);
   return (
-    <>
-      {thresholdDeltas(lines).map((row) => {
-        const delta = row.threshold - payroll;
-        const breached = row.key !== "cap" && delta < 0;
-        const binding = row.key === bindingKey;
-        const reference = row.key === "cap";
-        const color = thresholdColor(row.key);
-        return (
-          <div
-            key={row.key}
-            className={`min-w-0 px-3 py-2 ${binding ? "bg-inset" : "bg-surface"}`}
-          >
-            <dt className={`whitespace-nowrap text-meta leading-4 text-ink-3 ${reference ? "font-medium" : "font-semibold"}`}>
-              {thresholdLabel(row.key)}
-            </dt>
-            <dd
-              className={`mt-0.5 block whitespace-nowrap leading-5 tabular-nums text-ui text-ink ${
-                binding ? "font-bold" : "font-semibold"
-              }`}
-              style={breached ? { color } : undefined}
-            >
-              {deltaCopy(delta)}
-            </dd>
-          </div>
-        );
-      })}
-    </>
+    <div className="mt-1">
+      <div className="relative mt-8">
+        <span
+          className="absolute bottom-[calc(100%+5px)] -translate-x-1/2 whitespace-nowrap font-head text-ui font-bold leading-none tabular-nums text-ink"
+          style={{ left: `${clamped}%` }}
+        >
+          <span className="sr-only">payroll </span>
+          {formatMoneyCompact(payroll)}
+        </span>
+        <span aria-hidden="true" className="relative block h-3 rounded-sm border border-line bg-inset">
+          {ticks.map((tick) => (
+            <ThresholdTickMark
+              key={tick.key}
+              color={tick.color}
+              leftPercent={positionOf(tick.value)}
+            />
+          ))}
+          <span
+            className="absolute -inset-y-[5px] w-[3px] -translate-x-1/2"
+            style={{
+              left: `${payrollPosition}%`,
+              backgroundColor: "var(--ink)",
+              boxShadow: "0 0 0 1px var(--surface)",
+            }}
+          />
+        </span>
+      </div>
+      <ThresholdPositionedLabels
+        className="mt-1.5"
+        ticks={ticks}
+        positionOf={positionOf}
+        format={formatMoneyCompact}
+        detailOf={(tick) => thresholdDetail(tick, payroll)}
+      />
+    </div>
   );
 }
 
@@ -161,7 +154,6 @@ export function CapOrientation({
     totals && payrollDiverges
       ? payrollAdditionParts(totals, includePending)
       : [];
-  const binding = totals && lines ? bindingConstraint(totals.payroll, lines) : null;
   return (
     <div
       role="group"
@@ -169,19 +161,13 @@ export function CapOrientation({
       className="mt-3 text-meta"
     >
       {totals && lines && (
-        <dl
-          aria-label="Payroll compared with cap thresholds"
-          className="grid grid-cols-2 gap-px overflow-hidden rounded-control border border-line bg-line xl:grid-cols-[minmax(0,1.25fr)_repeat(4,minmax(0,1fr))]"
-        >
-          <div className="col-span-2 min-w-0 bg-surface px-3 py-2 xl:col-span-1">
-            <dt className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
+        <div aria-label="Payroll compared with cap thresholds">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
               {cur} payroll
-            </dt>
-            <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-              {formatMoneyCompact(totals.payroll)}
-            </dd>
+            </span>
             {payrollDiverges && (
-              <dd className="mt-1 text-pretty text-meta leading-4 text-ink-3">
+              <span className="text-pretty text-meta leading-4 text-ink-3">
                 Committed salary {formatMoneyCompact(totals.committed)}
                 {totals.base.dead_money > 0
                   ? ` including ${formatMoneyCompact(totals.base.dead_money)} dead money`
@@ -189,17 +175,11 @@ export function CapOrientation({
                 {payrollAdditions.length > 0
                   ? ` · ${payrollAdditions.join(" · ")}`
                   : ""}
-              </dd>
+              </span>
             )}
           </div>
-          {binding && (
-            <ThresholdDeltaCells
-              payroll={totals.payroll}
-              lines={lines}
-              bindingKey={binding.key}
-            />
-          )}
-        </dl>
+          <ThresholdScale payroll={totals.payroll} lines={lines} />
+        </div>
       )}
       {footnote && (
         <span className="mt-1 block leading-4">

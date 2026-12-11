@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { playerHeadshotUrl } from "@/lib/team-colors";
@@ -16,12 +16,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ds/Button";
-import { thresholdColor } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, thresholdColor } from "@/components/ds/ThresholdAxis";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
 import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
 
 const stickyPlayerCell =
-  "sticky left-0 z-10 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
+  "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
 
 function PlayerHeadshot({
@@ -121,10 +121,10 @@ function MoneyWithOption({
           <span
             aria-hidden="true"
             title={actionable ? `${option} option — click the cell to exercise or decline it in the scenario` : `${option} option`}
-            className={`flex size-4 items-center justify-center rounded-full text-meta font-bold uppercase leading-none ${
+            className={`flex size-4 items-center justify-center text-meta font-bold uppercase leading-none ${
               actionable
-                ? "bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/40 transition-colors group-hover/cell:bg-accent/25 group-hover/cell:ring-accent/60"
-                : "border border-line-strong text-ink-3"
+                ? "rounded-full bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/40 transition-colors group-hover/cell:bg-accent/25 group-hover/cell:ring-accent/60"
+                : "text-ink-3"
             }`}
           >
             {letter}
@@ -179,28 +179,23 @@ function ColumnGroup({
 }
 
 function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: string[] }) {
-  const hasOptionYears = sheet.players.some((p) =>
-    p.years.some((y) => y.option && y.salary != null),
-  );
   return (
     <thead>
       <tr>
         <th
           scope="col"
-          className="sticky left-0 top-0 z-30 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
+          className="sticky left-0 top-0 z-40 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
         >
           <span className="block text-ui font-bold leading-4 text-ink-2">
             Player
           </span>
-          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3">
-            {hasOptionYears ? "P/T = player/team option" : ""}
-          </span>
+          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3" />
         </th>
         {seasons.map((season) => (
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-20 whitespace-nowrap bg-page pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap bg-page pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
@@ -282,7 +277,7 @@ function PlayerSeasonCell({
       {clickable ? (
         <button
           type="button"
-          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
+          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation bg-accent/[0.05] px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -416,7 +411,7 @@ function PayrollTotalsRows({
         return (
           <tr key={row}>
             <td
-              className={`sticky left-0 z-10 border-r border-line-strong bg-page px-3 py-1 leading-4 ${row === "payroll" ? "border-t border-line-strong text-ui font-bold text-ink" : "border-t border-line-soft text-meta text-ink-2"}`}
+              className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 py-1 leading-4 ${row === "payroll" ? "border-t border-line-strong text-ui font-bold text-ink" : "border-t border-line-soft text-meta text-ink-2"}`}
               title={
                 partial
                   ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
@@ -452,13 +447,8 @@ function PayrollTotalsRows({
 const thresholdLineKeys = ["cap", "tax", "apron1", "apron2"] as const;
 
 function thresholdLineLabel(line: (typeof thresholdLineKeys)[number]): string {
-  return line === "cap"
-    ? "Salary cap"
-    : line === "tax"
-      ? "Luxury tax"
-      : line === "apron1"
-        ? "First apron"
-        : "Second apron";
+  const fullName = THRESHOLD_LINES.find((entry) => entry.key === line)?.fullName ?? line;
+  return fullName.charAt(0).toUpperCase() + fullName.slice(1);
 }
 
 function ThresholdValueCell({
@@ -505,7 +495,7 @@ function ThresholdRows({
       {thresholdLineKeys.map((line, index) => (
         <tr key={line}>
           <td
-            className={`sticky left-0 z-10 border-r border-line-strong bg-page px-3 py-0.5 leading-4 ${index === 0 ? "border-t border-t-line-soft" : ""}`}
+            className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 py-0.5 leading-4 ${index === 0 ? "border-t border-t-line-soft" : ""}`}
           >
             <span className="whitespace-nowrap text-meta text-ink-3">
               {thresholdLineLabel(line)}
@@ -683,7 +673,7 @@ function ProvenanceLine({
   unavailableTypeCount: number;
 }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
       <Popover>
         <PopoverTrigger asChild>
@@ -691,9 +681,10 @@ function ProvenanceLine({
             size="xs"
             variant="quiet"
             aria-label="Cap sheet methodology and provenance"
-            className="-my-1 px-1 text-ink-3"
+            className="-my-1 gap-1 px-1.5 text-ink-2"
           >
             <Info aria-hidden="true" className="size-3" />
+            Methodology
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -713,21 +704,52 @@ function ProvenanceLine({
   );
 }
 
-function GuaranteeLegend() {
+function KeyEntry({
+  glyph,
+  meaning,
+}: {
+  glyph: ReactNode;
+  meaning: string;
+}) {
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" aria-label="Salary status legend">
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <span aria-hidden="true" className="text-ink">
-          salary
-          <sup className="ml-px text-[0.7em] font-bold leading-none text-ink-3">*</sup>
-        </span>
-        <span>not fully guaranteed or undeclared</span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span aria-hidden="true" className="inline-flex items-center justify-center">
+        {glyph}
       </span>
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <ExcludedTag />
-        <span>excluded from roster payroll</span>
-      </span>
+      <span>{meaning}</span>
     </span>
+  );
+}
+
+function AnnotationKey() {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ink-2"
+      aria-label="Grid annotation key"
+    >
+      <KeyEntry
+        glyph={
+          <span className="text-ink">
+            salary
+            <sup className="ml-px text-[0.7em] font-bold leading-none text-ink-3">*</sup>
+          </span>
+        }
+        meaning="not fully guaranteed or undeclared"
+      />
+      <KeyEntry glyph={<ExcludedTag />} meaning="excluded from roster payroll" />
+      <KeyEntry
+        glyph={<span className="flex size-4 items-center justify-center text-meta font-bold uppercase leading-none text-ink-3">P</span>}
+        meaning="player option"
+      />
+      <KeyEntry
+        glyph={<span className="flex size-4 items-center justify-center text-meta font-bold uppercase leading-none text-ink-3">T</span>}
+        meaning="team option"
+      />
+      <KeyEntry
+        glyph={<span className="flex size-4 items-center justify-center rounded-full bg-accent/15 text-meta font-bold uppercase leading-none text-accent-ink ring-1 ring-inset ring-accent/40">P</span>}
+        meaning="select the cell to exercise or decline it"
+      />
+    </div>
   );
 }
 
@@ -747,14 +769,13 @@ function GridLegend({
     return payrollPartial(totals) || committedPartial(totals);
   });
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="space-y-1.5 border-t border-line-soft pt-2">
       <ProvenanceLine
         sheet={sheet}
         partialData={partialData}
         unavailableTypeCount={unavailableTypeCount}
       />
-      <span aria-hidden="true" className="h-3 w-px shrink-0 bg-line-strong" />
-      <GuaranteeLegend />
+      <AnnotationKey />
     </div>
   );
 }

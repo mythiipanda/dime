@@ -702,32 +702,36 @@ test("trailing seasons with no contracts or holds are clipped from the horizon",
   }
 });
 
-test("cap orientation is one strip without duplicate committed salary and money cells reserve the option gutter", async () => {
+test("cap orientation is one integrated threshold instrument and money cells reserve the option gutter", async () => {
   const mounted = await mountCapSheet();
   try {
     const group = mounted.host.querySelector('[role="group"][aria-label*="cap orientation"]');
     assert.ok(group, "cap orientation renders");
-    const strips = group.querySelectorAll('[aria-label="Payroll compared with cap thresholds"]');
-    assert.equal(strips.length, 1, "payroll and threshold deltas share one continuous strip");
-    const strip = strips[0];
-    assert.equal(strip.children.length, 5, "the strip is payroll plus four threshold cells");
-    const text = strip.textContent ?? "";
+    const instruments = group.querySelectorAll('[aria-label="Payroll compared with cap thresholds"]');
+    assert.equal(instruments.length, 1, "payroll and thresholds share one instrument");
+    const instrument = instruments[0];
+    const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
     assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once at fixed precision");
-    assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the strip already carries");
-    const stripCell = (label: string) =>
-      [...strip.children].find((cell) => cell.querySelector("dt")?.textContent === label);
-    const taxCell = stripCell("Luxury tax");
-    assert.equal(taxCell?.querySelector("dd")?.textContent?.trim(), "$2.4M room", "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
-    assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the strip");
-    const capCell = stripCell("Salary cap");
-    const capDd = capCell?.querySelector("dd") as HTMLElement | null;
-    assert.ok(capDd?.className.includes("text-ui"), "the soft-cap reference value holds the same typography as its siblings");
-    assert.ok(capDd?.className.includes("text-ink") && !capDd.className.includes("text-ink-3"), "the soft-cap reference value is not greyed down");
-    const lastCell = strip.children[strip.children.length - 1];
-    assert.equal(lastCell.querySelector("dt")?.textContent, "Salary cap", "the soft-cap reference trails the binding constraints in reading order");
-    assert.ok((taxCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
+    assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
+    assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
+    const scale = instrument.querySelector("span.bg-inset");
+    assert.ok(scale, "the threshold scale track renders");
+    const tickMarks = [...instrument.querySelectorAll("span")].filter(
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("-inset-y"),
+    );
+    assert.ok(tickMarks.length >= 5, "each threshold and payroll carry a positioned mark on the scale");
+    assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
+    assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
+    assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
+    assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the instrument");
+    const labelOrder = ["cap", "tax", "apron 1", "apron 2"].map((name) => text.indexOf(`${name} $`));
+    assert.ok(labelOrder.every((index) => index >= 0), "every threshold label renders");
+    assert.ok(
+      labelOrder.every((index, i) => i === 0 || index > labelOrder[i - 1]),
+      "threshold labels read in ascending scale order",
+    );
     const thresholdLabels = ["Salary cap", "Luxury tax", "First apron", "Second apron"];
     const labelCells = [...mounted.host.querySelectorAll("td")].filter((cell) =>
       thresholdLabels.includes((cell.textContent ?? "").trim()),
@@ -857,13 +861,16 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.doesNotMatch(text, /Over the second apron by/, "the strip carries the breach without a restating headline");
-    const apronCell = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] > div')].find(
-      (cell) => cell.querySelector("dt")?.textContent === "Second apron",
-    );
-    assert.equal(apronCell?.querySelector("dd")?.textContent?.trim(), "$10.7M over", "the breached constraint reads in direction words");
-    assert.ok((apronCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the strictest breached constraint keeps the binding emphasis");
-    assert.equal((apronCell?.querySelector("dd") as HTMLElement | null)?.style.color, "var(--red)");
+    assert.doesNotMatch(text, /Over the second apron by/, "the instrument carries the breach without a restating headline");
+    const apronLabel = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] span')].find(
+      (span) => span.textContent === "apron 2",
+    )?.closest("span.flex");
+    assert.ok(apronLabel, "the second apron label renders on the scale");
+    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the breached constraint reads in direction words");
+    const detail = [...apronLabel?.querySelectorAll("span") ?? []].find(
+      (span) => span.textContent?.trim() === "$10.7M over",
+    ) as HTMLElement | undefined;
+    assert.equal(detail?.style.color, "var(--red)", "the breached constraint carries its threshold color");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
