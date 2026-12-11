@@ -106,7 +106,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
     assert.equal(host.querySelectorAll("select").length, 0);
-    await chooseSelect(host, "Team", "DEN");
+    await chooseSelect(host, "Team", "Denver Nuggets");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     const outgoingBefore = host.querySelector("#scenario-outgoing-search");
@@ -114,7 +114,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
     assert.match(host.textContent!, /send Nikola Jokic/);
-    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
+    assert.equal(selectTrigger(host, "Partner").textContent, "Atlanta Hawks");
     assert.notEqual(host.querySelector("#scenario-outgoing-search"), outgoingBefore);
     assert.notEqual(host.querySelector("#scenario-incoming-search"), incomingBefore);
     assert.equal((host.querySelector("#scenario-outgoing-search") as HTMLInputElement).value, "");
@@ -131,16 +131,16 @@ test("scenario simulator initializes partner away from the team URL parameter", 
   const root = createRoot(host);
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
-    assert.equal(selectTrigger(host, "Team").textContent, "DEN");
-    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
+    assert.equal(selectTrigger(host, "Team").textContent, "Denver Nuggets");
+    assert.equal(selectTrigger(host, "Partner").textContent, "Atlanta Hawks");
     await act(async () => {
       selectTrigger(host, "Partner").click();
       await new Promise(resolve => setTimeout(resolve, 40));
     });
     const partnerOptions = [...document.querySelectorAll("button")].filter(button => button.getAttribute("role") === "option").map(button => button.textContent);
-    assert.equal(partnerOptions.includes("DEN"), false);
+    assert.equal(partnerOptions.includes("Denver Nuggets"), false);
     await act(async () => {
-      [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent === "ATL")!.click();
+      [...document.querySelectorAll("button")].find(button => button.getAttribute("role") === "option" && button.textContent === "Atlanta Hawks")!.click();
       await new Promise(resolve => setTimeout(resolve, 40));
     });
   } finally {
@@ -159,8 +159,8 @@ test("scenario simulator realigns partner after hydrating an object team", async
       root.render(<ScenarioSimulatorView />);
       await new Promise(resolve => setTimeout(resolve, 80));
     });
-    assert.equal(selectTrigger(host, "Team").textContent, "DEN");
-    assert.equal(selectTrigger(host, "Partner").textContent, "ATL");
+    assert.equal(selectTrigger(host, "Team").textContent, "Denver Nuggets");
+    assert.equal(selectTrigger(host, "Partner").textContent, "Atlanta Hawks");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
@@ -484,7 +484,7 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
   }
 });
 
-test("first-run cap position titles the payroll concentration, expands the ledger and marks the scale without a continuous fill", async () => {
+test("first-run cap position titles the payroll concentration, keeps the ledger collapsed and marks the scale without a continuous fill", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -539,7 +539,12 @@ test("first-run cap position titles the payroll concentration, expands the ledge
     assert.match(firstRow.className, /minmax\(0,12\.5rem\)/, "name column is capped so bars sit beside names");
     const details = host.querySelector("details");
     assert.ok(details, "roster ledger present in first-run");
-    assert.equal(details!.open, true, "ledger expanded by default before moves");
+    assert.equal(details!.open, false, "ledger collapsed by default so the first fold stays curated");
+    await act(async () => {
+      details!.querySelector("summary")!.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.equal(details!.open, true, "ledger expands on demand");
     const scaleTrack = [...host.querySelectorAll("div")].find(element => element.className.includes("top-[28px]"));
     assert.ok(scaleTrack, "threshold scale track present");
     const continuousFill = [...scaleTrack!.querySelectorAll("div")].find(element => element.style.width.endsWith("%"));

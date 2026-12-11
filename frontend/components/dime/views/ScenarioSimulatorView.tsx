@@ -17,7 +17,7 @@ import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups"
 import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import { initialTeamParam } from "@/lib/open-in-view";
-import { NBA_TEAM_ABBRS } from "@/lib/teams";
+import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { scenarioUnitCount, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { TeamDot } from "../TeamDot";
@@ -39,6 +39,16 @@ type ShareState = { phase: "idle" } | { phase: "working" } | { phase: "ready"; l
 
 function realignPartnerForTeam(current: string, team: string): string {
   return current === team ? NBA_TEAM_ABBRS.find(code => code !== team)! : current;
+}
+
+const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [abbr, name]));
+
+function teamDisplayName(abbr: string): string {
+  return TEAM_NAME_BY_ABBR[abbr] ?? abbr;
+}
+
+function teamOption(abbr: string) {
+  return { value: abbr, label: <span className="inline-flex min-w-0 items-center gap-2"><TeamDot team={abbr} /><span className="truncate">{teamDisplayName(abbr)}</span></span> };
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
@@ -329,21 +339,27 @@ export default function ScenarioSimulatorView() {
   </> : null;
   const payrollBreakdown = payrollRows ? <>
     <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
-    <details open={!moves.length} className="mt-3 border-t border-line-soft pt-2.5">
+    <details className="mt-3 border-t border-line-soft pt-2.5">
       <summary className="cursor-pointer text-meta font-semibold text-ink-2">Full roster ledger<span className="ml-2 font-normal text-ink-3">every roster row, cap hold and dead-money charge</span></summary>
       <div className="mt-3">{payrollRows}</div>
     </details>
   </> : null;
+  const capMetaBits = [
+    baseRoster != null ? `${baseRoster} player${baseRoster === 1 ? "" : "s"} on the roster` : null,
+    baseApronMargin ? `${baseApronMargin.value} ${baseApronMargin.over ? "over" : "of room to"} apron 1` : null,
+  ].filter((bit): bit is string => bit != null);
   const showCapPosition = !moves.length && !simulation?.steps.length;
   const capPositionPanel = showCapPosition ? <Panel title="Starting cap position" className="border-line-strong shadow-card">
     <div>
-      <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{team}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
-        <ScenarioFact label="Roster" value={baseRoster != null ? baseRoster : "–"} detail={baseRoster != null ? baseRoster === 1 ? "player" : "players" : undefined} tone={baseRoster != null ? "text-ink" : "text-ink-3"} />
-        <ScenarioFact label="Cap hit" value={basePayroll != null ? formatMoneyCompact(basePayroll) : "–"} detail={basePayroll != null ? "before moves" : undefined} tone={basePayroll != null ? "text-ink" : "text-ink-3"} />
-        <ScenarioFact label={baseTaxMargin?.label ?? "Room to tax"} value={baseTaxMargin?.value ?? "–"} detail={baseTaxMargin?.detail} tone={marginTone(baseTaxMargin)} />
-        <ScenarioFact label={baseApronMargin?.label ?? "Room to apron 1"} value={baseApronMargin?.value ?? "–"} detail={baseApronMargin?.detail} tone={marginTone(baseApronMargin)} />
-      </dl>
+      <div className="flex items-center gap-2 border-b border-line-soft pb-2.5"><TeamDot team={team} /><span className="text-ui font-semibold text-ink">{teamDisplayName(team)}</span><span className="text-meta text-ink-3">{BASE_SEASON}</span></div>
+      <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
+        <div className="min-w-0">
+          <span className="block text-meta font-semibold uppercase tracking-wide text-ink-3">Payroll</span>
+          <span className={`mt-1.5 block font-head text-[1.9rem] font-bold leading-none tracking-[-0.02em] tabular-nums ${basePayroll != null ? "text-ink" : "text-ink-3"}`}>{basePayroll != null ? formatMoneyCompact(basePayroll) : "–"}</span>
+        </div>
+        {baseTaxMargin ? <p className={`pb-1 text-ui font-semibold leading-snug ${baseTaxMargin.over ? "text-orange" : "text-ink-2"}`}>{baseTaxMargin.value} {baseTaxMargin.over ? "over" : "below"} the tax line</p> : null}
+      </div>
+      {capMetaBits.length ? <p className="mt-2 text-meta font-medium text-ink-3">{capMetaBits.join(" · ")}</p> : null}
       {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
       {payrollBreakdown ? <div className="mt-5 border-t border-line-soft pt-4">{payrollBreakdown}</div> : null}
     </div>
@@ -363,7 +379,7 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} className="border-line-strong shadow-card">
+  const payrollPanel = !showCapPosition && payrollBreakdown ? <Panel title={`Baseline payroll · ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-line-strong shadow-card">
     {payrollBreakdown}
   </Panel> : null;
   const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
@@ -375,36 +391,36 @@ export default function ScenarioSimulatorView() {
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
-      <div className={`min-w-0 space-y-4 ${formCollapsed ? "xl:sticky xl:top-5 xl:self-start" : ""}`}>
+      <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
         {moves.length ? <Panel title="Ordered moves">
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}
         {formCollapsed ? <div className="flex items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-4 py-2.5">
           <TeamDot team={team} />
-          <span className="text-ui font-semibold text-ink">{team}</span>
-          <span className="text-meta text-ink-3">{BASE_SEASON}</span>
+          <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
+          <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>
           {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
         </div> : null}
         <div hidden={formCollapsed}>
         <Panel title="Build the sequence" description="Up to three moves, evaluated in order" className="border-line-soft bg-inset">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(code => ({ value: code, label: code }))} /></label>
+              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
               <label className="block"><FieldLabel>Evaluation date</FieldLabel><DateField className={scenarioFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value)} /></label>
             </div>
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={setMoveType} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-2 sm:grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
             </div>
-            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(code => ({ value: code, label: code }))} /></label>}
+            {moveType === "trade" && <label className="block"><FieldLabel>Partner</FieldLabel><Select aria-label="Partner" className={scenarioFieldClass} value={partner} onValueChange={setPartner} options={NBA_TEAM_ABBRS.filter(code => code !== team).map(teamOption)} /></label>}
             {moveType === "trade" && <div className="space-y-3">
               <div>
-                <FieldLabel>Players {team} sends</FieldLabel>
+                <FieldLabel>Outgoing players</FieldLabel>
                 {outgoing.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{outgoing.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setOutgoing(current => current.filter(item => item !== name))} />)}</div> : null}
                 <div className={scenarioSearchClass}><PlayerSearch key={`scenario-outgoing-${tradeDraftReset}`} id="scenario-outgoing-search" wide placeholder="Search a player to send…" onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
               <div>
-                <FieldLabel>Players {team} receives</FieldLabel>
+                <FieldLabel>Incoming players</FieldLabel>
                 {incoming.length ? <div className="mb-1.5 flex flex-wrap gap-1.5">{incoming.map(name => <PlayerChip key={name} name={name} id={playerIds[name]} onRemove={() => setIncoming(current => current.filter(item => item !== name))} />)}</div> : null}
                 <div className={scenarioSearchClass}><PlayerSearch key={`scenario-incoming-${tradeDraftReset}`} id="scenario-incoming-search" wide placeholder="Search a player to receive…" onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); }} /></div>
               </div>
