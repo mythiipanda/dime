@@ -38,7 +38,7 @@ test("a failed turn composes one failure block instead of stacked notes", () => 
       onRetry={() => {}}
     />,
   );
-  assert.match(html, /This took too long/, "severity title renders once");
+  assert.match(html, /The analysis ran past the time limit/, "what happened renders as one honest sentence");
   assert.equal((html.match(/Try again/g) ?? []).length, 1, "one retry action, not repeated copy and furniture");
   assert.match(html, /Technical details/, "diagnostics behind a single disclosure");
   const activityAt = html.indexOf("2 data lookups · 1 failed · 47 s");
@@ -133,11 +133,11 @@ test("a contentless noisy turn becomes a composed recovery state", () => {
       prefix="fc-empty-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(html, /No readable answer came through/);
   assert.match(html, /The model&#x27;s reply arrived in a format Dime couldn&#x27;t display|The model's reply arrived in a format Dime couldn't display/);
-  assert.match(html, /The question is still unanswered/);
+  assert.equal(html.includes("The question is still unanswered"), false, "no stacked say-nothing consequence");
   assert.match(html, /Try again/);
-  for (const prompt of ["Try a narrower version", "Answer in a short paragraph", "Use a simple table if it helps"]) assert.match(html, new RegExp(prompt));
+  assert.equal((html.match(/Try again/g) ?? []).length, 1, "exactly one primary recovery action");
+  for (const prompt of ["Try a narrower version", "Answer in a short paragraph", "Use a simple table if it helps"]) assert.equal(html.includes(prompt), false, "static canned pill is gone — pills must be contextual to the question");
   assert.match(html, /role="alert"/, "contentless recovery is announced as the turn outcome");
   assert.equal(html.includes("payload-noise-note"), false);
   assert.equal(html.includes("Not verified"), false, "empty turns do not stack a meaningless verification postscript");
@@ -150,9 +150,8 @@ test("a silently empty turn still becomes a recovery state", () => {
       prefix="fc-blank-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(html, /No readable answer came through/);
   assert.match(html, /Dime finished without producing readable prose or a visual/);
-  assert.match(html, /Try a narrower version/);
+  assert.equal(html.includes("Try a narrower version"), false);
 });
 
 test("a stopped empty turn names the stop without claiming partial content", () => {
@@ -162,9 +161,28 @@ test("a stopped empty turn names the stop without claiming partial content", () 
       prefix="fc-stop-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(html, /Stopped before an answer arrived/);
+  assert.match(html, /The run stopped before readable prose or a visual completed/);
   assert.equal(html.includes("Partial answer shown"), false);
-  assert.match(html, /Try a narrower version/);
+  assert.equal(html.includes("Try a narrower version"), false);
+});
+
+test("a failed turn offers edit-the-question as the quiet contextual recovery", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", failure: { kind: "provider_error", message: "x" } }) as never}
+      prefix="fc-edit-" thread="t" onFollowUp={() => {}} onRetry={() => {}} onEditQuestion={() => {}}
+    />,
+  );
+  assert.match(html, /Edit the question/);
+  assert.match(html, /Try again/);
+  assert.equal((html.match(/Try again/g) ?? []).length, 1, "still exactly one primary recovery action");
+  const without = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", failure: { kind: "provider_error", message: "x" } }) as never}
+      prefix="fc-noedit-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.equal(without.includes("Edit the question"), false, "edit recovery only renders when a question can actually be edited");
 });
 
 test("partial noise and omissions compose one warning block", () => {
@@ -178,7 +196,6 @@ test("partial noise and omissions compose one warning block", () => {
     />,
   );
   assert.equal((html.match(/class="turn-issue\s/g) ?? []).length, 1, "one structured issue block");
-  assert.match(html, /Part of this answer is missing/);
   assert.match(html, /The comparison chart couldn&#x27;t be rendered and part of the answer arrived|The comparison chart couldn't be rendered and part of the answer arrived/);
   assert.match(html, /Technical details/);
   assert.equal(html.includes("payload-noise-note"), false);

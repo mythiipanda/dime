@@ -104,7 +104,7 @@ test("contentless run renders Try again and resubmits without duplicating the us
     await act(async () => (send as HTMLElement).click());
     await flush(160);
     assert.equal(env.calls(), 1, "first stream call fired");
-    assert.ok(env.host.textContent?.includes("No readable answer came through"), "contentless recovery renders");
+    assert.ok(env.host.querySelector(".turn-issue"), "contentless recovery renders as a composed issue surface");
     const retry = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").trim() === "Try again");
     assert.ok(retry, "Try again is available without a typed failure");
     await act(async () => (retry as HTMLElement).click());

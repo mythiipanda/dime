@@ -510,7 +510,7 @@ test("a typed failure still renders alongside provenance and a partial carry", (
     ["error", { message: "Unable to complete this run." }],
   ]);
   const html = persistedAnswer(run);
-  assert.match(html, /out of quota/i);
+  assert.match(html, /usage limit/i);
   assert.ok(html.includes("fixture-gap"), html);
   assert.ok(html.includes('href="https://fixture.invalid/source"'), html);
   assert.ok(!/Verified numbers/i.test(html), html);
@@ -775,8 +775,8 @@ test("a typed quota failure then an EOF keeps text artifacts carry and quota", (
   assert.deepEqual(msg.carry?.gaps, [{ kind: "fixture-gap", blocks: [] }]);
   const html = persistedAnswer({ ...run });
   assert.ok(html.includes(ANSWER_TEXT), html);
-  assert.match(html, /out of quota/i);
-  assert.ok(!/reach Dime/.test(html), html);
+  assert.match(html, /usage limit/i);
+  assert.ok(!/connection to Dime did not complete/i.test(html), html);
   assert.ok(html.includes("NBA statistics feed"), html);
   assert.ok(html.includes("fixture-gap"), html);
 });
@@ -795,7 +795,7 @@ test("an untyped interruption keeps text artifacts carry with a connection failu
   assert.deepEqual(msg.failure, { kind: "connection", message: "socket closed" });
   const html = persistedAnswer({ ...run, failed: msg.failure });
   assert.ok(html.includes(ANSWER_TEXT), html);
-  assert.match(html, /reach Dime/);
+  assert.match(html, /connection to Dime did not complete/i);
   assert.ok(html.includes("fixture-gap"), html);
 });
 
@@ -808,8 +808,8 @@ test("a normal graph_end keeps text artifacts carry with no failure", () => {
   assert.equal(msg.carry?.verifiedClaims, 0);
   const html = persistedAnswer(run);
   assert.ok(html.includes(ANSWER_TEXT), html);
-  assert.ok(!/reach Dime/.test(html), html);
-  assert.ok(!/out of quota/i.test(html), html);
+  assert.ok(!/connection to Dime did not complete/i.test(html), html);
+  assert.ok(!/usage limit/i.test(html), html);
 });
 
 test("artifactToCopyText formats table artifacts as CSV with proper header and escaped cells", () => {

@@ -229,7 +229,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
   execution_failure: {
     title: "Some data was unavailable",
-    body: "Dime couldn't pull everything this question needed.",
+    body: "Dime couldn't pull the data this question needed.",
   },
   provider_error: {
     title: "The model provider is unavailable",
@@ -241,7 +241,7 @@ const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   },
   interrupted: {
     title: "The connection dropped",
-    body: "Dime lost the live connection and the answer did not arrive in time.",
+    body: "Dime lost the live connection.",
   },
   startup: {
     title: "Couldn't start the analysis",
@@ -262,7 +262,7 @@ export function failureCopy(kind: string): { title: string; body: string } {
   return (
     FAILURE_COPY[kind] ?? {
       title: "The analysis failed",
-      body: "Dime hit an unexpected problem.",
+      body: "The analysis failed.",
     }
   );
 }

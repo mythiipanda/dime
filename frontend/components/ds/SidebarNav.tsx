@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PanelLeftClose, PanelLeftOpen, Pencil, Search } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
-import { railDate, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
+import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
 export interface SidebarRecent { id: string; label: string; updated?: string }
@@ -72,9 +72,14 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   }, [recents, search]);
   const rows = useMemo(() => {
     const titles = railTitles(filtered.map((r) => r.label));
+    const stamps = filtered.map((recent) => railDate(recent.updated));
+    const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
+    const times = uniform ? filtered.map((entry) => railTime(entry.updated)) : [];
+    const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
     return filtered.map((recent, index) => {
       const title = titles[index];
-      const date = railDate(recent.updated);
+      let date = stamps[index];
+      if (uniform) date = timesUniform ? null : times[index];
       let text = title.text;
       if (measure && listWidth > 0) {
         const active = activeThread === recent.id && activeNav === "chat";
