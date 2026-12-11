@@ -96,8 +96,11 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Scoring & creation/);
     assert.match(m.host.textContent!, /Judge whether a high-volume guard is efficient enough to build an offense around\./);
     assert.doesNotMatch(m.host.textContent!, /ranked by .{0,80} context\./);
-    assert.match(m.host.textContent!, /2025–26 · 10-player pool · 20\+ MPG/);
-    assert.match(m.host.textContent!, /top 10 by PIE/);
+    assert.match(m.host.textContent!, /10-player pool from the 2025–26 season/);
+    assert.equal((m.host.textContent!.match(/2025–26 season/g) ?? []).length, 1, "the season is stated once for the gallery, not per card");
+    assert.match(m.host.textContent!, /Players averaging 20\+ minutes a game/);
+    assert.match(m.host.textContent!, /Players averaging 15\+ minutes a game/);
+    assert.doesNotMatch(m.host.textContent!, /See \d+ more in the full board/);
     assert.doesNotMatch(m.host.textContent!, /Points, TS%, Usage, Assist share, 3P%, 2026–27 salary/);
     const scoringCard = m.host.querySelector('[aria-label="Scoring guards template"]')!;
     const visiblePointsLabels = [...scoringCard.querySelectorAll("th")].filter(el => el.textContent === "Points");
