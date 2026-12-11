@@ -10,7 +10,7 @@ import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { apiPath, rerunSql } from "@/lib/api";
-import { teamColor } from "@/lib/team-colors";
+import { surfaceTeamColor } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 
 type TeamPayload = {
@@ -79,37 +79,6 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
-function hexToHsl(hex: string): [number, number, number] | null {
-  const raw = hex.replace("#", "");
-  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return null;
-  const r = parseInt(raw.slice(0, 2), 16) / 255;
-  const g = parseInt(raw.slice(2, 4), 16) / 255;
-  const b = parseInt(raw.slice(4, 6), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const d = max - min;
-  if (d === 0) return [0, 0, l];
-  const s = d / (1 - Math.abs(2 * l - 1));
-  let h = 0;
-  if (max === r) h = 60 * (((g - b) / d) % 6);
-  else if (max === g) h = 60 * ((b - r) / d + 2);
-  else h = 60 * ((r - g) / d + 4);
-  if (h < 0) h += 360;
-  return [h, s, l];
-}
-
-function surfaceTeamColor(abbr: string): string | null {
-  const color = teamColor(abbr);
-  if (!color) return null;
-  const hsl = hexToHsl(color);
-  if (!hsl) return color;
-  const [h, s0, l0] = hsl;
-  const l = Math.min(0.62, Math.max(0.45, l0));
-  const s = s0 > 0.05 ? Math.min(0.62, Math.max(0.3, s0)) : s0;
-  return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
-}
-
 function TeamDot({ abbr }: { abbr: string }) {
   const color = surfaceTeamColor(abbr);
   if (!color) return null;
@@ -135,7 +104,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
   const awayColor = surfaceTeamColor(aName) ?? "var(--ink)";
   const homeColor = surfaceTeamColor(bName) ?? "var(--ink)";
-  const connectorColor = r.neutral ? "var(--ink-3)" : awayLead ? awayColor : homeLead ? homeColor : "var(--ink-3)";
+
 
   const marker = (pos: number, label: string, value: number, lane: "above" | "below", color: string) => {
     return (
@@ -156,7 +125,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
       <span
         aria-hidden
         className={`absolute flex items-baseline gap-1 whitespace-nowrap leading-none tabular-nums ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
-        style={{ left: `${pos}%`, transform: `translateX(-${pos}%)` }}
+        style={{ left: `clamp(36px, ${pos}%, calc(100% - 36px))`, transform: "translateX(-50%)" }}
       >
         <span className="text-meta font-bold leading-none" style={{ color }}>{abbr}</span>
         <span className={`text-ui leading-none ${leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>{r.fmt(value)}</span>
@@ -189,7 +158,7 @@ function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: st
           <span
             aria-hidden
             className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-35"
-            style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: connectorColor }}
+            style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: "var(--ink-3)" }}
           />
         )}
         {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}

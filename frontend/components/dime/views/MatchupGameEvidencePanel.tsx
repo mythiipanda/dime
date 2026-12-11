@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
-import { teamColor } from "@/lib/team-colors";
+import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 
 type GameInput = {
@@ -36,7 +36,7 @@ function plusMinus(value: number | null) {
 }
 
 function TeamName({ team }: { team: string }) {
-  const color = teamColor(team);
+  const color = surfaceTeamColor(team);
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       {color ? <span aria-hidden className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /> : null}

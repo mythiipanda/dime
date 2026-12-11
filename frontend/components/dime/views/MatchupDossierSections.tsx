@@ -52,7 +52,7 @@ function sourceCoverage(source: TeamMatchupSource): { summary: string; rawLines:
     const fetched = row.as_of && humanDate(row.as_of) ? ` · fetched ${humanDate(row.as_of)}` : "";
     return pair ? `${pair}${fetched}` : "";
   }).filter(Boolean);
-  if (!labels.length) return { summary: source.scout?.provenance?.origin ?? "Provenance unavailable", rawLines };
+  if (!labels.length) return { summary: source.scout?.provenance?.origin ?? "Source coverage unavailable", rawLines };
   return { summary: `${labels.join(", ")}${asOf ? ` · as of ${asOf}` : ""}`, rawLines };
 }
 
@@ -317,10 +317,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       </div>
       <aside className="mt-5 min-w-0 border-t border-line pt-5 lg:mt-0 lg:border-t-0 lg:pt-0">
         <div className="lg:sticky lg:top-4">
-          <h2 className="text-meta font-bold text-ink-2">
-            Provenance{" "}
-            <span tabIndex={0} role="note" aria-label="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." title="Dashes mean a source did not declare a value. Empty matchup sections are absent rather than zero-filled." className="cursor-help align-super text-xs font-bold leading-none text-ink-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">†</span>
-          </h2>
+          <h2 className="text-meta font-bold text-ink-2">Sources</h2>
           <p className="mt-1 text-meta leading-[1.5] text-ink-3">{data.season} season</p>
           <div className="mt-3 space-y-3 text-meta leading-[1.5] text-ink-3">
             {sharedCoverage ? (
@@ -330,7 +327,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
             ))}
           </div>
           {[data.teamA, data.teamB].some(source => sourceCoverage(source).rawLines.length > 0) && (
-            <QuietDetails label="Exact warehouse tables" className="mt-3">
+            <QuietDetails label="Warehouse tables" className="mt-3">
               <ul className="space-y-1 text-meta leading-[1.5] text-ink-3">
                 {[data.teamA, data.teamB].flatMap((source, teamIndex) => sourceCoverage(source).rawLines.map((line, lineIndex) => (
                   <li key={`${teamIndex}-${lineIndex}`} className="[overflow-wrap:anywhere]"><span className="font-medium text-ink-2">{source.team}</span> · {line}</li>
@@ -338,6 +335,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
               </ul>
             </QuietDetails>
           )}
+          <p className="mt-3 text-meta leading-[1.5] text-ink-3">A dash means the source did not declare a value; empty sections stay empty rather than zero-filled.</p>
         </div>
       </aside>
     </div>
