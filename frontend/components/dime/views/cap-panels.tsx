@@ -5,7 +5,7 @@ import { StatusPill } from "@/components/ds/StatusPill";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
-import { THRESHOLD_LINES, ThresholdSwatch, thresholdColor, type ThresholdKey } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, thresholdColor, type ThresholdKey } from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
   over_tax: boolean;
@@ -40,8 +40,12 @@ function thresholdDeltas(
   ];
 }
 
+function thresholdName(key: ThresholdDelta["key"]): string {
+  return THRESHOLD_LINES.find((line) => line.key === key)?.fullName ?? key;
+}
+
 function thresholdLabel(key: ThresholdDelta["key"]): string {
-  const fullName = THRESHOLD_LINES.find((line) => line.key === key)?.fullName ?? key;
+  const fullName = thresholdName(key);
   return fullName.charAt(0).toUpperCase() + fullName.slice(1);
 }
 
@@ -49,6 +53,45 @@ function deltaCopy(delta: number): string {
   if (delta === 0) return "At threshold";
   const amount = moneyMillions(Math.abs(delta));
   return delta < 0 ? `${amount} over` : `${amount} below`;
+}
+
+function signedDeltaCopy(delta: number): string {
+  if (delta === 0) return "Even";
+  return `${delta < 0 ? "−" : "+"}${moneyMillions(Math.abs(delta))}`;
+}
+
+type BindingConstraint = {
+  key: Exclude<ThresholdKey, "cap">;
+  delta: number;
+};
+
+function bindingConstraint(
+  payroll: number,
+  lines: CapSheetResponse["lines"][string],
+): BindingConstraint {
+  const rows = (["tax", "apron1", "apron2"] as const).map((key) => ({
+    key,
+    delta: lines[key] - payroll,
+  }));
+  for (const key of ["apron2", "apron1", "tax"] as const) {
+    const row = rows.find((entry) => entry.key === key);
+    if (row && row.delta <= 0) return row;
+  }
+  return rows.reduce((closest, row) =>
+    row.delta < closest.delta ? row : closest,
+  );
+}
+
+function bindingStatusCopy(binding: BindingConstraint): string {
+  const name = thresholdName(binding.key);
+  if (binding.delta === 0) return `At the ${name}`;
+  const amount = moneyMillions(Math.abs(binding.delta));
+  return `${binding.delta < 0 ? "Over" : "Under"} the ${name} by ${amount}`;
+}
+
+function bindingStatusColor(binding: BindingConstraint): string | undefined {
+  if (binding.delta > 0) return undefined;
+  return binding.key === "tax" ? "var(--orange)" : thresholdColor(binding.key);
 }
 
 function payrollAdditionParts(
@@ -73,31 +116,42 @@ function payrollAdditionParts(
 function ThresholdDeltaCells({
   payroll,
   lines,
+  bindingKey,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
+  bindingKey: ThresholdKey;
 }) {
   return (
     <>
       {thresholdDeltas(lines).map((row) => {
         const delta = row.threshold - payroll;
         const breached = row.key !== "cap" && delta < 0;
+        const binding = row.key === bindingKey;
+        const reference = row.key === "cap";
         const color = thresholdColor(row.key);
         return (
           <div
             key={row.key}
-            className="min-w-0 bg-surface px-3 py-2"
+            className={`min-w-0 px-3 py-2 ${binding ? "bg-inset" : "bg-surface"}`}
             aria-label={`${thresholdLabel(row.key)}: ${deltaCopy(delta)}`}
+            title={deltaCopy(delta)}
           >
-            <dt className="flex items-center gap-1.5 whitespace-nowrap text-meta font-semibold leading-4 text-ink-3">
-              <ThresholdSwatch lineKey={row.key} />
+            <dt className={`whitespace-nowrap text-meta leading-4 ${reference ? "font-medium text-ink-3" : "font-semibold text-ink-3"}`}>
               {thresholdLabel(row.key)}
             </dt>
             <dd
-              className={`mt-0.5 block whitespace-nowrap text-ui font-semibold leading-5 tabular-nums ${breached ? "" : "text-ink"}`}
+              className={`mt-0.5 block whitespace-nowrap leading-5 tabular-nums ${
+                reference
+                  ? "text-meta font-medium text-ink-3"
+                  : binding
+                    ? "text-ui font-bold text-ink"
+                    : "text-ui font-semibold text-ink"
+              }`}
               style={breached ? { color } : undefined}
             >
-              {deltaCopy(delta)}
+              <span aria-hidden="true">{signedDeltaCopy(delta)}</span>
+              <span className="sr-only">{deltaCopy(delta)}</span>
             </dd>
           </div>
         );
@@ -130,12 +184,22 @@ export function CapOrientation({
     totals && payrollDiverges
       ? payrollAdditionParts(totals, includePending)
       : [];
+  const binding = totals && lines ? bindingConstraint(totals.payroll, lines) : null;
+  const bindingColor = binding ? bindingStatusColor(binding) : undefined;
   return (
     <div
       role="group"
       aria-label={`${sheet.team} cap orientation for ${cur}`}
       className="mt-3 text-meta"
     >
+      {totals && lines && binding && (
+        <p
+          className="mb-1 whitespace-nowrap text-ui font-bold leading-5 text-ink"
+          style={bindingColor ? { color: bindingColor } : undefined}
+        >
+          {bindingStatusCopy(binding)}
+        </p>
+      )}
       {totals && lines && (
         <dl
           aria-label="Payroll compared with cap thresholds"
@@ -160,7 +224,13 @@ export function CapOrientation({
               </dd>
             )}
           </div>
-          <ThresholdDeltaCells payroll={totals.payroll} lines={lines} />
+          {binding && (
+            <ThresholdDeltaCells
+              payroll={totals.payroll}
+              lines={lines}
+              bindingKey={binding.key}
+            />
+          )}
         </dl>
       )}
       {footnote && (
