@@ -24,9 +24,6 @@ function placeName(abbr: string) {
   return name.split(" ").slice(0, -1).join(" ") || name;
 }
 
-const emptyMeasureChip =
-  "inline-flex h-6 items-center rounded-full border border-line-soft bg-surface px-2 text-meta tabular-nums text-ink-3";
-
 function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
   return (
     <div
@@ -43,11 +40,9 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
         ) : null}
       </div>
       {active ? null : (
-        <div className="flex flex-1 flex-wrap content-center items-center gap-1.5 pt-1.5">
-          <span className={emptyMeasureChip}>0 players</span>
-          <span className={emptyMeasureChip}>0 picks</span>
-          <span className={emptyMeasureChip}>$0.0M outgoing</span>
-        </div>
+        <p className="flex flex-1 items-center pt-1 text-meta leading-snug text-ink-2">
+          Click or drag players and picks here to build the package.
+        </p>
       )}
     </div>
   );
