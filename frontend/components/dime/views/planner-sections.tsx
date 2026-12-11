@@ -19,8 +19,6 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
-const actionButton = "rounded px-1.5 py-0.5 text-meta font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
-
 export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose: () => void }) {
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
@@ -442,105 +440,63 @@ function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: 
 }
 
 export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
-  const overflowX = useHorizontalOverflow(scrollRef);
   if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
   if (withHolds.length === 0) return null;
   const rows = capHoldRows(withHolds);
-  const fadeRight = overflowX && !scrolled;
   return (
-    <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
+    <div role="group" aria-label="Cap holds by season" className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Cap holds</h2>
-      <div className="relative">
-      <div
-        ref={scrollRef}
-        role="region"
-        aria-label="Cap holds by season"
-        tabIndex={0}
-        onScroll={(event) => {
-          const node = event.currentTarget;
-          setScrolled(node.scrollLeft + node.clientWidth >= node.scrollWidth - 1);
-        }}
-        className="mt-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-      >
-        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${10.5 + withHolds.length * 5}rem` }}>
-          <colgroup>
-            <col />
-            {withHolds.map((block) => (
-              <col key={block.season} className="w-[5rem]" />
-            ))}
-          </colgroup>
-          <thead>
-            <tr className="text-left">
-              <th scope="col" className="py-2 pr-3 align-bottom text-ui font-medium text-ink-3"><span className="sr-only">Player</span></th>
-              {withHolds.map((block) => (
-                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right align-bottom text-meta font-semibold tabular-nums text-ink-3">
-                  {block.season}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.player} className="border-t border-line/70 first:border-t-0">
-                <th scope="row" className="py-2.5 pr-3 text-left text-ui font-medium text-ink">
-                  <span className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="min-w-0 truncate">{row.player}</span>
-                    {row.faTypes.length > 0 && <span className="shrink-0 text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>}
+      <div className="mt-1">
+        {rows.map((row) => {
+          const entries = row.cells
+            .map((cell, index) => ({ cell, season: withHolds[index].season }))
+            .filter((entry): entry is { cell: NonNullable<CapHoldCell>; season: string } => entry.cell != null);
+          const renounceable = entries.filter((entry) => entry.cell.amount != null);
+          return (
+            <div key={row.player} className="border-t border-line/70 py-2.5 first:border-t-0">
+              <div className="flex min-w-0 items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-ui font-medium text-ink">{row.player}</p>
+                  {row.faTypes.length > 0 && <p className="mt-0.5 break-words text-meta text-ink-3">{row.faTypes.join(" · ")}</p>}
+                </div>
+                {renounceable.length > 0 && (
+                  <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
+                    {renounceable.map((entry) => (
+                      <OverflowMenuItem
+                        key={entry.season}
+                        onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
+                      >
+                        Renounce in {entry.season}
+                      </OverflowMenuItem>
+                    ))}
+                  </OverflowMenu>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {entries.map((entry) => (
+                  <span key={entry.season} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap rounded bg-surface-2/70 px-2 py-1 text-meta">
+                    <span className="text-ink-3">{entry.season}</span>
+                    <span className="font-semibold tabular-nums text-ink">{entry.cell.amount != null ? formatMoneyCompact(entry.cell.amount) : "unpriced"}</span>
                   </span>
-                </th>
-                {row.cells.map((cell, seasonIndex) => (
-                  <td key={withHolds[seasonIndex].season} className="group/cell relative px-2 py-2.5 text-right">
-                    {cell == null ? (
-                      <span className="text-ink-3/50">–</span>
-                    ) : (
-                      <>
-                        <span className="tabular-nums text-ink">{cell.amount != null ? formatMoneyCompact(cell.amount) : "unpriced"}</span>
-                        {cell.amount != null && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/cell:opacity-100">
-                            <button
-                              type="button"
-                              className={actionButton}
-                              aria-label={`Renounce ${row.player} in ${withHolds[seasonIndex].season}`}
-                              onClick={() =>
-                                onAddMove({
-                                  kind: "renounce",
-                                  player: row.player,
-                                  season: withHolds[seasonIndex].season,
-                                })
-                              }
-                            >
-                              renounce
-                            </button>
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </td>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-line-strong">
-              <th scope="row" className="py-2.5 pr-3 text-left text-ui font-semibold text-ink-2">Total</th>
-              {withHolds.map((block) => (
-                <td key={block.season} className="px-2 py-2.5 text-right">
-                  <span className="flex flex-col items-end">
-                    <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}</span>
-                    {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                      <span className="text-right text-meta font-normal leading-[1.3] text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
-                    )}
-                  </span>
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        </table>
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface via-surface/80 to-transparent transition-opacity duration-150 ${fadeRight ? "opacity-100" : "opacity-0"}`} />
+      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-line-strong pt-2.5">
+        {withHolds.map((block) => (
+          <div key={block.season} className="min-w-0">
+            <p className="text-meta text-ink-3">{block.season} total</p>
+            <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink">
+              {block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}
+              {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
+                <span className="ml-1 text-meta font-normal text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
+              )}
+            </p>
+          </div>
+        ))}
       </div>
     </div>
   );

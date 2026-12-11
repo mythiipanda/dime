@@ -114,7 +114,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /approximate/);
     assert.match(text, /per-year guarantee allocations unavailable/);
     assert.match(text, /one-year deals/);
-    for (const label of ["Cap planner payroll projection", "Exception usage by season", "Cap holds by season"]) {
+    for (const label of ["Cap planner payroll projection", "Exception usage by season"]) {
       const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
@@ -129,12 +129,19 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.ok(exceptionsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the redundant visible entity header is accessibly preserved but visually removed");
     assert.equal(exceptionsRegion.querySelector("table")?.style.width, "100%", "the exceptions table fills the rail so every module shares one alignment edge");
     assert.equal(exceptionsRegion.querySelector("table")?.style.minWidth, "17.5rem", "the exceptions table keeps its compact financial-instrument floor");
-    const capHoldsRegion = host.querySelector('[role="region"][aria-label="Cap holds by season"]')!;
-    assert.ok(capHoldsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the cap-hold entity header is accessibly preserved but visually removed");
-    assert.equal(capHoldsRegion.querySelector("table")?.style.width, "100%", "the cap-holds table fills the rail so every module shares one alignment edge");
-    assert.equal(capHoldsRegion.querySelector("table")?.style.minWidth, "20.5rem", "the cap-holds table keeps its compact financial-instrument floor");
-    const capHoldRow = [...capHoldsRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Wing"));
-    assert.deepEqual([...capHoldRow?.querySelectorAll("td") ?? []].map((cell) => cell.firstElementChild?.textContent), ["$32.0M", "$33.0M"], "cap-hold values stay keyed to their player and seasons");
+    const capHoldsGroup = host.querySelector('[role="group"][aria-label="Cap holds by season"]')!;
+    assert.ok(capHoldsGroup, "cap holds keep an accessible group label");
+    assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
+    assert.equal(capHoldsGroup.querySelector("table"), null, "cap holds are stacked season chips rather than a clipped table");
+    const capHoldsText = capHoldsGroup.textContent ?? "";
+    assert.ok(capHoldsText.indexOf("2026-27") < capHoldsText.indexOf("$32.0M"), "the first cap-hold amount stays keyed to its season");
+    assert.ok(capHoldsText.indexOf("2027-28") < capHoldsText.indexOf("$33.0M"), "the second cap-hold amount stays keyed to its season");
+    assert.match(capHoldsText, /2026-27 total\s*\$32\.0M/, "season totals remain visible without horizontal overflow");
+    const renounceTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Renounce cap holds for Fixture Wing");
+    assert.ok(renounceTrigger, "renounce actions remain keyboard-accessible from each player row");
+    await act(async () => renounceTrigger.click());
+    assert.match(host.ownerDocument.body.textContent ?? "", /Renounce in 2026-27/, "season-specific renounce actions stay available without cell hover");
+    await act(async () => renounceTrigger.click());
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
     assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
@@ -142,64 +149,43 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(payrollRegion.querySelector("table")?.style.width, "100%", "the ledger flexes to the available planner column");
     assert.equal(payrollRegion.querySelector("table")?.style.minWidth, "584px", "the ledger keeps its compact financial-instrument floor before horizontal scrolling");
     const signingTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
-    assert.ok(signingTrigger, "signing workflow is present as a ledger toolbar action");
+    assert.ok(signingTrigger, "signing workflow is present as a planner header action");
     assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the signing workflow starts collapsed");
     await act(async () => signingTrigger.click());
-    assert.equal(signingTrigger.getAttribute("aria-expanded"), "true", "the toolbar action opens the signing workflow");
-    assert.ok(host.querySelector('input[placeholder="Free agent name"]'), "the signing form renders below the ledger toolbar");
+    assert.equal(signingTrigger.getAttribute("aria-expanded"), "true", "the header action opens the signing workflow");
+    assert.ok(host.querySelector('input[placeholder="Free agent name"]'), "the signing form renders directly below the planner header");
     await act(async () => signingTrigger.click());
-    assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the toolbar action collapses the signing workflow");
-    assert.ok(Boolean(signingTrigger.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "signing workflow precedes the payroll reference grid");
+    assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the header action collapses the signing workflow");
+    assert.ok(Boolean(signingTrigger.compareDocumentPosition(payrollRegion) & Node.DOCUMENT_POSITION_FOLLOWING), "the header action precedes the payroll reference grid");
     assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
     const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
     assert.ok(meter, "payroll meters declare the salary-cap reference");
     assert.doesNotMatch(text, /cap lines/, "the detached threshold ledger is removed");
+    assert.equal(host.querySelector('[aria-label="Cap, tax and apron legend"]'), null, "the redundant threshold legend is removed");
     const firstSeasonRow = meter.parentElement?.parentElement;
     const barColumn = meter.parentElement;
-    assert.match(barColumn?.textContent ?? "", /tax\s*\$200\.4M/, "the first season labels only its next decision threshold beneath the payroll bar");
-    assert.doesNotMatch(barColumn?.textContent ?? "", /cap\s*\$165\.0M|apron 1\s*\$209\.0M|apron 2\s*\$221\.7M/, "non-decision threshold amounts leave the row-level label strip");
+    for (const pattern of [/cap\s*\$165\.0M/, /tax\s*\$200\.4M/, /apron 1\s*\$209\.0M/, /apron 2\s*\$221\.7M/]) {
+      assert.match(barColumn?.textContent ?? "", pattern, `the first season directly labels ${pattern}`);
+    }
+    assert.ok(meter.querySelectorAll('[class*="w-[3px]"]').length >= 4, "threshold and payroll markers use legible geometry");
     const heroColumn = firstSeasonRow?.querySelector(".md\\:text-right");
     assert.doesNotMatch(heroColumn?.textContent ?? "", /\$165\.0M|\$200\.4M|apron/, "the hero column carries only payroll and over-cap status");
-    const firstThresholdTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "luxury tax details for 2026-27");
-    assert.ok(firstThresholdTrigger, "the decision threshold exposes exact line detail");
-    await act(async () => {
-      firstThresholdTrigger.click();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
-    const firstDetailText = host.ownerDocument.body.textContent ?? "";
-    assert.match(firstDetailText, /salary cap\s*\$165\.0M/, "the complete threshold enumeration moves into popover detail");
-    assert.match(firstDetailText, /first apron\s*\$209\.0M/, "the popover retains exact first-apron detail");
-    assert.match(firstDetailText, /second apron\s*\$221\.7M/, "the popover retains exact second-apron detail");
-    await act(async () => {
-      firstThresholdTrigger.click();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    assert.equal([...host.querySelectorAll("button")].some((button) => (button.getAttribute("aria-label") ?? "").includes("details for 20")), false, "threshold values are stable labels rather than floating popover triggers");
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125M/g) ?? []).length, 0, "the compressed scale omits midpoint microcopy");
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
-    assert.match(text, /cap\s*\$176\.0M/, "the second season labels its own next decision threshold beside its rail");
     const meters = host.querySelectorAll('[role="meter"][aria-label*="salary cap"]');
-    assert.doesNotMatch(meters[1]?.parentElement?.textContent ?? "", /apron 1\s*\$223\.0M|tax\s*\$214\.0M|apron 2\s*\$237\.0M/, "the second season does not repeat its non-decision threshold amounts inline");
-    const secondThresholdTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "salary cap details for 2027-28");
-    assert.ok(secondThresholdTrigger, "the second season decision threshold exposes exact line detail");
-    await act(async () => {
-      secondThresholdTrigger.click();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
-    const secondDetailText = host.ownerDocument.body.textContent ?? "";
-    assert.match(secondDetailText, /first apron\s*\$223\.0M/, "the second season popover retains exact first-apron detail");
-    assert.match(secondDetailText, /salary cap\s*\$176\.0M\s*\+\$11\.0M vs prior season/, "year-over-year deltas are demoted to popover detail");
-    assert.doesNotMatch(text, /\(\+\$11\.0M\)(?! )/, "inline label strips drop the telemetry-style delta runs");
-    assert.equal((text.match(/cap \$165\.0M/g) ?? []).length, 0, "non-decision line values are not annotated inline");
-    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "only the first row's decision threshold keeps an inline amount");
-    assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 1, "only the second row's decision threshold keeps an inline amount");
-    await act(async () => {
-      secondThresholdTrigger.click();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    const secondBarColumn = meters[1]?.parentElement;
+    for (const pattern of [/cap\s*\$176\.0M/, /tax\s*\$214\.0M/, /apron 1\s*\$223\.0M/, /apron 2\s*\$237\.0M/]) {
+      assert.match(secondBarColumn?.textContent ?? "", pattern, `the second season directly labels ${pattern}`);
+    }
+    assert.doesNotMatch(text, /vs prior season|\(\+\$11\.0M\)/, "year-over-year telemetry stays out of the threshold axis");
+    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 1, "the first season cap label appears once");
+    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "the first season tax label appears once");
+    assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 1, "the second season cap label appears once");
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
-    assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
+    assert.ok(Boolean(signingTrigger.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING), "the planner header owns the signing action ahead of the projection content");
     await act(async () => root.unmount());
   }
   finally {

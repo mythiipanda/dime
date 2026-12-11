@@ -169,22 +169,35 @@ export default function PlannerView() {
 
   return (
     <div className={`mx-auto w-full max-w-7xl px-6 py-6 ${failed && !loading ? "flex flex-col" : ""}`}>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
-        <Select
-          aria-label="Team"
-          value={team}
-          onValueChange={setTeam}
-          options={TEAM_OPTIONS}
-          className="h-8 w-auto min-w-0 max-w-[230px] gap-2 px-2 text-ui font-semibold text-ink shadow-none"
-          contentClassName="w-56"
-        />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
+          <Select
+            aria-label="Team"
+            value={team}
+            onValueChange={setTeam}
+            options={TEAM_OPTIONS}
+            className="h-8 w-auto min-w-0 max-w-[230px] gap-2 px-2 text-ui font-semibold text-ink shadow-none"
+            contentClassName="w-56"
+          />
+        </div>
+        {(refreshing || refreshFailed || (editing && projection)) && (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            <div aria-live="polite" className="text-meta">
+              {refreshing && !loading && <span role="status" className="text-ink-3">Updating projection…</span>}
+              {refreshFailed && !loading && <span role="alert" className="text-red">Projection update failed. Showing the last completed projection. <button type="button" className="ml-2 font-bold underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
+            </div>
+            {editing && projection && (
+              <Button type="button" size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen(open => !open)}>
+                Sign a free agent
+                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-0" : "-rotate-90"}`} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div aria-live="polite" className="mt-2 min-h-[18px] text-meta">
-        {refreshing && !loading && <span role="status" className="text-ink-3">Updating the projection…</span>}
-        {refreshFailed && !loading && <span role="alert" className="text-red">The projection could not be updated. Showing the last completed projection. <button type="button" className="ml-2 font-bold underline" onClick={() => { setRefreshFailed(false); setRefreshing(true); void project(team, moves, true); }}>Try again</button></span>}
-      </div>
+      {editing && projection && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
 
       {loading && (
         <div className="mt-4" role="status" aria-label={`Projecting ${team} across four seasons`}>
@@ -229,16 +242,7 @@ export default function PlannerView() {
 
           <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
-          <div className="mt-3 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <h2 className="text-ui font-bold text-ink">Payroll ledger</h2>
-            {editing && (
-              <Button type="button" size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen(open => !open)}>
-                Sign a free agent
-                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-0" : "-rotate-90"}`} aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-          {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
+          <h2 className="mt-3 text-ui font-bold text-ink">Payroll ledger</h2>
 
           <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-x-5">
             <div className="min-w-0">
