@@ -4,7 +4,6 @@ import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
-import { nbaTeams } from "@/lib/dime-data-trades";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
@@ -147,6 +146,7 @@ export function RosterAssets({
       picks={roster.picks}
       pkg={pkg}
       side={side}
+      abbr={abbr}
       pickedChipStyle={pickedChipStyle}
       separated={roster.players.length > 0}
       onAssetDrag={onAssetDrag}
@@ -170,7 +170,6 @@ export function RosterAssets({
     else filtered.sort((a, b) => b.salary - a.salary || a.name.localeCompare(b.name));
     return filtered;
   }, [roster, query, sort]);
-  const teamName = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
   const payrollTotal = roster?.state === "ready" && roster.players.length > 0
     ? roster.players.reduce((sum, player) => sum + player.salary, 0)
     : null;
@@ -179,23 +178,13 @@ export function RosterAssets({
     pickCount > 0 ? `${pickCount} ${pickCount === 1 ? "pick" : "picks"}` : null,
   ].filter(Boolean).join(" · ");
   return (
-    <div className="rounded-card border border-line-soft bg-surface">
+    <div className="rounded-card bg-surface shadow-card">
       <div role="region" aria-label={`${abbr} roster`}>
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-t-card border-b border-line-soft bg-surface px-3 py-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {color ? (
-              <span
-                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: color }}
-                aria-hidden="true"
-              />
-            ) : null}
-            <span className="truncate text-ui font-semibold text-ink">{teamName}</span>
-          </span>
-          {totals ? (
-            <span className="shrink-0 text-meta tabular-nums text-ink-3">{totals}</span>
-          ) : null}
-        </div>
+        {totals ? (
+          <div className="flex justify-end px-3 pt-2 text-meta tabular-nums text-ink-3">
+            {totals}
+          </div>
+        ) : null}
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
@@ -437,7 +426,14 @@ function groupByRoundAndYear(sorted: DraftPick[]) {
     }
     row.count += 1;
     const group = row.groups[row.groups.length - 1];
-    if (group && group[0]?.year === pick.year && group[0]?.orig === pick.orig) {
+    const head = group?.[0];
+    if (
+      group && head &&
+      head.year === pick.year &&
+      head.orig === pick.orig &&
+      (head.protection ?? "") === (pick.protection ?? "") &&
+      head.conditional === pick.conditional
+    ) {
       group.push(pick);
     } else {
       row.groups.push([pick]);
@@ -448,6 +444,7 @@ function groupByRoundAndYear(sorted: DraftPick[]) {
 
 type PickChipActionProps = {
   side: number;
+  abbr: string;
   pkg: Package;
   pickedChipStyle: { backgroundColor: string; borderColor: string } | undefined;
   onAssetDrag: (event: DragEvent, name: string) => void;
@@ -455,10 +452,18 @@ type PickChipActionProps = {
   addPick: (side: number, id: string) => void;
 };
 
+function compactProtection(protection: string | null): string {
+  if (!protection) return "";
+  const compact = protection.replace(/protected/i, "").replace(/\s+/g, " ").trim();
+  if (!compact) return "";
+  return compact.charAt(0).toLowerCase() + compact.slice(1);
+}
+
 function PickGroupChip({
   members,
   pkg,
   side,
+  abbr,
   pickedChipStyle,
   onAssetDrag,
   removeItem,
@@ -472,6 +477,8 @@ function PickGroupChip({
   const dragId = nextId ?? ids[0]!;
   const summaries = [...new Set(members.map((member) => member.summary || pickLabel(member)))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
+  const protection = compactProtection(first.protection);
+  const foreign = Boolean(first.orig) && first.orig !== abbr;
   return (
     <button
       type="button"
@@ -493,7 +500,13 @@ function PickGroupChip({
       title={label}
     >
       <span className={`tabular-nums ${first.round === 1 ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{first.year}</span>
-      {first.orig ? <span className="text-ink-3">{first.orig}</span> : null}
+      {foreign ? <span className="font-medium text-ink-2">{first.orig}</span> : null}
+      {protection ? (
+        <span className="rounded-sm bg-line-soft px-1 leading-4 text-ink-2">{protection}</span>
+      ) : null}
+      {first.conditional ? (
+        <span className="italic text-ink-3">conditional</span>
+      ) : null}
       {members.length > 1 ? (
         <span className="grid size-4 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
           {members.length}
@@ -595,6 +608,7 @@ function PickChips({
   picks,
   pkg,
   side,
+  abbr,
   pickedChipStyle,
   separated,
   onAssetDrag,
@@ -608,6 +622,7 @@ function PickChips({
   const roundRows = groupByRoundAndYear(sorted);
   const chipProps: PickChipActionProps = {
     side,
+    abbr,
     pkg,
     pickedChipStyle,
     onAssetDrag,

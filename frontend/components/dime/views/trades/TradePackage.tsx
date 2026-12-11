@@ -29,16 +29,12 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className={`flex h-10 items-center justify-between gap-2 rounded-lg border px-3 transition-colors ${
-        active ? "border-accent bg-accent-tint" : "border-line bg-field"
-      }`}
+      className="flex h-10 items-center justify-between gap-2 rounded-lg bg-field px-3 transition-colors"
     >
       <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
       {active ? (
         <span className="truncate text-meta font-medium text-accent-ink">Release to add</span>
-      ) : (
-        <span className="truncate text-meta text-ink-3">Click or drag players and picks here</span>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -60,7 +56,7 @@ export function TradePackage({
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className="rounded-lg border border-line bg-field px-3 py-2.5"
+      className="rounded-lg bg-field px-3 py-2.5"
     >
       <div className="flex items-baseline justify-between gap-2 pb-2">
         <span className="text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
