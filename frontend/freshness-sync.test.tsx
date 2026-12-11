@@ -28,8 +28,10 @@ test("artifact freshness keeps mixed evidence honest", () => {
   assert.equal(freshness.label, "as of multiple snapshots · warehouse multiple revisions");
 });
 
-test("artifact freshness says when the source does not declare it", () => {
-  assert.equal(artifactFreshness({ origin: "undeclared", liveSources: [] }).label, "Source freshness not tracked");
+test("artifact freshness stays silent when the source does not declare it", () => {
+  const freshness = artifactFreshness({ origin: "undeclared", liveSources: [] });
+  assert.equal(freshness.label, null);
+  assert.match(freshness.title, /does not report/);
 });
 
 test("sync status renders each state as a dot with words", () => {

@@ -32,6 +32,18 @@ function teamIdentityColor(text: string): string | null {
   return abbr ? teamColor(abbr) : null;
 }
 
+type Measure = { value: number; unit: string; signed: boolean };
+
+function parseMeasure(value: unknown): Measure | null {
+  if (typeof value === "number") return Number.isFinite(value) ? { value, unit: "", signed: false } : null;
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|pts?|x)?$/i);
+  if (!match) return null;
+  const num = Number(match[1].replace(/,/g, ""));
+  if (!Number.isFinite(num)) return null;
+  return { value: num, unit: match[2] ?? "", signed: match[1].trim().startsWith("+") };
+}
+
 function statusTone(text: string): "good" | "bad" | "neutral" | null {
   const t = text.trim().toLowerCase();
   if (/^(yes|legal|allowed|true|valid|approved|pass|passed|compliant|ok)$/.test(t)) return "good";
@@ -70,7 +82,7 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 export default function ArtifactTable<T extends (string | number | null | number[])[]>({
-  columns,
+  columns: rawColumns,
   rows,
   renderCell,
   title = "Evidence table",
@@ -84,6 +96,18 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote?: string;
   registerExport?: (exportCsv: (() => void) | null) => void;
 }) {
+  const columns = useMemo(() => rawColumns.map((column, i) => {
+    if (column.numeric || column.sparkline) return column;
+    let total = 0;
+    let measures = 0;
+    for (const row of rows) {
+      const value = row[i];
+      if (value == null || value === "" || Array.isArray(value)) continue;
+      total += 1;
+      if (parseMeasure(value)) measures += 1;
+    }
+    return total >= 2 && measures / total >= 0.8 ? { ...column, numeric: true } : column;
+  }), [rawColumns, rows]);
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -192,16 +216,11 @@ export default function ArtifactTable<T extends (string | number | null | number
     );
 
   const numericValue = (value: unknown, numericFlag?: boolean): number | null => {
-    if (typeof value === "number") return Number.isFinite(value) ? value : null;
-    if (typeof value === "string") {
-      const noisy = /^-?\d+\.\d{4,}$/.test(value.trim());
-      const flagged = numericFlag && value.trim() !== "" && !Number.isNaN(Number(value));
-      if (noisy || flagged) {
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : null;
-      }
-    }
-    return null;
+    const measure = parseMeasure(value);
+    if (!measure) return null;
+    if (typeof value === "number") return measure.value;
+    const noisy = /^-?\d+\.\d{4,}$/.test((value as string).trim());
+    return numericFlag || noisy ? measure.value : null;
   };
 
   const rangeByColumn = useMemo(() => columns.map((column, i) => {
@@ -350,7 +369,11 @@ export default function ArtifactTable<T extends (string | number | null | number
       const rounded = Math.round(asNumber * 10 ** precision) / 10 ** precision;
       const yearish = /season|year/.test(key) || /season|year/.test(label) || (Number.isInteger(asNumber) && asNumber >= 1900 && asNumber <= 2100);
       if (yearish || isIdKey(key)) return <span className="tabular-nums">{String(rounded)}</span>;
-      return <span className="tabular-nums">{rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision })}</span>;
+      const measure = parseMeasure(value);
+      const sign = measure?.signed && rounded >= 0 ? "+" : "";
+      const unit = measure?.unit ? (measure.unit === "%" ? "%" : ` ${measure.unit.toLowerCase()}`) : "";
+      const numText = rounded.toLocaleString("en-US", { minimumFractionDigits: precision, maximumFractionDigits: precision });
+      return <span className="tabular-nums">{sign}{numText}{unit}</span>;
     }
     return text;
   };

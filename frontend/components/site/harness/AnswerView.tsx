@@ -29,11 +29,34 @@ export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
   );
 }
 
+function omissionPhrase(raw: string): string | null {
+  const text = raw.toLowerCase();
+  if (/compare|comparison/.test(text)) return "The comparison couldn't be rendered as a chart, so the same figures are given in the answer.";
+  if (/shot chart|shotchart/.test(text)) return "The shot chart couldn't be rendered, so the figures are given in the answer.";
+  if (/chart|graph|plot|visual|artifact|table/.test(text)) return "A visual couldn't be rendered, so the figures are given in the answer instead.";
+  return null;
+}
+
 export function OmittedNote({ omitted }: { omitted: string[] }) {
+  const phrases = new Set<string>();
+  let untranslated = 0;
+  for (const raw of omitted) {
+    const phrase = omissionPhrase(raw);
+    if (phrase) phrases.add(phrase);
+    else untranslated += 1;
+  }
+  if (untranslated > 0 || phrases.size === 0) phrases.add("Part of this answer couldn't be completed.");
   return (
-    <p className="mt-2 max-w-[620px] text-meta text-orange">
-      Partial answer. Not covered: {omitted.join("; ")}
-    </p>
+    <div className="mt-2 max-w-[620px]">
+      <p className="text-meta text-orange">Partial answer. {[...phrases].join(" ")}</p>
+      <QuietDetails label="Technical details">
+        <ul className="mt-1 flex flex-col gap-0.5">
+          {omitted.map((raw, i) => (
+            <li key={i} className="break-words text-meta leading-relaxed text-ink-3">{raw}</li>
+          ))}
+        </ul>
+      </QuietDetails>
+    </div>
   );
 }
 

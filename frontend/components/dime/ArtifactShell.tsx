@@ -169,8 +169,8 @@ function warehouseRevisionLabel(value: string): string {
   return value.replace(/^warehouse[:\s]+/i, "");
 }
 
-export function artifactFreshness(provenance?: DimeProvenance): { label: string; title: string } {
-  if (!provenance) return { label: "Source freshness not tracked", title: "The source does not report how fresh this data is" };
+export function artifactFreshness(provenance?: DimeProvenance): { label: string | null; title: string } {
+  if (!provenance) return { label: null, title: "The source does not report how fresh this data is" };
   const asOfValues = provenanceValues(provenance, "asOf");
   const warehouseValues = provenanceValues(provenance, "warehouseId");
   const parts: string[] = [];
@@ -185,7 +185,7 @@ export function artifactFreshness(provenance?: DimeProvenance): { label: string;
     parts.push(`warehouse ${value}`);
     titleParts.push(`Warehouse: ${warehouseValues.join(", ")}`);
   }
-  if (parts.length === 0) return { label: "Source freshness not tracked", title: "The source does not report how fresh this data is" };
+  if (parts.length === 0) return { label: null, title: "The source does not report how fresh this data is" };
   return { label: parts.join(" · "), title: titleParts.join("\n") };
 }
 
@@ -237,7 +237,7 @@ export default function ArtifactShell({
       <header className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5">
         <div className="min-w-0 flex-1 max-sm:basis-full">
           <h3 className="flex items-center gap-1.5 break-words text-ui font-semibold tracking-tight text-ink">{KindIcon ? <KindIcon size={14} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
-          <p className="mt-0.5 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p>
+          {metadata ? <p className="mt-0.5 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p> : null}
         </div>
         <div className="artifact-actions flex items-center gap-0.5">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
       </header>
