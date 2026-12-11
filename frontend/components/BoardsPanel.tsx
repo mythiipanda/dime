@@ -128,9 +128,9 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const lo = values.length ? Math.min(...values) : 0;
   const domain: readonly [number, number] = [Math.min(0, lo), hi];
   const scaleFormat = (value: number) => formatBoardValue(value, presentation);
-  const displayKeys = (preview ?? []).map(row => row.value != null ? scaleFormat(row.value) : null);
-  const discriminates = new Set(displayKeys.filter(Boolean)).size > 1;
-  const ranks = displayKeys.map(key => key == null ? null : displayKeys.indexOf(key) + 1);
+  const rawValues = (preview ?? []).map(row => row.value);
+  const discriminates = new Set(rawValues.filter(value => value != null)).size > 1;
+  const ranks = rawValues.map(value => value == null ? null : 1 + new Set(rawValues.filter(other => other != null && other > value)).size);
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const contextMetric = template.seed ? metrics.find(metric => metric.id === template.columns.find(id => id !== template.seed?.metric_id)) : undefined;
   const contextPresentation = contextMetric ? metricPresentation(contextMetric) : undefined;

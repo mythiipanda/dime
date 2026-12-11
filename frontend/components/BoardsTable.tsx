@@ -52,7 +52,7 @@ export function formatBoardValue(value: number, presentation?: BoardPresentation
     return signedValueText(rounded, Math.abs(rounded).toLocaleString("en-US", { maximumFractionDigits: 4 }), signed);
   }
   if (presentation.format === "currency") {
-    const body = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Math.abs(value));
+    const body = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(Math.abs(value));
     return signedValueText(value, body, signed);
   }
   const digits = presentation.format === "integer" ? 0 : 1;
