@@ -33,10 +33,10 @@ function thresholdDeltas(
   lines: CapSheetResponse["lines"][string],
 ): ThresholdDelta[] {
   return [
-    { key: "cap", threshold: lines.cap },
     { key: "tax", threshold: lines.tax },
     { key: "apron1", threshold: lines.apron1 },
     { key: "apron2", threshold: lines.apron2 },
+    { key: "cap", threshold: lines.cap },
   ];
 }
 
@@ -54,7 +54,7 @@ const stripMoney = { fixedDecimals: true } as const;
 function deltaCopy(delta: number): string {
   if (delta === 0) return "at threshold";
   const amount = moneyMillions(Math.abs(delta), stripMoney);
-  return delta < 0 ? `${amount} over` : `${amount} under`;
+  return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
 type BindingConstraint = {
@@ -120,16 +120,12 @@ function ThresholdDeltaCells({
             key={row.key}
             className={`min-w-0 px-3 py-2 ${binding ? "bg-inset" : "bg-surface"}`}
           >
-            <dt className={`whitespace-nowrap text-meta leading-4 ${reference ? "font-medium text-ink-3" : "font-semibold text-ink-3"}`}>
+            <dt className={`whitespace-nowrap text-meta leading-4 text-ink-3 ${reference ? "font-medium" : "font-semibold"}`}>
               {thresholdLabel(row.key)}
             </dt>
             <dd
-              className={`mt-0.5 block whitespace-nowrap leading-5 tabular-nums ${
-                reference
-                  ? "text-meta font-medium text-ink-3"
-                  : binding
-                    ? "text-ui font-bold text-ink"
-                    : "text-ui font-semibold text-ink"
+              className={`mt-0.5 block whitespace-nowrap leading-5 tabular-nums text-ui text-ink ${
+                binding ? "font-bold" : "font-semibold"
               }`}
               style={breached ? { color } : undefined}
             >
