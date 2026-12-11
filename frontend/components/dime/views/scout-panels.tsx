@@ -159,11 +159,11 @@ function directionalFactorDelta(key: FactorKey, offense: number | null, defense:
   return delta * 100;
 }
 
-function factorEdgeLabel(delta: number | null) {
+function factorGapLabel(delta: number | null) {
   if (delta == null) return "-";
   const rounded = Math.round(delta * 10) / 10;
   if (rounded === 0) return "Even";
-  return `${rounded > 0 ? "Offense" : "Defense"} +${Math.abs(rounded).toFixed(1)} pp`;
+  return formatSigned(rounded);
 }
 
 function factorSummary(label: string, offense: number | null, defense: number | null, delta: number | null) {
@@ -174,16 +174,7 @@ function factorSummary(label: string, offense: number | null, defense: number | 
   return `${base}; ${rounded > 0 ? "offense" : "defense"} stronger by ${Math.abs(rounded).toFixed(1)} percentage points`;
 }
 
-const FACTOR_GRID = "grid-cols-[3rem_3.25rem_minmax(3rem,1fr)_3.25rem] sm:grid-cols-[3.25rem_3.5rem_minmax(3.5rem,1fr)_3.5rem_6.5rem]";
-
-function FactorSideHeader({ team, side }: { team: string; side: string }) {
-  return (
-    <span className="text-right text-meta font-bold leading-tight text-ink-3">
-      <span className="block font-normal">{team}</span>
-      {side}
-    </span>
-  );
-}
+const FACTOR_GRID = "grid-cols-[3rem_3.25rem_minmax(2.5rem,1fr)_3.25rem_2.75rem] sm:grid-cols-[3.5rem_3.75rem_minmax(4rem,1fr)_3.75rem_3rem]";
 
 function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel["factors"]>; team: string }) {
   const { offense, defense } = factors;
@@ -196,19 +187,18 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
   const limit = Math.ceil(largestDelta);
   const domain: DataBarDomain = [-limit, limit];
   return (
-    <div className="grid gap-y-2.5" role="group" aria-label={`Four factors for ${team} on defense and offense, with the balance between the two`}>
-      <div className={cn("grid items-end gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
-        <span className="text-meta font-bold leading-none text-ink-3">Factor</span>
-        <FactorSideHeader team={team} side="Defense" />
-        <span className="min-w-0">
-          <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => value === 0 ? "" : formatSignedNumber(value, 0)} unit="pp" className="hidden w-full sm:flex" />
-        </span>
-        <FactorSideHeader team={team} side="Offense" />
-        <span className="hidden text-right text-meta font-bold leading-none text-ink-3 sm:block">Balance</span>
-      </div>
-      {rows.map((row) => {
-        const edge = factorEdgeLabel(row.delta);
-        return (
+    <div role="group" aria-label={`Four factors for ${team} on defense and offense, with the gap between the two`}>
+      <div className="grid gap-y-2.5">
+        <div className={cn("grid items-end gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
+          <span className="text-meta font-bold leading-none text-ink-3">Factor</span>
+          <span className="text-right text-meta font-bold leading-none text-ink-3">Defense</span>
+          <span className="min-w-0">
+            <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => formatSignedNumber(value, 0)} unit="pp" className="w-full" />
+          </span>
+          <span className="text-right text-meta font-bold leading-none text-ink-3">Offense</span>
+          <span className="text-right text-meta font-bold leading-none text-ink-3">Gap</span>
+        </div>
+        {rows.map((row) => (
           <div key={row.key} className={cn("grid items-center gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
             <span className="text-ui text-ink">{row.label}</span>
             <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(row.defense)}</span>
@@ -219,18 +209,19 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
                 signed
                 tone="ink"
                 size="dense"
-                trackClassName="h-1.5 bg-line"
+                trackClassName="h-2 bg-line"
+                baselineClassName="w-[2px] -translate-x-1/2"
                 labelPosition="hidden"
                 className="w-full"
                 ariaLabel={factorSummary(row.label, row.offense, row.defense, row.delta)}
               />
-              <span className="mt-1 block whitespace-nowrap text-center text-meta leading-none text-ink-2 sm:hidden">{edge}</span>
             </span>
-            <span className="text-right text-ui font-bold tabular-nums text-ink">{formatFactorValue(row.offense)}</span>
-            <span className="hidden whitespace-nowrap text-right text-meta font-bold tabular-nums text-ink sm:block">{edge}</span>
+            <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(row.offense)}</span>
+            <span className="text-right text-ui font-bold tabular-nums text-ink">{factorGapLabel(row.delta)}</span>
           </div>
-        );
-      })}
+        ))}
+      </div>
+      <p className="mt-3 text-meta leading-5 text-ink-3">Gap in percentage points, adjusted so right of zero always favors the offense.</p>
     </div>
   );
 }
@@ -318,10 +309,10 @@ function RotationRow({ player, ppgDomain, teamAbbrev }: { player: RotationPlayer
   const diff = rotationNumber(player.DIFF);
   return (
     <tr>
-      <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>{name}</th>
-      <td className={cn(tableNumeric, "pl-6")}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-      <td className={cn(tableNumeric, "pl-6")}>
-        <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
+      <th scope="row" className={cn(tableCell, "overflow-hidden text-ellipsis whitespace-nowrap font-normal text-ink")} title={name}>{name}</th>
+      <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+      <td className={tableNumeric}>
+        <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
           <DataBar
             value={pts}
             domain={ppgDomain}
@@ -336,7 +327,7 @@ function RotationRow({ player, ppgDomain, teamAbbrev }: { player: RotationPlayer
           <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
         </span>
       </td>
-      <td className={cn(tableNumeric, "pl-6")}>{diff == null ? "-" : formatSigned(diff)}</td>
+      <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
   );
 }
@@ -380,18 +371,24 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
 
   return (
     <div className="min-w-0">
-      <DataTable label={`${all.length} player rotation rows`}>
+      <DataTable label={`${all.length} player rotation rows`} className="table-fixed">
+        <colgroup>
+          <col className="w-36" />
+          <col className="w-14" />
+          <col />
+          <col className="w-16" />
+        </colgroup>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
-            <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>MPG</th>
-            <th scope="col" className={cn(tableHeadNumeric, "w-44 pl-6")}>
-              <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
+            <th scope="col" className={tableHeadNumeric}>MPG</th>
+            <th scope="col" className={tableHeadNumeric}>
+              <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
                 <DataBarScale domain={ppgDomain} format={(value) => value.toFixed(0)} showMidpoint={false} className="w-full" />
                 <span className="text-right">PPG</span>
               </span>
             </th>
-            <th scope="col" className={cn(tableHeadNumeric, "pl-6")}>On/off</th>
+            <th scope="col" className={tableHeadNumeric}>On/off</th>
           </tr>
         </thead>
         <tbody>
@@ -413,7 +410,7 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-control py-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+          className="mt-2 flex items-center gap-1.5 rounded-control py-1.5 pr-3 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           <ChevronDown className={cn("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
           {expanded ? "Show fewer" : tiered ? `Show bench and fringe (${hiddenCount})` : `${hiddenCount} more`}
@@ -714,8 +711,8 @@ function NetRatingScale({ a, b }: { a: PackTeam; b: PackTeam }) {
   if (!Number.isFinite(aRating) || !Number.isFinite(bRating)) return null;
   const low = Math.min(aRating, bRating);
   const high = Math.max(aRating, bRating);
-  const pad = Math.max(2.5, (high - low) * 0.8);
-  const domain: DataBarDomain = [Math.floor(low - pad), Math.ceil(high + pad)];
+  const extent = Math.max(10, Math.ceil(Math.max(Math.abs(aRating), Math.abs(bRating))));
+  const domain: DataBarDomain = [-extent, extent];
   const width = domain[1] - domain[0];
   if (!(width > 0)) return null;
   const position = (value: number) => ((value - domain[0]) / width) * 100;
@@ -734,6 +731,7 @@ function NetRatingScale({ a, b }: { a: PackTeam; b: PackTeam }) {
     <div className="relative" role="img" aria-label={`Net ratings on a shared scale: ${summary}`}>
       <DataBarScale domain={domain} signed showMidpoint={false} format={(value) => formatSignedNumber(value, 0)} className="w-full" />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0">
+        <span className="absolute top-0 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong" style={{ left: `${position(0)}%` }} />
         {highPos - lowPos > 0.5 ? (
           <span className="absolute top-0 h-[3px] -translate-y-1/2 rounded-full bg-line-strong" style={{ left: `${lowPos}%`, width: `${highPos - lowPos}%` }} />
         ) : null}
