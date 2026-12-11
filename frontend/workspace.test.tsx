@@ -147,6 +147,47 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
     assert.deepEqual(firstColumnValues(), ["Charlie Big", "Alpha Wing", "Bravo Guard"], "second click sorts ascending");
     const sortedTh = [...host.querySelectorAll("thead th")].find(th => th.getAttribute("aria-sort") === "ascending");
     assert.ok(sortedTh, "aria-sort exposes the active sort direction");
+    const labelRow = ratingHeader!.querySelector("span > span");
+    assert.ok(labelRow?.querySelector("svg"), "sort caret renders inline with the column label on the first line");
+  });
+});
+
+test("Warehouse sample grid renders shortest-form units in full and caps player column growth", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "GP", type: "INTEGER", unit: "games_played", note: null, nullable: true },
+    { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
+    { name: "PTS", type: "DOUBLE", unit: null, note: null, nullable: true },
+  ];
+  const rows = [{ PLAYER_NAME: "Alpha Wing", GP: 72, MIN: 34.2, PTS: 21.4 }];
+  await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={760} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+    const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
+    const unitLine = (th: HTMLElement) => [...th.querySelectorAll("span")].filter(span => span.className.includes("text-ink-3")).map(span => span.textContent).join("");
+    assert.equal(unitLine(headers[1]), "g", "games unit renders in full shortest form");
+    assert.equal(unitLine(headers[2]), "mpg", "minutes unit renders in full shortest form");
+    assert.doesNotMatch(host.textContent!, /min\/game/, "no legacy long unit forms render");
+    assert.ok(!host.querySelector("thead .truncate"), "unit microcopy never truncates");
+    const playerWidth = Number.parseFloat((headers[0] as HTMLElement).style.width);
+    const numericWidth = Number.parseFloat((headers[3] as HTMLElement).style.width);
+    assert.ok(playerWidth < 200, `player column stays near content width instead of absorbing slack (got ${playerWidth})`);
+    assert.ok(playerWidth < numericWidth * 1.8, `slack distributes across columns rather than pooling in the first (player ${playerWidth}, numeric ${numericWidth})`);
+  });
+});
+
+test("Warehouse sample grid drops unit microcopy rather than truncating it in narrow columns", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
+    { name: "POSS", type: "DOUBLE", unit: "possessions_per_game", note: null, nullable: true },
+    ...Array.from({ length: 7 }, (_, index) => ({ name: `m${index}`, type: "DOUBLE", unit: null, note: null, nullable: true })),
+  ];
+  const row: Record<string, unknown> = { PLAYER_NAME: "Alpha Wing", MIN: 34.2, POSS: 101.3 };
+  columns.slice(3).forEach(column => { row[column.name] = 1.5; });
+  await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerIdCol: null, playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+    assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
+    const possHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Poss"));
+    const unitLines = possHeader ? [...possHeader.querySelectorAll("span")].filter(span => span.className.includes("text-ink-3")) : [];
+    assert.equal(unitLines.length, 0, "long unit text drops entirely when the column cannot fit it in full");
   });
 });
 

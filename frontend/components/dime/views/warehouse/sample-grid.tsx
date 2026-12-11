@@ -38,8 +38,10 @@ function PlayerCell({ id, name }: { id: unknown; name: string }) {
 }
 
 const COMPACT_UNITS: Record<string, string> = {
-  games_played: "games",
-  minutes_per_game: "min/game",
+  games_played: "g",
+  games: "g",
+  minutes_per_game: "mpg",
+  minutes: "min",
   years: "yrs",
 };
 
@@ -78,10 +80,22 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: S
     const scale = available / totalNeed;
     return new Map(columns.map((column, index) => [column.name, Math.max(58, needs[index] * scale)]));
   }
-  const scale = available / totalNeed;
-  const widths = needs.map((need, index) => Math.min(index === 0 ? 480 : 200, need * scale));
-  const used = widths.reduce((sum, width) => sum + width, 0);
-  if (used < available && widths.length) widths[0] += available - used;
+  const widths = [...needs];
+  const growthCaps = needs.map((need, index) => need + (index === 0 ? 28 : 40));
+  let slack = available - totalNeed;
+  for (let round = 0; round < 32 && slack > 0.5; round += 1) {
+    const open = widths.map((width, index) => growthCaps[index] - width > 0.5 ? index : -1).filter(index => index >= 0);
+    if (!open.length) break;
+    const share = slack / open.length;
+    let consumed = 0;
+    open.forEach(index => {
+      const grow = Math.min(share, growthCaps[index] - widths[index]);
+      widths[index] += grow;
+      consumed += grow;
+    });
+    if (consumed <= 0) break;
+    slack -= consumed;
+  }
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
 
@@ -192,15 +206,16 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const labelContent = <>
-          <span className={`flex min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
+        const unitFits = Boolean(unit) && (!cellWidth || cellWidth - 18 >= unit.length * 6.4);
+        const labelContent = <span className={`flex w-full min-w-0 flex-col gap-0.5 ${numeric ? "items-end" : "items-start"}`}>
+          <span className="flex min-w-0 max-w-full items-center gap-1">
             <span className={`${useFitted ? "min-w-0 break-words" : "whitespace-nowrap"}`}>{columnLabel(column)}</span>
-            {unit ? <span className="max-w-full min-w-0 truncate font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
+            {sortable ? <SortCaret direction={sorted} /> : null}
           </span>
-          {sortable ? <SortCaret direction={sorted} /> : null}
-        </>;
+          {unitFits ? <span className="whitespace-nowrap font-ui text-meta font-normal normal-case leading-none tracking-normal text-ink-3">{unit}</span> : null}
+        </span>;
         return <th key={header.id} scope="col" style={widthStyle(cellWidth)} title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1.5 align-bottom font-head font-semibold text-ink-2 ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
-          {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className={`group/sort flex w-full cursor-pointer touch-manipulation items-end gap-1 rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${numeric ? "flex-row-reverse justify-start text-right" : "justify-start"}`}>
+          {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {labelContent}
           </button> : labelContent}
         </th>;
