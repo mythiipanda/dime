@@ -39,7 +39,7 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 
 function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className="font-medium! text-ink-2"><Plus size={14} />Create custom board</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button size="sm"><Plus size={14} />Create custom board</Button></PopoverTrigger>
     <PopoverContent align="end" aria-label="Choose a custom board" className="w-72 gap-1 bg-surface p-2 text-ink">
       {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
@@ -69,7 +69,7 @@ function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): str
   return [statsSeasonLabel, pool, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
 }
 
-interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null }
+interface TemplatePreviewRow { id: number; name: string; team: string; values: Record<string, number | null> }
 const templatePreviewCache = new Map<string, TemplatePreviewRow[]>();
 
 function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | null {
@@ -82,7 +82,12 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
     seedBoardRows(boardStatsSeason, { ...template.seed, n: 2 }, ctrl.signal)
       .then(result => {
         const ids = result.player_ids.slice(0, 2);
-        const rowsFor = (cells: typeof result.cells) => ids.map(id => ({ id, name: result.players[id]?.name || "Player not recorded", team: result.players[id]?.team || "", value: cells?.[id]?.[previewMetricId]?.value ?? null }));
+        const rowsFor = (cells: typeof result.cells) => ids.map(id => ({
+          id,
+          name: result.players[id]?.name || "Player not recorded",
+          team: result.players[id]?.team || "",
+          values: { [seedMetricId]: result.cells?.[id]?.[seedMetricId]?.value ?? null, [previewMetricId]: cells?.[id]?.[previewMetricId]?.value ?? null },
+        }));
         const commit = (rows: TemplatePreviewRow[]) => {
           templatePreviewCache.set(template.id, rows);
           setPreview(rows);
@@ -101,16 +106,26 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
   return preview;
 }
 
-function TemplateExemplar({ row, metricLabel, presentation, lead = false }: { row: TemplatePreviewRow; metricLabel: string; presentation?: BoardPresentation; lead?: boolean }) {
-  const missing = row.value == null;
-  const value = row.value == null ? "–" : formatBoardValue(row.value, presentation);
+interface ExemplarStat { label: string; presentation?: BoardPresentation; value: number | null }
+
+function exemplarValue(stat: ExemplarStat): string {
+  return stat.value == null ? "–" : formatBoardValue(stat.value, stat.presentation);
+}
+
+function TemplateExemplar({ row, primary, secondary, lead = false }: { row: TemplatePreviewRow; primary: ExemplarStat; secondary?: ExemplarStat; lead?: boolean }) {
+  const missing = primary.value == null;
+  const value = exemplarValue(primary);
+  const secondaryLine = secondary ? <p className="mt-1 whitespace-nowrap text-meta tabular-nums text-ink-3" title={`${secondary.label} ${exemplarValue(secondary)}`}><span className="font-medium text-ink-2">{exemplarValue(secondary)}</span> {secondary.label}</p> : null;
   if (!lead) return <div className="mt-3 flex min-w-0 items-center gap-2.5 border-t border-line-soft pt-3">
     <PlayerHeadshot id={row.id} name={row.name} className="flex size-7" />
     <span className="flex min-w-0 flex-1 items-baseline gap-2">
       <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
       <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
     </span>
-    <span className={"shrink-0 font-head tabular-nums" + (missing ? " text-ui font-medium text-ink-3" : " text-xl font-semibold text-ink")}>{value}<span className="sr-only"> {metricLabel}</span></span>
+    <span className="flex shrink-0 flex-col items-end">
+      <span className={"font-head tabular-nums" + (missing ? " text-ui font-medium text-ink-3" : " text-xl font-semibold text-ink")}>{value}<span className="sr-only"> {primary.label}</span></span>
+      {secondaryLine}
+    </span>
   </div>;
   return <div className="flex min-w-0 items-center gap-3.5">
     <PlayerHeadshot id={row.id} name={row.name} className="flex size-12" />
@@ -120,41 +135,54 @@ function TemplateExemplar({ row, metricLabel, presentation, lead = false }: { ro
     </div>
     <div className="shrink-0 text-right">
       <p className={"font-head font-semibold leading-none tracking-[-0.02em] tabular-nums" + (missing ? " text-ui text-ink-3" : " text-[2.15rem] text-ink")}>{value}</p>
-      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-3" title={metricLabel}>{metricLabel}</p>
+      <p className="mt-1.5 whitespace-nowrap text-meta font-medium text-ink-3" title={primary.label}>{primary.label}</p>
+      {secondaryLine}
     </div>
   </div>;
 }
 
+function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric | undefined): ExemplarStat {
+  return { label: metric?.label ?? "", presentation: metric ? metricPresentation(metric) : undefined, value: row.values[metric?.id ?? ""] ?? null };
+}
+
 function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void }) {
   const preview = useTemplatePreview(template);
-  const previewMetricId = template.columns[0] ?? template.seed?.metric_id;
+  const seedMetricId = template.seed?.metric_id;
+  const seedMetric = metrics.find(metric => metric.id === seedMetricId);
+  const previewMetricId = template.columns[0] ?? seedMetricId;
   const previewMetric = metrics.find(metric => metric.id === previewMetricId);
-  const presentation = previewMetric ? metricPresentation(previewMetric) : undefined;
-  const metricLabel = previewMetric?.label ?? "";
+  const pairMetrics = !!seedMetric && !!previewMetric && previewMetric.id !== seedMetric.id;
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const pool = templatePoolParts(template, metrics);
   const leader = preview?.[0];
   const comparison = preview?.[1];
+  const statFor = (row: TemplatePreviewRow) => ({
+    primary: exemplarStat(row, seedMetric ?? previewMetric),
+    secondary: pairMetrics ? exemplarStat(row, previewMetric) : undefined,
+  });
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <h3 className="font-head text-xl font-semibold tracking-tight text-ink">{template.title}</h3>
     {pool.length ? <p className="mt-1 text-meta leading-4 text-ink-3">{pool.join(" · ")}</p> : null}
-    <p className="mt-2 max-w-xl text-ui leading-relaxed text-ink-2">{template.summary}</p>
-    {leader && previewMetric ? <div className="mt-5 border-t border-line-soft pt-4">
-      <TemplateExemplar row={leader} metricLabel={metricLabel} presentation={presentation} lead />
-      {comparison ? <TemplateExemplar row={comparison} metricLabel={metricLabel} presentation={presentation} /> : null}
+    {columnsReady ? <ul aria-label={`Metrics on the ${template.title} board`} className="mt-3 flex flex-wrap gap-1.5">
+      {columnList.map(({ id, metric }) => <li key={id} className="rounded-md bg-inset px-2 py-1 text-meta font-medium leading-none text-ink-2">{metric?.label}</li>)}
+    </ul> : null}
+    <p className="mt-3 max-w-xl text-ui leading-relaxed text-ink-3">{template.summary}</p>
+    {leader && (seedMetric || previewMetric) ? <div className="mt-5 border-t border-line-soft pt-4">
+      <TemplateExemplar row={leader} {...statFor(leader)} lead />
+      {comparison ? <TemplateExemplar row={comparison} {...statFor(comparison)} /> : null}
     </div> : null}
     <span className="mt-auto flex items-center justify-between gap-3 pt-5">
       {columnsReady ? <Popover>
-        <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`View the ${columnList.length} columns on the ${template.title} board`}>View {columnList.length} columns<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
-        <PopoverContent align="start" aria-label={`Columns on the ${template.title} board`} className="w-80 bg-surface text-ink">
+        <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
+        <PopoverContent align="start" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
             {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
           </div>)}
         </PopoverContent>
       </Popover> : <span />}
-      <Button size="sm" variant="accent" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </span>
   </article>;
 }
