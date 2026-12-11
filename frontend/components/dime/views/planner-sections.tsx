@@ -18,7 +18,7 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
-const actionButton = "rounded px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
+const actionButton = "rounded px-1.5 py-0.5 text-meta font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
 
 export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose: () => void }) {
   const [signName, setSignName] = useState("");
@@ -78,7 +78,7 @@ export function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) =>
   );
 }
 
-export function ExtensionPanel({ target, team, playerIds, onAdd, onCancel }: { target: string; team: string; playerIds: Record<string, number>; onAdd: (move: ScenarioMove) => void; onCancel: () => void }) {
+export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; onAdd: (move: ScenarioMove) => void; onCancel: () => void }) {
   const [extendAmount, setExtendAmount] = useState("");
   const [extendYears, setExtendYears] = useState("1");
   const amount = Number(extendAmount) * 1_000_000;
@@ -98,7 +98,7 @@ export function ExtensionPanel({ target, team, playerIds, onAdd, onCancel }: { t
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
       <p className="text-ui font-bold text-ink">
         <span className="inline-flex items-center gap-2">
-          Extend <PlayerIdentity name={target} team={team} playerIds={playerIds} />
+          Extend <PlayerIdentity name={target} />
         </span>
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[9rem_5.5rem_auto_auto] sm:items-end sm:justify-start">
@@ -159,12 +159,12 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
   return overflowing;
 }
 
-function LedgerAmount({ value, option, emphasize = false }: { value: number | null; option?: string | null; emphasize?: boolean }) {
+function LedgerAmount({ value, option }: { value: number | null; option?: string | null }) {
   return (
     <span className="grid grid-cols-[3.5rem_1.5rem] items-center justify-end gap-x-1">
-      <span className={`text-right ${emphasize ? "font-semibold" : ""}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>
+      <span className="text-right">{value == null ? "-" : formatLedgerAmount(value)}</span>
       <span className="flex h-4 items-center justify-center">
-        {option ? <span className="rounded bg-surface-2 px-1 py-px text-meta font-bold leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
+        {option ? <span className="rounded bg-surface-2 px-1 py-px text-meta font-medium leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
       </span>
     </span>
   );
@@ -173,12 +173,12 @@ function LedgerAmount({ value, option, emphasize = false }: { value: number | nu
 function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
   return (
     <td className={`px-2 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} emphasize={cell != null} />
+      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} />
     </td>
   );
 }
 
-export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
+export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend }: { team: string; seasons: ProjectionSeason[]; rows: GridRow[]; editing: boolean; onAddMove: (move: ScenarioMove) => void; onExtend: (player: string) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const overflowX = useHorizontalOverflow(scrollRef);
   const tableWidth = PLAYER_COLUMN_WIDTH + seasons.length * SEASON_COLUMN_WIDTH + TOTAL_COLUMN_WIDTH;
@@ -200,21 +200,21 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
         <table className="table-fixed border-collapse text-ui" style={{ width: `${tableWidth}px`, minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={`sticky left-0 top-0 z-30 w-[176px] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-meta font-bold tracking-wide text-ink-3`}>Player</th>
+              <th scope="col" className={`sticky left-0 top-0 z-30 w-[176px] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>
               {seasons.map((block) => (
-                <th key={block.season} scope="col" className="sticky top-0 z-20 w-[104px] border-b border-line/70 bg-surface px-2 py-2 text-right text-meta font-bold tracking-wide text-ink-3">
+                <th key={block.season} scope="col" className="sticky top-0 z-20 w-[104px] border-b border-line/70 bg-surface px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
-              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-bold tracking-wide text-ink-3`}>Total</th>
+              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-ui font-medium text-ink-3`}>Total</th>
             </tr>
           </thead>
         <tbody>
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
-              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-bold text-ink transition-colors group-hover:bg-surface-2`}>
+              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
                 <span className="flex min-w-0 items-center group-hover:pr-10 focus-within:pr-10 sm:pointer-fine:group-hover:pr-5 sm:pointer-fine:focus-within:pr-5">
-                  <PlayerIdentity name={row.player} team={team} playerIds={playerIds} />
+                  <PlayerIdentity name={row.player} />
                   {editing && (
                     <span className="absolute right-1 top-1/2 -translate-y-1/2 rounded bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:bg-surface-2 group-hover:opacity-100 sm:pointer-fine:[&>button]:h-7 sm:pointer-fine:[&>button]:min-h-7 sm:pointer-fine:[&>button]:w-7 sm:pointer-fine:[&>button]:px-0">
                       <OverflowMenu label={`Actions for ${row.player}`}>
@@ -249,7 +249,7 @@ export function PayrollGrid({ team, seasons, rows, playerIds, editing, onAddMove
         </tbody>
         <tfoot>
           <tr className="bg-surface-2/50">
-            <th scope="row" style={{ borderTopColor: "var(--line-strong)" }} className={`sticky left-0 z-10 border-r border-t ${edgeLine} bg-surface-2 px-3 py-2 text-left text-meta font-bold tracking-wide text-ink-3`}>Payroll</th>
+            <th scope="row" style={{ borderTopColor: "var(--line-strong)" }} className={`sticky left-0 z-10 border-r border-t ${edgeLine} bg-surface-2 px-3 py-2 text-left text-ui font-semibold text-ink-2`}>Payroll</th>
             {displaySeasons.map((block) => (
               <td key={block.season} className="border-t border-line-strong px-2 py-2 text-right font-bold tabular-nums text-ink">
                 <LedgerAmount value={block.pay_after} />
@@ -343,9 +343,9 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           </colgroup>
           <thead>
             <tr className="text-left">
-              <th className="py-1.5 pr-2 text-meta font-bold tracking-wide text-ink-3">Exception</th>
+              <th className="py-1.5 pr-2 text-ui font-medium text-ink-3">Exception</th>
               {seasons.map((block, index) => (
-                <th key={block.season} className={`whitespace-nowrap px-1.5 py-1.5 text-right text-meta font-bold tracking-wide ${hasData[index] ? "text-ink-3" : "text-ink-3/60"}`}>
+                <th key={block.season} className={`whitespace-nowrap px-1.5 py-1.5 text-right text-ui font-medium tabular-nums ${hasData[index] ? "text-ink-3" : "text-ink-3/60"}`}>
                   {block.season}
                 </th>
               ))}
@@ -354,7 +354,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           <tbody>
             {["ntmle", "tmle", "bae", "room_exception"].map((name) => (
               <tr key={name} className="border-t border-line/70 first:border-t-0">
-                <td className="whitespace-nowrap py-2 pr-2 text-meta font-bold text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
+                <td className="whitespace-nowrap py-2 pr-2 text-ui font-medium text-ink">{name === "ntmle" ? "Non-taxpayer MLE" : name === "tmle" ? "Taxpayer MLE" : name === "bae" ? "Bi-annual" : "Room"}</td>
                 {seasons.map((block, seasonIndex) => {
                   const row = (block.exceptions ?? []).find((e) => e.exception === name);
                   if (!row)
@@ -384,7 +384,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   );
 }
 
-export function CapHoldsSection({ seasons, team, playerIds, editing, onAddMove }: { seasons: ProjectionSeason[]; team: string; playerIds: Record<string, number>; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
+export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
   if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
   if (withHolds.length === 0) return null;
@@ -396,15 +396,13 @@ export function CapHoldsSection({ seasons, team, playerIds, editing, onAddMove }
           <div key={block.season}>
             <p className=" text-meta text-ink-3">
               {block.season} · {block.cap_holds ? formatMoney(block.cap_holds) : "amounts unpriced"}
-              {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                <span className="ml-1.5 rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">{exactnessLabel(block.cap_holds_exactness)}</span>
-              )}
+              {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && <span> · {exactnessLabel(block.cap_holds_exactness)}</span>}
             </p>
             <ul className="mt-1 space-y-1">
               {(block.cap_hold_details ?? []).map((hold, i) => (
                 <li key={i} className="group flex items-center justify-between gap-3 text-ui">
                   <span className="flex items-center gap-2 text-ink-2">
-                    <PlayerIdentity name={hold.player} team={team} playerIds={playerIds} />
+                    <PlayerIdentity name={hold.player} />
                     <span className="text-ink-3">· {hold.fa_type || "rights held"}</span>
                   </span>
                   <span className="flex items-center gap-2">
@@ -455,7 +453,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
                     {effect.delta >= 0 ? "+" : "−"}
                     {formatMoney(Math.abs(effect.delta))}
                   </span>
-                  <span className={`rounded px-1 py-0.5 text-meta font-bold ${effect.exactness === "exact" ? "bg-surface-2 text-ink-3" : "bg-orange-tint text-orange"}`}>{exactnessLabel(effect.exactness)}</span>
+                  {effect.exactness !== "exact" && <span className="text-meta text-ink-3">{exactnessLabel(effect.exactness)}</span>}
                   {effect.disclosure && <span className="w-full text-meta leading-[1.5] text-ink-3">{effect.disclosure}</span>}
                 </li>
               ))}

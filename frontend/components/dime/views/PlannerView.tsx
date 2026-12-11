@@ -3,9 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadCapDraft, syncCapDraft } from "@/lib/cap-draft";
 import { teamColor } from "@/lib/team-colors";
-import { BACKEND } from "@/lib/chat";
-import { apiPath } from "@/lib/api";
-import type { CapSheetResponse } from "@/lib/capsheet-fixture";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
@@ -59,7 +56,6 @@ export default function PlannerView() {
   const [extendTarget, setExtendTarget] = useState<string | null>(null);
   const [syncFailed, setSyncFailed] = useState(false);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
-  const [playerIds, setPlayerIds] = useState<Record<string, number>>({});
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
   const [signingOpen, setSigningOpen] = useState(false);
 
@@ -107,24 +103,6 @@ export default function PlannerView() {
       cancelled = true;
     };
   }, [team, project, attempt]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`${BACKEND}${apiPath(`/cap/sheet?team=${encodeURIComponent(team)}&season=${BASE_SEASON}`)}`)
-      .then(async (response) => {
-        const body = (await response.json().catch(() => null)) as CapSheetResponse | null;
-        if (cancelled || !body || body.ok === false || !Array.isArray(body.players)) return;
-        const ids: Record<string, number> = {};
-        for (const player of body.players) {
-          if (player.player_id != null) ids[player.player.trim().toLowerCase()] = player.player_id;
-        }
-        setPlayerIds(ids);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [team]);
 
   const applyMoves = useCallback(
     (next: ScenarioMove[]) => {
@@ -263,14 +241,12 @@ export default function PlannerView() {
 
           <div className="xl:flex xl:items-start xl:gap-5">
             <div className="min-w-0">
-              <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} playerIds={playerIds} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
+              <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
 
               {extendTarget && (
                 <ExtensionPanel
                   key={extendTarget}
                   target={extendTarget}
-                  team={team}
-                  playerIds={playerIds}
                   onAdd={addMove}
                   onCancel={() => setExtendTarget(null)}
                 />
@@ -282,7 +258,7 @@ export default function PlannerView() {
 
               <ExceptionsTable seasons={projection.seasons} />
 
-              <CapHoldsSection seasons={projection.seasons} team={team} playerIds={playerIds} editing={editing} onAddMove={addMove} />
+              <CapHoldsSection seasons={projection.seasons} editing={editing} onAddMove={addMove} />
 
               <EffectsSection seasons={projection.seasons} />
             </div>
