@@ -24,12 +24,12 @@ function fmtDateOrRaw(value: string): string {
   return parsed === "Not recorded" ? value : parsed;
 }
 
-function provenanceItems(detail: TableDetail): string[] {
+function provenanceItems(detail: TableDetail, omitSeasonSpan: boolean): string[] {
   const items: string[] = [];
   if (detail.sources.length) items.push(detail.sources.map(sourceLabel).join(", "));
   const fetched = detail.freshness.last_fetch ? fmtDateOrRaw(detail.freshness.last_fetch) : "";
   if (fetched) items.push(`Fetched ${fetched}`);
-  if (detail.coverage.season_count && detail.coverage.season_max) {
+  if (!omitSeasonSpan && detail.coverage.season_count && detail.coverage.season_max) {
     items.push(!detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`);
   }
   const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
@@ -83,8 +83,10 @@ function unbreakable(item: string): string {
   return item.replace(/(?<=\d)-(?=\d)/g, "\u2011");
 }
 
-function DetailMetaLine({ summary, detail }: { summary: WarehouseTableSummary; detail: TableDetail | null }) {
-  const items = [tableDomainLabel(summary), `${fmtRows(summary.row_count)} rows`, `${summary.column_count} columns`, ...(detail ? provenanceItems(detail) : [])];
+function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSummary; detail: TableDetail | null; season: string }) {
+  const scoped = Boolean(season) && !!detail;
+  const rowsItem = scoped && detail ? `${fmtRows(detail.count)} rows in ${season}` : `${fmtRows(summary.row_count)} rows`;
+  const items = [tableDomainLabel(summary), rowsItem, `${summary.column_count} columns`, ...(detail ? provenanceItems(detail, Boolean(season)) : [])];
   return <p aria-label="Table shape and provenance" className="mt-0.5 max-w-full text-meta leading-5 text-ink-3">{items.map(unbreakable).join(" · ")}</p>;
 }
 
@@ -119,7 +121,7 @@ function orderSampleColumns(columns: WarehouseColumn[], rows: Record<string, unk
   return { ordered: [...keptPinned, ...indexed.map(entry => entry.column)], variantCount };
 }
 
-export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect, onBack, controls }: {
+export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, onQueryChange, page, onPageChange, tables, onSelect, onBack, controls }: {
   selectedSummary: WarehouseTableSummary | null;
   tables: WarehouseTableSummary[];
   onSelect: (name: string) => void;
@@ -129,6 +131,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   onSeasonChange: (season: string) => void;
   shotPlayer: string;
   query: string;
+  onQueryChange: (query: string) => void;
   page: number;
   onPageChange: (page: number) => void;
   controls: ReactNode;
@@ -182,12 +185,12 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   return <>
     <div className="border-b border-line px-4 py-2 lg:px-5">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} />
-      <DetailMetaLine summary={selectedSummary} detail={detail} />
+      <DetailMetaLine summary={selectedSummary} detail={detail} season={season} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-1.5 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaDisclosure={<SchemaDisclosure detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} query={query} />} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} page={page} canPrevious={canPrevious} canNext={canNext} onPrevious={() => onPageChange(Math.max(0, page - 1))} onNext={() => onPageChange(page + 1)} />
     </div> : null}
   </>;
 }
