@@ -405,10 +405,12 @@ test("Matchup comparison uses paired values and explicit edges", async () => {
     assert.deepEqual(cells("3P%"), ["3P%", "37.0%", "Even", "37.0%"]);
     assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
     assert.doesNotMatch(host.textContent!, /Higher is better/);
-    const glyphs = [...host.querySelectorAll('ol[aria-label*="results"] li')].map(node => node.textContent);
-    assert.equal(glyphs.length, 10, "each team renders a five-game form strip");
-    assert.deepEqual(glyphs.slice(0, 5), ["L", "W", "W", "L", "W"], "the strip reads oldest to newest");
-    assert.equal((host.textContent!.match(/Last 5/g) ?? []).length, 1, "one shared recent-form label serves both teams");
+    const strips = [...host.querySelectorAll('ol[aria-label*="results"]')];
+    assert.equal(strips.length, 2, "each team anchors its own form strip");
+    const glyphs = strips.map(list => [...list.querySelectorAll("li")].map(node => node.textContent));
+    assert.deepEqual(glyphs[0], ["L", "W", "W", "L", "W"], "the strip reads oldest to newest");
+    assert.deepEqual(glyphs[1], ["L", "W", "W", "L", "W"]);
+    assert.equal(strips.every(list => [...list.querySelectorAll("li")].every(node => !node.getAttribute("style") && !node.className.includes("border"))), true, "form encoding is neutral letterforms without team-colored chip furniture");
     assert.doesNotMatch(host.textContent!, /oldest → newest|latest/);
   });
 });
@@ -575,13 +577,13 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence|What decided it\?/);
     assert.match(host.textContent!, /Did the season evidence hold\?/);
-    assert.match(host.textContent!, /Detailed final-game statistics are unavailable\./);
-    assert.match(host.textContent!, /The comparison uses the verified final score only\./);
+    assert.match(host.textContent!, /Detailed final-game statistics are unavailable, so the comparison uses the verified final score only\./);
+    assert.match(host.textContent!, /BOS won by 14\./);
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
-    assert.deepEqual([...(outcomeRow?.children ?? [])].map(node => node.textContent), ["Game result", "Even", "BOS by 14", "New edge"]);
+    assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the verdict statement rather than a one-row table");
     assert.match(host.textContent!, /Season ratings before tip-off/);
     assert.doesNotMatch(host.textContent!, /What was expected\?/);
-    assert.ok(host.textContent!.indexOf("Detailed final-game statistics are unavailable.") < host.textContent!.indexOf("Season ratings before tip-off"), "the evidence gap is disclosed before the subordinated season table");
+    assert.ok(host.textContent!.indexOf("Detailed final-game statistics are unavailable") < host.textContent!.indexOf("Season ratings before tip-off"), "the evidence gap is disclosed before the subordinated season table");
     const seasonRows = [...host.querySelectorAll('th[scope="row"]')].map(node => node.textContent);
     assert.equal(seasonRows.includes("Net rating"), false, "the season table does not repeat the net-rating edge already tested above");
     const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Season ratings"));
