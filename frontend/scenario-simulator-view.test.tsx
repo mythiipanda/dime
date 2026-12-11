@@ -172,6 +172,34 @@ test("scenario simulator realigns partner after hydrating an object team", async
   }
 });
 
+
+test("scenario composer keeps the optional date collapsed and the action unavailable until a move is viable", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = mockResolveFetch();
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    const dateDetails = [...host.querySelectorAll("details")].find(element => element.textContent?.includes("Evaluation date"));
+    assert.ok(dateDetails, "evaluation date is demoted into a collapsed control");
+    assert.equal(dateDetails!.open, false);
+    assert.match(dateDetails!.textContent!, /Today/);
+    const dateInput = dateDetails!.querySelector("input[type='date']") as HTMLInputElement;
+    assert.match(dateInput.value, /^\d{4}-\d{2}-\d{2}$/, "the date is explicitly today rather than an empty native placeholder");
+    const addButton = [...host.querySelectorAll("button")].find(button => button.textContent === "Add move") as HTMLButtonElement;
+    assert.equal(addButton.disabled, true, "the primary action is unavailable before required players exist");
+    assert.match(host.textContent!, /Choose at least one outgoing and one incoming player\./);
+    await act(async () => {
+      dateDetails!.querySelector("summary")!.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.equal(dateDetails!.open, true, "the date remains editable on demand");
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
 test("scenario simulator renders the multi-year projection as one shared matrix", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
@@ -484,7 +512,7 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
   }
 });
 
-test("first-run cap position titles the payroll concentration, keeps the ledger collapsed and marks the scale without a continuous fill", async () => {
+test("first-run cap position composes payroll concentration and a zoomed distance-to-tax scale", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -535,8 +563,11 @@ test("first-run cap position titles the payroll concentration, keeps the ledger 
     assert.match(host.textContent!, /Payroll concentration/);
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
-    const firstRow = distribution.querySelector("li")!;
-    assert.match(firstRow.className, /minmax\(0,12\.5rem\)/, "name column is capped so bars sit beside names");
+    const rowGrid = distribution.querySelector("ul")!;
+    assert.match(rowGrid.className, /fit-content\(7\.5rem\)/, "name column sizes to content with a narrow cap");
+    assert.match(rowGrid.className, /sm:grid-cols-\[fit-content\(9\.5rem\)/, "wider layouts allow complete player names before truncating");
+    assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
+    assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
     const details = host.querySelector("details");
     assert.ok(details, "roster ledger present in first-run");
     assert.equal(details!.open, false, "ledger collapsed by default so the first fold stays curated");
@@ -545,11 +576,16 @@ test("first-run cap position titles the payroll concentration, keeps the ledger 
       await new Promise(resolve => setTimeout(resolve, 30));
     });
     assert.equal(details!.open, true, "ledger expands on demand");
-    const scaleTrack = [...host.querySelectorAll("div")].find(element => element.className.includes("top-[28px]"));
-    assert.ok(scaleTrack, "threshold scale track present");
-    const continuousFill = [...scaleTrack!.querySelectorAll("div")].find(element => element.style.width.endsWith("%"));
-    assert.equal(continuousFill, undefined, "no continuous fill encodes a proportion from a nonzero hidden domain");
-    const payrollMarker = [...scaleTrack!.querySelectorAll("span")].find(element => element.className.includes("-bottom-[5px]"));
+    assert.match(host.textContent!, /Distance to tax/);
+    assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
+    assert.equal((host.textContent!.match(/\$190\.0M/g) ?? []).length, 1, "payroll amount stays in the hero instead of repeating on the scale");
+    const scaleRegion = host.querySelector("[role='img'][aria-label*='luxury tax line']")!;
+    assert.ok(scaleRegion, "zoomed scale is present with an accessible summary");
+    assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
+    const distanceSegment = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.opacity === "0.18");
+    assert.ok(distanceSegment, "the payroll-to-tax distance is explicitly encoded");
+    assert.ok(Number.parseFloat(distanceSegment!.style.width) > 30, "the local domain zooms the small tax gap open");
+    const payrollMarker = [...scaleRegion.querySelectorAll("span")].find(element => element.className.includes("-bottom-[4px]"));
     assert.ok(payrollMarker, "a precise full-height payroll marker remains");
   } finally {
     globalThis.fetch = previousFetch;
