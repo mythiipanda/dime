@@ -7,6 +7,7 @@ import { humanizeSourceName } from "@/lib/provenance";
 import { historyApiUrl, useHistoryResource } from "./history-data";
 import { CATEGORIES, Headshot, SEASONS } from "./history-shared";
 import type { LeadersResponse } from "./history-shared";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 export function EraLeaderboard() {
   const [leaderSeason, setLeaderSeason] = useState("1996-97");
@@ -51,7 +52,7 @@ export function EraLeaderboard() {
               <Headshot id={row.player_id} size={22} />
               <span className="relative min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
               <span className="relative w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
-              <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{row.z > 0 ? "+" : ""}{row.z} z</span>
+              <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{formatSignedNumber(row.z, 2)} z</span>
             </div>
           ))}
         </div>

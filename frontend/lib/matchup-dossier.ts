@@ -2,6 +2,7 @@ import { BACKEND } from "./chat";
 import { FOUR_FACTOR_KEYS, formatFactorValue } from "./four-factors";
 import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
 import type { ExportDocument } from "./export-document";
+import { formatSignedNumber } from "./numeric-semantics";
 
 export type MatchupDossierPayload = {
   team_a: string;
@@ -261,6 +262,11 @@ function fmtNumber(value: number | null | undefined, digits = 1) {
   return value.toFixed(digits);
 }
 
+function fmtSigned(value: number | null | undefined, digits = 1) {
+  if (value == null || !Number.isFinite(value)) return "-";
+  return formatSignedNumber(value, digits);
+}
+
 export function buildMatchupExport(title: string, payload: MatchupDossierPayload, data: MatchupDossierData): ExportDocument {
   const factorRows = FOUR_FACTOR_KEYS.map(key => {
     const a = factorSnapshot(data.teamA);
@@ -280,13 +286,13 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
     playerName(player),
     fmtNumber(playerNumber(player, ["MPG", "mpg"])),
     fmtNumber(playerNumber(player, ["PPG", "ppg"])),
-    playerNumber(player, ["DIFF", "diff"]) == null ? "-" : `${playerNumber(player, ["DIFF", "diff"])! >= 0 ? "+" : ""}${fmtNumber(playerNumber(player, ["DIFF", "diff"]))}`,
+    fmtSigned(playerNumber(player, ["DIFF", "diff"])),
   ]));
   const lineups = [data.teamA, data.teamB].flatMap(source => lineupRows(source).slice(0, 3).map(lineup => [
     source.team,
     typeof lineup.group === "string" ? lineup.group : "-",
     fmtNumber(lineup.min, 0),
-    lineup.plus_minus == null ? "-" : `${lineup.plus_minus >= 0 ? "+" : ""}${fmtNumber(lineup.plus_minus)}`,
+    fmtSigned(lineup.plus_minus),
   ]));
   const directZones = [data.teamA, data.teamB].flatMap(source => h2hZoneRows(source).slice(0, 5).map(zone => [source.team, zone.zone.replaceAll("_", " "), String(zone.att), fmtPct(zone.pct, false)]));
   const availability = [data.teamA, data.teamB].flatMap(source => {

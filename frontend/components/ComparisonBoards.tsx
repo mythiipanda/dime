@@ -14,6 +14,7 @@ import { SegmentedControl } from "./ds/SegmentedControl";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { formatSignedNumber } from "../lib/numeric-semantics";
 
 const typeLabels: Record<ComparisonEntityType, string> = { player: "Players", lineup: "Lineups", trade: "Trades" };
 const entityNouns: Record<ComparisonEntityType, string> = { player: "player", lineup: "lineup", trade: "trade" };
@@ -59,7 +60,7 @@ function AddLineupEntity({ disabled, season, onAdd }: { disabled: boolean; seaso
         <label className="grid gap-1 text-meta font-normal text-ink" htmlFor="lineup-player-search">Players<TextField id="lineup-player-search" autoFocus aria-label="Search lineup players" placeholder="Gobert, Edwards…" value={query} onChange={event => setQuery(event.target.value)} /></label>
         <label className="grid gap-1 text-meta font-normal text-ink" htmlFor="lineup-team-filter">Team<TextField id="lineup-team-filter" aria-label="Team filter" placeholder="MIN" value={team} maxLength={3} onChange={event => setTeam(event.target.value.toUpperCase())} /></label>
       </div>
-      <div aria-live="polite" className="max-h-72 overflow-auto">{loading ? <p className="p-3 text-meta text-ink-3">Searching warehouse lineups…</p> : error ? <p role="alert" className="p-3 text-meta text-red">Lineup search is unavailable.</p> : rows.length ? rows.map(row => <Button key={row.group_id} variant="quiet" className="h-auto w-full justify-start rounded-lg px-3 py-2 text-left" onClick={() => { onAdd(row); setOpen(false); }}><span><span className="block font-bold leading-snug">{row.group_name}</span><span className="mt-1 block text-meta tabular-nums text-ink-3">{row.team_abbreviation} · {row.min.toFixed(0)} minutes · net {row.net_rating == null ? "-" : `${row.net_rating > 0 ? "+" : ""}${row.net_rating.toFixed(1)}`}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No regular-season advanced lineup rows match.</p>}</div>
+      <div aria-live="polite" className="max-h-72 overflow-auto">{loading ? <p className="p-3 text-meta text-ink-3">Searching warehouse lineups…</p> : error ? <p role="alert" className="p-3 text-meta text-red">Lineup search is unavailable.</p> : rows.length ? rows.map(row => <Button key={row.group_id} variant="quiet" className="h-auto w-full justify-start rounded-lg px-3 py-2 text-left" onClick={() => { onAdd(row); setOpen(false); }}><span><span className="block font-bold leading-snug">{row.group_name}</span><span className="mt-1 block text-meta tabular-nums text-ink-3">{row.team_abbreviation} · {row.min.toFixed(0)} minutes · net {row.net_rating == null ? "-" : formatSignedNumber(row.net_rating, 1)}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No regular-season advanced lineup rows match.</p>}</div>
     </PopoverContent>
   </Popover>;
 }

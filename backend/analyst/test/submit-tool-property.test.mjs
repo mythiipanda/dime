@@ -238,3 +238,15 @@ test("validateAnswerSubmission keeps markdown tables in prose when no table arti
     assert.ok(submission.blocks[0].text.includes("| Rank |"), "markdown table survives — it is the only rendering");
     assert.ok(submission.artifacts.some(a => a.kind === "table"), "promotion still mints the artifact");
 });
+
+test("promoted markdown tables preserve units and explicit signed strings for numeric rendering", () => {
+    const submission = validateAnswerSubmission({
+        blocks: [{ text: "Impact.\n\n| Player | eFG | Plus minus | Salary |\n| --- | --- | --- | --- |\n| Wing A | 31.9 % | +4.2 | $12.5M |\n| Wing B | 30.1% | −1.8 | $9M |", anchors: [] }]
+    }, () => undefined);
+    const table = submission.artifacts.find(artifact => artifact.kind === "table");
+    assert.equal(table.rows[0].efg, "31.9 %");
+    assert.equal(table.rows[0].plus_minus, "+4.2");
+    assert.equal(table.rows[0].salary, "$12.5M");
+    assert.equal(table.rows[1].plus_minus, -1.8);
+    assert.deepEqual(table.columns.map(column => column.numeric), [false, true, true, true]);
+});

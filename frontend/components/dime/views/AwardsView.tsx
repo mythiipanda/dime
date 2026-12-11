@@ -13,6 +13,7 @@ import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 import { humanizeSourceName } from "@/lib/provenance";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { Info } from "lucide-react";
 
 type Driver = { stat: string; value: number; z: number };
@@ -138,8 +139,8 @@ function formatMetricValue(stat: string, rawValue: number | string): string {
   const percent = stat.trimEnd().endsWith("%");
   const scaled = percent && Math.abs(numeric) <= 1 ? numeric * 100 : numeric;
   const key = stat.trim().toLowerCase();
-  const signed = (key === "net rating" || key.includes("jump")) && scaled > 0 ? "+" : "";
-  return `${signed}${scaled.toFixed(1)}${percent ? "%" : ""}`;
+  if (key === "net rating" || key.includes("jump")) return `${formatSignedNumber(scaled, 1)}${percent ? "%" : ""}`;
+  return `${scaled.toFixed(1)}${percent ? "%" : ""}`;
 }
 
 function driverParts(driver: Driver): { value: string; label: string } {

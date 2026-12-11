@@ -1925,7 +1925,8 @@ test("validateAnswerSubmission promotes a markdown table in blocks into a table 
   assert.equal(table.title, "Top-10 picks by pre-draft organization type:");
   assert.deepEqual(table.columns.map(c => c.key), ["org_type", "top_10_picks", "share"]);
   assert.equal(table.columns[1].numeric, true);
-  assert.deepEqual(table.rows[0], { org_type: "College", top_10_picks: 232, share: 95.3 });
+  assert.equal(table.columns[2].numeric, true);
+  assert.deepEqual(table.rows[0], { org_type: "College", top_10_picks: 232, share: "95.3%" });
   assert.equal(table.rows.length, 3);
 });
 

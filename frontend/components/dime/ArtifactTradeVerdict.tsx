@@ -14,7 +14,7 @@ import type {
 function money(value: number | undefined): string {
   if (value === undefined) return "-";
   const rendered = `$${Math.abs(value).toLocaleString("en-US")}`;
-  return value < 0 ? `-${rendered}` : rendered;
+  return value < 0 ? `−${rendered}` : rendered;
 }
 
 function marginCopy(value: number): string {
