@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier } from "./scout-data";
-import { DossierSections, EdgeSection, TeamSelect } from "./scout-panels";
+import { DossierSections, EdgeSection, TeamColorDot, TeamSelect } from "./scout-panels";
 import { AskAction } from "../AskAction";
 
 export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
@@ -42,7 +42,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           <AskAction
             onAsk={onAsk}
             size="md"
-            variant="primary"
+            variant="secondary"
             label="Ask Dime for a game plan"
             text={`Prep me for ${shownTeam} vs ${shownOpponent}: where is ${shownOpponent} dangerous, where are they vulnerable, and what should ${shownTeam}'s game plan attack?`}
             context={{
@@ -58,6 +58,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               },
             }}
           />
+        )}
+        {team !== opponent && (
+          <p className="flex w-full items-center gap-2 text-meta text-ink-3">
+            <TeamColorDot abbrev={shownOpponent} />
+            <span>Scouting {shownOpponent} — rotation, lineups and tendencies</span>
+          </p>
         )}
       </header>
 
