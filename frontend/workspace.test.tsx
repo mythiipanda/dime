@@ -708,6 +708,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     }
     return Response.json({ ok: true });
   }, async host => {
+    const sectionTitles = [...host.querySelectorAll(".draft-workspace section h2")].map(title => title.textContent);
+    assert.ok(sectionTitles.indexOf("New York Knicks fit") < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
     assert.match(host.textContent!, /Big board · 2027-28/);
     assert.doesNotMatch(host.textContent!, /stats matched/);
     assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
@@ -729,13 +731,14 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
       "Cap ceiling$194.0M",
       "−Committed salary$178.0M",
       "−Pending options$12.0M",
+      "Counted as exercised. If not exercised, up to $12.0M of salary relief is offset by recalculated roster charges.",
       "−Incomplete-roster charges$6.0M",
       "=Projected room before holds−$2.0M",
       "−Active free-agent holds$30.0M",
       "=Room if current holds are retained−$32.0M",
     ]);
-    assert.match(host.textContent!, /Pending options counted as exercised/);
-    assert.match(host.textContent!, /Up to \$12\.0M of relief/);
+    assert.match(host.textContent!, /Counted as exercised/);
+    assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capTable.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
@@ -786,7 +789,9 @@ test("Draft board compare selection is explicit and persistent", async () => {
     assert.match(firstCheckbox.className, /control-edge/);
     assert.doesNotMatch(firstCheckbox.className, /opacity-0/);
     const compareHeading = [...host.querySelectorAll("th")].find(header => header.textContent === "Compare");
-    assert.match(compareHeading?.querySelector("span")?.className ?? "", /\bsr-only\b/);
+    assert.ok(compareHeading, "the compare column is labeled in the table");
+    assert.equal(compareHeading.querySelector("span.sr-only"), null);
+    assert.match(host.textContent!, /Select two to four prospects/);
     const playerCell = [...firstCheckbox.closest("tr")!.querySelectorAll("td")].find(cell => cell.textContent?.includes("AJ Dybantsa"))!;
     await act(async () => { playerCell.click(); });
     assert.equal(firstCheckbox.checked, false, "the row body is not a hidden selection button");

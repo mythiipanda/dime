@@ -89,40 +89,31 @@ function CapWaterfallRow({ operator, label, value, result = false }: { operator?
   );
 }
 
-function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; capSeason: string | null }) {
+function FitCapSummary({ cap, capSeason, besideTargets = false }: { cap: FitCap | null | undefined; capSeason: string | null; besideTargets?: boolean }) {
   if (!cap) return null;
   const ceiling = impliedCapCeiling(cap);
   const retainedRoom = cap.projected_room != null && cap.fa_holds != null ? cap.projected_room - cap.fa_holds : null;
   return (
-    <div className="border-b border-line pb-3">
+    <div className={`border-b border-line pb-3 ${besideTargets ? "xl:border-b-0 xl:pb-0" : ""}`}>
       <h3 className="mb-1 text-meta font-bold text-ink">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</h3>
-      <div className="grid gap-x-10 gap-y-3 xl:grid-cols-[30rem_minmax(0,1fr)]">
-        <table aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="w-full border-collapse text-left text-meta">
-          <tbody>
-            <CapWaterfallRow label="Cap ceiling" value={ceiling} />
-            <CapWaterfallRow operator="−" label="Committed salary" value={cap.committed} />
-            <CapWaterfallRow operator="−" label="Pending options" value={cap.option_salary} />
-            <CapWaterfallRow operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
-            <CapWaterfallRow operator="=" label="Projected room before holds" value={cap.projected_room} result />
-            <CapWaterfallRow operator="−" label="Active free-agent holds" value={cap.fa_holds} />
-            <CapWaterfallRow operator="=" label="Room if current holds are retained" value={retainedRoom} result />
-          </tbody>
-        </table>
-        {cap.option_salary != null && cap.option_salary > 0 ? (
-          <table aria-label="Pending option scenarios" className="w-full self-start border-collapse text-left text-meta leading-5">
-            <tbody>
-              <tr className="border-t border-line-soft first:border-t-0">
-                <th scope="row" className="w-32 py-1 pr-3 align-top font-normal text-ink-3">Current equation</th>
-                <td className="py-1 text-ink-2">Pending options counted as exercised</td>
-              </tr>
-              <tr className="border-t border-line-soft">
-                <th scope="row" className="w-32 py-1 pr-3 align-top font-normal text-ink-3">If not exercised</th>
-                <td className="py-1 text-ink-2">Up to {money(cap.option_salary)} of relief; exact room is recalculated with incomplete-roster charges</td>
-              </tr>
-            </tbody>
-          </table>
-        ) : null}
-      </div>
+      <table aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="w-full max-w-[28rem] border-collapse text-left text-meta">
+        <tbody>
+          <CapWaterfallRow label="Cap ceiling" value={ceiling} />
+          <CapWaterfallRow operator="−" label="Committed salary" value={cap.committed} />
+          <CapWaterfallRow operator="−" label="Pending options" value={cap.option_salary} />
+          {cap.option_salary != null && cap.option_salary > 0 ? (
+            <tr>
+              <EvidenceTd colSpan={2} className="pb-1.5 pl-5 pr-1 pt-0.5">
+                <p className="rounded-md bg-inset px-2 py-1.5 leading-5 text-ink-3"><span className="font-medium text-ink-2">Counted as exercised.</span> If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
+              </EvidenceTd>
+            </tr>
+          ) : null}
+          <CapWaterfallRow operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} />
+          <CapWaterfallRow operator="=" label="Projected room before holds" value={cap.projected_room} result />
+          <CapWaterfallRow operator="−" label="Active free-agent holds" value={cap.fa_holds} />
+          <CapWaterfallRow operator="=" label="Room if current holds are retained" value={retainedRoom} result />
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -229,13 +220,13 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                   <span className="text-meta text-ink-3">Ranked by {group.keyLabel}</span>
                 </div>
               ) : null}
-              <table className="w-full min-w-[31.25rem] table-fixed text-left text-meta">
+              <table className="w-full table-fixed text-left text-meta">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
                     <EvidenceTh numeric className="w-24 pb-2 pr-3 font-normal">Prior</EvidenceTh>
                     <EvidenceTh numeric className="w-[5.75rem] pb-2 pr-3 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="w-11 pb-2 pr-3 font-normal">{stat.label}</EvidenceTh>)}
+                    {supporting.map(stat => <EvidenceTh numeric key={stat.key} className="hidden w-11 pb-2 pr-3 font-normal sm:table-cell">{stat.label}</EvidenceTh>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -257,7 +248,7 @@ function FitTargets({ teamName, targets, gaps }: { teamName: string; targets: Ta
                           </span>
                         </EvidenceTd>
                         {supporting.map(stat => (
-                          <EvidenceTd numeric key={stat.key} className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3">{oneDecimal(row[stat.key])}</EvidenceTd>
+                          <EvidenceTd numeric key={stat.key} className="hidden border-b border-line-soft py-2 pr-3 align-middle tabular-nums text-ink-3 sm:table-cell">{oneDecimal(row[stat.key])}</EvidenceTd>
                         ))}
                       </tr>
                     );
@@ -330,7 +321,6 @@ const draftWorkspaceCss = `
 }
 .draft-fit-groups {
   display: grid;
-  min-width: 31.25rem;
   gap: 20px 32px;
 }
 @container (min-width: 64.5rem) {
@@ -354,9 +344,9 @@ const artifact = (title: string, columns: string[], rows: (string | number)[][],
   provenance: { origin: "warehouse", liveSources: [], capability: "product_draft", asOf: provenance?.as_of ?? undefined },
 });
 
-function Section({ title, cite, pin, children, wide, sourceDetail }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; wide?: boolean; sourceDetail?: string }) {
+function Section({ title, cite, pin, children, sourceDetail, className = "" }: { title: string; cite?: Provenance; pin?: DimeArtifact; children: React.ReactNode; sourceDetail?: string; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${wide ? "sm:col-span-2" : ""}`}>
+    <section className={`flex min-w-0 flex-col border-t border-line pt-4 ${className}`}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-head text-body font-bold tracking-[-0.015em] text-ink">{title}</h2>
         {pin && <PinButton artifact={pin} />}
@@ -610,7 +600,19 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} wide>
+          <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} className="sm:col-span-2">
+            {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
+              <div className={fitCap && fit?.targets.length ? "space-y-3 xl:grid xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-x-8 xl:space-y-0" : "space-y-3"}>
+                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} besideTargets={Boolean(fitCap && fit?.targets.length)} />
+                <div className="min-w-0 space-y-3">
+                  {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
+                  {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
+                </div>
+              </div>
+            )}
+          </Section>
+
+          <Section title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`} cite={blocks.board?.provenance} pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined} sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)} className="sm:col-span-2">
             <DraftBoardPanel
               rows={blocks.board?.rows}
               season={blocks.board?.season ?? draftClass}
@@ -622,16 +624,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               sort={boardSort}
               onSortChange={setBoardSort}
             />
-          </Section>
-
-          <Section title={`${teamName} fit`} cite={fit?.provenance} pin={fit?.targets.length ? fitPin() : undefined} wide>
-            {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : (
-              <div className="space-y-3">
-                <FitCapSummary cap={fitCap} capSeason={fitCapSeason} />
-                {fit?.targets.length ? <FitTargets teamName={teamName} targets={fit.targets} gaps={fit.gaps ?? []} /> : null}
-                {Boolean(fit?.errors.length) && <p className="text-meta text-ink-3">{fit!.errors.join(" · ")}</p>}
-              </div>
-            )}
           </Section>
 
           <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
