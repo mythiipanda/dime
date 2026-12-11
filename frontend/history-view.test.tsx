@@ -418,6 +418,12 @@ test("career hero carries only the career aggregates the charts cannot say", asy
     assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
     assert.match(text, /Career shooting/, "the hero carries the career aggregate no chart can say");
     assert.match(text, /Games played/, "the hero carries the career games aggregate");
+    const statLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career shooting");
+    const stats = statLabel?.closest("dl");
+    assert.ok(stats, "career aggregates render as a compact stat cluster");
+    assert.match(stats.className, /inline-flex/, "the stat cluster sizes to its content instead of stretching into a ruler");
+    assert.doesNotMatch(stats.className, /grid|border-t/, "the stat cluster drops equal-width tracks and divider chrome");
+    assert.match(stats.parentElement?.textContent ?? "", /2 seasons · 1996-97/, "the stat cluster sits with the player's tenure");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
     await act(async () => root.unmount());
@@ -425,17 +431,22 @@ test("career hero carries only the career aggregates the charts cannot say", asy
   }
 });
 
-test("the season scrubber reads as a labeled control, not axis ticks", async () => {
+test("season selection lives in the trajectory itself, without a duplicate pill strip", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    const group = host.querySelector("[role='group'][aria-label='Compare a season']");
-    assert.ok(group, "the scrubber carries a visible-label-matched group name");
-    const chip = group.querySelector("button[aria-pressed]");
-    assert.ok(chip, "season chips render inside the group");
-    assert.match(chip.className, /bg-field/, "a resting chip reads as a control, not bare axis text");
-    assert.match(chip.className, /border-line/, "a resting chip carries a visible ring");
+    assert.equal(host.querySelector("[role='group'][aria-label='Compare a season']"), null, "the redundant season pill strip is gone");
+    assert.doesNotMatch(host.textContent ?? "", /Compare a season/, "season selection does not need a second labeled control system");
+    const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
+    assert.ok(scoring, "scoring chart renders");
+    const point = scoring.querySelector("g[role='button'][aria-label^='96-97']");
+    assert.ok(point, "chart observations expose native pressed-state selection semantics");
+    act(() => {
+      point.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await flush();
+    assert.equal(point.getAttribute("aria-pressed"), "true", "keyboard selection on the chart point selects its season");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -447,7 +458,8 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    assert.doesNotMatch(host.textContent ?? "", /Career trajectory/, "the chart stack does not add a second section heading");
+    const headingText = Array.from(host.querySelectorAll("h3, h4")).map((node) => node.textContent ?? "").join("\n");
+    assert.doesNotMatch(headingText, /Career trajectory/, "the chart stack does not add a second section heading");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const scoringPanel = scoring.parentElement;
@@ -466,7 +478,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(raptor, "impact chart renders");
     const raptorPanel = raptor.parentElement;
     assert.equal(raptorPanel?.querySelectorAll("h3, h4").length, 1, "impact carries exactly one visible title");
-    assert.match(raptorPanel?.querySelector("h3")?.textContent ?? "", /^RAPTOR impact · coverage 1996-97/, "the coverage range rides inline beside the impact title");
+    assert.match(raptorPanel?.querySelector("h3")?.textContent ?? "", /^RAPTOR impact coverage 1996-97/, "the coverage range rides inline beside the impact title");
     assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
     assert.match(raptorSvg, /League average 0/, "the zero reference is labeled inline at the line end");
@@ -474,6 +486,11 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.match(raptorSvg, /Peak 5\.1 through 1996-97/, "the impact peak is qualified by the end of coverage, never claimed as a career high");
     assert.doesNotMatch(raptorSvg, /Career-high/, "partial RAPTOR coverage never wears the career-high claim");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
+    assert.equal(scoring.querySelector("details"), null, "the scoring chart does not carry its own data disclosure");
+    assert.equal(raptor.querySelector("details"), null, "the impact chart does not carry its own data disclosure");
+    const chartPanel = scoring.parentElement?.parentElement?.parentElement;
+    const dataSummaries = Array.from(chartPanel?.querySelectorAll("summary") ?? []).filter((node) => node.textContent === "Chart data");
+    assert.equal(dataSummaries.length, 1, "the chart panel consolidates exact values into one quiet disclosure");
   } finally {
     await act(async () => root.unmount());
     restore();

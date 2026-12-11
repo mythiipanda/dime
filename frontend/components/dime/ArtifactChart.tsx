@@ -1,6 +1,7 @@
 "use client";
 
 import { Download } from "lucide-react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
@@ -246,15 +247,19 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
     }
     const activate = () => onPointClick(index);
     return <g
+      className="artifact-chart-point"
+      data-point-index={index}
       role="button"
       aria-label={`${label}: select season`}
       aria-pressed={isActive}
       tabIndex={0}
+      focusable="true"
       style={{ cursor: "pointer", outline: "none" }}
       onClick={activate}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); } }}
     >
-      <circle cx={cx} cy={cy} r={12} fill="transparent" />
+      <circle cx={cx} cy={cy} r={12} fill="transparent" pointerEvents="all" />
+      <circle className="artifact-chart-point-focus" cx={cx} cy={cy} r={radius + 7} fill="none" stroke="var(--accent-ink)" strokeWidth={2} opacity={0} />
       {isActive ? <circle cx={cx} cy={cy} r={radius + 3.5} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.4} strokeWidth={1.5} /> : null}
       <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={isActive ? 1.8 : 0.8} />
     </g>;
@@ -342,11 +347,11 @@ type InlineReferenceLabelProps = {
   viewBox?: { x?: number; y?: number; width?: number };
 };
 
-function renderInlineReferenceLabel(text: string, dy: number) {
+function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
-    const x = viewBox.x + viewBox.width + 8;
-    return <text x={x} y={viewBox.y + dy} textAnchor="start" dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)">
+    const x = insidePlot ? viewBox.x + viewBox.width - 4 : viewBox.x + viewBox.width + 8;
+    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)" stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
       {text}
     </text>;
   };
@@ -387,7 +392,7 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   return offsets;
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -409,6 +414,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   fitYDomain?: boolean;
   activeIndex?: number;
   onPointClick?: (index: number) => void;
+  includeDataTable?: boolean;
+  flush?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -439,9 +446,10 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       }), 0)
     : 0;
   const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues && containerWidth >= 520;
-  const lineInlineMarkLabels = variant === "line" && inlineMarkLabels && containerWidth >= 400 && !legendInEndLabels;
+  const lineInlineMarkLabels = variant === "line" && inlineMarkLabels && !legendInEndLabels;
+  const compactLineMarkLabels = lineInlineMarkLabels && containerWidth < 400;
   const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
-  const longestMarkLabelChars = lineInlineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
+  const longestMarkLabelChars = lineInlineMarkLabels && !compactLineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
   const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * 6.1 + 16 : 0;
   const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, markGutterMargin) : 42;
   const rows = variant === "bar"
@@ -524,13 +532,36 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
 
   const horizontalAnnotationMargin = 56;
 
+  const selectPointFromEvent = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!onPointClick) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(".artifact-chart-point") || target.closest("button, summary, a, input, select, textarea")) return;
+    let nearestIndex: number | undefined;
+    let nearestDistance = 18;
+    containerRef.current?.querySelectorAll<SVGGElement>(".artifact-chart-point[data-point-index]").forEach((point) => {
+      const circle = point.querySelector("circle");
+      const rect = circle?.getBoundingClientRect();
+      const index = Number(point.getAttribute("data-point-index"));
+      if (!rect || !Number.isInteger(index)) return;
+      const distance = Math.hypot(event.clientX - (rect.left + rect.width / 2), event.clientY - (rect.top + rect.height / 2));
+      if (distance <= nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
+      }
+    });
+    if (nearestIndex !== undefined) onPointClick(nearestIndex);
+  };
+
   const captionHasContent = exportable
     || (!legendInEndLabels && !hideLegend && series.length > 0)
     || series.some((s, i) => rollingValues[i] && s.rollingAverageWindow)
     || (!series.some(s => s.unit) && Boolean(unit))
     || (!marksLabeledInChart && (marks ?? []).length > 0);
 
-  return <figure ref={containerRef} className="min-w-0 p-3" aria-label={title}>
+  const evidenceHasContent = includeDataTable || missingCount > 0 || Boolean(footnote);
+
+  return <figure ref={containerRef} className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title} onClick={onPointClick ? selectPointFromEvent : undefined}>
+    <style>{`.artifact-chart-point:focus-visible .artifact-chart-point-focus { opacity: 1; }`}</style>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     {captionHasContent && <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
@@ -569,14 +600,18 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth)} />;
               })}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: anchoredAnnotations ? 24 : 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: anchoredAnnotations ? 24 : 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer onClick={onPointClick ? (state) => {
+              const rawIndex = state.activeTooltipIndex ?? state.activeIndex;
+              const index = typeof rawIndex === "number" ? rawIndex : typeof rawIndex === "string" && /^\d+$/.test(rawIndex) ? Number(rawIndex) : undefined;
+              if (index !== undefined && index >= 0 && index < count) onPointClick(index);
+            } : undefined}>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYDomain ? paddedLineTicks(lineYDomain) : undefined} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => {
                 const baseline = m.value === 0;
-                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.6 : 0.45} strokeWidth={baseline ? 1.1 : 1} strokeDasharray={baseline ? undefined : "2 4"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0) : undefined} />;
+                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.6 : 0.45} strokeWidth={baseline ? 1.1 : 1} strokeDasharray={baseline ? undefined : "2 4"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels) : undefined} />;
               })}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
@@ -604,12 +639,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     {!anchoredAnnotations && annotationRows.length > 0 && <ul className="mt-2 space-y-1">
       {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
-    <div className="mt-3 border-t border-line/60 pt-1">
+    {evidenceHasContent && <div className={includeDataTable ? "mt-3 border-t border-line/60 pt-1" : "mt-2"}>
       {missingCount > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}
       {footnote && <EvidenceFootnote text={footnote} />}
-      <QuietDetails className="mt-0" label="Chart data">
+      {includeDataTable && <QuietDetails className="mt-0" label="Chart data">
         <ArtifactTable title={`${title} data`} columns={dataColumns} rows={dataRows} />
-      </QuietDetails>
-    </div>
+      </QuietDetails>}
+    </div>}
   </figure>;
 }
