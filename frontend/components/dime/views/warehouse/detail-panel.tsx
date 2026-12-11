@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
-import type { TableDetail, WarehouseTableSummary } from "@/lib/warehouse";
+import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { coverageText, fmtDate, fmtRows, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
+import { fmtDate, fmtRows, isIdColumn, PLAYER_ID_RE, PLAYER_NAME_RE, sourceLabel, TEAM_RE, PAGE_SIZE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SchemaDisclosure } from "./schema-disclosure";
@@ -19,17 +19,35 @@ export type DetailState =
   | { status: "error"; message: string }
   | { status: "ready"; detail: TableDetail };
 
-function ProvenanceStrip({ detail, hiddenTechnicalCount }: { detail: TableDetail; hiddenTechnicalCount: number }) {
-  const source = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : detail.freshness.metadata_columns.source ? "no source values recorded" : "no source column recorded";
+function fmtDateOrRaw(value: string): string {
+  const parsed = fmtDate(value);
+  return parsed === "Not recorded" ? value : parsed;
+}
+
+function provenanceItems(detail: TableDetail): string[] {
+  const items: string[] = [];
+  if (detail.sources.length) items.push(detail.sources.map(sourceLabel).join(", "));
+  const fetched = detail.freshness.last_fetch ? fmtDateOrRaw(detail.freshness.last_fetch) : "";
+  if (fetched) items.push(`Fetched ${fetched}`);
+  if (detail.coverage.season_count && detail.coverage.season_max) {
+    items.push(!detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`);
+  }
   const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
-  const dataThrough = dataThroughValue ? fmtDate(dataThroughValue) || dataThroughValue : "";
-  const fetched = detail.freshness.last_fetch ? fmtDate(detail.freshness.last_fetch) : "";
-  const coverage = coverageText(detail);
-  const coverageJoiner = detail.coverage.season_count === 1 ? "in" : "across";
-  const sample = detail.returned ? `${detail.returned}-row sample${hiddenTechnicalCount ? `, ${hiddenTechnicalCount} technical ${hiddenTechnicalCount === 1 ? "column" : "columns"} hidden` : ""}` : `No rows in this sample${hiddenTechnicalCount ? `, ${hiddenTechnicalCount} technical ${hiddenTechnicalCount === 1 ? "column" : "columns"} hidden` : ""}`;
-  return <p aria-label="Freshness and provenance" className="max-w-full text-meta leading-5 text-ink-3">
-    {dataThrough ? `Data through ${dataThrough}` : "Data end date not recorded"}{detail.coverage.season_count ? ` ${coverageJoiner} ${coverage}` : ""}, sourced from {source}{fetched ? ` and fetched ${fetched}` : ""}. {sample}.
-  </p>;
+  if (dataThroughValue) items.push(`Data through ${fmtDateOrRaw(dataThroughValue)}`);
+  return items;
+}
+
+function dedupeSampleColumns(columns: WarehouseColumn[], rows: Record<string, unknown>[]): WarehouseColumn[] {
+  if (!rows.length) return columns;
+  const signatures = new Set<string>();
+  return columns.filter(column => {
+    const values = rows.map(row => row[column.name] ?? null);
+    if (!values.some(value => value != null)) return true;
+    const signature = JSON.stringify(values);
+    if (signatures.has(signature)) return false;
+    signatures.add(signature);
+    return true;
+  });
 }
 
 function CopyTableName({ name }: { name: string }) {
@@ -52,14 +70,21 @@ function CopyTableName({ name }: { name: string }) {
   </Button>;
 }
 
-function WarehouseObjectIdentity({ summary, tables, onSelect }: { summary: WarehouseTableSummary; tables: WarehouseTableSummary[]; onSelect: (name: string) => void }) {
-  return <div className="min-w-0">
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-      <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
-      <span className="text-meta tabular-nums text-ink-3">{tableDomainLabel(summary)} · {fmtRows(summary.row_count)} rows · {summary.column_count} columns</span>
-      <CopyTableName name={summary.name} />
-    </div>
+function WarehouseObjectIdentity({ summary, tables, onSelect, controls }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; controls: ReactNode }) {
+  return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+    <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary?.name ?? null} onSelect={onSelect} /></h1>
+    {summary ? <CopyTableName name={summary.name} /> : null}
+    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
   </div>;
+}
+
+function unbreakable(item: string): string {
+  return item.replace(/(?<=\d)-(?=\d)/g, "\u2011");
+}
+
+function DetailMetaLine({ summary, detail }: { summary: WarehouseTableSummary; detail: TableDetail | null }) {
+  const items = [tableDomainLabel(summary), `${fmtRows(summary.row_count)} rows`, `${summary.column_count} columns`, ...(detail ? provenanceItems(detail) : [])];
+  return <p aria-label="Table shape and provenance" className="mt-0.5 max-w-full text-meta leading-5 text-ink-3">{items.map(unbreakable).join(" · ")}</p>;
 }
 
 function DetailStatus({ state }: { state: DetailState }) {
@@ -68,7 +93,7 @@ function DetailStatus({ state }: { state: DetailState }) {
   return null;
 }
 
-export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect }: {
+export function WarehouseDetailPanel({ selectedSummary, detailState, season, onSeasonChange, shotPlayer, query, page, onPageChange, tables, onSelect, controls }: {
   selectedSummary: WarehouseTableSummary | null;
   tables: WarehouseTableSummary[];
   onSelect: (name: string) => void;
@@ -79,6 +104,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   query: string;
   page: number;
   onPageChange: (page: number) => void;
+  controls: ReactNode;
 }) {
   const [showTechnical, setShowTechnical] = useState(false);
   const [showAllColumns, setShowAllColumns] = useState(false);
@@ -104,21 +130,22 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const sampleColumns = useMemo(() => {
     if (!detail) return [];
     const ordered = sampleShape.playerNameCol ? [...detail.columns.filter(column => column.name === sampleShape.playerNameCol), ...detail.columns.filter(column => column.name !== sampleShape.playerNameCol)] : detail.columns;
-    if (showTechnical || !sampleNoise.size) return ordered;
-    const visible = ordered.filter(column => !sampleNoise.has(column.name));
-    return visible.length ? visible : ordered;
+    const distinct = dedupeSampleColumns(ordered, detail.rows);
+    if (showTechnical || !sampleNoise.size) return distinct;
+    const visible = distinct.filter(column => !sampleNoise.has(column.name));
+    return visible.length ? visible : distinct;
   }, [detail, sampleShape.playerNameCol, sampleNoise, showTechnical]);
   const offset = detail?.offset ?? page * PAGE_SIZE;
   const canPrevious = page > 0 && detailState.status === "ready";
   const canNext = !!detail && offset + detail.returned < detail.count && detailState.status === "ready";
-  if (!selectedSummary) return <div className="px-4 py-5 lg:px-5">
-    {tables.length ? <h1 className="ds-page-title mb-2 min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h1> : null}
-    <DataState tone="absent" label="Select a warehouse table" />
+  if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-5">
+    <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} controls={controls} />
+    <div className="py-5"><DataState tone="absent" label="Select a warehouse table" /></div>
   </div>;
   return <>
     <div className="border-b border-line px-4 py-2 lg:px-5">
-      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} />
-      {detail ? <div className="mt-1.5"><ProvenanceStrip detail={detail} hiddenTechnicalCount={showTechnical ? 0 : detail.columns.length - sampleColumns.length} /></div> : null}
+      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} controls={controls} />
+      <DetailMetaLine summary={selectedSummary} detail={detail} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
