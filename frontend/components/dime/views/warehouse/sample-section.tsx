@@ -76,13 +76,16 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sortable = detailComplete(detail);
   return <section ref={sectionRef} aria-label="Table rows">
     <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length ? <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-auto min-w-36" contentClassName="min-w-36" /> : null}
+      {detail.seasons.length ? <div className="flex items-center gap-1.5">
+        <span className="text-meta text-ink-3">Season</span>
+        <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-auto min-w-36" contentClassName="min-w-36" />
+      </div> : null}
       <div className="relative w-44 min-w-36">
         <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
         <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 pl-9" />
       </div>
       {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group">Columns{hiddenColumnCount ? <span className="font-normal tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group font-medium text-ink-2">Columns{hiddenColumnCount ? <span className="font-normal tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" /></Button></PopoverTrigger>
         <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-52 gap-1 p-1.5" aria-label="Column display options">
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
           {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
