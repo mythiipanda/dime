@@ -171,18 +171,18 @@ function FactorDumbbell({ label, offense, defense, team, domain }: { label: stri
           />
         ) : null}
         {def != null ? (
-          <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3 ring-2 ring-surface" style={{ left: position(def) }} aria-hidden="true" />
+          <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-2 bg-transparent" style={{ left: position(def) }} aria-hidden="true" />
         ) : null}
         {off != null ? (
           <span
-            className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", tint ? "" : "bg-accent-ink")}
+            className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full", tint ? "" : "bg-accent-ink")}
             style={{ left: position(off), ...(tint ? { backgroundColor: tint } : {}) }}
             aria-hidden="true"
           />
         ) : null}
       </span>
       <span className="text-right text-ui font-bold tabular-nums text-ink">{formatFactorValue(off)}</span>
-      <span className="text-right text-ui tabular-nums text-ink-3">{formatFactorValue(def)}</span>
+      <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(def)}</span>
     </div>
   );
 }
@@ -199,8 +199,8 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
           <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={tint ? { backgroundColor: tint } : undefined} aria-hidden="true" />
           Offense
         </span>
-        <span className="text-right text-meta font-bold leading-none text-ink-3">
-          <span className="mr-1 inline-block size-1.5 rounded-full bg-ink-3 align-middle" aria-hidden="true" />
+        <span className="text-right text-meta font-bold leading-none text-ink-2">
+          <span className="mr-1 inline-block size-1.5 rounded-full border border-ink-2 bg-surface align-middle" aria-hidden="true" />
           Defense
         </span>
       </div>
@@ -215,7 +215,7 @@ function rotationNumber(value: unknown) {
   return typeof value === "number" ? value : null;
 }
 
-function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: string }) {
+export function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: string }) {
   const color = teamColor(abbrev);
   if (!color) return null;
   return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
