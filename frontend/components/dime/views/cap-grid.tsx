@@ -97,25 +97,26 @@ function MoneyWithOption({
   );
 }
 
-function salaryUnderContract(player: CapPlayer, season: string): boolean {
-  return player.years.find((year) => year.season === season)?.salary != null;
-}
-
-function obligationBandClass(
+function contractRuleClass(
   year: CapPlayer["years"][number] | undefined,
-  starts: boolean,
-  ends: boolean,
   inactive: boolean,
 ): string | null {
   if (!year || year.salary == null || inactive) return null;
   return [
-    "pointer-events-none absolute inset-x-0 top-1/2 z-0 h-[14px] -translate-y-1/2",
-    starts ? "rounded-l-full" : "",
-    ends ? "rounded-r-full" : "",
+    "pointer-events-none absolute inset-x-0 bottom-[3px] z-0 h-0 border-t",
     year.guaranteed === true
-      ? "bg-[color-mix(in_srgb,var(--ink)_7%,transparent)]"
-      : "bg-[color-mix(in_srgb,var(--ink)_4%,transparent)]",
-  ].filter(Boolean).join(" ");
+      ? "border-solid border-[color-mix(in_srgb,var(--ink)_32%,transparent)]"
+      : "border-dashed border-[color-mix(in_srgb,var(--ink)_42%,transparent)]",
+  ].join(" ");
+}
+
+function guaranteeNote(
+  year: CapPlayer["years"][number],
+): string | null {
+  if (year.salary == null || year.guaranteed === true) return null;
+  return year.guaranteed === false
+    ? "The source marks this salary as not fully guaranteed"
+    : "The source does not declare whether this salary is guaranteed";
 }
 
 function columnWidths(movesEmpty: boolean) {
@@ -197,14 +198,12 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
 
 function PlayerSeasonCell({
   player,
-  seasons,
   season,
   optionDecision,
   optionToggled,
   removedFromSeason,
 }: {
   player: CapPlayer;
-  seasons: string[];
   season: string;
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
   optionToggled: (player: CapPlayer, season: string) => void;
@@ -231,18 +230,18 @@ function PlayerSeasonCell({
   const clickable =
     !!year.option && year.salary != null && !removed && !nonStandard;
   const inactive = declined || removed;
-  const activeAt = (target: string) => {
-    const targetDecision = optionDecision(player, target);
-    const targetDeclined =
-      targetDecision != null && targetDecision.exercise !== true;
-    const targetRemoved = removal != null && target >= removal;
-    return salaryUnderContract(player, target) && !targetDeclined && !targetRemoved;
-  };
-  const index = seasons.indexOf(season);
-  const starts = index <= 0 || !activeAt(seasons[index - 1]);
-  const ends =
-    index === seasons.length - 1 || !activeAt(seasons[index + 1]);
-  const bandClass = obligationBandClass(year, starts, ends, inactive);
+  const ruleClass = contractRuleClass(year, inactive);
+  const guarantee = guaranteeNote(year);
+  const cellNotes = removed
+    ? [`${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`]
+    : [
+        nonStandard
+          ? `${player.player} does not count as a standard roster contract in ${year.season}; this amount is excluded from roster payroll`
+          : null,
+        guarantee,
+      ].filter((note): note is string => note != null);
+  const optionCopy = `${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`;
+  const optionTitle = guarantee ? `${optionCopy}. ${guarantee}` : optionCopy;
   return (
     <td
       className={`relative border-b border-line-soft text-right align-middle tabular-nums transition-colors group-hover:bg-inset ${
@@ -250,25 +249,19 @@ function PlayerSeasonCell({
       } ${
         nonStandard
           ? "text-ink-3 opacity-60"
-          : !year.guaranteed
+          : year.guaranteed !== true
             ? "text-ink-3"
             : "text-ink"
       } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
-      title={
-        removed
-          ? `${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`
-          : nonStandard
-            ? `${player.player} does not count as a standard roster contract in ${year.season}; this amount is excluded from roster payroll`
-            : undefined
-      }
+      title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
-      {bandClass ? <span aria-hidden="true" className={bandClass} /> : null}
+      {ruleClass ? <span aria-hidden="true" className={ruleClass} /> : null}
       {clickable ? (
         <button
           type="button"
           className="relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field active:bg-inset [-webkit-tap-highlight-color:transparent]"
-          title={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
-          aria-label={`${year.option} option for ${player.player} in ${year.season}: ${actionCopy}`}
+          title={optionTitle}
+          aria-label={optionTitle}
           aria-pressed={decided}
           onClick={() => optionToggled(player, year.season)}
         >
@@ -316,7 +309,6 @@ function PlayerRow({
         <PlayerSeasonCell
           key={season}
           player={player}
-          seasons={seasons}
           season={season}
           optionDecision={optionDecision}
           optionToggled={optionToggled}
@@ -678,6 +670,22 @@ function ProvenanceLine({
   );
 }
 
+function GuaranteeLegend() {
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" aria-label="Salary guarantee legend">
+      <span className="text-ink-3">Salary</span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <span aria-hidden="true" className="h-0 w-5 border-t border-solid border-[color-mix(in_srgb,var(--ink)_32%,transparent)]" />
+        guaranteed
+      </span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <span aria-hidden="true" className="h-0 w-5 border-t border-dashed border-[color-mix(in_srgb,var(--ink)_42%,transparent)]" />
+        dimmed = not fully guaranteed or excluded from roster payroll
+      </span>
+    </span>
+  );
+}
+
 function GridLegend({
   sheet,
   seasons,
@@ -700,6 +708,7 @@ function GridLegend({
         partialData={partialData}
         unavailableTypeCount={unavailableTypeCount}
       />
+      <GuaranteeLegend />
     </div>
   );
 }
