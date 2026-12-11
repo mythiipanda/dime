@@ -374,7 +374,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`pl-2 pr-7 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t-2 border-line-strong" : "border-t border-line"} ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`pl-2 pr-7 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t border-line-strong" : "border-t border-line-soft"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -416,7 +416,7 @@ function PayrollTotalsRows({
         return (
           <tr key={row}>
             <td
-              className={`sticky left-0 z-10 border-r bg-surface px-3 py-1 leading-4 ${row === "payroll" ? "border-t-2 border-line-strong text-ui font-bold text-ink" : "border-t border-line text-meta text-ink-2"}`}
+              className={`sticky left-0 z-10 border-r border-line-strong bg-page px-3 py-1 leading-4 ${row === "payroll" ? "border-t border-line-strong text-ui font-bold text-ink" : "border-t border-line-soft text-meta text-ink-2"}`}
               title={
                 partial
                   ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
@@ -449,6 +449,72 @@ function PayrollTotalsRows({
   );
 }
 
+const thresholdLineKeys = ["cap", "tax", "apron1", "apron2"] as const;
+
+function bareMillions(value: number | null | undefined): string {
+  if (value == null) return "-";
+  return (value / 1_000_000).toFixed(1);
+}
+
+function thresholdLineName(line: (typeof thresholdLineKeys)[number]): string {
+  return line === "cap"
+    ? "salary cap"
+    : line === "tax"
+      ? "luxury tax"
+      : line === "apron1"
+        ? "first apron"
+        : "second apron";
+}
+
+function ThresholdFootnoteCell({
+  sheet,
+  season,
+  yearTotals,
+}: {
+  sheet: CapSheetResponse;
+  season: string;
+  yearTotals: (season: string) => YearTotals | null;
+}) {
+  const lines = sheet.lines[season];
+  const totals = yearTotals(season);
+  const parts = thresholdLineKeys.map((line) => {
+    const threshold = lines?.[line];
+    const breached =
+      line !== "cap" &&
+      threshold != null &&
+      totals != null &&
+      totals.payroll > threshold;
+    return { line, threshold, breached };
+  });
+  const spoken = parts
+    .map((part) =>
+      part.threshold == null
+        ? `${thresholdLineName(part.line)} unavailable`
+        : `${thresholdLineName(part.line)} $${bareMillions(part.threshold)} million`,
+    )
+    .join(", ");
+  return (
+    <td className="border-t border-line-soft px-2 py-1 text-right align-middle text-meta leading-4 tabular-nums text-ink-3">
+      <span className="sr-only">{spoken}</span>
+      <span
+        aria-hidden="true"
+        className="grid grid-cols-2 justify-items-end gap-x-1.5"
+        title={`League thresholds in millions of dollars: ${spoken}`}
+      >
+        {parts.map((part) => (
+          <span
+            key={part.line}
+            className={part.breached ? "font-semibold" : undefined}
+            style={part.breached ? { color: thresholdColor(part.line) } : undefined}
+          >
+            {bareMillions(part.threshold)}
+          </span>
+        ))}
+      </span>
+    </td>
+  );
+}
+
 function ThresholdRows({
   sheet,
   seasons,
@@ -459,64 +525,24 @@ function ThresholdRows({
   yearTotals: (season: string) => YearTotals | null;
 }) {
   return (
-    <>
-      <tr>
-        <td className="sticky left-0 z-10 border-r border-t-2 border-line-strong bg-inset px-3 py-1.5 text-meta font-bold leading-4 text-ink-2">
+    <tr>
+      <td className="sticky left-0 z-10 border-r border-line-strong border-t border-t-line-soft bg-page px-3 py-1 leading-4">
+        <span className="block whitespace-nowrap text-meta font-medium text-ink-2">
           League thresholds
-        </td>
-        <td
-          colSpan={seasons.length}
-          className="border-t-2 border-line-strong bg-inset px-2 py-1.5"
-        >
-          <span className="sr-only">
-            Salary cap, luxury tax, first apron, and second apron by season
-          </span>
-        </td>
-      </tr>
-      {(["cap", "tax", "apron1", "apron2"] as const).map((line) => (
-        <tr key={line}>
-          <td
-            className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-1 text-meta font-medium leading-4 text-ink-2"
-          >
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <span
-                aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full"
-                style={{ background: thresholdColor(line) }}
-              />
-              {line === "cap"
-                ? "Salary cap"
-                : line === "tax"
-                  ? "Luxury tax"
-                  : line === "apron1"
-                    ? "First apron"
-                    : "Second apron"}
-            </span>
-          </td>
-          {seasons.map((season) => {
-            const lines = sheet.lines[season];
-            const totals = yearTotals(season);
-            const threshold = lines?.[line];
-            const breached =
-              line !== "cap" &&
-              threshold != null &&
-              totals != null &&
-              totals.payroll > threshold;
-            return (
-              <td
-                key={season}
-                className={`border-t border-line pl-2 pr-7 py-1 text-right align-middle text-meta leading-4 tabular-nums ${season === sheet.season ? currentSeasonTint : "bg-surface"} ${breached ? "font-semibold" : "text-ink-3"}`}
-                style={breached ? { color: thresholdColor(line) } : undefined}
-              >
-                <span className="flex items-baseline justify-end whitespace-nowrap">
-                  <span>{moneyMillions(threshold, gridMoney)}</span>
-                </span>
-              </td>
-            );
-          })}
-        </tr>
+        </span>
+        <span className="block whitespace-nowrap text-meta leading-3 text-ink-3">
+          cap · tax · 1st · 2nd apron, $M
+        </span>
+      </td>
+      {seasons.map((season) => (
+        <ThresholdFootnoteCell
+          key={season}
+          sheet={sheet}
+          season={season}
+          yearTotals={yearTotals}
+        />
       ))}
-    </>
+    </tr>
   );
 }
 
@@ -871,7 +897,7 @@ export function CapGrid({
       <div
         ref={footerScrollNode}
         onScroll={syncGridScroll}
-        className="relative z-20 overflow-hidden border-t-2 border-line-strong bg-surface shadow-card"
+        className="relative overflow-hidden"
       >
         <TotalsFooter
           sheet={sheet}

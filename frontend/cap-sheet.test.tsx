@@ -707,17 +707,24 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const stripCell = (label: string) =>
       [...strip.children].find((cell) => cell.querySelector("dt")?.textContent === label);
     const taxCell = stripCell("Luxury tax");
-    assert.equal(taxCell?.querySelector("dd")?.textContent?.trim(), "$2.4M under", "threshold deltas render direction words instead of sign-alone semantics");
+    assert.equal(taxCell?.querySelector("dd")?.textContent?.trim(), "$2.4M room", "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
     assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the strip");
     const capCell = stripCell("Salary cap");
-    assert.ok(capCell?.querySelector("dd")?.className.includes("text-ink-3"), "the soft-cap reference is visually quiet");
+    const capDd = capCell?.querySelector("dd") as HTMLElement | null;
+    assert.ok(capDd?.className.includes("text-ui"), "the soft-cap reference value holds the same typography as its siblings");
+    assert.ok(capDd?.className.includes("text-ink") && !capDd.className.includes("text-ink-3"), "the soft-cap reference value is not greyed down");
+    const lastCell = strip.children[strip.children.length - 1];
+    assert.equal(lastCell.querySelector("dt")?.textContent, "Salary cap", "the soft-cap reference trails the binding constraints in reading order");
     assert.ok((taxCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
-    const taxLabel = [...mounted.host.querySelectorAll("td")].find(
-      (cell) => cell.textContent?.trim() === "Luxury tax",
+    const footnoteLabel = [...mounted.host.querySelectorAll("td")].find(
+      (cell) => cell.textContent?.includes("League thresholds"),
     ) as HTMLElement | undefined;
-    assert.equal(taxLabel?.style.color ?? "", "", "threshold labels stay neutral outside a breach");
-    assert.ok(taxLabel?.className.includes("text-ink-2"), "threshold labels render in quiet ink");
-    assert.ok(taxLabel?.querySelector("span span"), "threshold labels keep a small hue chip for the breach state");
+    assert.ok(footnoteLabel, "league thresholds compress into one footnote row");
+    assert.match(footnoteLabel?.textContent ?? "", /cap · tax · 1st · 2nd apron/, "the footnote row declares its value order once");
+    const hueChips = [...mounted.host.querySelectorAll("td span")].filter(
+      (span) => span.className.includes("rounded-full") && span.getAttribute("style")?.includes("background"),
+    );
+    assert.equal(hueChips.length, 0, "threshold labels carry no permanent legend dots");
     const tatumRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
       row.textContent?.includes("Jayson Tatum"),
     )!;
