@@ -93,7 +93,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {onAsk && (
-            <Button variant="accent" size="sm" onClick={analyzeArc}>
+            <Button variant="secondary" size="sm" onClick={analyzeArc}>
               Analyze arc
             </Button>
           )}
@@ -274,10 +274,10 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             </Popover>
           </div>
           <ArtifactChart
-            series={[{ name: "RAPTOR impact", tone: "muted", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
+            series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
             xLabels={raptorSeasons.map(compactSeasonLabel)}
             title="RAPTOR impact trajectory"
-            height={132}
+            height={152}
             exportable={false}
             hideLegend
             inlineMarkLabels

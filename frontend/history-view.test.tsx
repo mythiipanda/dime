@@ -412,6 +412,10 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.match(scoringPanel?.querySelector("h3")?.textContent ?? "", /Scoring · points per game/);
     assert.equal(scoring.querySelector("figcaption"), null, "the scoring chart does not carry a floating pseudo-legend");
     const scoringSvg = scoring.querySelector("svg")?.textContent ?? "";
+    assert.equal(scoring.querySelector(".recharts-line-curve")?.getAttribute("stroke-width"), "2.25", "the scoring trajectory carries the strongest stroke");
+    const scoringDots = [...scoring.querySelectorAll(".recharts-line-dots circle")];
+    assert.ok(scoringDots.length > 0, "valid scoring observations render as points");
+    assert.ok(!scoringDots.some((node) => node.getAttribute("fill") === "var(--surface)"), "valid scoring observations never render as hollow endpoints");
     assert.match(scoringSvg, /Career average 14\.1/, "career average is labeled at the reference line");
     assert.match(scoringSvg, /Career-high 28\.2/, "career high is anchored at the chart peak");
     assert.equal((scoring.textContent?.match(/Career-high 28\.2/g) ?? []).length, 1, "the scoring peak appears exactly once");
@@ -435,7 +439,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
 test("career hero controls form one compressed cluster at the identity baseline", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
-    await act(async () => root.render(<HistoryView />));
+    await act(async () => root.render(<HistoryView onAsk={() => {}} />));
     await flush();
     const search = host.querySelector('form[aria-label="Switch player"]');
     assert.ok(search, "player search renders in the hero controls");
@@ -443,6 +447,9 @@ test("career hero controls form one compressed cluster at the identity baseline"
     assert.ok(cluster?.className.includes("items-center"), "actions form one inline row at the identity baseline");
     assert.ok(!cluster?.className.includes("flex-col"), "buttons and search are not split into vertical islands");
     assert.ok(!cluster?.className.includes("lg:w-"), "the action row is not compressed into a fixed narrow column");
+    const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
+    assert.ok(analyzeArc, "analyze action renders");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "the agent action no longer outranks the evidence");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
     assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the quiet action carries a visible hairline boundary");
