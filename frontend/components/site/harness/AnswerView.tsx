@@ -85,11 +85,19 @@ function missingSentence(payloadNoise: boolean, omitted: string[], emptyContent:
   return `${sentenceCase(humanJoin(pieces))}.`;
 }
 
-function consequenceSentence(emptyContent: boolean, omittedCount: number, figuresInAnswer: boolean): string {
-  if (emptyContent) return "The question is still unanswered.";
+function consequenceSentence(emptyContent: boolean, omittedCount: number, figuresInAnswer: boolean): string | null {
+  if (emptyContent) return null;
   if (omittedCount > 0 && figuresInAnswer) return "The visible answer may be incomplete, but the same figures are given in the answer.";
   if (omittedCount > 0) return "The visible answer may be incomplete because the missing figures didn't make it into the answer.";
   return "Dime hid what couldn't be displayed rather than show it broken, so the visible answer may be incomplete.";
+}
+
+function failureSentence(kind: string, emptyContent: boolean): string {
+  const copy = failureCopy(kind);
+  const body = copy.body.replace(/\.$/, "");
+  if (kind === "timeout" && !emptyContent) return "The analysis ran past the time limit, so the answer below is partial and may be incomplete or unverified.";
+  if (emptyContent) return `${body}, so no answer came through.`;
+  return `${copy.body} The answer below is partial.`;
 }
 
 function failureMetaLine(tools: ToolState[], durationMs?: number): string | null {
@@ -117,18 +125,19 @@ function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durati
   return diagnostics;
 }
 
-function IssueFrame({ tone, role, title, body, consequence, diagnostics, onRetry, children }: { tone: "error" | "warning"; role: "alert" | "note"; title: string; body: string; consequence?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; children?: ReactNode }) {
+function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEditQuestion }: { tone: "error" | "warning"; role: "alert" | "note"; sentence: string; detail?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
-    <div role={role} data-tone={tone} className="turn-issue my-4 max-w-[620px] rounded-lg border px-4 py-3 text-meta">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div role={role} data-tone={tone} className="turn-issue my-4 w-full rounded-lg border px-4 py-3 text-meta">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
-          <div className="text-ui font-bold text-ink">{title}</div>
-          <p className="mt-1 leading-relaxed text-ink-2">{body}</p>
-          {consequence ? <p className="mt-1 font-medium leading-relaxed text-ink">{consequence}</p> : null}
+          <p className="text-ui leading-relaxed text-ink">{sentence}</p>
+          {detail ? <p className="mt-1 leading-relaxed text-ink-2">{detail}</p> : null}
         </div>
-        {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+        {(onRetry || onEditQuestion) ? <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {onEditQuestion ? <button type="button" className="min-h-8 text-meta font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
+          {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+        </div> : null}
       </div>
-      {children}
       {diagnostics.length > 0 && (
         <QuietDetails label="Technical details">
           <ul className="mt-1 flex flex-col gap-1">
@@ -146,7 +155,6 @@ function IssueFrame({ tone, role, title, body, consequence, diagnostics, onRetry
 
 export function TurnFailure({
   failure,
-  partial,
   payloadNoise = false,
   emptyContent = false,
   omitted = [],
@@ -154,7 +162,7 @@ export function TurnFailure({
   durationMs,
   figuresInAnswer = false,
   onRetry,
-  children,
+  onEditQuestion,
 }: {
   failure: { kind: string; message: string };
   partial: boolean;
@@ -165,16 +173,13 @@ export function TurnFailure({
   durationMs?: number;
   figuresInAnswer?: boolean;
   onRetry?: () => void;
-  children?: ReactNode;
+  onEditQuestion?: () => void;
 }) {
-  const copy = failureCopy(failure.kind);
-  const body = partial && failure.kind === "timeout"
-    ? "The analysis ran past the time limit, so the answer below is partial and may be incomplete or unverified."
-    : copy.body;
   const degraded = payloadNoise || omitted.length > 0;
-  let consequence = emptyContent ? consequenceSentence(true, 0, figuresInAnswer) : null;
-  if (degraded) consequence = `${missingSentence(payloadNoise, omitted, emptyContent)} ${consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}`;
-  return <IssueFrame tone="error" role="alert" title={copy.title} body={body} consequence={consequence} diagnostics={issueDiagnostics({ failureMessage: failure.message, payloadNoise, omitted, tools, durationMs })} onRetry={onRetry}>{children}</IssueFrame>;
+  const missing = degraded ? missingSentence(payloadNoise, omitted, emptyContent) : null;
+  const consequence = degraded ? consequenceSentence(emptyContent, omitted.length, figuresInAnswer) : null;
+  const detail = [missing, consequence].filter(Boolean).join(" ") || null;
+  return <IssueFrame tone="error" role="alert" sentence={failureSentence(failure.kind, emptyContent)} detail={detail} diagnostics={issueDiagnostics({ failureMessage: failure.message, payloadNoise, omitted, tools, durationMs })} onRetry={onRetry} onEditQuestion={onEditQuestion} />;
 }
 
 export function TurnIssue({
@@ -186,7 +191,7 @@ export function TurnIssue({
   durationMs,
   figuresInAnswer = false,
   onRetry,
-  children,
+  onEditQuestion,
 }: {
   payloadNoise?: boolean;
   emptyContent?: boolean;
@@ -196,23 +201,22 @@ export function TurnIssue({
   durationMs?: number;
   figuresInAnswer?: boolean;
   onRetry?: () => void;
-  children?: ReactNode;
+  onEditQuestion?: () => void;
 }) {
   if (!payloadNoise && omitted.length === 0 && !emptyContent) return null;
-  const title = !emptyContent ? "Part of this answer is missing" : stopped ? "Stopped before an answer arrived" : "No readable answer came through";
-  const body = emptyContent && stopped ? "The run stopped before readable prose or a visual completed." : missingSentence(payloadNoise, omitted, emptyContent);
+  const sentence = emptyContent && stopped
+    ? "The run stopped before readable prose or a visual completed."
+    : missingSentence(payloadNoise, omitted, emptyContent);
   return (
     <IssueFrame
       tone="warning"
       role={emptyContent && !stopped ? "alert" : "note"}
-      title={title}
-      body={body}
-      consequence={consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
+      sentence={sentence}
+      detail={consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
       diagnostics={issueDiagnostics({ payloadNoise, omitted, tools, durationMs })}
       onRetry={onRetry}
-    >
-      {children}
-    </IssueFrame>
+      onEditQuestion={onEditQuestion}
+    />
   );
 }
 
