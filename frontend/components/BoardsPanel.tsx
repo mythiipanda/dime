@@ -126,18 +126,18 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric): ExemplarSta
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null };
 }
 
-function TemplatePreviewTable({ rows, columns, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; className?: string }) {
+function TemplatePreviewTable({ rows, columns, poolSize, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolSize?: number; className?: string }) {
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
-    <table className="w-full table-fixed border-collapse">
+    <table className="w-full border-collapse">
       <thead>
         <tr>
-          <th scope="col" className="w-1/2 pb-2 text-left"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3" title={metric.label}>{metric.label}</th>)}
+          <th scope="col" className="pb-2 text-left text-meta font-medium leading-4 text-ink-3">Pool leaders</th>
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="whitespace-nowrap pb-2 pl-4 align-bottom text-right text-meta font-medium leading-4 text-ink-3" title={metric.label}>{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
-          <td className="py-2.5 pr-3">
+          <td className="w-full max-w-0 py-2.5 pr-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8" />
               <div className="min-w-0">
@@ -146,10 +146,11 @@ function TemplatePreviewTable({ rows, columns, className = "" }: { rows: Templat
               </div>
             </div>
           </td>
-          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"py-2.5 pl-2 text-right tabular-nums " + (emphasis ? "font-head text-base font-semibold text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
+          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 text-right tabular-nums " + (emphasis ? "font-head text-base font-semibold text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
         </tr>)}
       </tbody>
     </table>
+    {poolSize !== undefined && poolSize > rows.length ? <p className="pt-1 text-meta text-ink-3">{poolSize - rows.length} more in the full board</p> : null}
   </div>;
 }
 
@@ -165,28 +166,26 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const previewColumns = [seedMetric, previewMetric]
     .filter((metric): metric is BoardMetric => !!metric)
     .filter((metric, index, list) => list.findIndex(entry => entry.id === metric.id) === index)
-    .sort((a, b) => template.columns.indexOf(a.id) - template.columns.indexOf(b.id))
+    .sort((a, b) => (a.id === seedMetricId ? 0 : 1) - (b.id === seedMetricId ? 0 : 1))
     .map(metric => ({ metric, emphasis: metric.id === seedMetricId }));
-  return <article aria-label={`${template.title} template`} className="@container flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
-    <div className="@lg:grid @lg:grid-cols-[minmax(9.5rem,0.8fr)_minmax(0,1.2fr)] @lg:gap-x-5">
-      <div className="min-w-0 @lg:col-start-1 @lg:row-start-1">
-        <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
-        {pool.length ? <p className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">{pool.map((part, index) => <Fragment key={part}>{index ? " " : null}{index ? <span className="whitespace-nowrap">· {part}</span> : part}</Fragment>)}</p> : null}
-        <p className="mt-2 text-ui leading-snug text-ink-2">{template.summary}</p>
-      </div>
-      {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} className="@lg:col-start-2 @lg:row-span-2 @lg:mt-0 @lg:border-t-0 @lg:pt-0" /> : null}
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line-soft pt-4 @lg:col-start-1 @lg:row-start-2 @lg:mt-0 @lg:flex-col @lg:items-start @lg:justify-end @lg:self-end @lg:border-t-0 @lg:pt-0">
-        {columnsReady ? <Popover>
-          <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
-          <PopoverContent align="start" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
-            {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
-              <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
-              {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
-            </div>)}
-          </PopoverContent>
-        </Popover> : <span />}
-        <Button size="sm" variant="secondary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
-      </div>
+  return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
+    <div className="min-w-0">
+      <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
+      {pool.length ? <p className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">{pool.map((part, index) => <Fragment key={part}>{index ? " " : null}{index ? <span className="whitespace-nowrap">· {part}</span> : part}</Fragment>)}</p> : null}
+      <p className="mt-2 text-ui leading-snug text-ink-2">{template.summary}</p>
+    </div>
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolSize={template.seed?.n} /> : null}
+    <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
+      {columnsReady ? <Popover>
+        <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
+        <PopoverContent align="start" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
+          {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
+            <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
+            {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
+          </div>)}
+        </PopoverContent>
+      </Popover> : <span />}
+      <Button size="sm" variant="secondary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
@@ -229,7 +228,7 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
-    <div className="grid items-start gap-3 lg:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+    <div className="grid gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
@@ -428,7 +427,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         </div>
         {showEmptyWorkspaceLibrary ? <CustomBoardChooser creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : null}
       </header>
-      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} headingHidden /> : <>
+      {workspaceLibraryReady ? showEmptyWorkspaceLibrary ? <div className="my-auto"><TemplatesSection trailing={false} metrics={metrics} showStartBlank={false} onCreate={create} blankTemplate={blankTemplate} creationChooser={{ creatingType: creatingComparison, onCreateComparison: type => void createComparisonWorkspace(type), onCreateBlank: () => { if (blankTemplate) create(blankTemplate); } }} headingHidden /></div> : <>
         <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div>
         <TemplatesSection trailing={true} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />
       </> : <TemplatesSection trailing={false} metrics={metrics} showStartBlank={workspaceLibraryReady && !showEmptyWorkspaceLibrary && !!blankTemplate} onCreate={create} blankTemplate={blankTemplate} />}
