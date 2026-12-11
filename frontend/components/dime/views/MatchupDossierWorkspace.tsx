@@ -34,12 +34,7 @@ function dossierTitle(payload: MatchupDossierPayload) {
   return `${payload.team_a} vs ${payload.team_b} matchup`;
 }
 
-function modeHeading(mode: WorkspaceMode) {
-  if (mode === "compare") return "Who holds the season edge?";
-  if (mode === "postgame") return "What shaped the season matchup?";
-  if (mode === "live") return "What does the season evidence say now?";
-  return "Where can this game be won?";
-}
+const DOSSIER_HEADING = "Season matchup evidence";
 
 function askLabel(mode: WorkspaceMode) {
   if (mode === "postgame") return "Ask about this game";
@@ -270,7 +265,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
     <div className="pb-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{modeHeading(mode)}</h2>
+          <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
           <p className="mt-1 text-meta leading-snug text-ink-3">
             {!followsSelectedGame ? (
               <>
@@ -408,7 +403,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     if (!data) return undefined;
     return {
       kind: "matchup_dossier",
-      summary: `${payload.team_a} vs ${payload.team_b} ${modeHeading(mode).toLowerCase()} for ${data.season}`,
+      summary: `${payload.team_a} vs ${payload.team_b} ${DOSSIER_HEADING.toLowerCase()} for ${data.season}`,
       entities: {
         team_a: payload.team_a,
         team_b: payload.team_b,
