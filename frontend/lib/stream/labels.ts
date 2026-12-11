@@ -165,7 +165,7 @@ const TOOL_LABELS: Record<string, ToolNarration> = {
   compile_report: { running: "Compiling report", done: "Compiled report" },
   compile_notebook: { running: "Compiling notebook", done: "Compiled notebook" },
   codemode: { running: "Running analysis code", done: "Ran analysis code" },
-  tool: { running: "Running a tool", done: "Ran a tool" },
+  tool: { running: "Looking up data", done: "Looked up data" },
 };
 
 export const TOOL_NARRATION = TOOL_LABELS;
@@ -217,35 +217,35 @@ export function thinkingLabelFor(node: unknown): string {
 const FAILURE_COPY: Record<string, { title: string; body: string }> = {
   timeout: {
     title: "This took too long",
-    body: "The analysis ran past the time limit. Try a narrower question or try again.",
+    body: "The analysis ran past the time limit.",
   },
   quota: {
     title: "The model is out of quota",
-    body: "Dime's model hit its usage limit. Try again in a little while.",
+    body: "Dime's model hit its usage limit.",
   },
   rate_limited: {
     title: "Too many requests",
-    body: "Slow down a touch and try again in a minute.",
+    body: "Too many requests reached Dime at once.",
   },
   execution_failure: {
     title: "Some data was unavailable",
-    body: "Dime couldn't pull everything this question needed. Try again or narrow the question.",
+    body: "Dime couldn't pull everything this question needed.",
   },
   provider_error: {
     title: "The model provider is unavailable",
-    body: "Dime's model provider did not respond. Try again shortly.",
+    body: "Dime's model provider did not respond.",
   },
   connection: {
     title: "Couldn't reach Dime",
-    body: "Try again in a moment. If it keeps happening, check your internet connection.",
+    body: "The connection to Dime did not complete.",
   },
   interrupted: {
     title: "The connection dropped",
-    body: "Dime lost the live connection and the answer did not arrive in time. Try again.",
+    body: "Dime lost the live connection and the answer did not arrive in time.",
   },
   startup: {
     title: "Couldn't start the analysis",
-    body: "Dime couldn't start the analysis. Try again in a moment.",
+    body: "Dime couldn't start the analysis.",
   },
 };
 
@@ -262,7 +262,7 @@ export function failureCopy(kind: string): { title: string; body: string } {
   return (
     FAILURE_COPY[kind] ?? {
       title: "The analysis failed",
-      body: "Dime hit an unexpected problem. Try again in a moment.",
+      body: "Dime hit an unexpected problem.",
     }
   );
 }

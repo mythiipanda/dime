@@ -1,6 +1,6 @@
 import { asResolvedArtifacts } from "./artifacts";
 import { visibleStreamText } from "./events";
-import type { DimeArtifact } from "./types";
+import type { DimeArtifact, VerificationCarry } from "./types";
 
 export interface CleansedAnswer {
   text: string;
@@ -253,6 +253,11 @@ export function cleanseAnswerText(raw: string): CleansedAnswer {
     noiseSuppressed = text !== raw;
   }
   return { text: text.trim(), artifacts, noiseSuppressed };
+}
+
+export function answerContentEmpty(text: string, carry: VerificationCarry | null | undefined, artifacts: DimeArtifact[]): boolean {
+  const blockText = (carry?.submission?.blocks ?? []).map(block => block.text).join(" ").trim();
+  return !text.trim() && !blockText && artifacts.length === 0;
 }
 
 export function normalizeAnswerText(text: string): string {

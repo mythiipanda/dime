@@ -140,7 +140,7 @@ function capabilityText(raw: string | undefined): string {
   if (!raw) return "Not declared by the source";
   return raw.split(/\s+\+\s+/).map(part => {
     const label = toolLabelFor(part, "ok");
-    return label === "Ran a tool" ? part.replace(/_/g, " ") : label;
+    return label === "Looked up data" ? part.replace(/_/g, " ") : label;
   }).join(" + ");
 }
 

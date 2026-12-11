@@ -539,7 +539,7 @@ function evidenceMetaLine(ev: SharedArtifactEvidence): string {
   const meta = ev.meta ?? {};
   const tool = ev.tool ? toolLabelFor(ev.tool, "ok") : "Evidence source";
   const parts = [
-    tool === "Ran a tool" ? "Evidence source" : tool,
+    tool === "Looked up data" ? "Evidence source" : tool,
     typeof meta.season === "string" ? `season ${meta.season}` : "",
     typeof meta.fetched_at === "string" ? `fetched ${humanDate(meta.fetched_at)}` : "",
   ].filter(Boolean);

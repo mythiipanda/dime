@@ -77,6 +77,8 @@ export interface ToolResultProps {
 
   labels?: Partial<ToolResultMessages>;
 
+  statusVisible?: boolean;
+
   className?: string;
 
   contentClassName?: string;
@@ -191,6 +193,7 @@ interface ToolResultTriggerProps {
   tool: ReactNode;
   status: ToolResultStatus;
   statusLabel: string;
+  statusVisible: boolean;
   reduce: boolean;
 }
 
@@ -209,6 +212,7 @@ function ToolResultTrigger({
   tool,
   status,
   statusLabel,
+  statusVisible,
   reduce,
 }: ToolResultTriggerProps) {
   return (
@@ -245,17 +249,19 @@ function ToolResultTrigger({
           </ActionSwapRollText>
         </span>
       </span>
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1 text-meta font-medium",
-          getStatusClass(status),
-        )}
-      >
-        <IconSwap id={status}>
-          <StatusIcon status={status} reduce={reduce} />
-        </IconSwap>
-        <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
-      </span>
+      {statusVisible ? (
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 text-meta font-medium",
+            getStatusClass(status),
+          )}
+        >
+          <IconSwap id={status}>
+            <StatusIcon status={status} reduce={reduce} />
+          </IconSwap>
+          <ActionSwapRollText value={status}>{statusLabel}</ActionSwapRollText>
+        </span>
+      ) : null}
       <motion.span
         aria-hidden="true"
         animate={{ rotate: currentOpen ? 180 : 0 }}
@@ -373,6 +379,7 @@ export function ToolResult({
   onCopy,
   onRetry,
   labels,
+  statusVisible = true,
   className,
   contentClassName,
 }: ToolResultProps) {
@@ -445,6 +452,7 @@ export function ToolResult({
         tool={tool}
         status={status}
         statusLabel={statusLabel}
+        statusVisible={statusVisible}
         reduce={reduce}
       />
 

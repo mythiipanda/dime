@@ -2,6 +2,7 @@ import { appendCachedRun, getClientId, getRuns, rememberCachedThread, type RunIn
 import { BACKEND } from "./chat";
 import { DimeStream, type StreamSnapshot } from "./dime-stream";
 import { splitViewContext } from "./view-context";
+import { answerContentEmpty, cleanseAnswerText } from "./stream/sanitize";
 
 type PersistedRun = RunInfo & { snapshot?: StreamSnapshot };
 type SupersededTurn = { question: string; occurrence: number };
@@ -108,11 +109,20 @@ export function cacheChatRun(thread: string, question: string, snapshot: StreamS
 }
 
 
+function retryableSnapshot(snapshot: StreamSnapshot): boolean {
+  if (snapshot.failed) return true;
+  const cleansed = cleanseAnswerText(snapshot.text ?? "");
+  const omitted = snapshot.carry?.submission?.omitted ?? [];
+  const artifacts = [...(snapshot.artifacts ?? []), ...cleansed.artifacts];
+  const emptyContent = answerContentEmpty(cleansed.text, snapshot.carry, artifacts);
+  return cleansed.noiseSuppressed || omitted.length > 0 || emptyContent;
+}
+
 export function reconcileRetryRuns<T extends { question: string; snapshot: StreamSnapshot }>(runs: T[]): T[] {
   return runs.filter((run, index) => {
     const next = runs[index + 1];
     if (!next) return true;
-    if (!run.snapshot.failed) return true;
+    if (!retryableSnapshot(run.snapshot)) return true;
     return !serverQuestionMatches(next.question, run.question);
   });
 }

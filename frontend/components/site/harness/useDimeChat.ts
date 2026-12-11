@@ -11,6 +11,7 @@ import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
+import { answerContentEmpty } from "@/lib/stream/sanitize";
 import {
   assistantMessageFromSnapshot,
   REFERENCE_TAB,
@@ -337,8 +338,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
     const msgs = messagesByTab[tabId] ?? [];
-    const failedMsg = msgs[index];
-    if (!failedMsg || failedMsg.role !== "assistant" || !failedMsg.failure || !canSubmit()) return;
+    const target = msgs[index];
+    if (!target || target.role !== "assistant" || target.inFlight || !canSubmit()) return;
+    const omitted = target.carry?.submission?.omitted ?? [];
+    const emptyContent = answerContentEmpty(target.text, target.carry, target.artifacts);
+    const retryable = !!target.failure || !!target.payloadNoise || omitted.length > 0 || emptyContent;
+    if (!retryable) return;
     let userText: string | null = null;
     for (let i = index - 1; i >= 0; i -= 1) {
       if (msgs[i].role === "user") { userText = msgs[i].text; break; }

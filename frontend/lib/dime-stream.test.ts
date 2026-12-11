@@ -37,9 +37,9 @@ test("sql_exec maps to a human warehouse label", () => {
 });
 
 test("unknown tool names fall back to a generic label", () => {
-  assert.equal(toolLabelFor("mystery_capability"), "Running a tool");
-  assert.equal(toolLabelFor(undefined), "Running a tool");
-  assert.equal(toolLabelFor("mystery_capability", "ok"), "Ran a tool");
+  assert.equal(toolLabelFor("mystery_capability"), "Looking up data");
+  assert.equal(toolLabelFor(undefined), "Looking up data");
+  assert.equal(toolLabelFor("mystery_capability", "ok"), "Looked up data");
 });
 
 test("every cataloged analyst tool maps to a specific honest label", () => {
