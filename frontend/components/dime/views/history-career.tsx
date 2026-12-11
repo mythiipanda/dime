@@ -91,7 +91,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
           <CareerStats arc={arc} />
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:w-[224px] lg:flex-col lg:items-stretch lg:justify-between lg:self-stretch">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:w-[224px] lg:flex-col lg:items-stretch lg:self-start">
         <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full">
           {onAsk && (
             <Button variant="accent" size="sm" className="lg:flex-1" onClick={analyzeArc}>
@@ -165,7 +165,7 @@ function serializeChartSvg(svg: SVGSVGElement): Promise<{ img: HTMLImageElement;
 
 function exportChartStackPng(root: HTMLElement | null, fileName: string) {
   if (!root) return;
-  const svgs = Array.from(root.querySelectorAll("svg"));
+  const svgs = Array.from(root.querySelectorAll<SVGSVGElement>("svg.recharts-surface"));
   if (!svgs.length) return;
   const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
   void Promise.all(svgs.map(serializeChartSvg)).then((parts) => {
@@ -224,74 +224,72 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
     exportChartStackPng(chartsRef.current, `${slug}-career-trajectory.png`);
   };
   return (
-    <div className="mt-4">
-      <div className="flex items-baseline justify-between gap-2 px-3">
-        <h3 className="text-ui font-bold text-ink">Career trajectory</h3>
-        <button
-          type="button"
-          className="icon-button -my-1.5"
-          aria-label="Download career trajectory charts as PNG"
-          title="Download charts as PNG"
-          onClick={exportTrajectory}
-        >
-          <Download size={14} aria-hidden="true" />
-        </button>
+    <div ref={chartsRef} className="mt-5 space-y-5">
+      <div className={CHART_LEGIBILITY}>
+        <div className="flex items-center justify-between gap-3 px-2.5">
+          <h3 className="min-w-0 text-ui font-semibold text-ink">
+            Scoring <span className="font-normal text-ink-3">· points per game</span>
+          </h3>
+          <button
+            type="button"
+            className="icon-button -my-1 shrink-0"
+            aria-label="Download career trajectory charts as PNG"
+            title="Download charts as PNG"
+            onClick={exportTrajectory}
+          >
+            <Download size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <ArtifactChart
+          series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
+          xLabels={ptsSeasons.map(compactSeasonLabel)}
+          title="Scoring trajectory"
+          height={208}
+          exportable={false}
+          hideLegend
+          inlineMarkLabels
+          anchoredAnnotations
+          fitYDomain
+          marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
+          annotations={ptsAnnotations}
+        />
       </div>
-      <div ref={chartsRef}>
+      {raptorRows.length > 0 && (
         <div className={CHART_LEGIBILITY}>
-          <h4 className="px-3 pt-1.5 text-ui font-semibold text-ink">Scoring · points per game</h4>
+          <div className="flex items-center gap-1.5 px-2.5">
+            <h3 className="text-ui font-semibold text-ink">RAPTOR impact</h3>
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="About RAPTOR impact"
+                  className="inline-flex size-5 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Info size={12} aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="text-meta leading-relaxed text-ink-2">
+                RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2022-23 season.
+              </PopoverContent>
+            </Popover>
+          </div>
           <ArtifactChart
-            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
-            xLabels={ptsSeasons.map(compactSeasonLabel)}
-            title="Scoring trajectory"
-            height={208}
+            series={[{ name: "RAPTOR impact", tone: "muted", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
+            xLabels={raptorSeasons.map(compactSeasonLabel)}
+            title="RAPTOR impact trajectory"
+            height={132}
             exportable={false}
             hideLegend
-            inlineMarkLabels
             anchoredAnnotations
-            fitYDomain
-            marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
-            annotations={ptsAnnotations}
+            includeZeroY
+            marks={[
+              ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career average ${avgRaptor.toFixed(1)}` }] : []),
+              { value: 0, label: "League average 0" },
+            ]}
+            annotations={raptorAnnotations}
           />
         </div>
-        {raptorRows.length > 0 && (
-          <div className={CHART_LEGIBILITY}>
-            <div className="flex items-center gap-1.5 px-3 pt-1">
-              <h4 className="text-ui font-semibold text-ink-2">RAPTOR impact</h4>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="About RAPTOR impact"
-                    className="inline-flex size-5 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <Info size={12} aria-hidden="true" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="text-meta leading-relaxed text-ink-2">
-                  RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0). Historical coverage ends with the 2022-23 season.
-                </PopoverContent>
-              </Popover>
-            </div>
-            <ArtifactChart
-              series={[{ name: "RAPTOR impact", tone: "muted", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10) }]}
-              xLabels={raptorSeasons.map(compactSeasonLabel)}
-              title="RAPTOR impact trajectory"
-              height={132}
-              exportable={false}
-              hideLegend
-              inlineMarkLabels
-              anchoredAnnotations
-              includeZeroY
-              marks={[
-                ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career average ${avgRaptor.toFixed(1)}` }] : []),
-                { value: 0, label: "League average" },
-              ]}
-              annotations={raptorAnnotations}
-            />
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
