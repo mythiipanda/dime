@@ -503,7 +503,7 @@ export function stripSubmissionPayloadJson(text: string): string {
     return out;
 }
 
-export function unwrapJsonEncodedBlockText(text: string): string {
+function unwrapJsonEncodedBlockText(text: string): string {
     let out = text;
     for (let round = 0; round < 3; round++) {
         const trimmed = out.trim();

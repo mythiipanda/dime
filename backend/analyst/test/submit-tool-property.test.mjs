@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason, stripMarkdownTables, validateAnswerSubmission, unwrapJsonEncodedBlockText } from "../dist/submit-tool.js";
+import { stripToolCallMarkup, coerceSubmissionInput, artifactRejectionReason, stripMarkdownTables, validateAnswerSubmission } from "../dist/submit-tool.js";
 
 function rng(seed) {
     let s = seed >>> 0;
@@ -251,32 +251,9 @@ test("promoted markdown tables preserve units and explicit signed strings for nu
     assert.deepEqual(table.columns.map(column => column.numeric), [false, true, true, true]);
 });
 
-test("unwrapJsonEncodedBlockText decodes array-of-strings leak shape", () => {
-    const prose = "**Miami Heat 2026-27 Payroll**\n\nPayroll is $206,935,956.\n\nRoom below first apron: $2,079,044.";
-    const leaked = JSON.stringify([prose]);
-    const out = unwrapJsonEncodedBlockText(leaked);
-    assert.equal(out, prose);
-    assert.ok(!out.includes("\\n"), "no literal backslash-n survives");
-});
 
-test("unwrapJsonEncodedBlockText unwraps double-encoded string payloads", () => {
-    const inner = "Payroll is $206,935,956 and room is $2,079,044.";
-    const once = JSON.stringify([inner]);
-    const twice = JSON.stringify(once);
-    assert.equal(unwrapJsonEncodedBlockText(twice), inner);
-});
 
-test("unwrapJsonEncodedBlockText leaves ordinary prose untouched", () => {
-    const prose = "The Heat are $2,079,044 below the first apron [1] and \"hard-capped\" as a result.";
-    assert.equal(unwrapJsonEncodedBlockText(prose), prose);
-});
 
-test("unwrapJsonEncodedBlockText leaves non-string arrays and malformed json untouched", () => {
-    const objects = JSON.stringify([{ text: "hello" }]);
-    assert.equal(unwrapJsonEncodedBlockText(objects), objects);
-    const malformed = '["unclosed string without end';
-    assert.equal(unwrapJsonEncodedBlockText(malformed), malformed);
-});
 
 test("validateAnswerSubmission rescues double-encoded correct figures into clean prose", () => {
     const prose = "Payroll is $206,935,956. Room below first apron is $2,079,044. ".repeat(3);
@@ -285,4 +262,32 @@ test("validateAnswerSubmission rescues double-encoded correct figures into clean
     assert.equal(validated.blocks.length, 1);
     assert.equal(validated.blocks[0].text, prose.trim());
     assert.ok(!validated.blocks[0].text.startsWith("["), "no bracket framing survives validation");
+});
+
+test("validateAnswerSubmission decodes array-of-strings leak shape", () => {
+    const prose = "**Miami Heat 2026-27 Payroll**\\n\\nPayroll is $206,935,956.\\n\\nRoom below first apron: $2,079,044.";
+    const validated = validateAnswerSubmission({ blocks: [JSON.stringify([prose])] }, () => undefined);
+    assert.equal(validated.blocks[0].text, prose);
+    assert.ok(!validated.blocks[0].text.includes("\\\\n"), "no literal backslash-n survives");
+});
+
+test("validateAnswerSubmission unwraps double-encoded string payloads", () => {
+    const inner = "Payroll is $206,935,956 and room is $2,079,044. ".repeat(4);
+    const twice = JSON.stringify(JSON.stringify([inner]));
+    const validated = validateAnswerSubmission({ blocks: [twice] }, () => undefined);
+    assert.equal(validated.blocks[0].text, inner.trim());
+});
+
+test("validateAnswerSubmission leaves ordinary bracketed prose untouched", () => {
+    const prose = "The Heat are $2,079,044 below the first apron [1] and \"hard-capped\" as a result. ".repeat(3);
+    const validated = validateAnswerSubmission({ blocks: [prose] }, () => undefined);
+    assert.equal(validated.blocks[0].text, prose.trim());
+});
+
+test("validateAnswerSubmission leaves malformed json untouched and non-string arrays un-rewritten", () => {
+    const malformed = '["unclosed string without end';
+    const validated = validateAnswerSubmission({ blocks: [malformed] }, () => undefined);
+    assert.equal(validated.blocks[0].text, malformed);
+    const objects = JSON.stringify([{ text: "hello" }]);
+    assert.throws(() => validateAnswerSubmission({ blocks: [objects] }, () => undefined), /no answer prose/, "object payload arrays still strip as submission markup");
 });
