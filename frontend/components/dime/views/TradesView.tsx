@@ -293,6 +293,8 @@ export default function TradesView({
         removeTeam={removeTeam}
         onSwapSides={teams.length === 2 ? swapSides : undefined}
         onExampleTrade={exampleReady ? loadExample : undefined}
+        onAddTeam={teams.length < 4 ? addTeam : undefined}
+        onLoadSaved={loadScenario}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">
