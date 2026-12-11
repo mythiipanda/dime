@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -65,6 +65,13 @@ function coverageText(prospect: CompareProspect) {
   return "College stats matched";
 }
 
+function boardCoverageReason(row: DraftBoardRow) {
+  if (row.stats_available !== false) return null;
+  if (!row.coverage || row.coverage === "missing_college_stats") return "No college production row";
+  if (row.coverage === "matched") return null;
+  return "Production coverage unavailable";
+}
+
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   board_order: "w-16",
   name: "w-48",
@@ -122,7 +129,7 @@ function CompareProductionTable({ prospects }: { prospects: CompareProspect[] })
             const board = primaryBoard(prospect);
             return board?.ORDER ? `${board.BOARD === "mock_draft" ? "Pick" : "Rank"} ${board.ORDER}` : "-";
           }, prospects, true)}
-          {identityRow("Position · school", prospect => {
+          {identityRow("Position · school or club", prospect => {
             const board = primaryBoard(prospect);
             return [board?.POSITION, board?.SCHOOL].filter(Boolean).join(" · ") || "-";
           }, prospects)}
@@ -210,6 +217,12 @@ function nearestScroller(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
+function scrollBoardToTop(node: HTMLDivElement | null) {
+  if (!node) return;
+  if (typeof node.scrollTo === "function") node.scrollTo({ top: 0 });
+  else node.scrollTop = 0;
+}
+
 function scrollToProspectComparison() {
   const el = document.getElementById("prospect-comparison");
   if (!el) return;
@@ -254,9 +267,32 @@ function useCompareFetch(
   }, [season, selected, setCompare, setCompareError, setCompareLoading]);
 }
 
-function useBoardMeasurements(tableScrollRef: RefObject<HTMLDivElement | null>, sortedRows: DraftBoardRow[], season: string) {
+function useBoardMeasurements(tableScrollRef: RefObject<HTMLDivElement | null>, sortedRows: DraftBoardRow[], season: string, showAllRows: boolean) {
   const [alignedHeight, setAlignedHeight] = useState<number | null>(null);
   const [visibleRange, setVisibleRange] = useState<{ first: number; last: number } | null>(null);
+
+  const updateRange = useCallback(() => {
+    const node = tableScrollRef.current;
+    if (!node) return;
+    const bounds = node.getBoundingClientRect();
+    const headerHeight = node.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+    const horizontalScrollbarHeight = Math.max(0, node.offsetHeight - node.clientHeight);
+    const contentTop = bounds.top + headerHeight;
+    const contentBottom = bounds.bottom - horizontalScrollbarHeight;
+    const bodyRows = Array.from(node.querySelectorAll("tbody tr[data-prospect-row]"));
+    let first = -1;
+    let last = -1;
+    bodyRows.forEach((row, index) => {
+      const rect = row.getBoundingClientRect();
+      const visiblePx = Math.min(rect.bottom, contentBottom) - Math.max(rect.top, contentTop);
+      const meaningfulPx = Math.min(rect.height, Math.max(18, rect.height * 0.65));
+      if (visiblePx >= meaningfulPx) {
+        if (first === -1) first = index + 1;
+        last = index + 1;
+      }
+    });
+    setVisibleRange(first === -1 ? null : { first, last });
+  }, [tableScrollRef]);
 
   useEffect(() => {
     const node = tableScrollRef.current;
@@ -266,42 +302,44 @@ function useBoardMeasurements(tableScrollRef: RefObject<HTMLDivElement | null>, 
       const bodyRows = Array.from(node.querySelectorAll("tbody tr"));
       if (!bodyRows.length) return;
       const headerHeight = headRow?.getBoundingClientRect().height ?? 0;
-      const budget = Math.min(340, window.innerHeight - 400) - headerHeight - 2;
-      let used = 0;
+      const horizontalScrollbarHeight = Math.max(0, node.offsetHeight - node.clientHeight);
+      const rowBudget = Math.min(340, window.innerHeight - 400) - headerHeight - horizontalScrollbarHeight - 2;
+      let prospectHeight = 0;
+      let structuralHeight = 0;
+      let pendingStructuralHeight = 0;
       let count = 0;
       for (const row of bodyRows) {
         const height = row.getBoundingClientRect().height;
-        if (count > 0 && used + height > budget) break;
-        used += height;
+        if (!row.hasAttribute("data-prospect-row")) {
+          pendingStructuralHeight += height;
+          continue;
+        }
+        if (count > 0 && prospectHeight + height > rowBudget) break;
+        prospectHeight += height;
+        structuralHeight += pendingStructuralHeight;
+        pendingStructuralHeight = 0;
         count += 1;
       }
-      setAlignedHeight(Math.floor(headerHeight + used));
-    };
-    const updateRange = () => {
-      const bounds = node.getBoundingClientRect();
-      const bodyRows = Array.from(node.querySelectorAll("tbody tr[data-prospect-row]"));
-      let first = -1;
-      let last = -1;
-      bodyRows.forEach((row, index) => {
-        const rect = row.getBoundingClientRect();
-        const visiblePx = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
-        if (visiblePx >= Math.min(rect.height, 12)) {
-          if (first === -1) first = index + 1;
-          last = index + 1;
-        }
-      });
-      setVisibleRange(first === -1 ? null : { first, last });
+      setAlignedHeight(Math.floor(headerHeight + prospectHeight + structuralHeight + horizontalScrollbarHeight));
     };
     const onScroll = () => updateRange();
+    const onResize = () => {
+      compute();
+      updateRange();
+    };
     compute();
     updateRange();
     node.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", compute);
+    window.addEventListener("resize", onResize);
     return () => {
       node.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", compute);
+      window.removeEventListener("resize", onResize);
     };
-  }, [sortedRows, season, tableScrollRef]);
+  }, [sortedRows, season, tableScrollRef, updateRange]);
+
+  useEffect(() => {
+    updateRange();
+  }, [alignedHeight, sortedRows, showAllRows, updateRange]);
 
   return { alignedHeight, visibleRange };
 }
@@ -389,6 +427,7 @@ function ProspectBoardTable({
               {section.rows.map(row => {
                 const checked = selected.includes(row.name);
                 const disabled = !checked && selected.length >= 4;
+                const coverageReason = boardCoverageReason(row);
                 return (
                   <tr key={row.name} data-prospect-row aria-selected={checked} className={`group transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
                     <EvidenceTd className="border-b border-line-soft px-2 py-1 align-middle">
@@ -407,11 +446,16 @@ function ProspectBoardTable({
                         );
                       }
                       const value = column.key === "position"
-                        ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "-"
+                        ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "–"
                         : formatDraftValue(row, column.key);
                       return (
                         <EvidenceTd numeric={column.numeric} key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
-                          {column.numeric ? (
+                          {column.key === "name" ? (
+                            <span className="block leading-5">
+                              <span>{value}</span>
+                              {coverageReason ? <span className="mt-0.5 block text-meta font-normal leading-4 text-ink-3">{coverageReason}</span> : null}
+                            </span>
+                          ) : column.numeric ? (
                             <span className="tabular-nums text-ink">{value}</span>
                           ) : value}
                         </EvidenceTd>
@@ -470,7 +514,7 @@ export function DraftBoardPanel({
   const continuation = useScrollContinuation();
   const [showAllRows, setShowAllRows] = useState(false);
   const sortedRows = useMemo(() => sortDraftRows(rows, sort), [rows, sort]);
-  const { alignedHeight, visibleRange } = useBoardMeasurements(tableScrollRef, sortedRows, season);
+  const { alignedHeight, visibleRange } = useBoardMeasurements(tableScrollRef, sortedRows, season, showAllRows);
   const orderLabel = orderSemantics === "pick" ? "Pick" : "Rank";
   const sections = useMemo(() => boardSections(sortedRows, sort.key === "board_order" && sort.direction === "asc", orderLabel), [sortedRows, sort, orderLabel]);
   const selectedRows = useMemo(() => selected.map(name => rows.find(row => row.name === name)).filter((row): row is DraftBoardRow => Boolean(row)), [rows, selected]);
@@ -494,7 +538,7 @@ export function DraftBoardPanel({
     onSortChange(sort.key === key
       ? { key, direction: sort.direction === "asc" ? "desc" : "asc" }
       : { key, direction: key === "name" || key === "position" || key === "school" || key === "board_order" ? "asc" : "desc" });
-    tableScrollRef.current?.scrollTo({ top: 0 });
+    scrollBoardToTop(tableScrollRef.current);
   }
 
   function toggleProspect(name: string) {
@@ -544,7 +588,7 @@ export function DraftBoardPanel({
       {showAllRows ? (
         <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
           <span>All {sortedRows.length} rows</span>
-          <button type="button" onClick={() => { setShowAllRows(false); tableScrollRef.current?.scrollTo({ top: 0 }); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
+          <button type="button" onClick={() => { setShowAllRows(false); scrollBoardToTop(tableScrollRef.current); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
         </div>
       ) : visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
         <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">

@@ -610,12 +610,12 @@ const draftFixture = {
       { name: "Jalen Williams", team: "OKC", fa_type: "rfa", prior_salary: 6580000, cap_hold: 8554000 },
     ], provenance: { table: "silver_free_agents", as_of: "2026-09-10T05:00:00Z" } },
     cap_room: { ok: true, cap_season: "2028-29", rows: [
-      { team: "NYK", cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -32000000 },
+      { team: "NYK", cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -2000000 },
       { team: "DET", cap_season: "2028-29", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
     ], provenance: { table: "silver_cap_room", as_of: "2026-09-10T05:10:00Z" } },
     fit: { ok: true, team: "NYK", cap_season: "2028-29",
       gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 22, of: 30 }, { factor: "shooting", label: "Shooting", value: 0.557, rank: 18, of: 30 }],
-      cap: { cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, projected_room: -32000000 },
+      cap: { cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -2000000 },
       targets: [{ name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480, ppg: 25.4, rpg: 2.9, apg: 11.2, spg: 1.1, bpg: 0.1, fg3_pct: 0.354, gp: 76 }],
       errors: [],
       provenance: { table: "silver_team_ratings + silver_cap_room + silver_free_agents + silver_player_season", as_of: "2026-09-08T16:57:36Z" } },
@@ -644,15 +644,27 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /\$46\.0M/);
     assert.match(host.textContent!, /\$75\.0M/);
     assert.match(host.textContent!, /2028-29 cap room/);
-    assert.match(host.textContent!, /Projected room for 2028-29/);
+    assert.ok(host.querySelector("button[aria-label='Sort by School · club']"));
+    assert.match(host.textContent!, /No college production row/);
+    assert.match(host.textContent!, /Cap room equation · 2028-29/);
+    const capTable = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
+    assert.deepEqual([...capTable.querySelectorAll("tr")].map(row => row.textContent), [
+      "Cap ceiling$194.0M",
+      "−Committed salary$178.0M",
+      "−Pending options$12.0M",
+      "−Incomplete-roster charges$6.0M",
+      "=Projected room before holds−$2.0M",
+      "−Active free-agent holds$30.0M",
+      "=Room if current holds are retained−$32.0M",
+    ]);
+    assert.match(host.textContent!, /Pending options counted as exercised/);
+    assert.match(host.textContent!, /Up to \$12\.0M of relief/);
+    assert.doesNotMatch(capTable.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
     assert.equal(host.textContent!.match(/Ball security — 9th-worst in the league/g)?.length, 1);
+    assert.match(host.textContent!, /Additional roster gap: Shooting — 13th-worst in the league/);
     assert.doesNotMatch(host.textContent!, /Roster gaps: Ball security · Shooting/);
-    const gapItems = [...host.querySelectorAll("li")].map(item => item.textContent).filter(text => text === "Ball security" || text === "Shooting");
-    assert.deepEqual(gapItems, ["Ball security", "Shooting"]);
-    const committed = [...host.querySelectorAll("dt")].find(term => term.textContent === "Committed");
-    assert.equal(committed?.parentElement?.querySelector("dd")?.textContent, "$178.0M");
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
     assert.doesNotMatch(boardRegion.parentElement?.className ?? "", /border|rounded|overflow-hidden/);
@@ -734,6 +746,66 @@ test("Draft board rank bands are semantic headings when the board is in rank ord
   });
 });
 
+test("Draft board viewport ends on a complete prospect row and its range excludes tier headings", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    board_order: index + 1,
+    pick: index + 1,
+    name: `Prospect ${index + 1}`,
+    position: "G",
+    school: "Test U",
+    gp: 20,
+    pts: 10,
+    reb: 4,
+    ast: 3,
+    ts_pct: 0.55,
+    usg: 22,
+    stats_available: true,
+  }));
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    board: { ...draftFixture.blocks.board, rows },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async (host, dom) => {
+    const originalRect = dom.window.HTMLElement.prototype.getBoundingClientRect;
+    const rect = (top: number, bottom: number) => ({ x: 0, y: top, width: 100, height: bottom - top, top, right: 100, bottom, left: 0, toJSON: () => ({}) }) as DOMRect;
+    const rowHeight = (row: Element) => row.hasAttribute("data-prospect-row") ? 30 : 20;
+    Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: HTMLElement) {
+        if (this.classList.contains("draft-board-scroller")) {
+          if (this.style.maxHeight === "none") {
+            const contentHeight = 24 + [...this.querySelectorAll("tbody tr")].reduce((sum, row) => sum + rowHeight(row), 0);
+            return rect(0, contentHeight);
+          }
+          const maxHeight = this.style.maxHeight.endsWith("px") ? Number.parseFloat(this.style.maxHeight) : 340;
+          return rect(0, maxHeight);
+        }
+        if (this.tagName === "TR" && this.closest("thead")) return rect(0, 24);
+        if (this.tagName === "TR" && this.closest("tbody")) {
+          const bodyRows = [...this.closest("table")!.querySelectorAll("tbody tr")];
+          const index = bodyRows.indexOf(this);
+          const top = 24 + bodyRows.slice(0, index).reduce((sum, row) => sum + rowHeight(row), 0);
+          return rect(top, top + rowHeight(this));
+        }
+        return originalRect.call(this);
+      },
+    });
+    try {
+      await act(async () => { dom.window.dispatchEvent(new dom.window.Event("resize")); });
+      await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+      const board = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
+      assert.equal(board.style.maxHeight, "344px");
+      assert.match(host.textContent!, /Rows 1–10 of 12/);
+      assert.doesNotMatch(host.textContent!, /Rows 1–11 of 12/);
+      await act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === "Show all 12 rows")!.click(); });
+      assert.match(host.textContent!, /All 12 rows/);
+      await act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === "Collapse board")!.click(); });
+      assert.match(host.textContent!, /Rows 1–10 of 12/);
+    } finally {
+      Object.defineProperty(dom.window.HTMLElement.prototype, "getBoundingClientRect", { configurable: true, value: originalRect });
+    }
+  });
+});
+
 test("Draft fit never ranks a target by an unavailable key statistic", async () => {
   const target = (name: string, fg3_pct: number | null, apg: number | null) => ({
     name, team: "ATL", fa_type: "ufa", prior_salary: 10000000, cap_hold: 12000000,
@@ -793,7 +865,8 @@ test("Draft markdown report uses the exact projected cap season", async () => {
       assert.equal(blobs.length, 1);
       const markdown = await blobs[0].text();
       assert.match(markdown, /## 2028-29 cap room/);
-      assert.match(markdown, /Projected room for 2028-29/);
+      assert.match(markdown, /Cap room equation for 2028-29/);
+      assert.match(markdown, /room if retained: −\$32\.0M/);
       assert.doesNotMatch(markdown, /2027 cap room/);
     } finally {
       if (originalCreateObjectURL) Object.defineProperty(globalThis.URL, "createObjectURL", originalCreateObjectURL);
