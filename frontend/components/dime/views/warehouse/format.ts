@@ -217,6 +217,7 @@ export function columnGroupLabel(column: WarehouseColumn): string | null {
   if (/_rank$/.test(base)) return null;
   if (isRatingName(base)) return "Ratings";
   if (/^(ts|efg|fg|fg2|fg3|ft)_pct$/.test(base) || /^(ts|efg)$/.test(base)) return "Shooting";
+  if (/^usg(_pct)?$/.test(base)) return "Usage";
   if (/^(pie|per|ws|ws48|obpm|dbpm|bpm|vorp)$/.test(base)) return "Impact";
   return null;
 }

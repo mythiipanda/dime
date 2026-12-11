@@ -147,9 +147,12 @@ type GroupCell = { kind: "start"; label: string; span: number } | { kind: "cover
 
 type GroupInfo = { cells: GroupCell[]; hoisted: Set<string> };
 
+function columnVisualFamily(column: WarehouseColumn): string {
+  return columnLabel(column).endsWith("%") ? "percent" : "plain";
+}
+
 function columnGroupInfo(columns: WarehouseColumn[]): GroupInfo {
-  const cells: GroupCell[] = columns.map(() => ({ kind: "empty" }));
-  const hoisted = new Set<string>();
+  const runs: { start: number; end: number; label: string }[] = [];
   let index = 0;
   while (index < columns.length) {
     const label = columnGroupLabel(columns[index]);
@@ -159,16 +162,28 @@ function columnGroupInfo(columns: WarehouseColumn[]): GroupInfo {
     }
     let end = index + 1;
     while (end < columns.length && columnGroupLabel(columns[end]) === label) end += 1;
-    if (end - index >= 2) {
-      const members = columns.slice(index, end);
-      const hints = members.map(member => columnScaleHint(member));
-      const shared = hints[0] && hints.every(hint => hint === hints[0]) ? hints[0] : null;
-      if (shared) members.forEach(member => hoisted.add(member.name));
-      cells[index] = { kind: "start", label: shared ? `${label} · ${shared}` : label, span: end - index };
-      for (let cover = index + 1; cover < end; cover += 1) cells[cover] = { kind: "covered" };
-    }
+    runs.push({ start: index, end, label });
     index = end;
   }
+  const cells: GroupCell[] = columns.map(() => ({ kind: "empty" }));
+  const hoisted = new Set<string>();
+  runs.forEach((run, runIndex) => {
+    const span = run.end - run.start;
+    if (span < 2) {
+      const neighbors = [runs[runIndex - 1], runs[runIndex + 1]].filter((entry): entry is { start: number; end: number; label: string } => Boolean(entry));
+      const mergesVisually = neighbors.some(entry => {
+        const boundary = entry.end === run.start ? entry.end - 1 : entry.start === run.end ? entry.start : -1;
+        return boundary >= 0 && columnVisualFamily(columns[run.start]) === columnVisualFamily(columns[boundary]);
+      });
+      if (!mergesVisually) return;
+    }
+    const members = columns.slice(run.start, run.end);
+    const hints = members.map(member => columnScaleHint(member));
+    const shared = hints[0] && hints.every(hint => hint === hints[0]) ? hints[0] : null;
+    if (shared) members.forEach(member => hoisted.add(member.name));
+    cells[run.start] = { kind: "start", label: shared ? `${run.label} · ${shared}` : run.label, span };
+    for (let cover = run.start + 1; cover < run.end; cover += 1) cells[cover] = { kind: "covered" };
+  });
   return { cells, hoisted };
 }
 
@@ -276,6 +291,13 @@ function rowIsLowSample(row: WarehouseRow, sample: SampleKey): boolean {
   return typeof value === "number" && value < sample.lowThreshold;
 }
 
+function sampleLegendText(sample: Exclude<SampleKey, null>): string {
+  const key = sample.key.toLowerCase();
+  if (/^(gp|g|games|games_played)$/.test(key)) return `fewer than ${sample.lowThreshold} games`;
+  if (/^(mpg|minutes_per_game)$/.test(key)) return `fewer than ${sample.lowThreshold} minutes per game`;
+  return `fewer than ${sample.lowThreshold} minutes`;
+}
+
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
   return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
@@ -311,7 +333,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   const groups = groupInfo.cells;
   const hoistedHints = groupInfo.hoisted;
   const hasGroups = groups.some(cell => cell.kind === "start");
-  return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
+  const dimmedVisible = sampleKey != null && sortedRows.some(row => rowIsLowSample(row, sampleKey));
+  return <>
+  <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
     <div className="pb-5">
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup>{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
@@ -321,7 +345,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         if (cell.kind === "covered") return null;
         const pinned = columnIndex === 0 && !useFitted;
         const pinnedClass = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="px-2 pt-1 text-center text-meta font-normal leading-4 text-ink-3"><span className="block border-b border-line-strong pb-0.5">{cell.label}</span></th>;
+        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="px-2 pt-1 text-right text-meta font-normal leading-4 text-ink-3"><span className="block border-b border-line-strong pb-0.5">{cell.label}</span></th>;
         return <td key={column.name} className={`px-2 pt-1 ${pinnedClass}`} />;
       })}</tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
@@ -366,5 +390,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
       })}</tbody>
       </table>
     </div>
-  </TableScrollRegion>;
+  </TableScrollRegion>
+  {dimmedVisible && sampleKey ? <p className="mt-1.5 text-meta leading-5 text-ink-3">Dimmed rows: {sampleLegendText(sampleKey)} (small sample)</p> : null}
+  </>;
 }
