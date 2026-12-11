@@ -599,7 +599,13 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Projected room for 2028-29/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security — 9th-worst in the league/);
+    assert.equal(host.textContent!.match(/Ball security — 9th-worst in the league/g)?.length, 1);
+    assert.match(host.textContent!, /Roster gaps: Ball security · Shooting/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
+    const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
+    assert.doesNotMatch(boardRegion.parentElement?.className ?? "", /border|rounded|overflow-hidden/);
+    assert.match(boardRegion.querySelector("thead th")?.className ?? "", /\bbg-page\b/);
+    assert.doesNotMatch(boardRegion.querySelector("tbody")?.className ?? "", /\bbg-surface\b/);
     const fitTeam = host.querySelector<HTMLButtonElement>("button#draft-team");
     assert.ok(fitTeam, "fit team picker uses the design-system listbox trigger");
     assert.equal(host.querySelector("select#draft-team"), null);
@@ -611,6 +617,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
     assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /max-w-\[960px\]/);
+    for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]/);
+    assert.match(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /draft-fit-groups/);
     assert.match(host.textContent!, /Ranked by APG/);
     const targetRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Trae Young"));
     const fitCells = targetRow?.querySelectorAll("td");
