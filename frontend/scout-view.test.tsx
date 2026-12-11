@@ -67,6 +67,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
     assert.match(host.textContent!, /Net edgeBOS \+1\.9/);
+    assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
     assert.match(host.textContent!, /Recent form/);
     assert.doesNotMatch(host.textContent!, /NYK rotation shape/i);
@@ -139,7 +140,10 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
-    assert.match(host.textContent!, /\+80\.0 in 312 min/, "top unit plus-minus carries its minutes base");
+    assert.match(host.textContent!, /\+12\.3/, "top unit plus-minus is normalized to a per-48 rate before comparison");
+    assert.match(host.textContent!, /in 312 min/, "the minutes base stays visible beside the normalized rate");
+    assert.doesNotMatch(host.textContent!, /\+80\.0/, "raw season plus-minus no longer renders as a head-to-head verdict");
+    assert.match(host.textContent!, /per 48/, "the column header declares the normalized units");
     assert.match(host.textContent!, /23\.8%/, "free-throw rate renders as a percentage");
     assert.doesNotMatch(host.textContent!, /0\.238/, "free-throw rate no longer renders as a bare decimal");
     const injurySection = host.textContent!;
