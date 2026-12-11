@@ -291,7 +291,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
         </div>
       </div>
       <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"}>
-        <div className="rounded-control bg-inset px-3 py-2.5">
+        <div className="rounded-control bg-material-inset px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
             <span>Comparing</span>
             <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
@@ -350,7 +350,7 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   error: string | null;
   validPair: boolean;
 }) {
-  if (loading) return <div className="rounded-control border border-line p-6 text-ui text-ink-3">Loading matchup…</div>;
+  if (loading) return <div className="rounded-2xl bg-material-inset p-6 text-ui text-ink-2 shadow-inset-field">Loading matchup…</div>;
   if (error && !data) return <DataState tone="error" label="This matchup cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
   if (validPair) return <DataState tone="absent" label="No matchup is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />
