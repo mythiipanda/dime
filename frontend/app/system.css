@@ -124,11 +124,8 @@
 .ds-button[data-variant=accent][data-unavailable],
 .ds-button[data-variant=success][data-unavailable],
 .ds-button[data-variant=destructive][data-unavailable] {
-  border: 1px solid var(--line);
-  background: var(--inset);
-  color: var(--ink-3);
-  box-shadow:none;
-  opacity: 1;
+  box-shadow: none;
+  opacity: 0.45;
 }
 .ds-button[data-variant=secondary][data-unavailable] {
   border: 1px solid var(--line);

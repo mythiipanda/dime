@@ -617,8 +617,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     }
     return Response.json({ ok: true });
   }, async host => {
-    assert.match(host.textContent!, /First player/);
-    assert.doesNotMatch(host.textContent!, /Fourth player/);
+    assert.match(host.textContent!, /Player 1/);
+    assert.doesNotMatch(host.textContent!, /Player 4/);
     assert.doesNotMatch(host.textContent!, /0 of 4/);
     assert.match(host.textContent!, /Choose two players\./);
     assert.match(host.textContent!, /Start with a matchup/);
@@ -627,10 +627,10 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
-    assert.equal(searchInput?.placeholder, "Search first player…");
-    assert.equal(searchInput?.getAttribute("aria-label"), "Search first player");
+    assert.equal(searchInput?.placeholder, "Search players…");
+    assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
     let slotRoot = searchInput?.parentElement ?? null;
-    while (slotRoot && !slotRoot.textContent?.includes("First player")) slotRoot = slotRoot.parentElement;
+    while (slotRoot && !slotRoot.textContent?.includes("Player 1")) slotRoot = slotRoot.parentElement;
     assert.ok(slotRoot, "the search input is part of the first player slot");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
@@ -652,10 +652,10 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={twoPicks} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.match(host.textContent!, /Third player/);
+      assert.match(host.textContent!, /Player 3/);
       assert.match(host.textContent!, /2 of 4 players/);
-      assert.doesNotMatch(host.textContent!, /Fourth player/);
-      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search third player…");
+      assert.doesNotMatch(host.textContent!, /Player 4/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search players…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
     },
   );
@@ -663,8 +663,8 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.match(host.textContent!, /Fourth player/);
-      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search fourth player…");
+      assert.match(host.textContent!, /Player 4/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Search players…");
     },
   );
 });
