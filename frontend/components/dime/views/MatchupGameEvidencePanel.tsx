@@ -393,27 +393,35 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
   const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
+  const inlineSeasonEvidence = evidenceState === "absent" && facts.length === 0 && !!seasonEvidence;
 
   return (
-    <section aria-label="Final result against season expectation" className="mt-4">
-      {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
+    <section aria-label="Final result against season expectation">
+      {loading ? <p className="text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
       {!loading && (comparisons.length > 0 || facts.length > 0 || evidenceState === "absent") ? (
-        <div className={facts.length ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] xl:gap-x-6" : ""}>
+        <div className={facts.length ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] xl:gap-x-6" : "min-w-0"}>
           <div className="min-w-0">
             {comparisons.length ? (
               <>
-                <p className="text-body font-semibold leading-snug tracking-tight text-ink">{expectationSummary(comparisons, game)}</p>
+                <p className="max-w-[640px] text-body font-semibold leading-snug tracking-tight text-ink">{expectationSummary(comparisons, game)}</p>
                 {comparisons.length > 1 ? (
                   <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
                 ) : null}
               </>
             ) : null}
             {!loading && evidenceState === "absent" ? (
-              <p className="mt-2 text-meta leading-snug text-ink-3">
-                {comparisons.length
-                  ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
-                  : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="max-w-[560px] text-meta leading-snug text-ink-3">
+                  {comparisons.length
+                    ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
+                    : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
+                </p>
+                {inlineSeasonEvidence ? (
+                  <QuietDetails label="Season ratings before tip-off" className="mt-0 min-w-0 open:w-full">
+                    {seasonEvidence}
+                  </QuietDetails>
+                ) : null}
+              </div>
             ) : null}
           </div>
           {facts.length ? (
@@ -429,8 +437,8 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
           ) : null}
         </div>
       ) : null}
-      {!loading && seasonEvidence ? (
-        <QuietDetails label="Season ratings before tip-off" className="mt-3">
+      {!loading && seasonEvidence && !inlineSeasonEvidence ? (
+        <QuietDetails label="Season ratings before tip-off" className="mt-2">
           {seasonEvidence}
         </QuietDetails>
       ) : null}

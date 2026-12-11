@@ -266,19 +266,34 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
-          <p className="mt-1 text-meta leading-snug text-ink-3">
-            {!followsSelectedGame ? (
-              <>
-                <span className="font-bold text-ink">{payload.team_a}</span>
-                <span> vs </span>
-                <span className="font-bold text-ink">{payload.team_b}</span>
-                <span> · </span>
-              </>
-            ) : null}
-            <span>{payload.season}</span>
-            {!dirty && objectId ? <span> · saved</span> : null}
-            {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-meta leading-snug text-ink-3">
+              {!followsSelectedGame ? (
+                <>
+                  <span className="font-bold text-ink">{payload.team_a}</span>
+                  <span> vs </span>
+                  <span className="font-bold text-ink">{payload.team_b}</span>
+                  <span> · </span>
+                </>
+              ) : null}
+              <span>{payload.season}</span>
+              {!dirty && objectId ? <span> · saved</span> : null}
+              {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
+            </p>
+            <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"} className="mt-0 min-w-0 open:w-full">
+              <div className="rounded-control bg-material-inset px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
+                  <span>Comparing</span>
+                  <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+                  <span>against</span>
+                  <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+                  <span>in</span>
+                  <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+                  {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
+                </div>
+              </div>
+            </QuietDetails>
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} />
@@ -290,19 +305,6 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
           </OverflowMenu>
         </div>
       </div>
-      <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"}>
-        <div className="rounded-control bg-material-inset px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
-            <span>Comparing</span>
-            <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-            <span>against</span>
-            <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-            <span>in</span>
-            <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
-            {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
-          </div>
-        </div>
-      </QuietDetails>
     </div>
   );
 }
