@@ -477,13 +477,6 @@ export default function ScenarioSimulatorView() {
       <StripFact label="Apron 1" value={marginRead(baseApronMargin)} tone={marginTone(baseApronMargin)} />
     </div>
     {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
-    {payrollBreakdown ? <details className="group mt-1 border-t border-line-soft">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 py-2 [&::-webkit-details-marker]:hidden">
-        <ChevronDown width={13} height={13} strokeWidth={2.2} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
-        <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
-      </summary>
-      <div className="pb-2 pt-1">{payrollBreakdown}</div>
-    </details> : null}
   </section> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
   const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
@@ -509,15 +502,22 @@ export default function ScenarioSimulatorView() {
     <div className="border-t border-line-soft px-4 pb-4 pt-2">{payrollBreakdown}</div>
   </details> : null;
   const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
-  const shareHint = !objectId ? "Add a move before sharing." : saveState === "saving" ? "Available when the draft finishes saving." : undefined;
-  const formCollapsed = moves.length > 0 && !formOpen;
+  const shareHint = saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
+  const hasDraft = objectId != null || moves.length > 0;
   const sequenceActive = moves.length > 0;
+  const baselineRail = !sequenceActive && payrollRows ? <Panel title="Baseline payroll" description={`${teamDisplayName(team)} · ${BASE_SEASON}, before any moves`}>
+    <div className="space-y-3">
+      <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
+      <div>{payrollRows}</div>
+    </div>
+  </Panel> : null;
+  const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
-    <PageHeader title="Multi-move scenario simulator" actions={<div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div>} />
+    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
-    <div className={sequenceActive ? "grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : "mx-auto grid w-full max-w-[720px] gap-4"}>
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
         {moves.length ? <Panel title="Ordered moves">
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
@@ -581,13 +581,16 @@ export default function ScenarioSimulatorView() {
         </div>
         {outcomeSummaryPanel}
       </div>
-      {sequenceActive ? <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-3">
+        {baselineRail}
+        {sequenceActive ? <>
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></QuietDetails> : null}
-      </div> : null}
+        </> : null}
+      </div>
       {payrollPanel ? <div className="min-w-0 xl:col-span-2">{payrollPanel}</div> : null}
     </div>
   </div>;
