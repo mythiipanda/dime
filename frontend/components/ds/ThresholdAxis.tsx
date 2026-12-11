@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export type ThresholdKey = "cap" | "tax" | "apron1" | "apron2";
 
-export type ThresholdLine = {
+type ThresholdLine = {
   key: ThresholdKey;
   name: string;
   fullName: string;
@@ -51,18 +51,22 @@ function sameLayout(a: PositionedLayout, b: PositionedLayout): boolean {
   return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row);
 }
 
+export type ThresholdTickDetail = { text: string; color?: string } | null;
+
 export function ThresholdPositionedLabels({
   ticks,
   positionOf,
   format,
   title,
   className,
+  detailOf,
 }: {
   ticks: readonly ThresholdTick[];
   positionOf: (value: number) => number;
   format: (value: number) => string;
   title?: string;
   className?: string;
+  detailOf?: (tick: ThresholdTick) => ThresholdTickDetail;
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -111,10 +115,12 @@ export function ThresholdPositionedLabels({
 
   if (ordered.length === 0) return null;
   const rows = Math.max(0, ...Object.values(layout).map((entry) => entry.row));
+  const step = detailOf ? ROW_STEP + 13 : ROW_STEP;
   return (
-    <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: `${rows * ROW_STEP + ROW_STEP + 5}px` }} title={title}>
+    <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: `${rows * step + step + 5}px` }} title={title}>
       {ordered.map((tick) => {
         const entry = layout[tick.key] ?? { shift: 0, row: 0 };
+        const detail = detailOf?.(tick) ?? null;
         return (
           <span
             key={tick.key}
@@ -122,14 +128,24 @@ export function ThresholdPositionedLabels({
               if (node) labelRefs.current.set(tick.key, node);
               else labelRefs.current.delete(tick.key);
             }}
-            className="absolute inline-flex items-baseline gap-1 whitespace-nowrap text-meta tabular-nums leading-none"
+            className={`absolute whitespace-nowrap text-meta tabular-nums leading-none ${detailOf ? "flex flex-col items-center gap-1 text-center" : "inline-flex items-baseline gap-1"}`}
             style={{
               left: `${positionOf(tick.value)}%`,
-              top: `${entry.row * ROW_STEP + 5}px`,
+              top: `${entry.row * step + 5}px`,
               transform: `translateX(calc(-50% + ${entry.shift}px))`,
             }}
           >
-            <span className="font-semibold text-ink-2">{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span>
+            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+              <span className="font-semibold text-ink-2">{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span>
+            </span>
+            {detail && (
+              <span
+                className={detail.color ? undefined : "text-ink-3"}
+                style={detail.color ? { color: detail.color } : undefined}
+              >
+                {detail.text}
+              </span>
+            )}
           </span>
         );
       })}

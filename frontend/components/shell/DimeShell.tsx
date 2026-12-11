@@ -249,7 +249,7 @@ export function DimeShell() {
   };
   const activeThread = threads.find(item => item.id === thread);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
-  const surfaceOwnsTitle = tab === "boards" || tab === "data" || tab === "draft" || tab === "trades";
+  const surfaceOwnsTitle = tab === "boards" || tab === "data" || tab === "draft" || tab === "trades" || tab === "cap";
   return <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
     {mobileNav && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNav(false)} />}

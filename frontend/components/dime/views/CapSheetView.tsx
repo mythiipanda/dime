@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
-import { NBA_TEAM_ABBRS } from "@/lib/teams";
-import { teamColor } from "@/lib/team-colors";
+import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
+import { TeamDot } from "../TeamDot";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
-import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
 import {
@@ -31,9 +30,17 @@ import {
 
 const TEAMS = NBA_TEAM_ABBRS;
 
+const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
+  Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => [abbr, name]),
+);
+
+function teamDisplayName(abbr: string): string {
+  return TEAM_NAME_BY_ABBR[abbr] ?? abbr;
+}
+
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
-function TeamIdentitySelect({
+function TeamObjectSwitcher({
   team,
   onSelect,
 }: {
@@ -41,30 +48,39 @@ function TeamIdentitySelect({
   onSelect: (team: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-full border border-line-soft bg-surface py-1 pl-2 pr-1 shadow-btn">
-      {teamColor(team) ? (
-        <span
-          className="inline-block size-4 shrink-0 rounded-sm border border-line"
-          style={{ backgroundColor: teamColor(team) ?? undefined }}
-          aria-hidden="true"
-        />
-      ) : null}
-      <label className="sr-only" htmlFor="cap-team">
-        Team
-      </label>
-      <select
-        id="cap-team"
-        value={team}
-        onChange={(e) => onSelect(e.target.value)}
-        className="h-7 cursor-pointer rounded-[var(--radius-control)] bg-transparent pr-1 font-head text-body font-bold text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink max-md:min-h-11 max-md:text-base"
-      >
-        {TEAMS.map((t) => (
-          <option key={t} value={t}>
-            {t}
-          </option>
-        ))}
-      </select>
-    </div>
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+      <span className="relative inline-flex items-center gap-2.5">
+        <TeamDot team={team} className="size-3.5 self-center" />
+        <label className="sr-only" htmlFor="cap-team">
+          Team
+        </label>
+        <span className="relative inline-flex items-center">
+          <span
+            aria-hidden="true"
+            className="invisible whitespace-nowrap py-1 pr-6 font-head text-[1.35rem] font-bold tracking-[-0.02em] sm:text-title"
+          >
+            {teamDisplayName(team)}
+          </span>
+          <select
+            id="cap-team"
+            value={team}
+            onChange={(e) => onSelect(e.target.value)}
+            className="absolute inset-0 w-full cursor-pointer appearance-none bg-transparent py-1 pr-6 font-head text-[1.35rem] font-bold tracking-[-0.02em] text-ink sm:text-title outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink max-md:min-h-11"
+          >
+            {TEAMS.map((t) => (
+              <option key={t} value={t}>
+                {teamDisplayName(t)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+          />
+        </span>
+      </span>
+      <span className="text-meta text-ink-3">Cap sheet</span>
+    </span>
   );
 }
 
@@ -394,23 +410,20 @@ function CapSheetWorkspace({
       <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
         <div className="border-b border-line-strong pb-2">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <TeamIdentitySelect team={team} onSelect={vm.selectTeam} />
-              <h2 id="cap-grid-title" className="font-head text-body font-bold text-ink">
-                <span className="sr-only">{sheet.team} </span>
-                payroll estimate by season
-                <span className="ml-2 text-meta font-normal text-ink-3">
-                  {sheet.players.length} players
-                </span>
-              </h2>
-            </div>
+            <h2 id="cap-grid-title" className="min-w-0 font-head text-body font-bold text-ink">
+              <span className="sr-only">{sheet.team} </span>
+              payroll estimate by season
+              <span className="ml-2 text-meta font-normal text-ink-3">
+                {sheet.players.length} players
+              </span>
+            </h2>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
               {moves.length === 0 && (
                 <>
                   <Button
                     size="sm"
-                    variant="accent"
-                    className="max-md:min-h-11"
+                    variant="secondary"
+                    className="font-medium max-md:min-h-11"
                     aria-expanded={vm.signingOpen}
                     onClick={() => vm.setSigningOpen((open) => !open)}
                   >
@@ -419,8 +432,8 @@ function CapSheetWorkspace({
                   </Button>
                   <Button
                     size="sm"
-                    variant="secondary"
-                    className="max-md:min-h-11"
+                    variant="quiet"
+                    className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
                     onClick={vm.loadFromBoard}
                   >
                     Load saved scenario
@@ -514,9 +527,8 @@ export default function CapSheetView({
     <div className="mx-auto w-full max-w-[1280px] px-4 py-3 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">
-            Cap sheet
-          </h1>
+          <h1 className="sr-only">Cap sheet</h1>
+          <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
           {fixture && (
             <p className="mt-2 text-ui leading-6 font-bold text-ink-3">
               Fictional fixture
