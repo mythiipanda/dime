@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotProps } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -72,6 +72,32 @@ function exactValueText(value: string | number | null | undefined): string {
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function paddedLineDomain(values: number[]): [number, number] | null {
+  if (!values.length) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (min === max) return [min - 1, max + 1];
+  const span = max - min;
+  const padding = Math.max(span * 0.1, 0.2);
+  const precision = span >= 10 ? 10 : span >= 1 ? 20 : 100;
+  return [Math.floor((min - padding) * precision) / precision, Math.ceil((max + padding) * precision) / precision];
+}
+
+function paddedLineTicks(domain: [number, number]): number[] {
+  const [min, max] = domain;
+  const span = max - min;
+  const roughStep = span / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalized = roughStep / magnitude;
+  const step = normalized <= 1 ? magnitude : normalized <= 2 ? magnitude * 2 : normalized <= 5 ? magnitude * 5 : magnitude * 10;
+  const first = Math.ceil(min / step) * step;
+  const ticks: number[] = [];
+  for (let value = first; value <= max + step / 1000; value += step) {
+    ticks.push(Math.round(value * 1000) / 1000);
+  }
+  return ticks.length >= 2 ? ticks : [Math.round(min * 10) / 10, Math.round(max * 10) / 10];
 }
 
 export function rollingAverageValues(values: (number | null)[], window: number): (number | null)[] {
@@ -174,20 +200,42 @@ function renderAnnotationMarker(text?: string, containerWidth = 640) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
     if (cx === undefined || cy === undefined) return <g />;
-    const labelWidth = text ? text.length * 6.2 + 12 : 0;
-    const anchorEnd = Boolean(text) && cx + 10 + labelWidth > containerWidth - 6;
-    const labelX = anchorEnd ? cx - 10 : cx + 10;
-    const labelY = cy < 30 ? cy + 18 : cy - 10;
-    const rectX = anchorEnd ? labelX - labelWidth : labelX;
+    const labelWidth = text ? text.length * 5.9 : 0;
+    const plotLeft = 52;
+    const plotRight = containerWidth - 8;
+    const halfLabel = labelWidth / 2;
+    let textAnchor: "start" | "middle" | "end" = "middle";
+    let labelX = cx;
+    if (text && cx - halfLabel < plotLeft) {
+      textAnchor = "start";
+      labelX = Math.min(cx + 9, Math.max(plotLeft, plotRight - labelWidth));
+    } else if (text && cx + halfLabel > plotRight) {
+      textAnchor = "end";
+      labelX = Math.max(cx - 9, Math.min(plotRight, plotLeft + labelWidth));
+    }
+    const labelY = cy < 24 ? cy + 18 : cy - 16;
     return <g pointerEvents="none">
-      <circle cx={cx} cy={cy} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
-      {text ? <>
-        <rect x={rectX} y={labelY - 9} width={labelWidth} height={18} rx={9} fill="var(--surface)" stroke="var(--line)" />
-        <text x={labelX + (anchorEnd ? -6 : 6)} y={labelY} textAnchor={anchorEnd ? "end" : "start"} dominantBaseline="central" fontSize={11} fontWeight={700} fill="var(--ink)">
-          {text}
-        </text>
-      </> : null}
+      <circle cx={cx} cy={cy} r={text ? 4 : 5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
+      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+        {text}
+      </text> : null}
     </g>;
+  };
+}
+
+function renderEndpointDot(rows: ChartDatum[], seriesKey: string, color: string) {
+  let firstIndex = -1;
+  let lastIndex = -1;
+  rows.forEach((row, index) => {
+    if (typeof row[seriesKey] !== "number") return;
+    if (firstIndex < 0) firstIndex = index;
+    lastIndex = index;
+  });
+  return function EndpointDot(props: DotItemDotProps) {
+    const cx = finiteNumber(props.cx);
+    const cy = finiteNumber(props.cy);
+    if ((props.index !== firstIndex && props.index !== lastIndex) || cx === undefined || cy === undefined) return <g />;
+    return <circle cx={cx} cy={cy} r={3} fill="var(--surface)" stroke={color} strokeWidth={1.4} />;
   };
 }
 
@@ -277,13 +325,13 @@ function renderInlineReferenceLabel(text: string, side: "Left" | "Right", placem
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
     const x = side === "Left" ? viewBox.x + 4 : viewBox.x + viewBox.width - 4;
     const y = placement === "above" ? viewBox.y - 4 : viewBox.y + 14;
-    return <text x={x} y={y} textAnchor={side === "Left" ? "start" : "end"} fontSize={11} fill="var(--ink-2)">
+    return <text x={x} y={y} textAnchor={side === "Left" ? "start" : "end"} fontSize={11} fontWeight={600} fill="var(--ink-3)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {text}
     </text>;
   };
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -302,6 +350,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   inlineMarkLabels?: boolean;
   anchoredAnnotations?: boolean;
   includeZeroY?: boolean;
+  fitYDomain?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -346,6 +395,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const chartHeight = percentile ? percentileHeight : variant === "bar" ? barHeight : height;
   const annotationRows = (annotations ?? []).filter(a => a.index >= 0 && a.index < count);
   const numericValues = series.flatMap(s => s.values.filter((value): value is number => typeof value === "number"));
+  const fittedYDomain = fitYDomain ? paddedLineDomain([...numericValues, ...(marks ?? []).map(mark => mark.value)]) : null;
   const domainValues = includeZeroY ? [...numericValues, 0] : numericValues;
   const domainFloor = domainValues.length ? Math.min(...domainValues) : 0;
   const annotationMidpoint = annotationRows.length > 0
@@ -464,16 +514,16 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={value} y={label} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth)} />;
               })}
             </BarChart>
-          : <LineChart data={rows} margin={{ top: 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
+          : <LineChart data={rows} margin={{ top: anchoredAnnotations ? 24 : 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} domain={includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"]} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} ticks={fittedYDomain ? paddedLineTicks(fittedYDomain) : undefined} domain={includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : fittedYDomain ?? ["auto", "auto"]} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke={inlineMarkLabels ? "var(--ink-2)" : "var(--ink-3)"} strokeWidth={inlineMarkLabels ? 1.5 : undefined} strokeDasharray={inlineMarkLabels ? "2 3" : "4 3"} label={inlineMarkLabels ? renderInlineReferenceLabel(m.label, inlineMarkSides[i] ?? inlineMarkSide, inlineMarkPlacement(m.value)) : undefined} />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke={inlineMarkLabels ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={anchoredAnnotations ? 0.58 : undefined} strokeWidth={anchoredAnnotations ? 1 : inlineMarkLabels ? 1.5 : undefined} strokeDasharray={anchoredAnnotations ? undefined : inlineMarkLabels ? "2 3" : "4 3"} label={inlineMarkLabels ? renderInlineReferenceLabel(m.label, inlineMarkSides[i] ?? inlineMarkSide, inlineMarkPlacement(m.value)) : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
-                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : 2} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
+                return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : anchoredAnnotations ? 1.5 : 2} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={i % 2 ? "4 3" : undefined} dot={anchoredAnnotations ? renderEndpointDot(rows, `series${i}`, color) : count <= 12 || labelValues} connectNulls={false} isAnimationActive={false}>
                   {labelValues
                     ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
                     : legendInEndLabels ? <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} /> : null}
