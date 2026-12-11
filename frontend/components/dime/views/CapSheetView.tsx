@@ -7,6 +7,7 @@ import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { teamColor } from "@/lib/team-colors";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { BACKEND } from "@/lib/chat";
@@ -339,19 +340,15 @@ function LoadingSkeleton() {
   );
 }
 
-function LoadError({ error, retry }: { error: string; retry: () => void }) {
+function LoadError({ retry }: { retry: () => void }) {
   return (
-    <div
-      role="alert"
-      className="mt-4 border-y border-line py-10 text-center"
-    >
-      <DataState
-        tone="error"
-        label={error}
-        detail="No substitute data is shown."
-      />
-      <Button size="sm" variant="accent" className="mt-4 rounded-full" onClick={retry}>Try again</Button>
-    </div>
+    <ErrorSurface
+      compact
+      level={2}
+      title="The cap sheet couldn't be loaded"
+      detail="Dime couldn't reach the live contract and payroll data for this team right now. Retrying reloads the same sheet."
+      onRetry={retry}
+    />
   );
 }
 
@@ -534,7 +531,7 @@ export default function CapSheetView({
 
       {loading && !sheet && <LoadingSkeleton />}
 
-      {!loading && error && !sheet && <LoadError error={error} retry={retry} />}
+      {!loading && error && !sheet && <LoadError retry={retry} />}
 
       {sheet && (
         <CapSheetWorkspace

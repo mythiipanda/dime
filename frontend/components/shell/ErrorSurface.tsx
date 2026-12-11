@@ -20,6 +20,7 @@ type ErrorSurfaceProps = {
   homeHref?: string;
   onHome?: () => void;
   compact?: boolean;
+  level?: 1 | 2;
 };
 
 export function ErrorSurface({
@@ -32,10 +33,12 @@ export function ErrorSurface({
   homeHref,
   onHome,
   compact = false,
+  level = 1,
 }: ErrorSurfaceProps) {
+  const Heading = level === 2 ? "h2" : "h1";
   return (
-    <div role="alert" className={`flex flex-col items-center justify-center px-6 text-center ${compact ? "min-h-[55vh] py-16" : "min-h-screen bg-canvas py-24"}`}>
-      <h1 className={`font-head font-medium tracking-[-0.015em] text-ink ${compact ? "" : "text-title"}`} style={compact ? { fontSize: "1.25rem" } : undefined}>{title}</h1>
+    <div role="alert" className={`flex flex-1 flex-col items-center justify-center px-6 text-center ${compact ? "min-h-[55vh] py-16" : "min-h-screen bg-canvas py-24"}`}>
+      <Heading className={`font-head font-medium tracking-[-0.015em] text-ink ${compact ? "" : "text-title"}`} style={compact ? { fontSize: "1.25rem" } : undefined}>{title}</Heading>
       <p className="mt-3 max-w-[420px] text-body leading-relaxed text-ink-2">{detail}</p>
       {digest ? <p className="mt-3 font-mono text-meta text-ink-3">Reference {digest}</p> : null}
       <div className="mt-7 flex flex-wrap items-center justify-center gap-2">

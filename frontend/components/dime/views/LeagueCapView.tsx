@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { Button } from "../../ds/Button";
+import { ErrorSurface } from "../../shell/ErrorSurface";
 import { DataState } from "../../ds/DataState";
 import { EvidenceFootnote } from "../../ds/EvidenceFootnote";
 import { QuietDetails } from "../../ds/QuietDetails";
@@ -191,10 +192,13 @@ export default function LeagueCapView() {
     });
   };
   if (loading) return <LeagueCapLoading />;
-  if (error || !data) return <div className="border border-line bg-surface p-4">
-    <DataState tone="error" label="League cap explorer unavailable" detail={error || "No data was returned."} />
-    <Button variant="secondary" onClick={() => void load()}>Retry</Button>
-  </div>;
+  if (error || !data) return <ErrorSurface
+    compact
+    level={2}
+    title="The league cap explorer couldn't be loaded"
+    detail="Dime couldn't reach the league-wide cap, apron and exception data right now. Retrying reloads the same screen."
+    onRetry={() => void load()}
+  />;
   return <div className="grid grid-cols-1 gap-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-3xl">

@@ -8,6 +8,7 @@ import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Select } from "@/components/ds/Select";
 import { Button } from "@/components/ds/Button";
+import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { ChevronDown } from "lucide-react";
 import { fetchProjection, type ProjectionResponse } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -199,13 +200,13 @@ export default function PlannerView() {
       )}
 
       {failed && !loading && (
-        <div role="alert" className="mt-8 rounded-control bg-surface p-6 shadow-hairline">
-          <h2 className="text-body font-bold text-ink">The projection didn&apos;t complete</h2>
-          <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">The multi-year projection is temporarily unavailable. No estimated figures are shown in its place.</p>
-          <button type="button" onClick={() => setAttempt((current) => current + 1)} className="mt-4 h-8 rounded-lg border border-line px-3 text-meta font-bold text-ink-2 hover:bg-field">
-            Try again
-          </button>
-        </div>
+        <ErrorSurface
+          compact
+          level={2}
+          title="The cap projection couldn't be completed"
+          detail={`Dime couldn't compute ${team}'s multi-year payroll right now. Your scenario moves are saved and nothing was lost — retrying runs the same scenario again, and you can switch teams above to keep working in the meantime.`}
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
       )}
 
       {projection && gridRows && !loading && (

@@ -462,7 +462,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
         </div>
       )}
       {careerError && !careerLoading && (
-        <DataState tone="error" label={careerError} detail="No substitute data is shown." className="mt-3" />
+        <DataState tone="error" label={careerError} className="mt-3" />
       )}
 
       {!careerLoading && !careerError && arc.length > 0 && (
