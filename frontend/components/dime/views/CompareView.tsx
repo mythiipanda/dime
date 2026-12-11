@@ -180,7 +180,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const showingEmptyState = !data && !loading && (picks.length < 2 || !started);
 
   return (
-    <div className="workspace-page relative">
+    <div className={`workspace-page relative${showingEmptyState ? " flex flex-col" : ""}`}>
       {!showingEmptyState && <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>

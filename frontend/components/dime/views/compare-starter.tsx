@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
@@ -87,7 +87,10 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
   return typeof value === "number" && Number.isFinite(value) ? metric.fmt(value) : "—";
 }
 
-function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
+const exampleGridWithMetrics = "grid-cols-[auto_minmax(0,1fr)_repeat(3,2.5rem)]";
+const exampleGridPlain = "grid-cols-[auto_minmax(0,1fr)]";
+
+function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
   return (
     <button
       type="button"
@@ -95,19 +98,9 @@ function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: E
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-surface px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-150 hover:border-accent-ink/50 hover:bg-accent-tint/45 hover:shadow-btn focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink active:border-accent-ink/70 active:bg-inset disabled:cursor-not-allowed disabled:border-line disabled:bg-inset disabled:shadow-none disabled:opacity-70"
+      className="group flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-inset disabled:cursor-not-allowed disabled:opacity-70"
     >
-      {loading ? <LoaderCircle size={14} className="absolute right-2.5 top-2.5 animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : null}
-      <span className={`grid min-w-0 items-center gap-x-1.5 gap-y-2 ${lines === null ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_repeat(3,2.25rem)]"}`}>
-        {lines !== null && (
-          <>
-            <span aria-hidden="true" />
-            <span aria-hidden="true" />
-            {TEASER_METRICS.map(metric => (
-              <span key={metric.key} className="text-right text-meta font-semibold text-ink-3">{metric.label}</span>
-            ))}
-          </>
-        )}
+      <span className={`grid min-w-0 flex-1 items-center gap-x-1.5 gap-y-2 ${lines === null ? exampleGridPlain : exampleGridWithMetrics}`}>
         {example.players.map((player, index) => (
           <Fragment key={player.id}>
             <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 rounded-full" />
@@ -127,7 +120,42 @@ function ExampleCard({ example, lines, loading, disabled, onLoad }: { example: E
           </Fragment>
         ))}
       </span>
+      {loading
+        ? <LoaderCircle size={15} className="shrink-0 animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" />
+        : <ChevronRight size={15} className="shrink-0 text-ink-3 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-accent-ink motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" aria-hidden="true" />}
     </button>
+  );
+}
+
+function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Record<string, TeaserLines | null | undefined>; starterLoading: string | null; onLoadExample: (key: string, names: string[]) => void }) {
+  const showMetricKey = EXAMPLES.some(example => teasers[example.key] !== null);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      {showMetricKey && (
+        <div aria-hidden="true" className="flex items-center gap-2.5 border-b border-line-soft px-3 pb-1.5 pt-2">
+          <span className={`grid min-w-0 flex-1 items-center gap-x-1.5 ${exampleGridWithMetrics}`}>
+            <span />
+            <span />
+            {TEASER_METRICS.map(metric => (
+              <span key={metric.key} className="text-right text-meta font-semibold text-ink-3">{metric.label}</span>
+            ))}
+          </span>
+          <span className="w-[15px] shrink-0" />
+        </div>
+      )}
+      <div className="divide-y divide-line-soft">
+        {EXAMPLES.map(example => (
+          <ExampleRow
+            key={example.key}
+            example={example}
+            lines={teasers[example.key]}
+            loading={starterLoading === example.key}
+            disabled={starterLoading != null}
+            onLoad={() => onLoadExample(example.key, example.names)}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -145,7 +173,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           event.preventDefault();
           slotRef.current?.querySelector("input")?.focus({ preventScroll: true });
         }}
-        className="flex min-h-[5.5rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2 transition-[background-color,box-shadow] duration-150 focus-within:bg-accent-tint/45 focus-within:ring-1 focus-within:ring-accent-ink"
+        className="flex min-h-[5.5rem] min-w-0 flex-col justify-center rounded-xl px-3 py-2"
       >
         <span className="mb-1 flex items-center gap-1.5 px-1 text-meta font-semibold text-ink-3"><PlayerSlotDot index={index} />{label}</span>
         <PlayerSearch
@@ -155,7 +183,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={`Search ${label.toLowerCase()}…`}
-          triggerClassName="h-11 min-w-0 rounded-xl border-transparent bg-transparent px-1 shadow-none hover:border-transparent focus-within:ring-0"
+          triggerClassName="h-11 min-w-0 rounded-xl px-3 transition-[border-color,box-shadow,background-color] duration-150 hover:border-line-strong hover:bg-field focus-within:border-accent-ink/60"
           inputClassName="h-11 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
         />
       </div>
@@ -225,7 +253,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const extraSlots = Array.from({ length: Math.max(0, visibleSlots - 2) }, (_, position) => position + 2);
   return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto my-auto flex w-full max-w-[1180px] flex-col px-4 py-6 sm:px-6 sm:py-8">
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_384px]">
         <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5">
           <header className="flex flex-wrap items-start justify-between gap-3">
@@ -261,17 +289,8 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
             <p className="mt-1 text-meta text-ink-3">{DEFAULT_SEASON} season lines</p>
           </div>
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1">
-            {EXAMPLES.map(example => (
-              <ExampleCard
-                key={example.key}
-                example={example}
-                lines={teasers[example.key]}
-                loading={starterLoading === example.key}
-                disabled={starterLoading != null}
-                onLoad={() => onLoadExample(example.key, example.names)}
-              />
-            ))}
+          <div className="mt-3">
+            <ExampleRail teasers={teasers} starterLoading={starterLoading} onLoadExample={onLoadExample} />
           </div>
         </aside>
       </div>
