@@ -773,13 +773,19 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Incomplete-roster charges", "$6.0M", "Active free-agent holds", "$30.0M", "Projected room before holds", "Room if current holds are retained"]) {
       assert.ok(capBand.textContent!.includes(fragment), `cap equation band carries ${fragment}`);
     }
-    const roomFigure = [...capBand.querySelectorAll("p")].find(element => element.textContent === "−$2.0M");
-    assert.ok(roomFigure, "the projected room outcome is the equation's readout");
-    assert.match(roomFigure!.className, /text-2xl/, "the projected room outcome is set at display scale");
+    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
+    assert.ok(roomFigure, "the projected room outcome is the equation's intermediate readout");
+    assert.doesNotMatch(roomFigure!.className, /text-2xl/, "the intermediate room outcome does not outrank the bottom line");
     assert.match(roomFigure!.className, /text-red/, "a negative room outcome carries the negative tone");
-    const retainedFigure = [...capBand.querySelectorAll("p")].find(element => element.textContent === "−$32.0M");
+    const retainedFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$32.0M");
     assert.ok(retainedFigure, "the retained-holds outcome survives in the band");
+    assert.match(retainedFigure!.className, /text-2xl/, "the retained-holds bottom line is the display-scale result");
     assert.match(retainedFigure!.className, /text-red/);
+    const equationText = capBand.textContent!;
+    assert.ok(equationText.indexOf("Projected room before holds") < equationText.indexOf("Active free-agent holds"), "the holds adjustment continues below the first result");
+    assert.ok(equationText.indexOf("Active free-agent holds") < equationText.indexOf("Room if current holds are retained"), "the bottom line follows the holds adjustment");
+    assert.match(capBand.className, /\bgrid\b/, "the cap equation renders in one aligned ledger grid");
+    assert.match(capBand.parentElement?.parentElement?.className ?? "", /lg:grid-cols/, "the ledger and fit targets compose side by side at desktop width");
     assert.match(host.textContent!, /Counted as exercised/);
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
@@ -802,9 +808,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
-    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
-    assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /max-w-\[960px\]/);
-    for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]/);
+    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-fit\b/);
+    assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /(?:^|\s)w-full(?:\s|$)|table-fixed/);
+    assert.match(fitRegion.querySelector(".draft-fit-groups > div")?.className ?? "", /\bw-fit\b/, "the fit group and its heading shrink to the table's reading measure");
+    for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]|\bw-24\b|w-\[5\.75rem\]|\bw-11\b/);
     assert.match(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /draft-fit-groups/);
     assert.match(host.textContent!, /Ranked by APG/);
     const targetRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Trae Young"));
@@ -824,6 +831,18 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
   });
 });
 
+test("Draft cap ledger makes projected room the bottom line when holds are unavailable", async () => {
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit, cap: { ...draftFixture.blocks.fit.cap, fa_holds: null } },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
+    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
+    assert.match(roomFigure?.className ?? "", /text-2xl/, "the unadjusted room becomes the display-scale bottom line");
+    assert.doesNotMatch(capBand.textContent!, /Room if current holds are retained/);
+  });
+});
+
 test("Draft board compare selection is explicit and persistent", async () => {
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(draftFixture), async host => {
     assert.doesNotMatch(host.textContent!, /0 of 4 selected/);
@@ -834,7 +853,11 @@ test("Draft board compare selection is explicit and persistent", async () => {
     const compareHeading = [...host.querySelectorAll("th")].find(header => header.textContent === "Compare");
     assert.ok(compareHeading, "the compare column is labeled in the table");
     assert.equal(compareHeading.querySelector("span.sr-only"), null);
-    assert.match(host.textContent!, /Select two to four prospects/);
+    assert.equal(host.textContent!.match(/Compare/g)?.length ?? 0, 1, "the compare label appears once above the board");
+    assert.match(host.textContent!, /Select two to four prospects to compare\./);
+    const compareStatus = [...host.querySelectorAll<HTMLElement>('[aria-live="polite"]')].find(element => element.textContent?.includes("Select two to four prospects"));
+    assert.ok(compareStatus, "the empty comparison state remains plain instructional text");
+    assert.doesNotMatch(compareStatus!.className, /border|bg-surface|shadow|rounded/);
     const playerCell = [...firstCheckbox.closest("tr")!.querySelectorAll("td")].find(cell => cell.textContent?.includes("AJ Dybantsa"))!;
     await act(async () => { playerCell.click(); });
     assert.equal(firstCheckbox.checked, false, "the row body is not a hidden selection button");
