@@ -211,7 +211,7 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
   if (evidenceState === "absent") return null;
 
   return (
-    <section aria-labelledby="game-evidence-heading" className="mt-4 border-t border-line pt-4">
+    <section aria-labelledby="game-evidence-heading" className="mt-4">
       <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
         <div className="min-w-0">
           <h3 id="game-evidence-heading" className="text-ui font-bold leading-tight text-ink">Game evidence</h3>

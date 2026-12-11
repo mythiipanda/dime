@@ -32,30 +32,50 @@ function hexToHsl(hex: string): [number, number, number] | null {
   return [h, s, l];
 }
 
-function identityHue(h: number): number {
-  const zones: Array<{ center: number; half: number; dir: 1 | -1 }> = [
-    { center: 145, half: 24, dir: 1 },
-    { center: 356, half: 20, dir: -1 },
-  ];
-  for (const zone of zones) {
-    const distance = ((h - zone.center + 540) % 360) - 180;
-    if (Math.abs(distance) < zone.half) {
-      return (zone.center + zone.dir * (zone.half + 18) + 360) % 360;
-    }
-  }
-  return h;
-}
-
-export function surfaceTeamColor(abbrev: unknown): string | null {
+function surfaceHsl(abbrev: unknown): [number, number, number] | null {
   const color = teamColor(abbrev);
   if (!color) return null;
   const hsl = hexToHsl(color);
-  if (!hsl) return color;
-  const [h0, s0, l0] = hsl;
-  const h = identityHue(h0);
-  const l = Math.min(0.62, Math.max(0.45, l0));
-  const s = s0 > 0.05 ? Math.min(0.62, Math.max(0.3, s0)) : s0;
+  if (!hsl) return null;
+  const [h, s0, l0] = hsl;
+  const l = Math.min(0.52, Math.max(0.32, l0));
+  const s = s0 > 0.05 ? Math.min(0.68, Math.max(0.34, s0)) : s0;
+  return [h, s, l];
+}
+
+function hslCss([h, s, l]: [number, number, number]): string {
   return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+}
+
+export function surfaceTeamColor(abbrev: unknown): string | null {
+  const hsl = surfaceHsl(abbrev);
+  return hsl ? hslCss(hsl) : teamColor(abbrev);
+}
+
+function hueDistance(a: number, b: number): number {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function clampLightness(value: number): number {
+  return Math.min(0.58, Math.max(0.28, value));
+}
+
+export function surfaceTeamColorPair(away: unknown, home: unknown): { away: string | null; home: string | null } {
+  const a = surfaceHsl(away);
+  const b = surfaceHsl(home);
+  if (!a || !b) return { away: surfaceTeamColor(away), home: surfaceTeamColor(home) };
+  const chromatic = a[1] > 0.12 && b[1] > 0.12;
+  const closeHue = chromatic && hueDistance(a[0], b[0]) < 16;
+  const closeNeutral = a[1] <= 0.12 && b[1] <= 0.12 && Math.abs(a[2] - b[2]) < 0.12;
+  if ((!closeHue && !closeNeutral) || Math.abs(a[2] - b[2]) >= 0.12) return { away: hslCss(a), home: hslCss(b) };
+  const midpoint = (a[2] + b[2]) / 2;
+  const darker = clampLightness(midpoint - 0.08);
+  const lighter = clampLightness(midpoint + 0.08);
+  const awayDarker = a[2] <= b[2];
+  return {
+    away: hslCss([a[0], a[1], awayDarker ? darker : lighter]),
+    home: hslCss([b[0], b[1], awayDarker ? lighter : darker]),
+  };
 }
 
 

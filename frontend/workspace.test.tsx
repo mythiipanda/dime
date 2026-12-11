@@ -340,10 +340,13 @@ test("Matchup dossier follows the selected game until compare is customized", as
     return Response.json({ ok: true });
   }, async host => {
     const dossier = () => host.querySelector("#matchup-dossier-heading")?.closest("section")?.textContent ?? "";
-    assert.match(dossier(), /BOS vs DET/);
+    assert.match(dossier(), /Season matchup context/);
+    assert.doesNotMatch(dossier(), /BOS vs DET/);
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
-    assert.match(dossier(), /NYK vs LAL/);
+    assert.match(dossier(), /Season matchup context/);
+    assert.match(dossier(), /ComparingNYKagainstLAL/);
+    assert.doesNotMatch(dossier(), /NYK vs LAL/);
     await act(async () => host.querySelector<HTMLElement>("details summary")!.click());
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
     const atl = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("ATL"));
@@ -357,8 +360,8 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const reset = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(reset);
     await act(async () => reset!.click());
-    assert.match(dossier(), /Game preview/);
-    assert.match(dossier(), /BOS vs DET/);
+    assert.match(dossier(), /Season matchup context/);
+    assert.doesNotMatch(dossier(), /BOS vs DET/);
   });
 });
 
@@ -415,11 +418,13 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.match(host.textContent!, /Largest run: BOS 11–0/);
     assert.match(host.textContent!, /Largest lead: BOS by 14/);
     assert.match(host.textContent!, /Jaylen Brown/);
-    assert.match(host.textContent!, /Game breakdown/);
-    assert.doesNotMatch(host.textContent!, /BOS won by 14|Final-game evidence is primary/);
-    assert.match(host.textContent!, /2026-27 season-long context/);
+    assert.match(host.textContent!, /Season matchup context/);
+    assert.doesNotMatch(host.textContent!, /Game breakdown|BOS won by 14|Final-game evidence is primary/);
+    assert.doesNotMatch(host.textContent!, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
     assert.match(host.textContent!, /Four factorsSeason-long team tendencies/);
-    assert.match(host.textContent!, /Final 117–103 on Dec 5, 2026/);
+    assert.equal((host.textContent!.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
+    assert.match(host.textContent!, /Source coverage is unavailable for this matchup/);
+    assert.doesNotMatch(host.textContent!, /Warehouse tables/);
     const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask about"));
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
     assert.equal(askButtons[0]?.textContent, "Ask about this game");
