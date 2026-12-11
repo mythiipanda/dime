@@ -2,16 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import { getTableDetail, getWarehouseCatalog, type WarehouseCatalog } from "@/lib/warehouse";
+import { getWarehouseCatalog, type WarehouseCatalog } from "@/lib/warehouse";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { TextField } from "@/components/ds/TextField";
-import { PAGE_SIZE, tableMatches } from "./warehouse/format";
+import { tableMatches } from "./warehouse/format";
 import { WarehouseTableList } from "./warehouse/table-list";
-import { WarehouseDetailPanel, type DetailState } from "./warehouse/detail-panel";
+import { WarehouseDetailPanel } from "./warehouse/detail-panel";
+import { useWarehouseDetailRows } from "./warehouse/use-detail-rows";
 
 const LAYERS = ["all", "silver", "gold"] as const;
 type LayerFilter = typeof LAYERS[number];
@@ -31,13 +32,11 @@ function CatalogLoading() {
 
 export default function WarehouseView() {
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
-  const [detailState, setDetailState] = useState<DetailState>({ status: "idle" });
   const [query, setQuery] = useState("");
   const [columnQuery, setColumnQuery] = useState("");
   const [layer, setLayer] = useState<LayerFilter>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [season, setSeason] = useState("");
-  const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [shotPlayer, setShotPlayer] = useState("");
   const selectedRef = useRef<string | null>(null);
@@ -48,7 +47,6 @@ export default function WarehouseView() {
     if (!handoff) return;
     setSelected("silver_shots");
     setSeason("");
-    setPage(0);
     setShotPlayer(handoff.player);
   }, []);
 
@@ -67,16 +65,8 @@ export default function WarehouseView() {
     return () => { cancelled = true; };
   }, [attempt]);
 
-  useEffect(() => {
-    if (!selected) return;
-    let cancelled = false;
-    setDetailState({ status: "loading" });
-    getTableDetail(selected, season, page * PAGE_SIZE, PAGE_SIZE)
-      .then(detail => { if (!cancelled) setDetailState({ status: "ready", detail }); })
-      .catch(() => { if (!cancelled) setDetailState({ status: "error", message: "Could not load this table. Check the warehouse connection and try again." }); });
-    return () => { cancelled = true; };
-  }, [selected, season, page]);
 
+  const detailState = useWarehouseDetailRows(selected, season);
   const catalog = catalogState.status === "ready" ? catalogState.catalog : null;
   const visibleTables = useMemo(() => {
     const tables = catalog?.tables ?? [];
@@ -89,12 +79,10 @@ export default function WarehouseView() {
     setSelected(name);
     setSeason(summary && summary.coverage.season_count > 1 && summary.coverage.season_max ? summary.coverage.season_max : "");
     setColumnQuery("");
-    setPage(0);
   };
 
   const changeSeason = (value: string) => {
     setSeason(value);
-    setPage(0);
   };
 
   const controls = catalog ? (selected ? null : <>
@@ -111,7 +99,7 @@ export default function WarehouseView() {
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
         {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
         <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
-          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? () => setSelected(null) : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} onQueryChange={setColumnQuery} page={page} onPageChange={setPage} controls={controls} />
+          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? () => setSelected(null) : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} onQueryChange={setColumnQuery} controls={controls} />
         </div>
       </div>
     </div>}
