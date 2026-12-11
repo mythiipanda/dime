@@ -696,8 +696,17 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const strip = strips[0];
     assert.equal(strip.children.length, 5, "the strip is payroll plus four threshold cells");
     const text = strip.textContent ?? "";
+    const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
     assert.equal((text.match(/\$198M/g) ?? []).length, 1, "the payroll figure renders once");
+    assert.match(groupText, /Under the luxury tax by \$2\.4M/, "the orientation names the binding constraint in words");
+    assert.match(text, /\+\$2\.4M/, "threshold cells use signed deltas instead of repeated direction copy");
+    const visibleDeltaText = [...strip.querySelectorAll('dd span[aria-hidden="true"]')].map((node) => node.textContent).join(" ");
+    assert.equal(visibleDeltaText.includes("below"), false, "visible direction copy no longer repeats in every threshold cell");
+    const capCell = strip.querySelector('[aria-label^="Salary cap:"]');
+    assert.ok(capCell?.querySelector("dd")?.className.includes("text-ink-3"), "the soft-cap reference is visually quiet");
+    const taxCell = strip.querySelector('[aria-label^="Luxury tax:"]');
+    assert.ok(taxCell?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
     const taxLabel = [...mounted.host.querySelectorAll("td")].find(
       (cell) => cell.textContent?.trim() === "Luxury tax",
     ) as HTMLElement | undefined;
@@ -713,6 +722,14 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
     assert.equal(optionGutter?.textContent?.trim(), "p", "the same gutter carries the option chip");
+    const contractRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
+    assert.equal(contractRules.length, 5, "each salaried season carries a thin contract rule");
+    assert.ok(contractRules[0]?.className.includes("border-solid"), "guaranteed salary uses a solid rule");
+    assert.ok(contractRules[3]?.className.includes("border-dashed"), "not-fully-guaranteed salary uses a dashed rule");
+    assert.equal(contractRules.some((rule) => rule.className.includes("h-[14px]")), false, "the salary-magnitude pill fill is gone");
+    const dimmedCell = tatumRow.querySelectorAll("td")[4];
+    assert.match(dimmedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "dimmed salary is interrogable");
+    assert.match(mounted.host.textContent ?? "", /dimmed = not fully guaranteed or excluded from roster payroll/, "the surface legend decodes the dimming channel");
   } finally {
     await mounted.cleanup();
   }
@@ -757,6 +774,56 @@ test("cap orientation itemizes the additions when payroll diverges from committe
     assert.match(text, /\+\$4\.1M cap holds/);
     assert.match(text, /\+\$1\.2M roster charges/);
     assert.equal(text.includes("team options"), false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("cap orientation promotes the strictest breached constraint", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const season = "2027-28";
+  const base = capSheetFixture.totals[season];
+  const totals = {
+    committed: base.committed,
+    rosterPayroll: base.roster_payroll,
+    pending: 0,
+    payroll: base.payroll,
+    base,
+  };
+  const lines = {
+    ...capSheetFixture.lines[season],
+    tax: 180_000_000,
+    apron1: 190_000_000,
+    apron2: 200_000_000,
+  };
+  const { CapOrientation } = await import("./components/dime/views/cap-panels");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  try {
+    await act(async () => root.render(
+      <CapOrientation
+        sheet={{ ...capSheetFixture, season }}
+        totals={totals}
+        lines={lines}
+        state={capSheetFixture.state}
+        showStatus={false}
+        includePending={false}
+      />,
+    ));
+    await flush();
+    const text = dom.window.document.body.textContent ?? "";
+    assert.match(text, /Over the second apron by \$10\.7M/);
+    const apronCell = dom.window.document.querySelector('[aria-label^="Second apron:"]');
+    assert.match(apronCell?.textContent ?? "", /−\$10\.7M/);
+    assert.equal((apronCell?.querySelector("dd") as HTMLElement | null)?.style.color, "var(--red)");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
