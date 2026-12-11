@@ -1,11 +1,10 @@
 "use client";
 
-import { playerInitials } from "@/lib/player-initials";
 import type { ProjectionSeason } from "@/lib/planner";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { THRESHOLD_LINES, ThresholdSwatch, ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { ThresholdTickLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -30,17 +29,6 @@ function hardCapLabel(hardCap: string): string {
   if (normalized === "first apron" || normalized === "apron 1") return "first apron";
   if (normalized === "second apron" || normalized === "apron 2") return "second apron";
   return normalized;
-}
-
-export function PlayerIdentity({ name }: { name: string }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 shadow-hairline" aria-hidden="true">
-        <span className="font-semibold tracking-[0.02em] text-ink-3" style={{ fontSize: "9px" }}>{playerInitials(name)}</span>
-      </span>
-      <span className="min-w-0 truncate">{name}</span>
-    </span>
-  );
 }
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
@@ -287,12 +275,6 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
               <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--orange) 75%, transparent)" }} aria-hidden="true" />
               over cap
             </span>
-            {THRESHOLD_LINES.map((line) => (
-              <span key={line.key} className="flex items-center gap-1.5">
-                <ThresholdSwatch lineKey={line.key} />
-                {line.name}
-              </span>
-            ))}
           </div>
         </div>
       )}
