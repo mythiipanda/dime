@@ -11,7 +11,7 @@ import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } 
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { TeamDot } from "./dime/TeamDot";
 import { AskAction } from "./dime/AskAction";
-import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
+import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { mintReport } from "../lib/report-client";
 import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
@@ -59,13 +59,32 @@ function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }:
   </Popover>;
 }
 
+const statsSeasonLabel = boardStatsSeason.replace("-", "–");
+
 function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): string[] {
   const seed = template.seed;
   if (!seed) return [];
   const seedMetric = metrics.find(metric => metric.id === seed.metric_id);
   const seedLabel = seedMetric?.label || seed.metric_id;
+  const seedPhrase = /^[A-Z0-9%]+$/.test(seedLabel) ? seedLabel : seedLabel.charAt(0).toLowerCase() + seedLabel.slice(1);
   const seedUnit = seedMetric?.unit === "per_game" && !/per game$/i.test(seedLabel) ? " per game" : "";
-  return [`${seed.n} players by ${seedLabel}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
+  return [`${statsSeasonLabel} stats`, `${seed.n} players by ${seedPhrase}${seedUnit}`, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : "", template.columns.includes("salary_2026_27") ? "2026–27 salary" : ""].filter(Boolean);
+}
+
+const compactPreviewLabels: Record<string, string> = {
+  ts_pct: "TS%",
+  reb_pct: "Reb%",
+  ast_pct: "Ast%",
+  salary_2026_27: "Salary",
+};
+
+function previewMetricLabel(metric: BoardMetric | undefined): string {
+  return metric ? compactPreviewLabels[metric.id] ?? metric.label : "";
+}
+
+function metricTitle(metric: BoardMetric | undefined): string | undefined {
+  if (!metric) return undefined;
+  return metric.definition ? `${metric.label} — ${metric.definition}` : metric.label;
 }
 
 interface TemplatePreviewRow { id: number; name: string; team: string; value: number | null; contextValue?: number | null }
@@ -78,7 +97,7 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
     const metricId = template.seed.metric_id;
     const contextMetricId = template.columns.find(id => id !== metricId);
     const ctrl = new AbortController();
-    seedBoardRows("2025-26", { ...template.seed, n: 3 }, ctrl.signal)
+    seedBoardRows(boardStatsSeason, { ...template.seed, n: 3 }, ctrl.signal)
       .then(result => {
         const ids = result.player_ids.slice(0, 3);
         const rowsFor = (contextCells: Record<string, Record<string, { value: number | null }>> = {}) => ids.map(id => ({ id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "", value: result.cells?.[id]?.[metricId]?.value ?? null, contextValue: contextMetricId ? contextCells[id]?.[contextMetricId]?.value ?? null : null }));
@@ -88,7 +107,7 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
           templatePreviewCache.set(template.id, rows);
           return;
         }
-        void fillBoardCells("2025-26", ids, [contextMetricId], ctrl.signal).then(filled => {
+        void fillBoardCells(boardStatsSeason, ids, [contextMetricId], ctrl.signal).then(filled => {
           if (ctrl.signal.aborted) return;
           const withContext = rowsFor(filled.cells as Record<string, Record<string, { value: number | null }>>);
           templatePreviewCache.set(template.id, withContext);
@@ -122,13 +141,13 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
     {pool.length ? <span className="mt-3 block text-meta text-ink-3">{pool.join(" · ")}</span> : null}
     {preview?.length ? <span className="mt-1.5 block border-t border-line-soft">
-      <span className="hidden grid-cols-[1rem_2rem_minmax(12rem,1fr)_6rem_2.5rem_4rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
-        <span className="col-start-4 col-span-2 text-right">{seedMetric?.label}</span>
-        <span className="col-start-6 leading-tight text-right">{contextMetric?.label}</span>
+      <span className="hidden grid-cols-[1rem_2rem_minmax(8rem,1fr)_6rem_3rem_4.5rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
+        <span className="col-start-4 col-span-2 whitespace-nowrap text-right" title={metricTitle(seedMetric)}>{previewMetricLabel(seedMetric)}</span>
+        <span className="col-start-6 whitespace-nowrap text-right" title={metricTitle(contextMetric)}>{previewMetricLabel(contextMetric)}</span>
       </span>
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_minmax(12rem,1fr)_6rem_2.5rem_4rem]">
+        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_minmax(8rem,1fr)_6rem_3rem_4.5rem]">
           <span className="col-start-1 w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
           <span className="col-start-2 hidden h-6 w-8 shrink-0 overflow-hidden rounded @lg:block">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
           <span className="col-start-2 flex min-w-0 items-baseline gap-1.5 @lg:col-start-3">
@@ -409,7 +428,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="ds-page-title font-head w-full max-w-3xl border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
         <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} players · {board.columns.length} metrics</p>
       </div>
-      <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, "2025-26", "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
+      <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, boardStatsSeason, "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </header>
     {boardReportId(boardId) && (
       <p className="mb-3 text-meta text-ink-3">
