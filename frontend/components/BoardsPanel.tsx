@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
@@ -59,14 +59,11 @@ function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }:
 
 const statsSeasonLabel = boardStatsSeason.replace("-", "–");
 
-function templatePoolParts(template: BoardTemplate, metrics: BoardMetric[]): string[] {
+function templatePoolNote(template: BoardTemplate): string {
   const seed = template.seed;
-  if (!seed) return [];
-  const seedMetric = metrics.find(metric => metric.id === seed.metric_id);
-  const seedLabel = seedMetric?.label || "";
-  const seedPhrase = seedLabel && (/^[A-Z0-9%]+$/.test(seedLabel) ? seedLabel : seedLabel.charAt(0).toLowerCase() + seedLabel.slice(1));
-  const pool = seedPhrase && seed.metric_id !== template.columns[0] ? `top ${seed.n} by ${seedPhrase}` : `${seed.n}-player pool`;
-  return [statsSeasonLabel, pool, seed.min_mpg ? `${seed.min_mpg}+ MPG` : "", seed.min_gp ? `${seed.min_gp}+ games` : ""].filter(Boolean);
+  if (!seed) return "";
+  const parts = [seed.min_mpg ? `averaging ${seed.min_mpg}+ minutes a game` : "", seed.min_gp ? `appearing in ${seed.min_gp}+ games` : ""].filter(Boolean);
+  return parts.length ? `Players ${parts.join(", ")}` : "";
 }
 
 interface TemplatePreviewRow { id: number; name: string; team: string; values: Record<string, number | null> }
@@ -126,7 +123,7 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric): ExemplarSta
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null };
 }
 
-function TemplatePreviewTable({ rows, columns, poolSize, onOpen, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolSize?: number; onOpen: () => void; className?: string }) {
+function TemplatePreviewTable({ rows, columns, poolNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; poolNote: string; className?: string }) {
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
     <table className="w-full border-collapse">
       <thead>
@@ -138,19 +135,19 @@ function TemplatePreviewTable({ rows, columns, poolSize, onOpen, className = "" 
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
           <td className="w-full max-w-0 py-2.5 pr-3">
-            <button type="button" title={row.name} aria-label="Open the full board" onClick={onOpen} className="group/player flex min-w-0 items-center gap-2.5 text-left">
+            <span className="flex min-w-0 items-center gap-2.5" title={row.name}>
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8" />
               <span className="min-w-0">
-                <span className="block truncate text-ui font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors group-hover/player:decoration-line-strong">{row.name}</span>
+                <span className="block truncate text-ui font-medium text-ink">{row.name}</span>
                 <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team || "Team not recorded"}</span>
               </span>
-            </button>
+            </span>
           </td>
-          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-base font-semibold text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
+          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-4 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric))}</td>)}
         </tr>)}
       </tbody>
     </table>
-    {poolSize !== undefined && poolSize > rows.length ? <button type="button" onClick={onOpen} className="mt-1 inline-block text-left text-meta text-ink-3 underline decoration-line underline-offset-2 transition-colors hover:text-ink hover:decoration-line-strong" aria-label={`Open the full board with all ${poolSize} players`}>See {poolSize - rows.length} more in the full board</button> : null}
+    {poolNote ? <p className="mt-2 text-meta text-ink-3">{poolNote}</p> : null}
   </div>;
 }
 
@@ -162,7 +159,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const previewMetric = metrics.find(metric => metric.id === previewMetricId);
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
-  const pool = templatePoolParts(template, metrics);
+  const poolNote = templatePoolNote(template);
   const previewColumns = [seedMetric, previewMetric]
     .filter((metric): metric is BoardMetric => !!metric)
     .filter((metric, index, list) => list.findIndex(entry => entry.id === metric.id) === index)
@@ -170,14 +167,13 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     .map(metric => ({ metric, emphasis: metric.id === seedMetricId }));
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <div className="min-w-0">
-      <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
-      {pool.length ? <p className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">{pool.map((part, index) => <Fragment key={part}>{index ? " " : null}{index ? <span className="whitespace-nowrap">· {part}</span> : part}</Fragment>)}</p> : null}
-      <p className="mt-2 text-ui leading-snug text-ink-2">{template.summary}</p>
+      <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
+      <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolSize={template.seed?.n} onOpen={onCreate} /> : null}
+    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} poolNote={poolNote} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
-        <PopoverTrigger asChild><Button size="xs" variant="quiet" className="font-medium! text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} aria-hidden="true" /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}><Info size={14} aria-hidden="true" /></Button></PopoverTrigger>
         <PopoverContent align="start" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
@@ -242,10 +238,10 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
+    <p className="mb-3 text-meta text-ink-3">Each template opens with a 10-player pool from the {statsSeasonLabel} season.</p>
     <div className="grid gap-x-4 gap-y-6 xl:grid-cols-2">{groupedTemplates([...boardTemplates]).map(group => {
       const multi = group.templates.length > 1;
       return <div key={group.label ?? "other"} className={multi ? "min-w-0 xl:col-span-2" : "min-w-0"}>
-        {group.label ? <h3 className="mb-3 text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">{group.label}</h3> : null}
         <div className={"grid gap-4" + (multi ? " xl:grid-cols-2" : "")}>{group.templates.map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
       </div>;
     })}</div>
