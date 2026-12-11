@@ -49,6 +49,43 @@ const unqualifiedPayload = {
   meta: { source: "warehouse:silver_hist_player_seasons", season: "2009-10" },
 };
 
+function installDomGlobals(dom: JSDOM) {
+  if (!dom.window.matchMedia) {
+    Object.assign(dom.window, {
+      matchMedia: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+  }
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    HTMLInputElement: dom.window.HTMLInputElement,
+    HTMLFieldSetElement: dom.window.HTMLFieldSetElement,
+    HTMLButtonElement: dom.window.HTMLButtonElement,
+    HTMLSelectElement: dom.window.HTMLSelectElement,
+    HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+    HTMLFormElement: dom.window.HTMLFormElement,
+    MutationObserver: dom.window.MutationObserver,
+    CustomEvent: dom.window.CustomEvent,
+    Event: dom.window.Event,
+    matchMedia: dom.window.matchMedia,
+    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(cb, 0),
+    cancelAnimationFrame: (id: number) => clearTimeout(id),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+}
+
 async function flush() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -68,14 +105,7 @@ function clickSeasonRow(host: ParentNode, season: string) {
 
 async function boot(compsFor: (season: string) => unknown) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=history" });
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element,
-    Node: dom.window.Node,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  installDomGlobals(dom);
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -101,7 +131,7 @@ test("each trajectory chart keeps its own honest data domain — no stretched em
     const figure = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
     const region = figure.parentElement?.textContent ?? "";
-    assert.doesNotMatch(region, /raptor coverage/, "coverage is carried by the honest x-axis itself, not a footnote");
+    assert.match(region, /coverage 1996-97/, "the coverage range is stated inline by the title, never hidden behind a disclosure");
     const text = figure.textContent ?? "";
     assert.doesNotMatch(text, /09-10/, "uncovered seasons must not stretch the impact axis into dead space");
     assert.match(text, /96-97/, "covered seasons remain on the axis");
@@ -329,14 +359,7 @@ test("era-window lens narrows the comp pool and rides the URL", async () => {
 test("compare handoff: pinned pair writes compare picks and navigates; ask envelope carries the match", async () => {
   const asks: Array<{ text: string; context: unknown }> = [];
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=history" });
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element,
-    Node: dom.window.Node,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  installDomGlobals(dom);
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -443,12 +466,13 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(raptor, "impact chart renders");
     const raptorPanel = raptor.parentElement;
     assert.equal(raptorPanel?.querySelectorAll("h3, h4").length, 1, "impact carries exactly one visible title");
-    assert.equal(raptorPanel?.querySelector("h3")?.textContent, "RAPTOR impact");
+    assert.match(raptorPanel?.querySelector("h3")?.textContent ?? "", /^RAPTOR impact · coverage 1996-97/, "the coverage range rides inline beside the impact title");
     assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
     assert.match(raptorSvg, /League average 0/, "the zero reference is labeled inline at the line end");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
-    assert.match(raptorSvg, /Career-high 5\.1/, "impact peak is anchored in the plot");
+    assert.match(raptorSvg, /Peak 5\.1 through 1996-97/, "the impact peak is qualified by the end of coverage, never claimed as a career high");
+    assert.doesNotMatch(raptorSvg, /Career-high/, "partial RAPTOR coverage never wears the career-high claim");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
   } finally {
     await act(async () => root.unmount());
@@ -461,20 +485,18 @@ test("career hero controls form one compressed cluster at the identity baseline"
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
     await flush();
-    const search = host.querySelector('form[aria-label="Switch player"]');
-    assert.ok(search, "player search renders in the hero controls");
-    const cluster = search.parentElement;
-    assert.ok(cluster?.className.includes("items-center"), "actions form one inline row at the identity baseline");
+    const search = host.querySelector("#history-player-search");
+    assert.ok(search, "the player combobox renders in the hero controls");
+    assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
+    const cluster = search.closest("div.flex.flex-wrap.items-center");
+    assert.ok(cluster, "actions form one inline row at the identity baseline");
     assert.ok(!cluster?.className.includes("flex-col"), "buttons and search are not split into vertical islands");
-    assert.ok(!cluster?.className.includes("lg:w-"), "the action row is not compressed into a fixed narrow column");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "the agent action no longer outranks the evidence");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "accent", "analyze arc is the one visually primary action");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the quiet action carries a visible hairline boundary");
-    const input = search.querySelector("input");
-    assert.ok(input?.className.includes("border-line-strong"), "the search field carries a legible border");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart is demoted to a quiet navigation action");
   } finally {
     await act(async () => root.unmount());
     restore();

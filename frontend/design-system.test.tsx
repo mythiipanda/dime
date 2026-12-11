@@ -321,7 +321,8 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.ok(career.includes('<Button variant="secondary" size="sm" onClick={analyzeArc}>'), "the agent action uses secondary emphasis");
+  assert.ok(career.includes('<Button variant="accent" size="sm" onClick={analyzeArc}>'), "analyze arc is the one visually primary action in the career header");
+  assert.ok(career.includes('<Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>'), "shot chart is demoted to a quiet navigation action");
   assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
 });
 
