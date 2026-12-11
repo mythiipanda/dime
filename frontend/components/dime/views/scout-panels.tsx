@@ -8,10 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { formatFactorValue } from "@/lib/four-factors";
-import { humanizeSourceName } from "@/lib/provenance";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
-import { readScoutModel } from "./scout-data";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
@@ -40,28 +38,24 @@ function formatSigned(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 
-function Source({ name, asOf, omitLabel }: { name?: string; asOf?: string; omitLabel?: boolean }) {
-  if (!name) return null;
-  const datePart = asOf ? `updated ${compactDate(asOf)}` : null;
-  const labelPart = omitLabel ? null : humanizeSourceName(name);
-  if (!labelPart && !datePart) return null;
+function Source({ asOf }: { asOf?: string }) {
+  const date = asOf ? compactDate(asOf) : null;
+  if (!date) return null;
   return (
-    <span className="max-w-full text-meta font-bold leading-5 tabular-nums text-ink-2">
-      {[labelPart, datePart].filter(Boolean).join(" · ")}
+    <span className="max-w-full whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
+      as of {date}
     </span>
   );
 }
 
-function SectionShell({ title, source, asOf, error, children, className }: { title: string; source?: string; asOf?: string; error?: string | null; children: ReactNode; className?: string }) {
-  const strippedTitle = title.replace(/^[A-Z]{3} /, "").toLowerCase();
-  const dupesTitle = source != null && [title.toLowerCase(), strippedTitle].includes(humanizeSourceName(source).toLowerCase());
+function SectionShell({ title, asOf, error, children, className }: { title: string; asOf?: string; error?: string | null; children: ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
         <div className="min-w-0">
           <h2 className="font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
         </div>
-        <Source name={source} asOf={asOf} omitLabel={dupesTitle} />
+        <Source asOf={asOf} />
       </div>
       {error ? (
         <DataState tone="error" label={error} className="mt-5" />
@@ -572,64 +566,6 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-type EdgeFact = { label: string; value: string };
-
-function edgeContextFacts(data: Dossier, a: PackTeam, b: PackTeam): EdgeFact[] {
-  const model = readScoutModel(data);
-  const facts: EdgeFact[] = [];
-  if (model.form?.last10_record && b.abbrev) {
-    facts.push({ label: "Last 10", value: `${b.abbrev} ${model.form.last10_record}` });
-  }
-  const meetings = (model.h2h?.games ?? []).filter((game) => game.date);
-  const latest = meetings.slice().sort((left, right) => Date.parse(right.date) - Date.parse(left.date))[0];
-  if (latest && a.abbrev && b.abbrev && latest.pts != null && latest.opp_pts != null) {
-    const date = compactDate(latest.date);
-    facts.push({
-      label: "Last meeting",
-      value: `${date ? `${date} · ` : ""}${b.abbrev} ${latest.pts}–${latest.opp_pts} ${a.abbrev}`,
-    });
-  }
-  if (typeof b.injury_count === "number") {
-    const { active, stale } = prepareInjuries(model.injuries);
-    const statuses = new Map<string, number>();
-    for (const injury of active) {
-      if (typeof injury.status !== "string" || !injury.status.trim()) continue;
-      const status = injury.status.trim().toLowerCase().replace(/\s+/g, " ");
-      statuses.set(status, (statuses.get(status) ?? 0) + 1);
-    }
-    const statusSummary = [...statuses.entries()]
-      .slice(0, 2)
-      .map(([status, count]) => `${count} ${status}`)
-      .join(" · ");
-    let value: string;
-    if (active.length > 0) {
-      value = statusSummary || `${active.length} ${active.length === 1 ? "player" : "players"}`;
-    } else if (stale.length > 0) {
-      value = "0 current";
-    } else {
-      value = b.injury_count === 0 ? "None" : `${b.injury_count} ${b.injury_count === 1 ? "player" : "players"}`;
-    }
-    if (stale.length > 0) {
-      value = `${value} · ${stale.length} earlier short-term`;
-    }
-    facts.push({ label: "Injury report", value });
-  }
-  return facts;
-}
-
-function EdgeFacts({ facts }: { facts: EdgeFact[] }) {
-  return (
-    <dl className="grid content-start gap-3 border-t border-line pt-3 text-meta leading-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-      {facts.map((fact) => (
-        <div key={fact.label}>
-          <dt className="font-bold text-ink-3">{fact.label}</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums text-ink">{fact.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
@@ -654,14 +590,10 @@ export function EdgeSection({ data }: { data: Dossier }) {
   const b = data.pack?.opponent;
   if (!data.edge) return null;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
-  const facts = quantitative ? edgeContextFacts(data, a, b) : [];
   return (
     <section className="mt-2 w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
       {quantitative ? (
-        <div className={facts.length ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]" : undefined}>
-          <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
-          {facts.length ? <EdgeFacts facts={facts} /> : null}
-        </div>
+        <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
       ) : (
         <div>
           <h2 className="font-head text-body font-bold text-ink">Edge</h2>
@@ -689,30 +621,30 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell title="Rotation shape" source={sections.rotation?.source} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
+        <SectionShell title="Rotation shape" asOf={sections.rotation?.as_of} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} players={model.rotationPlayers} teamAbbrev={shownOpponent} />
         </SectionShell>
 
-        <SectionShell title="Top lineups" source={sections.top_lineups?.source} asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, model.lineups.length === 0)}>
+        <SectionShell title="Top lineups" asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
         </SectionShell>
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-5">
-        <SectionShell title="Injury report" source={sections.injuries?.source} asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
+        <SectionShell title="Injury report" asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
           <InjuryList injuries={model.injuries} />
         </SectionShell>
 
-        <SectionShell title="Four factors" source={sections.four_factors?.source} asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
+        <SectionShell title="Four factors" asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
           {model.factors ? <FactorsTable factors={model.factors} /> : null}
         </SectionShell>
 
-        <SectionShell title="Shot profile" source={sections.shot_profile?.source} asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} opponent={shownOpponent} />
         </SectionShell>
       </div>
 
-      <SectionShell className="xl:col-span-6" title="Recent form" source={sections.recent_form?.source} asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -724,7 +656,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" title="Season series" source={sections.head_to_head?.source} asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="xl:col-span-6" title="Season series" asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>

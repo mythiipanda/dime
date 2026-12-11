@@ -28,7 +28,7 @@ test("scout rotation renders per-game points rather than season totals", async (
         },
         provenance: { warehouse_id: "warehouse-test", sources: [] },
         sections: {
-          recent_form: { source: "silver_team_games", rows: { last10_record: "7-3", games: [] } },
+          recent_form: { source: "silver_team_games", as_of: "2026-09-07", rows: { last10_record: "7-3", games: [] } },
           head_to_head: { source: "silver_team_games", rows: { record: "1-0", games: [{ date: "Feb 24, 2026", matchup: "NYK at BOS", wl: "L", pts: 104, opp_pts: 112 }] } },
           four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
           injuries: { source: "silver_injury_entries", rows: [{ player: "Mitchell Robinson", status: "Out" }, { player: "Pacome Dadiet", status: "Questionable" }] },
@@ -73,9 +73,12 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /NYK four factors/i);
     assert.doesNotMatch(host.textContent!, /NYK shot profile/i);
     assert.ok(host.querySelector("tfoot td[colspan='5']"), "the edge footer uses the remaining comparison width for its context");
-    assert.match(host.textContent!, /Last 10NYK 7-3/);
-    assert.match(host.textContent!, /Last meetingFeb 24 · NYK 104–112 BOS/);
-    assert.match(host.textContent!, /Injury report1 out · 1 questionable/);
+    assert.match(host.textContent!, /Last 10: 7-3/, "recent form owns the last-ten record");
+    assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
+    assert.doesNotMatch(host.textContent!, /1 out · 1 questionable/, "injury status counts are not concatenated into hero copy");
+    assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
+    assert.doesNotMatch(host.textContent!, /updated Sep 7/, "provenance no longer leads with updated");
+    assert.doesNotMatch(host.textContent!, /Team games/, "source names stay out of section headers");
     const factorHeaders = Array.from(host.querySelectorAll("th")).filter((cell) => cell.textContent === "Offense" || cell.textContent === "Defense");
     assert.equal(factorHeaders.length, 2, "four-factor headers use plain offensive and defensive labels");
     assert.equal(factorHeaders.every((cell) => cell.querySelector("span") === null), true, "four-factor headers do not carry decorative team dots");
@@ -140,8 +143,8 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     const injurySection = host.textContent!;
     assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
     assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
-    assert.match(injurySection, /Injury report1 out · 2 earlier short-term/, "hero injury fact shares the panel's active and stale split");
-    assert.doesNotMatch(injurySection, /Injury report[^·]*day-to-day/, "hero injury fact no longer counts stale short-term entries as current");
+    assert.doesNotMatch(injurySection, /1 out · 2 earlier/, "no concatenated injury count copy anywhere on the surface");
+    assert.doesNotMatch(injurySection, /0 current/, "injury copy never leads with a zero count");
     const details = host.querySelector("details");
     assert.ok(details && !details.open, "stale entries render collapsed");
     assert.ok(details?.textContent?.includes("Stale Guard"), "demoted entries remain inspectable");
