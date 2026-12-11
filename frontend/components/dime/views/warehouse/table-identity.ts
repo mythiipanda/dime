@@ -33,13 +33,15 @@ export function tableDomainLabel(table: TableIdentitySource) {
 }
 
 export function tableDisplayName(table: TableIdentitySource) {
-  const words = stripLayerPrefix(table).split("_").filter(Boolean);
+  const words = stripLayerPrefix(table).split("_").filter(Boolean).map(word => word === "prev" ? "previous" : word);
   if (!words.length) return table.name;
-  return words.map((word, index) => {
+  const previous = words[words.length - 1] === "previous" ? words.pop() : null;
+  const label = words.map((word, index) => {
     if (UPPERCASE_WORDS.has(word)) return word.toUpperCase();
     if (word === "bbref") return "BBRef";
     return index === 0 ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word;
   }).join(" ");
+  return previous ? `Previous ${label}`.trim() : label;
 }
 
 export function layerLabel(layer: string) {

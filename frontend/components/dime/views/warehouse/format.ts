@@ -7,13 +7,6 @@ export function fmtRows(n: number) {
   return n.toLocaleString("en-US");
 }
 
-export function fmtTime(iso: string | null): string {
-  if (!iso) return "Not recorded";
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
-}
-
 export function fmtDate(iso: string | null): string {
   if (!iso) return "Not recorded";
   const ms = Date.parse(iso);
@@ -71,8 +64,8 @@ export function freshnessLabel(table: WarehouseTableSummary): string {
 
 export function coverageText(detail: TableDetail): string {
   if (!detail.coverage.season_count) return "No season coverage column is recorded.";
-  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season: ${detail.coverage.season_max}`;
-  return `${detail.coverage.season_count} seasons: ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
+  if (detail.coverage.season_min === detail.coverage.season_max) return `${detail.coverage.season_count} season (${detail.coverage.season_max})`;
+  return `${detail.coverage.season_count} seasons from ${detail.coverage.season_min} through ${detail.coverage.season_max}`;
 }
 
 export const PLAYER_ID_RE = /^player_?id$/i;

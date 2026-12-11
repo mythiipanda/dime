@@ -22,6 +22,7 @@ const awardsPayload = {
             { stat: "team win%", value: 0.78, z: 1.4 },
             { stat: "TS%", value: 0.62, z: 1.1 },
             { stat: "PPG", value: 25.0, z: 0.8 },
+            { stat: "RPG", value: 10.0, z: 0.7 },
           ],
           case_for: "leads the pool in team win% at 78.0",
           case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
@@ -34,7 +35,7 @@ const awardsPayload = {
           drivers: [
             { stat: "team win%", value: 0.7, z: 1.0 },
             { stat: "TS%", value: 0.6, z: 0.9 },
-            { stat: "RPG", value: 11.5, z: 0.6 },
+            { stat: "BLK", value: 11.5, z: 0.6 },
           ],
           case_for: "stays close on team win% at 70.0",
           case_against: "trails the leader on efficiency",
@@ -113,13 +114,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /best in pool/, "raw backend pool phrasing does not leak into each row");
     assert.doesNotMatch(text, /nearest pool average/, "a non-weakness renders no case-against fragment at all");
     assert.doesNotMatch(text, /weakest edge/, "raw weakest-edge shorthand does not leak into the case narrative");
-    assert.match(text, /Player & case/, "the identity column owns the case narrative");
-    assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of in-chart scale");
-    assert.match(text, /\+4σ/, "the evidence column headers carry the ±4σ scale as end ticks");
-    assert.match(text, /−4σ/, "the evidence column headers carry the negative end tick");
+    assert.match(text, /Player/, "the identity column does not promise a case that may be intentionally deduplicated");
+    assert.doesNotMatch(text, /Player & case/, "the fixed evidence matrix does not overpromise an always-visible case");
+    assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
+    assert.match(text, /standard deviations from the pool average/, "the ladder explains the sigma unit once for every viewport");
     assert.match(text, /\+1\.4σ/, "pool-relative evidence uses normalized sigma notation");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
-    assert.match(text, /RPG[\s\S]{0,8}10\.0 · pool average 8\.0/);
+    assert.doesNotMatch(text, /10\.0 · pool average 8\.0/, "the case line does not repeat a weakness already visible as a fixed evidence column");
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
@@ -146,15 +147,14 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
-    assert.ok(leaderRow.textContent?.includes("1.42"), "the leader row states its exact projection");
+    assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its exact projection in standard-deviation units");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the case line never repeats a stat already rendered as an evidence column");
-    assert.ok(chasePack?.textContent?.includes("1.11"), "each chase row states its exact projection");
+    assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its exact projection in standard-deviation units");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.ok(!ladder?.textContent?.includes("—"), "no evidence cell renders a bare dash while the candidate has any driver to show");
-    assert.ok(chasePack?.textContent?.includes("RPG"), "a missing column stat is backfilled with the candidate's next-best labeled driver");
-    assert.ok(chasePack?.textContent?.includes("11.5"), "the backfilled driver carries its real value");
-    assert.ok(chasePack?.textContent?.includes("trails by 0.31"), "each chase row labels its exact gap to the leader");
+    assert.ok(ladder?.textContent?.includes("—"), "a missing fixed-column statistic renders as absent rather than being substituted");
+    assert.ok(!chasePack?.textContent?.includes("11.5"), "a candidate's next-best driver does not migrate into a column with a different meaning");
+    assert.ok(chasePack?.textContent?.includes("trails by 0.31σ"), "each chase row labels its exact gap to the leader with its unit");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -164,7 +164,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(raceIndex?.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
-    assert.ok(raceIndex?.textContent?.includes("trails by 0.18"), "the cross-award index labels the runner-up gap exactly");
+    assert.ok(raceIndex?.textContent?.includes("trails by 0.18σ"), "the cross-award index labels the runner-up gap exactly with its unit");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

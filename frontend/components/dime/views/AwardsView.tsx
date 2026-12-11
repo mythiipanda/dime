@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { AskAction } from "../AskAction";
 import { DataState } from "@/components/ds/DataState";
@@ -229,24 +228,49 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
+function scoreSigma(value: number): string {
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
+}
+
 function ScoreValue({ score, delta }: { score: number; delta?: number }) {
   const gap = delta !== undefined && delta !== 0 ? delta : null;
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-ui font-bold leading-none tabular-nums text-ink-2">{score.toFixed(2)}</span>
+      <span className="text-ui font-bold leading-none tabular-nums text-ink-2">{scoreSigma(score)}</span>
       {gap !== null ? (
         <span className="mt-1 whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
-          trails by {Math.abs(gap).toFixed(2)}
+          trails by {Math.abs(gap).toFixed(2)}σ
         </span>
       ) : null}
     </div>
   );
 }
 
-const LADDER_GRID = "lg:grid-cols-[1.25rem_3.5rem_minmax(12rem,15rem)_minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(6rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem]";
-const POOL_SIGMA_DOMAIN = [-4, 4] as const;
+const LADDER_GRID_THREE = "lg:grid-cols-[1.25rem_3.5rem_minmax(9.5rem,15rem)_7rem_7rem_7rem_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_9rem_9rem_9rem_5rem]";
+const LADDER_GRID_FOUR = "lg:grid-cols-[1.25rem_3.5rem_minmax(10rem,15rem)_7.5rem_7.5rem_7.5rem_7.5rem_5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_9rem_9rem_9rem_9rem_5.5rem]";
 
-function DriverEvidence({ driver, stat, leader = false, substitute = false }: { driver?: Driver; stat: string; leader?: boolean; substitute?: boolean }) {
+function ladderGridClass(evidenceCount: number) {
+  return evidenceCount === 4 ? LADDER_GRID_FOUR : LADDER_GRID_THREE;
+}
+
+function useEvidenceColumnCount() {
+  const query = "(min-width: 1360px)";
+  const [count, setCount] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return 4;
+    return window.matchMedia(query).matches ? 4 : 3;
+  });
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const update = () => setCount(media.matches ? 4 : 3);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+  return count;
+}
+
+function DriverEvidence({ driver, stat, leader = false }: { driver?: Driver; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
   if (!driver) {
     return (
@@ -257,23 +281,13 @@ function DriverEvidence({ driver, stat, leader = false, substitute = false }: { 
     );
   }
   const parts = driverParts(driver);
-  const shownLabel = substitute ? displayStatLabel(driver.stat) : label;
   return (
     <span className="flex items-baseline gap-1 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
-      <span className={`text-meta text-ink-3 ${substitute ? "lg:block lg:text-right" : "lg:hidden"}`}>{shownLabel}</span>
+      <span className="text-meta text-ink-3 lg:hidden">{label}</span>
       <span className="flex items-baseline gap-1 whitespace-nowrap lg:justify-end">
         <span className={`text-ui tabular-nums lg:text-right ${leader ? "font-bold text-ink" : "font-semibold text-ink-2"}`}>{parts.value}</span>
-        <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3 lg:hidden">{formatPoolSigma(driver.z)}</span>
+        <span className="inline-block w-11 whitespace-nowrap text-left text-meta tabular-nums text-ink-3 lg:w-12">{formatPoolSigma(driver.z)}</span>
       </span>
-      <DataBar
-        value={driver.z}
-        domain={POOL_SIGMA_DOMAIN}
-        signed
-        tone="ink"
-        barClassName={leader ? undefined : "opacity-60"}
-        className="mt-1 hidden w-full lg:flex"
-        labelPosition="hidden"
-      />
     </span>
   );
 }
@@ -334,7 +348,7 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
   );
 }
 
-function evidenceColumns(board: AwardBoard): string[] {
+function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
   const stats = new Map<string, { count: number; maxZ: number }>();
   for (const candidate of board.candidates) {
     for (const driver of candidate.drivers) {
@@ -351,7 +365,7 @@ function evidenceColumns(board: AwardBoard): string[] {
       const leaderGap = Number(leaderStats.has(b[0])) - Number(leaderStats.has(a[0]));
       return leaderGap || b[1].count - a[1].count || b[1].maxZ - a[1].maxZ;
     })
-    .slice(0, 3)
+    .slice(0, columnCount)
     .map(([stat]) => stat);
 }
 
@@ -362,22 +376,13 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
   leader?: boolean;
 }) {
   const byStat = new Map(candidate.drivers.map((driver) => [driver.stat, driver]));
-  const cells = columns.map((stat) => ({ stat, driver: byStat.get(stat), substitute: false }));
-  const assigned = new Set(cells.filter((cell) => cell.driver).map((cell) => cell.stat));
-  const rankedDrivers = [...candidate.drivers].sort((a, b) => b.z - a.z);
-  for (const cell of cells) {
-    if (cell.driver) continue;
-    const nextBest = rankedDrivers.find((driver) => !assigned.has(driver.stat));
-    if (!nextBest) continue;
-    assigned.add(nextBest.stat);
-    cell.driver = nextBest;
-    cell.substitute = true;
-  }
-  const shownStats = cells.filter((cell) => cell.driver).map((cell) => cell.driver!.stat);
+  const cells = columns.map((stat) => ({ stat, driver: byStat.get(stat) }));
+  const shownStats = cells.filter((cell) => cell.driver).map((cell) => cell.stat);
   const delta = leader ? undefined : candidate.score - leaderScore;
+  const fourColumns = columns.length === 4;
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-l-2 px-1 transition-colors last:border-b-0 ${LADDER_GRID} lg:gap-x-4 xl:gap-x-3 ${leader ? "border-line-strong border-l-accent bg-surface py-5 hover:bg-surface" : "border-line border-l-transparent py-3 hover:bg-surface"}`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 transition-colors last:border-b-0 ${ladderGridClass(columns.length)} lg:gap-x-3 ${leader ? "border-line-strong bg-surface py-5 border-l-2 border-l-accent hover:bg-surface" : "border-line py-3 hover:bg-surface"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{candidate.rank}</span>
@@ -387,21 +392,20 @@ function LadderRow({ candidate, columns, leaderScore, leader }: {
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-7 lg:row-start-1 lg:self-center">
+      <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
         <ScoreValue score={candidate.score} delta={delta} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 lg:col-span-3 lg:col-start-4 lg:row-start-1 lg:grid lg:grid-cols-3 lg:gap-x-5 lg:self-center lg:pt-0">
+      <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
         {cells.map((cell) => (
           <DriverEvidence
             key={cell.stat}
             stat={cell.stat}
             driver={cell.driver}
             leader={leader}
-            substitute={cell.substitute}
           />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={shownStats} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
+      <CaseLine candidate={candidate} columns={shownStats} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
     </div>
   );
 }
@@ -422,7 +426,7 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{candidate.score.toFixed(2)}</div>
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
       <span className="col-start-2 col-end-4 row-start-2 mt-px flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
@@ -433,7 +437,7 @@ function IndexContenderRow({ candidate, leader, gap }: { candidate: Candidate; l
         ) : null}
       </span>
       {typeof gap === "number" && gap !== 0 ? (
-        <div className="col-start-4 row-start-2 self-center whitespace-nowrap text-right text-meta tabular-nums text-ink-3">trails by {Math.abs(gap).toFixed(2)}</div>
+        <div className="col-start-4 row-start-2 self-center whitespace-nowrap text-right text-meta tabular-nums text-ink-3">trails by {Math.abs(gap).toFixed(2)}σ</div>
       ) : null}
     </div>
   );
@@ -479,6 +483,7 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
 }
 
 function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
+  const evidenceColumnCount = useEvidenceColumnCount();
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
@@ -490,22 +495,24 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const leader = ranked[0];
   const chase = ranked.slice(1);
   const leaderScore = leader?.score ?? 0;
-  const columns = evidenceColumns(board);
+  const columns = evidenceColumns(board, evidenceColumnCount);
+  const fourColumns = columns.length === 4;
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
+          <div className={`hidden ${ladderGridClass(columns.length)} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
-            <span className="text-meta font-bold text-ink-2">Player & case</span>
-            <span className="col-span-3 col-start-4 grid grid-cols-3 gap-x-5" aria-label="Evidence">
+            <span className="text-meta font-bold text-ink-2">Player</span>
+            <span className={`${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} col-start-4 grid gap-x-3`} aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="min-w-0 truncate text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                <span key={stat} className="min-w-0 text-right">
+                  <span className="block truncate text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                </span>
               ))}
-              <span className="col-span-3 mt-1 text-meta font-normal leading-4 text-ink-3">Bars show standard deviations from the pool average (−4σ to +4σ)</span>
             </span>
-            <span className="col-start-7 min-w-0 self-end text-right text-meta font-bold text-ink-2">Projection</span>
+            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold text-ink-2`}>Index</span>
           </div>
           <LadderRow
             candidate={leader}
@@ -525,6 +532,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
           </section>
         </section>
       ) : null}
+      <p className="px-1 text-meta leading-5 text-ink-3">Evidence statistics show standard deviations from the pool average. The index is their weighted composite.</p>
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
       {winners.length > 0 ? (
         <section aria-label="Historical award reference" className="border-t border-line px-1 py-2">

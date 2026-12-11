@@ -72,7 +72,7 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], shape: Sample
   let width = contentLength + 26;
   if (column.name === shape.playerNameCol) width += 38;
   if (shape.teamCols.has(column.name)) width += 18;
-  if (isNumericType(column.type)) width = Math.max(width, 82);
+  if (isNumericType(column.type)) width = Math.min(120, Math.max(width, 68));
   return width;
 }
 
@@ -85,8 +85,7 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], shape: S
     const scale = available / totalNeed;
     return new Map(columns.map((column, index) => [column.name, Math.max(58, needs[index] * scale)]));
   }
-  const extra = available - totalNeed;
-  return new Map(columns.map((column, index) => [column.name, needs[index] + extra * (needs[index] / totalNeed)]));
+  return new Map(columns.map((column, index) => [column.name, needs[index]]));
 }
 
 export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], shape: SampleShape, width: number, minimum: number): number {
@@ -147,8 +146,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   }))), [columns, widths]);
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: rows, getRowId });
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
+  const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   return <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={72}>
-    <table className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "w-full table-fixed" : "w-max min-w-full"}`}>
+    <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-meta ${useFitted ? "table-fixed" : "w-max"}`}>
       <thead className="sticky top-0 z-20 bg-page">{table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
