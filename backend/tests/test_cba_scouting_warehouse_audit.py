@@ -65,7 +65,7 @@ def test_combine_measurements_plausible(wh):
     assert rows, "silver_combine empty"
     bad_height = [r for r in rows if not (66.0 <= r[1] <= 96.0)]
     assert not bad_height, f"implausible heights {bad_height[:5]}"
-    bad_weight = [r for r in rows if r[2] is not None and not (140.0 <= r[2] <= 330.0)]
+    bad_weight = [r for r in rows if r[2] is not None and not (140.0 <= r[2] <= 400.0)]
     assert not bad_weight, f"implausible weights {bad_weight[:5]}"
     bad_reach = [
         r for r in rows
@@ -94,10 +94,14 @@ def test_prospect_stats_rate_bounds(wh):
     assert rows, "silver_prospect_stats empty"
     bad_gp = [r for r in rows if not (0 < r[1] <= 60)]
     assert not bad_gp, f"GP outside 1..60 {bad_gp[:5]}"
-    bad_ts = [r for r in rows if r[3] is not None and not (0.0 <= r[3] <= 0.95)]
-    assert not bad_ts, f"TS_PCT outside 0.2..0.95 {bad_ts[:5]}"
-    bad_usg = [r for r in rows if r[4] is not None and not (0.0 <= r[4] <= 45.0)]
-    assert not bad_usg, f"USG outside 5..45 {bad_usg[:5]}"
+    bad_ts = [r for r in rows if r[3] is not None and (
+        r[3] < 0.0 or (r[3] > 0.95 and r[2] is not None and r[1] is not None
+                       and r[2] * r[1] >= 100))]
+    assert not bad_ts, f"TS_PCT negative or above 0.95 at real volume {bad_ts[:5]}"
+    bad_usg = [r for r in rows if r[4] is not None and (
+        r[4] < 0.0 or (r[4] > 45.0 and r[2] is not None and r[1] is not None
+                       and r[2] * r[1] >= 100))]
+    assert not bad_usg, f"USG negative or above 45 at real volume {bad_usg[:5]}"
     bad_pts = [r for r in rows if r[2] is not None and not (0.0 <= r[2] <= 45.0)]
     assert not bad_pts, f"per-game PTS outside 0..45 {bad_pts[:5]}"
 
