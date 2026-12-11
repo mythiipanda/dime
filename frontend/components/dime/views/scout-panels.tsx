@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { formatFactorValue } from "@/lib/four-factors";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
@@ -35,7 +36,7 @@ function pct1(value: number) {
 }
 
 function formatSigned(value: number) {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+  return formatSignedNumber(value, 1);
 }
 
 function Source({ asOf }: { asOf?: string }) {
@@ -339,7 +340,7 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
           <tr key={`${lineup.group}-${index}`}>
             <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")}><LineupGroup group={lineup.group} /></th>
             <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-            <td className={cn(tableNumeric, "whitespace-nowrap")}>{lineup.plus_minus >= 0 ? "+" : ""}{lineup.plus_minus}</td>
+            <td className={cn(tableNumeric, "whitespace-nowrap")}>{formatSigned(lineup.plus_minus)}</td>
             <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
             {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
           </tr>

@@ -9,6 +9,7 @@ import { DataBar } from "./ds/DataBar";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
 import { playerHeadshotUrl } from "../lib/team-colors";
 import { TeamDot } from "./dime/TeamDot";
+import { measureColumnProfile } from "../lib/numeric-semantics";
 
 function BestMarker() {
   return <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-none bg-accent" />;
@@ -40,13 +41,27 @@ export function boardColumnScale(board: Board, metricId: string): readonly [numb
   return values.length > 1 && max > min ? [min, max] as const : null;
 }
 
-export function formatBoardValue(value: number, presentation?: BoardPresentation): string {
-  if (!presentation) return value.toLocaleString("en-US", { maximumFractionDigits: 4 });
-  if (presentation.format === "currency") return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
-  return value.toLocaleString("en-US", { minimumFractionDigits: presentation.format === "integer" ? 0 : 1, maximumFractionDigits: presentation.format === "integer" ? 0 : 1 }) + (presentation.format === "percent" ? "%" : "");
+function signedValueText(value: number, body: string, signed: boolean): string {
+  if (value === 0) return body;
+  return `${value < 0 ? "−" : signed ? "+" : ""}${body}`;
 }
 
-function BoardValue({ cell, metric, column, player, best = false, scale }: { cell: BoardCell; metric?: BoardMetric; column: BoardColumn; player: string; best?: boolean; scale?: readonly [number, number] | null }) {
+export function formatBoardValue(value: number, presentation?: BoardPresentation, signed = false): string {
+  if (!presentation) {
+    const rounded = Math.round(value * 10_000) / 10_000;
+    return signedValueText(rounded, Math.abs(rounded).toLocaleString("en-US", { maximumFractionDigits: 4 }), signed);
+  }
+  if (presentation.format === "currency") {
+    const body = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Math.abs(value));
+    return signedValueText(value, body, signed);
+  }
+  const digits = presentation.format === "integer" ? 0 : 1;
+  const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
+  const body = Math.abs(rounded).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + (presentation.format === "percent" ? "%" : "");
+  return signedValueText(rounded, body, signed);
+}
+
+function BoardValue({ cell, metric, column, player, best = false, scale, signed = false }: { cell: BoardCell; metric?: BoardMetric; column: BoardColumn; player: string; best?: boolean; scale?: readonly [number, number] | null; signed?: boolean }) {
   const c = cell.citation;
   const presentation = metric ? metricPresentation(metric) : column.presentation;
   const label = presentation?.label || column.metric_id;
@@ -64,7 +79,7 @@ function BoardValue({ cell, metric, column, player, best = false, scale }: { cel
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
     <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-9 min-h-9 w-full justify-end px-0 tabular-nums [&>span]:w-full" + (best && cell.value != null ? " font-bold! text-accent-ink" : " font-semibold!")} aria-label={`Source: ${player} · ${label}${best ? " · Best in column" : ""}${reason ? ` · ${reason}` : ""}`} title={reason}>
-      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
+      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signed)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
       <div className="flex items-center gap-2 text-ui font-bold"><Database width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
@@ -93,6 +108,12 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
 }) {
   const ranks = Object.fromEntries(metrics.map(metric => [metric.id, columnPercentiles(board, metric)]));
   const scales = Object.fromEntries(board.columns.map(({ metric_id }) => [metric_id, boardColumnScale(board, metric_id)]));
+  const signedMetrics = Object.fromEntries(board.columns.map(({ metric_id, presentation }) => {
+    const metric = metrics.find(item => item.id === metric_id);
+    const label = metric?.label || presentation?.label || metric_id;
+    const values = board.rows.map(row => board.cells[row.player_id]?.[metric_id]?.value);
+    return [metric_id, measureColumnProfile(values, metric_id, label, true).signed];
+  }));
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRow = board.rows.find(row => row.player_id === selected);
   const detailRef = useRef<HTMLElement | null>(null);
@@ -133,7 +154,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
           {cell ? <div className="flex h-9 items-center justify-end">
-            <BoardValue cell={cell} metric={metric} column={column} player={row.name} best={ranks[metric_id]?.[row.player_id] === 1} scale={scales[metric_id]} />
+            <BoardValue cell={cell} metric={metric} column={column} player={row.name} best={ranks[metric_id]?.[row.player_id] === 1} scale={scales[metric_id]} signed={signedMetrics[metric_id] === true} />
           </div> : <span className="flex h-8 items-center justify-end text-meta text-ink-3">{loading ? "Loading…" : "No value"}</span>}
         </EvidenceTd>; })}
       </tr>)}</tbody>
@@ -155,7 +176,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const label = metric?.label || presentation?.label || column.metric_id;
         return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
           <p className="text-meta text-ink-3">{label}</p>
-          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
+          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signedMetrics[column.metric_id] === true)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
         </div>;
       })}
     </div>

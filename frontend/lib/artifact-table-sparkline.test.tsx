@@ -170,3 +170,47 @@ test("export affordance is labeled instead of an unlabeled icon", () => {
     assert.equal(button.textContent, "CSV");
     dom.window.close();
 });
+
+test("numeric-looking string columns infer right alignment and compact percent units without annotations", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Shooting" columns={[
+        { key: "player", label: "Player" },
+        { key: "efg", label: "eFG%" },
+    ]} rows={[["Wing A", "31.9 %"], ["Wing B", "30.2 %"]]} />));
+    const headers = dom.window.document.querySelectorAll("th");
+    const cells = dom.window.document.querySelectorAll("tbody td");
+    assert.match(headers[1].className, /text-right/);
+    assert.match(headers[1].className, /tabular-nums/);
+    assert.match(cells[1].className, /text-right/);
+    assert.equal(cells[1].textContent, "31.9%");
+    assert.doesNotMatch(dom.window.document.body.textContent!, /31\.9 %/);
+    dom.window.close();
+});
+
+test("consistent non-percent units move to the column header and cells carry bare aligned numerals", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Scoring" columns={[
+        { key: "player", label: "Player" },
+        { key: "points", label: "Points" },
+    ]} rows={[["Wing A", "31 pts"], ["Wing B", "28 pts"]]} />));
+    const headers = dom.window.document.querySelectorAll("th");
+    const cells = dom.window.document.querySelectorAll("tbody td");
+    assert.equal(headers[1].textContent, "Points (pts)");
+    assert.equal(cells[1].textContent, "31");
+    assert.match(cells[1].className, /text-right/);
+    assert.doesNotMatch(dom.window.document.body.textContent!, /31 pts/);
+    dom.window.close();
+});
+
+test("signed delta columns normalize signs and commit semantic color only through signed values", () => {
+    const dom = new JSDOM(renderToStaticMarkup(<ArtifactTable title="Impact" columns={[
+        { key: "player", label: "Player" },
+        { key: "plus_minus", label: "+/-" },
+    ]} rows={[["Wing A", "+4.2"], ["Wing B", "-1.8"], ["Wing C", "0"]]} />));
+    const cells = [...dom.window.document.querySelectorAll("tbody tr")].map(row => row.children[1]);
+    assert.equal(cells[0].textContent, "+4.2");
+    assert.equal(cells[1].textContent, "−1.8");
+    assert.equal(cells[2].textContent, "0.0");
+    assert.match(cells[0].querySelector("span span")!.className, /text-green/);
+    assert.match(cells[1].querySelector("span span")!.className, /text-red/);
+    assert.doesNotMatch(cells[2].querySelector("span span")!.className, /text-green|text-red/);
+    dom.window.close();
+});

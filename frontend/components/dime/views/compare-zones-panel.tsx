@@ -4,6 +4,7 @@ import { canonicalZoneSort, type Zone } from "./compare-zones";
 import type { ComparePlayer } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { playerColumnClass, PlayerSlotDot, shortPlayerName } from "./compare-slots";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 function PlayerZoneChart({ player, playerIndex }: { player: ComparePlayer; playerIndex: number }) {
   const team = player.season_line.row?.team ?? "";
@@ -89,7 +90,7 @@ export function CompareZonesPanel({ players }: { players: ComparePlayer[] }) {
                     {row.cells.map((cell, cellIndex) => (
                       <Fragment key={players[cellIndex]?.player_id ?? cellIndex}>
                         <td className={`py-1.5 pr-2 text-right tabular-nums ${cell ? "font-bold text-ink" : "text-ink-3"}`}>{cell ? `${cell.pct.toFixed(1)}` : "—"}</td>
-                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell && typeof cell.delta_pp === "number" && Math.abs(cell.delta_pp) >= 2 ? "font-bold text-ink" : "text-ink-2"}`}>{cell && typeof cell.delta_pp === "number" ? `${cell.delta_pp > 0 ? "+" : ""}${cell.delta_pp.toFixed(1)}` : ""}</td>
+                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell && typeof cell.delta_pp === "number" && Math.abs(cell.delta_pp) >= 2 ? "font-bold text-ink" : "text-ink-2"}`}>{cell && typeof cell.delta_pp === "number" ? formatSignedNumber(cell.delta_pp, 1) : ""}</td>
                         <td className="py-1.5 pr-6 text-right tabular-nums text-ink-2 last:pr-0">{cell ? (cell.makes !== undefined ? `${cell.makes}/${cell.att}` : cell.att) : ""}</td>
                       </Fragment>
                     ))}

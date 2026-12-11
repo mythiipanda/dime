@@ -21,6 +21,7 @@ import { listObjects, readTokenFor, type ObjectMetadata } from "../../lib/object
 import { ArtifactBody, ProvenancePanel } from "../site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "../../lib/stream/artifacts";
 import { undeclaredProvenance, type DimeArtifact } from "../../lib/dime-stream";
+import { formatSignedNumber } from "../../lib/numeric-semantics";
 
 export function HomeContent({ data }: { data: HomeSnapshot }) {
   const { schedule, snapshot } = data;
@@ -42,7 +43,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
   return <div className="home-dashboard">
     <section className="home-metrics" aria-label="League snapshot metrics">
       <div className="home-metric"><p className="home-metric-value tabular-nums">{schedule.games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
-      <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${leader.NET_RATING > 0 ? "+" : ""}${leader.NET_RATING.toFixed(1)}` : ""}</p></div>
+      <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${formatSignedNumber(leader.NET_RATING, 1)}` : ""}</p></div>
       <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Season</p></div>
     </section>
     <section className="home-chart" aria-label="Net rating chart">
@@ -62,7 +63,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
           <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by net rating, ${sortLabel("NET_RATING")}`} onClick={() => toggleSort("NET_RATING")}>Net{sortKey === "NET_RATING" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
-        </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : `${row.NET_RATING > 0 ? "+" : ""}${row.NET_RATING.toFixed(1)}`}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are available.</p>}
+        </tr></thead><tbody>{rows.map(row => <tr key={row.TEAM_NAME} className="border-t border-line-soft"><td className="py-2.5 text-ink">{row.TEAM_NAME}</td><td className="py-2.5 text-right tabular-nums text-ink-2">{row.GP ?? "-"}</td><td className="py-2.5 text-right tabular-nums text-ink">{row.NET_RATING == null ? "-" : formatSignedNumber(row.NET_RATING, 1)}</td></tr>)}</tbody></table> : <p className="py-8 text-ui text-ink-3">No team ratings are available.</p>}
       </section>
       <section aria-label="Today's schedule">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{humanizeSourceName(schedule.table)}</span></div>

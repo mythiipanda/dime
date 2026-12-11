@@ -242,6 +242,8 @@ const KNOWN_ARTIFACT_KINDS: readonly string[] = ["table", "compare", "chart", "s
 
 const MARKDOWN_TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
 const MARKDOWN_TABLE_NULL_CELLS = new Set(["", "-", "—", "–", "n/a", "null"]);
+const MARKDOWN_MEASURE_RE = /^([+\-−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|pts?|x|yrs?|years?)?$/i;
+const MARKDOWN_CURRENCY_RE = /^[+\-−]?\$\s*(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:mm|bn|m|b|k)?$/i;
 const PROMOTED_TABLE_LIMIT = 3;
 const PROMOTED_ROW_LIMIT = 100;
 
@@ -279,13 +281,21 @@ export function stripMarkdownTables(text: string): string {
     return out.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
+function markdownMeasureCell(raw: string): boolean {
+    const cleaned = raw.replace(/\*\*|__|`/g, "").trim();
+    return MARKDOWN_MEASURE_RE.test(cleaned) || MARKDOWN_CURRENCY_RE.test(cleaned);
+}
+
 function markdownCellValue(raw: string): string | number | null {
     const cleaned = raw.replace(/\*\*|__|`/g, "").trim();
     if (MARKDOWN_TABLE_NULL_CELLS.has(cleaned.toLowerCase()))
         return null;
-    const numeric = cleaned.replace(/,/g, "").replace(/^\$/, "").replace(/%$/, "");
-    if (/^-?\d+(?:\.\d+)?$/.test(numeric))
-        return Number(numeric);
+    const measure = cleaned.match(MARKDOWN_MEASURE_RE);
+    if (measure) {
+        if (measure[2] || measure[1].trim().startsWith("+"))
+            return cleaned;
+        return Number(measure[1].replace(/,/g, "").replace(/^−/, "-"));
+    }
     return cleaned;
 }
 
@@ -341,10 +351,10 @@ function markdownTableArtifacts(text: string): Record<string, unknown>[] {
             const label = header.replace(/\*\*/g, "").trim() || key;
             return { key, label };
         });
-        const numeric = columns.map((_, index) => rawRows.some(cells => typeof markdownCellValue(cells[index]) === "number")
+        const numeric = columns.map((_, index) => rawRows.some(cells => markdownMeasureCell(cells[index]))
             && rawRows.every(cells => {
                 const value = markdownCellValue(cells[index]);
-                return value === null || typeof value === "number";
+                return value === null || markdownMeasureCell(cells[index]);
             }));
         artifacts.push({
             kind: "table",

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ComparisonCell, ComparisonEntityEvaluation, ComparisonRowDefinition } from "@/lib/comparison-boards";
 import { cn } from "@/lib/utils";
+import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 export function formatComparisonValue(cell: ComparisonCell | undefined, format: string): string | null {
   const value = cell?.value;
@@ -13,7 +14,7 @@ export function formatComparisonValue(cell: ComparisonCell | undefined, format: 
     case "decimal1": return value.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     case "decimal2": return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     case "percent": return `${(value * 100).toFixed(1)}%`;
-    case "signed1": return `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+    case "signed1": return formatSignedNumber(value, 1);
     case "money": return value >= 1_000_000 ? `$${(value / 1_000_000).toFixed(1)}M` : `$${Math.round(value).toLocaleString("en-US")}`;
     default: return String(value);
   }

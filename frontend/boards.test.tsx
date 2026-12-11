@@ -16,6 +16,8 @@ test("compact salary formatting explicitly omits unnecessary fractional zeros", 
   assert.equal(formatBoardValue(2500000, presentation), "$2.5M");
   assert.equal(formatBoardValue(2000000, presentation), "$2M");
   assert.equal(formatBoardValue(2560000, presentation), "$2.56M");
+  assert.equal(formatBoardValue(4.2, { label: "Net rating", unit: "rating", format: "decimal" }, true), "+4.2");
+  assert.equal(formatBoardValue(-1.8, { label: "Net rating", unit: "rating", format: "decimal" }, true), "−1.8");
 });
 
 async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?: string; nullReason?: string; teamState?: "null" | "missing"; catalogFailure?: boolean } = {}) {
