@@ -1,13 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { Info } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdTickMark, thresholdTicks, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const BASE_SEASON = "2026-27";
@@ -43,7 +43,8 @@ type LinesShape = NonNullable<ProjectionSeason["lines"]>;
 
 type ThresholdAnnotation = {
   key: string;
-  name: string;
+  fullName: string;
+  color: string;
   value: number;
   delta: number | null;
 };
@@ -54,13 +55,9 @@ function thresholdAnnotations(lines: LinesShape, priorLines: LinesShape | null):
     const value = tick.value;
     if (!Number.isFinite(value)) continue;
     const prior = priorLines?.[tick.key];
-    if (priorLines != null && typeof prior === "number" && Number.isFinite(prior)) {
-      const delta = value - prior;
-      if (Math.abs(delta) < 500_000) continue;
-      annotations.push({ key: tick.key, name: tick.name, value, delta });
-    } else {
-      annotations.push({ key: tick.key, name: tick.name, value, delta: null });
-    }
+    const rawDelta = priorLines != null && typeof prior === "number" && Number.isFinite(prior) ? value - prior : null;
+    const delta = rawDelta != null && Math.abs(rawDelta) >= 500_000 ? rawDelta : null;
+    annotations.push({ key: tick.key, fullName: tick.fullName, color: tick.color, value, delta });
   }
   return annotations;
 }
@@ -69,19 +66,75 @@ function formatDelta(delta: number): string {
   return `${delta >= 0 ? "+" : "\u2212"}${formatMoneyCompact(Math.abs(delta))}`;
 }
 
-function thresholdDisplay(block: ProjectionSeason, priorLines: LinesShape | null) {
-  const lines = block.lines;
-  if (!lines) return null;
-  const ticks = thresholdTicks(lines);
-  return {
-    ticks,
-    annotationTitle: thresholdAnnotations(lines, priorLines)
-      .map((annotation) => `${annotation.name} ${formatMoneyCompact(annotation.value)}${annotation.delta != null ? ` (${formatDelta(annotation.delta)} vs prior season)` : ""}`)
-      .join(" · "),
-  };
+function decisionTick(ticks: readonly ThresholdTick[], payroll: number): ThresholdTick | null {
+  const ordered = [...ticks].sort((a, b) => a.value - b.value);
+  return ordered.find((tick) => payroll <= tick.value) ?? ordered[ordered.length - 1] ?? null;
 }
 
-function PayrollThresholdBar({ block, domain, display, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; display: NonNullable<ReturnType<typeof thresholdDisplay>>; className?: string }) {
+function ThresholdDetailRows({ annotations }: { annotations: ThresholdAnnotation[] }) {
+  return (
+    <div className="space-y-2">
+      {annotations.map((annotation) => (
+        <div key={annotation.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-5">
+          <span className="flex min-w-0 items-center gap-1.5 text-ink-2">
+            <span aria-hidden="true" className="h-2.5 w-[2px] shrink-0 rounded-full" style={{ backgroundColor: annotation.color }} />
+            <span className="truncate">{annotation.fullName}</span>
+          </span>
+          <span className="whitespace-nowrap text-right tabular-nums text-ink">
+            {formatMoneyCompact(annotation.value)}
+            {annotation.delta != null && <span className="block text-meta text-ink-3">{formatDelta(annotation.delta)} vs prior season</span>}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ThresholdFocusLabel({ season, tick, leftPercent, annotations }: { season: string; tick: ThresholdTick; leftPercent: number; annotations: ThresholdAnnotation[] }) {
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const labelRef = useRef<HTMLButtonElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const label = labelRef.current;
+    if (!container || !label) return undefined;
+    const compute = () => {
+      const width = container.clientWidth;
+      const measured = label.offsetWidth;
+      if (width <= 0 || measured <= 0) return;
+      const center = (leftPercent / 100) * width;
+      const minCenter = measured / 2 + 1;
+      const maxCenter = Math.max(minCenter, width - measured / 2 - 1);
+      const clamped = Math.min(Math.max(center, minCenter), maxCenter);
+      const next = clamped - center;
+      setShift((current) => (Math.abs(current - next) < 0.5 ? current : next));
+    };
+    compute();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
+    observer?.observe(container);
+    return () => observer?.disconnect();
+  }, [leftPercent, tick]);
+  return (
+    <span ref={containerRef} className="relative mt-1 block h-6 select-none">
+      <Popover>
+        <PopoverTrigger
+          ref={labelRef}
+          aria-label={`${tick.fullName} details for ${season}`}
+          className="absolute top-0 inline-flex h-6 items-center gap-1 whitespace-nowrap rounded px-1 text-meta tabular-nums leading-none text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          style={{ left: `${leftPercent}%`, transform: `translateX(calc(-50% + ${shift}px))` }}
+        >
+          <span className="font-semibold">{tick.name}</span>
+          <span className="text-ink-3">{formatMoneyCompact(tick.value)}</span>
+        </PopoverTrigger>
+        <PopoverContent side="bottom" align={leftPercent > 72 ? "end" : "center"} className="w-80 text-meta leading-[1.45]">
+          <ThresholdDetailRows annotations={annotations} />
+        </PopoverContent>
+      </Popover>
+    </span>
+  );
+}
+
+function PayrollThresholdBar({ block, domain, priorLines, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; priorLines: LinesShape | null; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -93,7 +146,9 @@ function PayrollThresholdBar({ block, domain, display, className = "" }: { block
   const overCapWidth = Math.max(0, payPos - capPos);
   const underCapWidth = payPos - overCapWidth;
   const overageColor = violation ? "var(--red)" : "var(--orange)";
-  const ticks = display.ticks;
+  const ticks = thresholdTicks(lines);
+  const focusTick = decisionTick(ticks, block.pay_after);
+  const annotations = thresholdAnnotations(lines, priorLines);
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
@@ -130,7 +185,7 @@ function PayrollThresholdBar({ block, domain, display, className = "" }: { block
           <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />
         )}
       </span>
-      <ThresholdPositionedLabels className="mt-1.5" ticks={ticks} positionOf={pos} format={formatMoneyCompact} title={display.annotationTitle} />
+      {focusTick && <ThresholdFocusLabel season={block.season} tick={focusTick} leftPercent={pos(focusTick.value)} annotations={annotations} />}
     </div>
   );
 }
@@ -142,7 +197,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   return (
     <div className={`flex min-w-0 flex-col self-center ${className}`}>
       <span
-        className="relative block h-2 bg-inset"
+        className="relative block h-3 bg-inset"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}; cap, tax and apron lines are not yet projected for this season`}
         aria-valuemin={domain[0]}
@@ -154,11 +209,11 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
             className="absolute inset-y-0 left-0"
             style={{
               width: `${payPos}%`,
-              backgroundColor: "color-mix(in srgb, var(--ink) 45%, transparent)",
+              backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)",
             }}
           />
         )}
-        {payPos > 0 && payPos < 100 && <span className="absolute inset-y-0 w-px bg-ink/40" style={{ left: `${payPos}%` }} aria-hidden="true" />}
+        {payPos > 0 && payPos < 100 && <span className="absolute inset-y-0 w-px bg-ink" style={{ left: `${payPos}%` }} aria-hidden="true" />}
       </span>
     </div>
   );
@@ -168,11 +223,11 @@ function SeasonIdentityLine({ season }: { season: string }) {
   return <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>;
 }
 
-function PayrollHeroLine({ value, status, tone = "text-ink-3", muted = false }: { value: number; status?: string | null; tone?: string; muted?: boolean }) {
+function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
   return (
     <div className="col-span-2 min-w-0 self-center leading-5 md:col-span-1 md:text-right">
-      <span className={`whitespace-nowrap text-ui tabular-nums ${muted ? "font-medium text-ink-2" : "font-bold text-ink"}`}>{formatMoneyCompact(value)}</span>
-      {status ? <span className={`ml-2 whitespace-nowrap text-meta ${muted ? "font-normal" : "font-semibold"} ${tone}`}>{status}</span> : null}
+      <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(value)}</span>
+      {status ? <span className={`ml-2 whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
     </div>
   );
 }
@@ -180,10 +235,10 @@ function PayrollHeroLine({ value, status, tone = "text-ink-3", muted = false }: 
 function BeyondCoverageSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
-      <div className={`${SUMMARY_GRID} py-1.5`}>
+      <div className={`${SUMMARY_GRID} py-2`}>
         <SeasonIdentityLine season={block.season} />
         <PayrollContinuationRail block={block} domain={domain} />
-        <PayrollHeroLine value={block.pay_after} muted status="payroll only" />
+        <PayrollHeroLine value={block.pay_after} />
       </div>
     </div>
   );
@@ -208,13 +263,24 @@ function InlineInfoNote({ label, ariaLabel, children }: { label: string; ariaLab
   );
 }
 
-function CoverageGapNote({ lastCoveredSeason }: { lastCoveredSeason: string | null }) {
+function CoverageGapHeader({ lastCoveredSeason }: { lastCoveredSeason: string | null }) {
   return (
-    <InlineInfoNote label={lastCoveredSeason ? `After ${lastCoveredSeason}, payroll only` : "Only payroll is shown for these seasons"} ariaLabel="About missing cap, tax and apron figures">
-      <p>
-        Payroll figures for these seasons are still complete. The league has not published the salary cap, luxury tax or apron figures, so the bars can’t compare payroll against those lines or determine over-cap and apron status.
-      </p>
-    </InlineInfoNote>
+    <div className="flex min-w-0 items-center gap-1">
+      <h3 className="text-ui font-semibold text-ink">{lastCoveredSeason ? `Payroll only after ${lastCoveredSeason}` : "Payroll only"}</h3>
+      <Popover>
+        <PopoverTrigger
+          aria-label="About missing cap, tax and apron figures"
+          className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <Info width={12} height={12} strokeWidth={2.2} aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent side="bottom" align="start" className="w-80 text-meta leading-[1.55]">
+          <p className="text-ink-2">
+            Payroll figures for these seasons are still complete. The league has not published the salary cap, luxury tax or apron figures, so the bars can’t compare payroll against those lines or determine over-cap and apron status.
+          </p>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 
@@ -236,12 +302,11 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
   const capStatus = block.cap_room == null ? null : over ? `${formatMoneyCompact(Math.abs(block.cap_room))} over cap` : `${formatMoneyCompact(block.cap_room)} room`;
   const capStatusTone = violation ? "text-red" : over ? "text-orange" : "text-ink-3";
   const hasConstraintDetails = Boolean(block.hard_cap) || (block.exception_usage ?? []).length > 0 || (block.trade_exceptions ?? []).length > 0;
-  const display = thresholdDisplay(block, priorLines);
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-2`}>
         <SeasonIdentityLine season={block.season} />
-        {display ? <PayrollThresholdBar block={block} domain={domain} display={display} /> : <span />}
+        {block.lines ? <PayrollThresholdBar block={block} domain={domain} priorLines={priorLines} /> : <span />}
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
       </div>
       {hasConstraintDetails && (
@@ -269,13 +334,27 @@ function SeasonSummary({ block, domain, separator, priorLines }: { block: Projec
   );
 }
 
+function ThresholdLegend() {
+  return (
+    <div aria-label="Cap, tax and apron legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-none text-ink-3">
+      {THRESHOLD_LINES.map((line) => (
+        <span key={line.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span aria-hidden="true" className="h-2.5 w-[2px] shrink-0 rounded-full" style={{ backgroundColor: line.color }} />
+          {line.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   const projectedSeasons = covered.filter((block) => block.lines_projected).map((block) => block.season);
   const hasFigureNotes = projectedSeasons.length > 0;
   return (
     <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <h2 className="text-ui font-bold text-ink">Multi-season payroll</h2>
+        {covered.length > 0 && <ThresholdLegend />}
       </div>
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
@@ -283,7 +362,7 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         ))}
         {beyond.length > 0 && (
           <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 pb-0.5 pt-1.5 ${covered.length > 0 ? "border-t border-line-strong/60" : ""}`}>
-            <CoverageGapNote lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />
+            <CoverageGapHeader lastCoveredSeason={covered.length > 0 ? covered[covered.length - 1].season : null} />
           </div>
         )}
         {beyond.map((block, index) => (

@@ -186,7 +186,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
   const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
   const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
   return (
-    <div className="mt-2 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
+    <div className="mt-2 w-full max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
       <div
         ref={scrollRef}
         role="region"
@@ -194,7 +194,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         tabIndex={0}
         className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="table-fixed border-collapse text-ui" style={{ width: `${tableWidth}px`, minWidth: `${tableWidth}px` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
               <th scope="col" className={`sticky left-0 top-0 z-30 w-[176px] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>

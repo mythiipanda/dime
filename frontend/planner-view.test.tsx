@@ -67,7 +67,6 @@ const PROJECTION = {
 };
 
 test("planner grid renders multi-year cells, summaries, effects with exactness, and disclosures", async () => {
-  const { default: PlannerView } = await import("./components/dime/views/PlannerView");
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -80,10 +79,19 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       window: dom.window,
       document: dom.window.document,
       HTMLElement: dom.window.HTMLElement,
+      HTMLInputElement: dom.window.HTMLInputElement,
       Element: dom.window.Element,
       Node: dom.window.Node,
+      NodeFilter: dom.window.NodeFilter,
+      MutationObserver: dom.window.MutationObserver,
+      Event: dom.window.Event,
+      CustomEvent: dom.window.CustomEvent,
+      KeyboardEvent: dom.window.KeyboardEvent,
+      MouseEvent: dom.window.MouseEvent,
+      getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    const { default: PlannerView } = await import("./components/dime/views/PlannerView");
     const host = dom.window.document.getElementById("root")!;
     const root = createRoot(host);
     await act(async () => root.render(<PlannerView />));
@@ -97,7 +105,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /over cap/);
     assert.match(text, /\$14\.0M room/);
     assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
-    assert.match(text, /After 2027-28, payroll only/, "the coverage caveat is a compact footnote rather than a mid-series band");
+    assert.match(text, /Payroll only after 2027-28/, "the payroll-only group gets an explicit section heading");
     assert.ok(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), "the coverage explanation exposes an accessible popover trigger");
     assert.match(text, /Projected cap, tax and aprons/, "projection provenance moves to a plain-language footnote");
     assert.doesNotMatch(text, /projected lines/, "season identity stays free of data-model jargon");
@@ -131,7 +139,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
     assert.match(minimumRow?.textContent ?? "", /\$3\.0M/, "the row total sums the displayed ledger amounts");
     assert.doesNotMatch(minimumRow?.textContent ?? "", /\$3\.1M/, "the row total does not sum hidden pre-rounding amounts");
-    assert.equal(payrollRegion.querySelector("table")?.style.width, "584px", "the ledger keeps a fitted width instead of stretching across the page");
+    assert.equal(payrollRegion.querySelector("table")?.style.width, "100%", "the ledger flexes to the available planner column");
+    assert.equal(payrollRegion.querySelector("table")?.style.minWidth, "584px", "the ledger keeps its compact financial-instrument floor before horizontal scrolling");
     const signingTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(signingTrigger, "signing workflow is present as a ledger toolbar action");
     assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "the signing workflow starts collapsed");
@@ -147,29 +156,51 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.doesNotMatch(text, /cap lines/, "the detached threshold ledger is removed");
     const firstSeasonRow = meter.parentElement?.parentElement;
     const barColumn = meter.parentElement;
-    assert.match(barColumn?.textContent ?? "", /cap\s*\$165\.0M/, "the cap is direct-labeled at its tick beneath the payroll bar");
-    assert.match(barColumn?.textContent ?? "", /tax\s*\$200\.4M/, "the tax line is direct-labeled at its tick beneath the payroll bar");
-    assert.match(barColumn?.textContent ?? "", /apron 1\s*\$209\.0M/, "the first apron is direct-labeled at its tick beneath the payroll bar");
-    assert.match(barColumn?.textContent ?? "", /apron 2\s*\$221\.7M/, "the second apron is direct-labeled at its tick beneath the payroll bar");
+    assert.match(barColumn?.textContent ?? "", /tax\s*\$200\.4M/, "the first season labels only its next decision threshold beneath the payroll bar");
+    assert.doesNotMatch(barColumn?.textContent ?? "", /cap\s*\$165\.0M|apron 1\s*\$209\.0M|apron 2\s*\$221\.7M/, "non-decision threshold amounts leave the row-level label strip");
     const heroColumn = firstSeasonRow?.querySelector(".md\\:text-right");
     assert.doesNotMatch(heroColumn?.textContent ?? "", /\$165\.0M|\$200\.4M|apron/, "the hero column carries only payroll and over-cap status");
-    const firstStrip = barColumn?.querySelector("[title]");
-    assert.match(firstStrip?.getAttribute("title") ?? "", /apron 2 \$221\.7M/, "the complete threshold enumeration stays available on hover inspect");
+    const firstThresholdTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "luxury tax details for 2026-27");
+    assert.ok(firstThresholdTrigger, "the decision threshold exposes exact line detail");
+    await act(async () => {
+      firstThresholdTrigger.click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    const firstDetailText = host.ownerDocument.body.textContent ?? "";
+    assert.match(firstDetailText, /salary cap\s*\$165\.0M/, "the complete threshold enumeration moves into popover detail");
+    assert.match(firstDetailText, /first apron\s*\$209\.0M/, "the popover retains exact first-apron detail");
+    assert.match(firstDetailText, /second apron\s*\$221\.7M/, "the popover retains exact second-apron detail");
+    await act(async () => {
+      firstThresholdTrigger.click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125M/g) ?? []).length, 0, "the compressed scale omits midpoint microcopy");
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
-    assert.match(text, /cap\s*\$176\.0M/, "the second season keeps its own cap-line value beside its rail");
+    assert.match(text, /cap\s*\$176\.0M/, "the second season labels its own next decision threshold beside its rail");
     const meters = host.querySelectorAll('[role="meter"][aria-label*="salary cap"]');
-    const secondStrip = meters[1]?.parentElement?.parentElement?.querySelector("[title]");
-    assert.match(secondStrip?.getAttribute("title") ?? "", /apron 1 \$223\.0M/, "the second season's full enumeration includes its own first-apron value on hover");
-    assert.match(secondStrip?.getAttribute("title") ?? "", /cap \$176\.0M \(\+\$11\.0M vs prior season\)/, "year-over-year deltas are demoted to the hover enumeration");
+    assert.doesNotMatch(meters[1]?.parentElement?.textContent ?? "", /apron 1\s*\$223\.0M|tax\s*\$214\.0M|apron 2\s*\$237\.0M/, "the second season does not repeat its non-decision threshold amounts inline");
+    const secondThresholdTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "salary cap details for 2027-28");
+    assert.ok(secondThresholdTrigger, "the second season decision threshold exposes exact line detail");
+    await act(async () => {
+      secondThresholdTrigger.click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    const secondDetailText = host.ownerDocument.body.textContent ?? "";
+    assert.match(secondDetailText, /first apron\s*\$223\.0M/, "the second season popover retains exact first-apron detail");
+    assert.match(secondDetailText, /salary cap\s*\$176\.0M\s*\+\$11\.0M vs prior season/, "year-over-year deltas are demoted to popover detail");
     assert.doesNotMatch(text, /\(\+\$11\.0M\)(?! )/, "inline label strips drop the telemetry-style delta runs");
-    assert.match(meters[1]?.parentElement?.textContent ?? "", /apron 1\s*\$223\.0M/, "the second season direct-labels its own first-apron tick");
-    assert.equal((text.match(/cap \$165\.0M/g) ?? []).length, 1, "line values are annotated once per season rather than repeated in a legend grid");
+    assert.equal((text.match(/cap \$165\.0M/g) ?? []).length, 0, "non-decision line values are not annotated inline");
+    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "only the first row's decision threshold keeps an inline amount");
+    assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 1, "only the second row's decision threshold keeps an inline amount");
+    await act(async () => {
+      secondThresholdTrigger.click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
     assert.ok(Boolean(meter.compareDocumentPosition(signingTrigger) & Node.DOCUMENT_POSITION_FOLLOWING), "payroll projection cards own the top band ahead of the signing workflow");
-    root.unmount();
+    await act(async () => root.unmount());
   }
   finally {
     globalThis.fetch = originalFetch;
@@ -177,7 +208,6 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
 });
 
 test("planner projection failure uses a centered recovery composition with the design-system retry", async () => {
-  const { default: PlannerView } = await import("./components/dime/views/PlannerView");
   const originalFetch = globalThis.fetch;
   let projectionRequests = 0;
   globalThis.fetch = async (input) => {
@@ -194,10 +224,19 @@ test("planner projection failure uses a centered recovery composition with the d
       window: dom.window,
       document: dom.window.document,
       HTMLElement: dom.window.HTMLElement,
+      HTMLInputElement: dom.window.HTMLInputElement,
       Element: dom.window.Element,
       Node: dom.window.Node,
+      NodeFilter: dom.window.NodeFilter,
+      MutationObserver: dom.window.MutationObserver,
+      Event: dom.window.Event,
+      CustomEvent: dom.window.CustomEvent,
+      KeyboardEvent: dom.window.KeyboardEvent,
+      MouseEvent: dom.window.MouseEvent,
+      getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    const { default: PlannerView } = await import("./components/dime/views/PlannerView");
     const host = dom.window.document.getElementById("root")!;
     const root = createRoot(host);
     await act(async () => root.render(<PlannerView />));
@@ -222,7 +261,7 @@ test("planner projection failure uses a centered recovery composition with the d
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
     assert.equal(projectionRequests, 2, "retry runs the same projection again");
-    root.unmount();
+    await act(async () => root.unmount());
   }
   finally {
     globalThis.fetch = originalFetch;

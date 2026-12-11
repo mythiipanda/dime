@@ -240,7 +240,7 @@ export default function PlannerView() {
           </div>
           {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
 
-          <div className="xl:flex xl:items-start xl:gap-5">
+          <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-x-5">
             <div className="min-w-0">
               <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
 
@@ -254,7 +254,7 @@ export default function PlannerView() {
               )}
             </div>
 
-            <div className="w-full min-w-0 max-w-[24rem] xl:shrink-0">
+            <div className="min-w-0">
               <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
               <ExceptionsTable seasons={projection.seasons} />
