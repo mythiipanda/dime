@@ -156,18 +156,44 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
   );
 }
 
-function decidingFacts(evidence: MatchupGameEvidence) {
-  const facts: string[] = [];
+type DecidingFact = {
+  label: string;
+  value: string;
+  detail: string;
+};
+
+function biggestQuarterEdge(quarters: QuarterLine[], away: string, home: string): DecidingFact | null {
+  const decisive = quarters.reduce<QuarterLine | null>((largest, quarter) => {
+    if (!largest) return quarter;
+    const margin = Math.abs(quarter.awayPoints - quarter.homePoints);
+    const largestMargin = Math.abs(largest.awayPoints - largest.homePoints);
+    return margin > largestMargin ? quarter : largest;
+  }, null);
+  if (!decisive) return null;
+  const margin = decisive.awayPoints - decisive.homePoints;
+  if (margin === 0) return null;
+  const team = margin > 0 ? away : home;
+  return {
+    label: "Largest quarter edge",
+    value: `${team} by ${Math.abs(margin)}`,
+    detail: `${periodLabel(decisive.period)} · ${away} ${decisive.awayPoints}–${decisive.homePoints} ${home}`,
+  };
+}
+
+function decidingFacts(evidence: MatchupGameEvidence, away: string, home: string): DecidingFact[] {
+  const facts: DecidingFact[] = [];
+  const quarterEdge = biggestQuarterEdge(evidence.quarters, away, home);
+  if (quarterEdge) facts.push(quarterEdge);
   if (evidence.scoringRun) {
     const run = evidence.scoringRun;
     const span = run.startPeriod === run.endPeriod
       ? `${periodLabel(run.startPeriod)} ${clockLabel(run.startClock)}–${clockLabel(run.endClock)}`
       : `${periodLabel(run.startPeriod)} ${clockLabel(run.startClock)} to ${periodLabel(run.endPeriod)} ${clockLabel(run.endClock)}`;
-    facts.push(`Largest run: ${run.team} ${run.points}–0 · ${span}`);
+    facts.push({ label: "Largest run", value: `${run.team} ${run.points}–0`, detail: span });
   }
   if (evidence.largestLead) {
     const lead = evidence.largestLead;
-    facts.push(`Largest lead: ${lead.team} by ${lead.points} · ${periodLabel(lead.period)} ${clockLabel(lead.clock)}`);
+    facts.push({ label: "Largest lead", value: `${lead.team} by ${lead.points}`, detail: `${periodLabel(lead.period)} ${clockLabel(lead.clock)}` });
   }
   return facts;
 }
@@ -198,7 +224,7 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
     };
   }, [evidenceInput]);
 
-  const facts = evidence ? decidingFacts(evidence) : [];
+  const facts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
   const hasTableEvidence = !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0);
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
@@ -212,17 +238,18 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
 
   return (
     <section aria-labelledby="game-evidence-heading" className="mt-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
-        <div className="min-w-0">
-          <h3 id="game-evidence-heading" className="text-ui font-bold leading-tight text-ink">Game evidence</h3>
-          {hasEvidence ? <p className="mt-0.5 text-meta text-ink-3">Verified team, player, and play-by-play statistics from this game.</p> : null}
-        </div>
-        {facts.length ? (
-          <div className="min-w-0 max-w-full text-left text-meta leading-snug text-ink-2 sm:text-right">
-            {facts.map(fact => <p key={fact} className="[overflow-wrap:anywhere]">{fact}</p>)}
-          </div>
-        ) : null}
-      </div>
+      <h3 id="game-evidence-heading" className="font-head text-body font-semibold leading-tight tracking-tight text-ink">What decided it?</h3>
+      {facts.length ? (
+        <dl className="mt-3 grid gap-x-6 gap-y-3 border-y border-line py-3 sm:grid-cols-2 xl:grid-cols-3">
+          {facts.map(fact => (
+            <div key={fact.label} className="min-w-0">
+              <dt className="text-meta text-ink-3">{fact.label}</dt>
+              <dd className="mt-0.5 text-ui font-bold leading-tight text-ink">{fact.value}</dd>
+              <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
       {!loading && !hasEvidence && evidence?.scoreConflict ? (
         <DataState
