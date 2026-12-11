@@ -503,6 +503,32 @@ export function stripSubmissionPayloadJson(text: string): string {
     return out;
 }
 
+function unwrapJsonEncodedBlockText(text: string): string {
+    let out = text;
+    for (let round = 0; round < 3; round++) {
+        const trimmed = out.trim();
+        if (!trimmed.startsWith("[") && !trimmed.startsWith('"'))
+            return out;
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(trimmed);
+        }
+        catch {
+            return out;
+        }
+        if (typeof parsed === "string") {
+            if (parsed === out)
+                return out;
+            out = parsed;
+            continue;
+        }
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === "string"))
+            return parsed.join("\n\n");
+        return out;
+    }
+    return out;
+}
+
 export function coerceSubmissionInput(input: unknown): unknown {
     const obj = objectValue(input);
     if (!obj || !Array.isArray(obj.blocks))
@@ -528,7 +554,7 @@ export function validateAnswerSubmission(
         const anchors = block.anchors ?? [];
         for (const anchor of anchors)
             validateAnchor(anchor, getSource, availableRefs);
-        const text = stripToolCallMarkup(block.text);
+        const text = stripToolCallMarkup(unwrapJsonEncodedBlockText(block.text));
         return text ? [{ text, anchors }] : [];
     });
     if (blocks.length === 0) {
