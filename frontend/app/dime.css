@@ -79,14 +79,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .model-tier { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; padding: 0 2px; }
 .model-tier-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--line); }
 .model-tier-dot-on { background: var(--ink-3); }
-.composer-menu-hint { padding: 8px 10px; font-size: var(--type-ui); opacity: 0.72; }
 .composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-send-cluster:active { transform: scale(0.98); }
 .composer-send-cluster:has(.composer-send:disabled) { background: var(--hover-2); color: var(--ink-3); }
-.composer-send, .composer-send-menu { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; color: inherit; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), opacity 120ms var(--ease-out-strong); }
-.composer-send { width: 38px; border-radius: 999px 0 0 999px; padding-left: 4px; }
-.composer-send-menu { width: 30px; border-left: 1px solid color-mix(in srgb, currentColor 24%, transparent); border-radius: 0 999px 999px 0; }
-.composer-send:hover:not(:disabled), .composer-send-menu:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.composer-send { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; color: inherit; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), opacity 120ms var(--ease-out-strong); }
+.composer-send { width: 38px; border-radius: 999px; }
+.composer-send:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
 .composer-send:disabled { cursor: not-allowed; opacity: 0.7; }
 .followup-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .followup-pill { max-width: 100%; overflow-wrap: anywhere; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); font-size: var(--type-meta); line-height: 1.4; text-align: left; transition: color 150ms, border-color 150ms, background-color 150ms; }
@@ -328,13 +326,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .composer-input { min-height: 48px; font-size: 1rem; }
   .composer-model, .composer-model-option, .tool-chips-summary, .jump-latest, .pending-run-refresh { min-height: 44px; }
   .composer-icon, .chat-prompt-send { width: 44px; height: 44px; }
-  .composer-send-cluster, .composer-send, .composer-send-menu { height: 44px; }
+  .composer-send-cluster, .composer-send { height: 44px; }
   .composer-send { width: 46px; }
-  .composer-send-menu { width: 38px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-prompt, .chat-prompt-send, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send, .composer-send-menu { transition-property: background-color, color, border-color, box-shadow; }
+  .chat-prompt, .chat-prompt-send, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send { transition-property: background-color, color, border-color, box-shadow; }
   .edited-turn-caret { transition: none; }
   .sidebar-row:active, .icon-button:active, .composer-icon:active, .composer-model:active, .composer-send-cluster:active, .chat-prompt-send:active { transform: none; }
 }
