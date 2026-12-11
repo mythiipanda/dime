@@ -458,6 +458,23 @@ def check_combine_contract_invariants(con, present) -> list[str]:
             if n:
                 problems.append(
                     f"silver_combine: {n} rows with non-positive {c}")
+        plausibility = {"HEIGHT_WO_SHOES": (60.0, 100.0),
+                        "WEIGHT": (100.0, 400.0),
+                        "WINGSPAN": (60.0, 110.0),
+                        "STANDING_REACH": (70.0, 130.0)}
+        for c, (lo, hi) in plausibility.items():
+            if c not in cols:
+                continue
+            rows = con.execute(
+                f'SELECT PLAYER_NAME, "{c}" FROM silver_combine WHERE'
+                f' TRY_CAST("{c}" AS DOUBLE) IS NOT NULL AND'
+                f' (TRY_CAST("{c}" AS DOUBLE) < {lo} OR'
+                f' TRY_CAST("{c}" AS DOUBLE) > {hi}) LIMIT 5').fetchall()
+            if rows:
+                problems.append(
+                    f"silver_combine: {c} outside the plausible"
+                    f" {lo}..{hi} range (unit error or source typo)"
+                    f" — examples: {rows}")
         pct_cols = sorted(c for c in cols if c.endswith("_PCT")
                           and not c.startswith("BODY_FAT"))
         if pct_cols:
@@ -555,6 +572,44 @@ def check_transactions_contract_invariants(con, present) -> list[str]:
     return problems
 
 
+def check_prospect_rate_invariants(con, present) -> list[str]:
+    problems: list[str] = []
+    if "silver_prospect_stats" not in present:
+        return problems
+    n = con.execute(
+        "SELECT COUNT(*) FROM silver_prospect_stats WHERE"
+        " TRY_CAST(TS_PCT AS DOUBLE) < 0 OR"
+        " TRY_CAST(USG AS DOUBLE) < 0 OR"
+        " TRY_CAST(PTS AS DOUBLE) < 0").fetchone()[0]
+    if n:
+        problems.append(
+            f"silver_prospect_stats: {n} rows with negative rate values"
+            " (TS_PCT/USG/PTS) — rates are non-negative by construction")
+    rows = con.execute(
+        "SELECT PLAYER_NAME, TEAM, GP, PTS, TS_PCT, _season FROM"
+        " silver_prospect_stats WHERE TRY_CAST(TS_PCT AS DOUBLE) > 0.95"
+        " AND TRY_CAST(PTS AS DOUBLE) * TRY_CAST(GP AS DOUBLE) >= 100"
+        " LIMIT 5").fetchall()
+    if rows:
+        problems.append(
+            "silver_prospect_stats: season-aggregate TS_PCT above 0.95 at"
+            " real volume (100+ total points) is impossible — small-sample"
+            " bench rows legitimately spike, high-volume rows mean corrupted"
+            f" denominators — examples: {rows}")
+    rows = con.execute(
+        "SELECT PLAYER_NAME, TEAM, GP, PTS, USG, _season FROM"
+        " silver_prospect_stats WHERE TRY_CAST(USG AS DOUBLE) > 45.0"
+        " AND TRY_CAST(PTS AS DOUBLE) * TRY_CAST(GP AS DOUBLE) >= 100"
+        " LIMIT 5").fetchall()
+    if rows:
+        problems.append(
+            "silver_prospect_stats: season-aggregate USG above 45 at real"
+            " volume (100+ total points) — small-sample bench rows"
+            " legitimately spike, high-volume rows mean corrupted"
+            f" possession denominators — examples: {rows}")
+    return problems
+
+
 def check_shot_combine_contract_invariants(con) -> list[str]:
     problems: list[str] = []
     present = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -563,4 +618,5 @@ def check_shot_combine_contract_invariants(con) -> list[str]:
     problems.extend(check_hist_draft_contract_invariants(con, present))
     problems.extend(check_contracts_contract_invariants(con, present))
     problems.extend(check_transactions_contract_invariants(con, present))
+    problems.extend(check_prospect_rate_invariants(con, present))
     return problems
