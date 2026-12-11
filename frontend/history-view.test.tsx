@@ -384,14 +384,17 @@ test("compare handoff: pinned pair writes compare picks and navigates; ask envel
 });
 
 
-test("career hero groups averages under an explicit label without duplicating the peak", async () => {
+test("career hero surfaces peak seasons and career impact instead of echoing the charts", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
     const text = host.textContent ?? "";
-    assert.match(text, /Career averages/, "the three per-game averages sit under an explicit grouping label");
-    assert.doesNotMatch(text, /28\.2 pts/, "the scoring peak is not repeated as a header pill");
+    assert.doesNotMatch(text, /Career averages/, "the box-score average triple is gone from the hero");
+    assert.match(text, /Scoring peak/, "the hero names the scoring peak");
+    assert.match(text, /Career RAPTOR/, "the hero carries the product's differentiating metric");
+    assert.match(text, /Impact peak/, "the hero names the impact peak");
+    assert.match(text, /1996-97/, "the peak callouts carry the seasons the chart callouts cannot");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
     await act(async () => root.unmount());
@@ -427,7 +430,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
     assert.match(raptorSvg, /League average 0/, "the zero reference is labeled inline at the line end");
-    assert.match(raptorSvg, /Career average 5\.1/, "the career reference is labeled inline at the line end");
+    assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Career-high 5\.1/, "impact peak is anchored in the plot");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
   } finally {

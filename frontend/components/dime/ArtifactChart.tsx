@@ -195,7 +195,7 @@ function PercentileTick({ x = 0, y = 0, payload, maxChars = 15 }: { x?: number; 
   </g>;
 }
 
-function renderAnnotationMarker(text?: string, containerWidth = 640) {
+function renderAnnotationMarker(text?: string, containerWidth = 640, placement: "middle" | "end" = "middle") {
   return function AnnotationMarker(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
@@ -206,17 +206,21 @@ function renderAnnotationMarker(text?: string, containerWidth = 640) {
     const halfLabel = labelWidth / 2;
     let textAnchor: "start" | "middle" | "end" = "middle";
     let labelX = cx;
-    if (text && cx - halfLabel < plotLeft) {
+    let labelY = cy < 24 ? cy + 18 : cy - 16;
+    if (text && placement === "end" && cx + 9 + labelWidth <= containerWidth - 2) {
+      textAnchor = "start";
+      labelX = cx + 9;
+      labelY = cy - 12;
+    } else if (text && cx - halfLabel < plotLeft) {
       textAnchor = "start";
       labelX = Math.min(cx + 9, Math.max(plotLeft, plotRight - labelWidth));
     } else if (text && cx + halfLabel > plotRight) {
       textAnchor = "end";
       labelX = Math.max(cx - 9, Math.min(plotRight, plotLeft + labelWidth));
     }
-    const labelY = cy < 24 ? cy + 18 : cy - 16;
     return <g pointerEvents="none">
       <circle cx={cx} cy={cy} r={text ? 4 : 5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
-      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
         {text}
       </text> : null}
     </g>;
@@ -318,43 +322,24 @@ type InlineReferenceLabelProps = {
 function renderInlineReferenceLabel(text: string, dy: number) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
-    const x = viewBox.x + viewBox.width - 6;
-    return <text x={x} y={viewBox.y + dy} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    const x = viewBox.x + viewBox.width + 8;
+    return <text x={x} y={viewBox.y + dy} textAnchor="start" dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)">
       {text}
     </text>;
   };
 }
 
-function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number, trailingValues: number[]): number[] {
+function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number): number[] {
   const offsets = marks.map(() => 0);
   if (!lineYDomain || !marks.length) return offsets;
   const [domainMin, domainMax] = lineYDomain;
   const span = Math.max(domainMax - domainMin, 1e-9);
   const valueY = (value: number) => plotTop + ((domainMax - value) / span) * plotHeight;
   const lineYs = marks.map((mark) => valueY(mark.value));
-  const obstacleYs = trailingValues.map(valueY);
   const top = plotTop + 8;
   const bottom = Math.max(top, plotTop + plotHeight - 8);
   const clampCenter = (y: number) => Math.min(bottom, Math.max(top, y));
-  const centers = lineYs.map((lineY) => {
-    let bestCenter = clampCenter(lineY - 13);
-    let bestScore = -Infinity;
-    for (const direction of [-13, 13]) {
-      const center = clampCenter(lineY + direction);
-      const referenceClearance = Math.abs(center - lineY);
-      let score = Math.min(referenceClearance, 13) * 2;
-      if (referenceClearance < 11) score -= (11 - referenceClearance) * 8;
-      for (const obstacleY of obstacleYs) {
-        const clearance = Math.abs(center - obstacleY);
-        score += clearance < 17 ? (clearance - 17) * 3 : Math.min(clearance, 30) * 0.2;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestCenter = center;
-      }
-    }
-    return bestCenter;
-  });
+  const centers = lineYs.map(clampCenter);
   const order = centers.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
   const minGap = 18;
   for (let k = 1; k < order.length; k += 1) {
@@ -431,7 +416,9 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues && containerWidth >= 520;
   const lineInlineMarkLabels = variant === "line" && inlineMarkLabels && containerWidth >= 400 && !legendInEndLabels;
   const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
-  const lineLabelMargin = variant === "line" ? endLabelMargin : 42;
+  const longestMarkLabelChars = lineInlineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
+  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * 6.1 + 16 : 0;
+  const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, markGutterMargin) : 42;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
@@ -445,9 +432,6 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const chartHeight = percentile ? percentileHeight : variant === "bar" ? barHeight : height;
   const annotationRows = (annotations ?? []).filter(a => a.index >= 0 && a.index < count);
   const numericValues = series.flatMap(s => s.values.filter((value): value is number => typeof value === "number"));
-  const trailingLineValues = variant === "line"
-    ? series.flatMap(s => s.values.filter((value): value is number => typeof value === "number").slice(-4))
-    : [];
   const fittedYDomain = fitYDomain ? paddedLineDomain([...numericValues, ...(marks ?? []).map(mark => mark.value)]) : null;
   const zeroYDomain = !fittedYDomain && includeZeroY ? paddedLineDomain([...numericValues, 0, ...(marks ?? []).map(mark => mark.value)]) : null;
   const lineYDomain = fittedYDomain ?? zeroYDomain;
@@ -455,9 +439,10 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const lineMarginBottom = xLabel ? 16 : 8;
   const lineXAxisHeight = 30;
   const markLabelOffsets = lineInlineMarkLabels
-    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1), trailingLineValues)
+    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1))
     : (marks ?? []).map(() => 0);
   const marksLabeledInChart = (variant === "line" && lineInlineMarkLabels) || (variant !== "line" && inlineMarkLabels);
+  const lastLineDataIndex = rows.reduce((last, row, index) => (series.some((_, j) => typeof row[`series${j}`] === "number") ? index : last), -1);
   const annotationValue = (index: number) => {
     for (const s of series) {
       const value = s.values[index];
@@ -585,7 +570,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               {annotationRows.map((a, i) => {
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth)} />;
+                const placement = a.index === lastLineDataIndex ? "end" : "middle";
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth, placement)} />;
               })}
             </LineChart>}
     </ResponsiveContainer>

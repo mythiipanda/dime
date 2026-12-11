@@ -16,30 +16,43 @@ import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
 import type { ArcSeason, AskFn, CareerResponse } from "./history-shared";
 
 function CareerStats({ arc }: { arc: ArcSeason[] }) {
-  const average = (key: "pts" | "reb" | "ast"): number | null => {
-    const values = arc.map((row) => row[key]).filter((v): v is number => v != null);
-    return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+  const peakRow = (key: "pts" | "raptor"): ArcSeason | null => {
+    let best: ArcSeason | null = null;
+    for (const row of arc) {
+      if (row[key] == null) continue;
+      if (!best || (best[key] ?? -Infinity) < (row[key] as number)) best = row;
+    }
+    return best;
   };
-  const stats: { label: string; value: string }[] = [];
-  const pts = average("pts");
-  const reb = average("reb");
-  const ast = average("ast");
-  if (pts != null) stats.push({ label: "PTS", value: pts.toFixed(1) });
-  if (reb != null) stats.push({ label: "REB", value: reb.toFixed(1) });
-  if (ast != null) stats.push({ label: "AST", value: ast.toFixed(1) });
-  if (!stats.length) return null;
+  const raptorValues = arc.map((row) => row.raptor).filter((v): v is number => v != null);
+  const raptorMean = raptorValues.length ? raptorValues.reduce((sum, v) => sum + v, 0) / raptorValues.length : null;
+  const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+  const shootingRows = arc.filter((row) => row.fg_pct != null && row.fg_pct > 0);
+  const shootingGames = shootingRows.reduce((sum, row) => sum + (row.gp ?? 0), 0);
+  const careerFg = shootingRows.length
+    ? shootingRows.reduce((sum, row) => sum + (row.fg_pct as number) * (row.gp ?? 1), 0) / (shootingGames || shootingRows.length)
+    : null;
+  const ptsPeak = peakRow("pts");
+  const raptorPeak = peakRow("raptor");
+  const cells: { label: string; value: string; unit?: string; detail?: string }[] = [];
+  if (ptsPeak?.pts != null) cells.push({ label: "Scoring peak", value: ptsPeak.pts.toFixed(1), unit: "pts", detail: ptsPeak.season });
+  if (careerFg != null) cells.push({ label: "Career shooting", value: `${(careerFg * 100).toFixed(1)}%`, detail: "field goals" });
+  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100 possessions" });
+  if (raptorPeak?.raptor != null) cells.push({ label: "Impact peak", value: signed(raptorPeak.raptor), detail: raptorPeak.season });
+  if (!cells.length) return null;
   return (
-    <div className="mt-4 border-t border-line/60 pt-3">
-      <p className="text-meta font-medium text-ink-3">Career averages</p>
-      <dl className="mt-2 flex flex-wrap items-stretch gap-y-2">
-        {stats.map((stat, index) => (
-          <div key={stat.label} className={`min-w-0 ${index ? "ml-5 border-l border-line/60 pl-5 sm:ml-7 sm:pl-7" : ""}`}>
-            <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
-            <dd className="mt-1 font-head text-xl font-bold leading-none tabular-nums text-ink sm:text-2xl">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <dl className={`mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line/60 pt-3 ${cells.length >= 4 ? "sm:grid-cols-4" : cells.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+      {cells.map((cell, index) => (
+        <div key={cell.label} className={`min-w-0 py-0.5 ${index ? "sm:border-l sm:border-line/60 sm:pl-6" : ""}`}>
+          <dt className="text-meta font-medium text-ink-3">{cell.label}</dt>
+          <dd className="mt-1 font-head text-xl font-bold leading-none tabular-nums text-ink sm:text-2xl">
+            {cell.value}
+            {cell.unit && <span className="ml-1 text-ui font-semibold text-ink-3">{cell.unit}</span>}
+          </dd>
+          {cell.detail && <dd className="mt-1 text-meta tabular-nums text-ink-3">{cell.detail}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -208,7 +221,6 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
     return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
   };
   const avgPts = careerAvg(arc, "pts");
-  const avgRaptor = careerAvg(arc, "raptor");
   const ptsSeasons = ptsRows.map((s) => s.season);
   const raptorSeasons = raptorRows.map((s) => s.season);
   const ptsPeakIdx = peakIndex(ptsRows, "pts");
@@ -283,10 +295,7 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             inlineMarkLabels
             anchoredAnnotations
             includeZeroY
-            marks={[
-              ...(avgRaptor != null ? [{ value: Math.round(avgRaptor * 10) / 10, label: `Career average ${avgRaptor.toFixed(1)}` }] : []),
-              { value: 0, label: "League average 0" },
-            ]}
+            marks={[{ value: 0, label: "League average 0" }]}
             annotations={raptorAnnotations}
           />
         </div>
