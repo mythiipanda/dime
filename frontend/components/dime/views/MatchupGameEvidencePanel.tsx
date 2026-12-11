@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DataState } from "@/components/ds/DataState";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
@@ -308,40 +309,36 @@ function expectationSummary(rows: ExpectationComparison[], game: GameInput) {
 
 function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationComparison[]; away: string; home: string }) {
   return (
-    <div className="mt-3 overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-      <table className="w-full table-fixed border-collapse">
-        <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
-        <colgroup>
-          <col className="w-[24%]" />
-          <col className="w-[27%]" />
-          <col className="w-[29%]" />
-          <col className="w-[20%]" />
-        </colgroup>
-        <thead>
-          <tr className="border-b border-line text-left text-meta text-ink-3">
-            <th scope="col" className="py-2 pr-2 font-medium">Evidence</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">Season edge</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">Final edge</th>
-            <th scope="col" className="py-2 pl-2 text-right font-medium">Read</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(row => (
-            <tr key={row.label} className="border-b border-line last:border-b-0">
-              <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2">{row.label}</th>
-              <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{row.season}</td>
-              <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{row.final}</td>
-              <td className="py-2.5 pl-2 text-right text-ui tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
+    <div className="mt-3 max-w-[720px]">
+      <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
+        <table className="max-w-full table-auto border-collapse">
+          <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
+          <thead>
+            <tr className="border-b border-line text-left text-meta text-ink-3">
+              <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">Evidence</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">Season edge</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">Final edge</th>
+              <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-4">Read</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.label} className="border-b border-line last:border-b-0">
+                <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink-2 sm:px-4">{row.season}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-head font-bold tabular-nums leading-snug text-ink sm:px-4">{row.final}</td>
+                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-ui font-bold tabular-nums leading-snug text-ink-2 sm:pl-4">{row.readLabel}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="mt-1.5 text-meta text-ink-3">Net rating is per 100 possessions. Shooting edges are percentage points.</p>
     </div>
   );
 }
 
-export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game: GameInput; onEvidenceStateChange?: (state: "loading" | "present" | "absent" | "error") => void }) {
+export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameInput; seasonEvidence?: ReactNode }) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
   const [loading, setLoading] = useState(true);
   const evidenceInput = useMemo(() => ({
@@ -374,19 +371,20 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
   const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
-  useEffect(() => {
-    onEvidenceStateChange?.(evidenceState);
-  }, [evidenceState, onEvidenceStateChange]);
-
   return (
     <section aria-labelledby="game-evidence-heading" className="mt-4">
-      <h3 id="game-evidence-heading" className="font-head text-body font-semibold leading-tight tracking-tight text-ink">Did the season evidence hold?</h3>
+      <h3 id="game-evidence-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">Did the season evidence hold?</h3>
       {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
       {!loading && comparisons.length ? (
         <>
           <p className="mt-2 max-w-[720px] text-ui font-medium leading-snug text-ink">{expectationSummary(comparisons, game)}</p>
           <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
         </>
+      ) : null}
+      {!loading && seasonEvidence && hasEvidence ? (
+        <QuietDetails label="Season ratings" className="mt-3">
+          {seasonEvidence}
+        </QuietDetails>
       ) : null}
       {!loading && evidenceState === "absent" ? (
         <DataState
@@ -417,6 +415,12 @@ export function MatchupGameEvidencePanel({ game, onEvidenceStateChange }: { game
           className="mt-1"
           label="Some final-game statistics could not be loaded."
         />
+      ) : null}
+      {!loading && seasonEvidence && !hasEvidence ? (
+        <div className="mt-4 border-t border-line pt-4">
+          <h4 className="text-ui font-bold leading-tight text-ink">Season ratings before tip-off</h4>
+          <div className="mt-2">{seasonEvidence}</div>
+        </div>
       ) : null}
       {!loading && hasEvidence && evidence ? (
         <div className="mt-5 border-t border-line pt-4">
