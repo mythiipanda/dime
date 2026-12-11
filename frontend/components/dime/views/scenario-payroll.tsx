@@ -1,14 +1,42 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyFixed } from "@/lib/planner";
 import { teamColor } from "@/lib/team-colors";
 import { thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
-function edgeAwareTransform(percent: number): string {
-  if (percent < 14) return "translateX(0)";
-  if (percent > 86) return "translateX(-100%)";
-  return "translateX(-50%)";
+type ScaleLabelInput = { key: string; desired: number; width: number };
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function centeredWithin(value: number, width: number, container: number): number {
+  if (container <= width + 4) return container / 2;
+  const inset = width / 2 + 2;
+  return clamp(value, inset, container - inset);
+}
+
+function spreadCenters(labels: ScaleLabelInput[], container: number, gap = 10): Record<string, number> {
+  const centers = labels.map(label => centeredWithin(label.desired, label.width, container));
+  for (let pass = 0; pass < 16; pass += 1) {
+    if (!labels.length) break;
+    centers[0] = centeredWithin(centers[0], labels[0].width, container);
+    for (let index = 1; index < labels.length; index += 1) {
+      centers[index] = Math.max(centers[index], centers[index - 1] + (labels[index - 1].width + labels[index].width) / 2 + gap);
+    }
+    const last = labels.length - 1;
+    centers[last] = centeredWithin(centers[last], labels[last].width, container);
+    for (let index = last - 1; index >= 0; index -= 1) {
+      centers[index] = Math.min(centers[index], centers[index + 1] - (labels[index].width + labels[index + 1].width) / 2 - gap);
+    }
+  }
+  return Object.fromEntries(labels.map((label, index) => [label.key, centers[index]]));
+}
+
+function estimatedLabelWidth(name: string, value: string): number {
+  return Math.max(name.length * 6.4, value.length * 7.2) + 8;
 }
 
 function scaleDomain(values: number[]): { lo: number; hi: number } {
@@ -18,30 +46,80 @@ function scaleDomain(values: number[]): { lo: number; hi: number } {
   return { lo: rawLo - span * 0.1, hi: rawHi + span * 0.14 };
 }
 
+function useContainerWidth<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => setWidth(element.getBoundingClientRect().width);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
+  const [frameRef, frameWidth] = useContainerWidth<HTMLDivElement>();
+  const labelRefs = useRef(new Map<string, HTMLElement>());
+  const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const next: Record<string, number> = {};
+    labelRefs.current.forEach((element, key) => {
+      if (element.offsetWidth > 0) next[key] = element.offsetWidth;
+    });
+    setLabelWidths(current => {
+      const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+      for (const key of keys) if (current[key] !== next[key]) return next;
+      return current;
+    });
+  });
   const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
   if (!ticks.length || !Number.isFinite(payroll) || payroll <= 0) return null;
   const { lo, hi } = scaleDomain([payroll, ...ticks.map(tick => tick.value)]);
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
   const fill = teamColor(team) ?? "var(--ink)";
+  const layoutWidth = frameWidth || 640;
   const pos = (value: number) => Math.min(100, Math.max(0, ((value - lo) / (hi - lo)) * 100));
   const payrollPos = pos(payroll);
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  return <div className="mt-5">
-    <div className="relative h-[96px] select-none" role="img" aria-label={`Payroll ${formatMoneyFixed(payroll)} against the cap, tax and apron lines`}>
-      <span className="absolute top-0 whitespace-nowrap text-meta leading-none" style={{ left: `${payrollPos}%`, transform: edgeAwareTransform(payrollPos) }}>
-        <span className="font-semibold text-ink">payroll</span> <span className="tabular-nums text-ink-2">{formatMoneyFixed(payroll)}</span>
+  const spread = spreadCenters(ordered.map(tick => {
+    const value = formatMoneyFixed(tick.value);
+    return { key: tick.key, desired: (pos(tick.value) / 100) * layoutWidth, width: labelWidths[`threshold:${tick.key}`] ?? estimatedLabelWidth(tick.name, value) };
+  }), layoutWidth);
+  const payrollText = formatMoneyFixed(payroll);
+  const payrollWidth = labelWidths.payroll ?? payrollText.length * 7.2 + 54;
+  const payrollCenter = centeredWithin((payrollPos / 100) * layoutWidth, payrollWidth, layoutWidth);
+  const pct = (x: number) => (x / layoutWidth) * 100;
+  return <div className="mt-4">
+    <div ref={frameRef} className="relative h-[72px] select-none" role="img" aria-label={`Payroll ${payrollText} against the cap, tax and apron lines`}>
+      <span ref={element => {
+        if (element) labelRefs.current.set("payroll", element);
+        else labelRefs.current.delete("payroll");
+      }} className="absolute top-0 whitespace-nowrap text-meta leading-none" style={{ left: `${pct(payrollCenter)}%`, transform: "translateX(-50%)" }}>
+        <span className="font-semibold text-ink">payroll</span> <span className="tabular-nums text-ink-2">{payrollText}</span>
       </span>
-      <div className="absolute left-0 right-0 top-[24px] h-[5px] rounded-full bg-inset shadow-hairline">
-        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${payrollPos}%`, backgroundColor: "color-mix(in srgb, var(--ink) 13%, transparent)" }} />
-        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute -inset-y-[3px] w-[2px] -translate-x-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
-        <span aria-hidden="true" className="absolute -inset-y-[6px] w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
+      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 72" preserveAspectRatio="none">
+        <line x1={payrollPos} y1="15" x2={pct(payrollCenter)} y2="24" stroke={fill} strokeWidth="1.25" strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity="0.8" />
+        {ordered.map(tick => <line key={tick.key} x1={pos(tick.value)} y1="34" x2={pct(spread[tick.key] ?? 0)} y2="43" stroke={tick.color} strokeWidth="1" strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity="0.62" />)}
+      </svg>
+      <div className="absolute left-0 right-0 top-[28px] h-[5px] rounded-full bg-inset shadow-hairline">
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${payrollPos}%`, backgroundColor: `color-mix(in srgb, ${fill} 18%, transparent)` }} />
+        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 -bottom-[4px] w-[2px] -translate-x-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
+        <span aria-hidden="true" className="absolute -top-[5px] bottom-1/2 w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
       </div>
-      {ordered.map((tick, index) => {
-        const tickPos = pos(tick.value);
-        return <span key={tick.key} className="absolute flex flex-col gap-1 whitespace-nowrap text-meta leading-none" style={{ left: `${tickPos}%`, top: index % 2 === 0 ? "38px" : "66px", transform: edgeAwareTransform(tickPos) }}>
-          <span className="flex items-center gap-1"><span className="inline-block h-2 w-[2px] rounded-full" aria-hidden="true" style={{ backgroundColor: tick.color }} /><span className="font-semibold text-ink-2">{tick.name}</span></span>
-          <span className="tabular-nums text-ink-3">{formatMoneyFixed(tick.value)}</span>
+      {ordered.map(tick => {
+        const value = formatMoneyFixed(tick.value);
+        const key = `threshold:${tick.key}`;
+        return <span key={tick.key} ref={element => {
+          if (element) labelRefs.current.set(key, element);
+          else labelRefs.current.delete(key);
+        }} className="absolute top-[44px] flex flex-col gap-1 whitespace-nowrap text-meta leading-none" style={{ left: `${pct(spread[tick.key] ?? 0)}%`, transform: "translateX(-50%)" }}>
+          <span className="font-semibold text-ink-2">{tick.name}</span>
+          <span className="tabular-nums text-ink-3">{value}</span>
         </span>;
       })}
     </div>
