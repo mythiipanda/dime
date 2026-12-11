@@ -16,7 +16,7 @@ function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: s
   </button>;
 }
 
-export function SampleSection({ detail, season, onSeasonChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
+export function SampleSection({ detail, season, onSeasonChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, page, canPrevious, canNext, onPrevious, onNext, schemaDisclosure }: {
   detail: TableDetail;
   season: string;
   onSeasonChange: (season: string) => void;
@@ -28,6 +28,9 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
   showTechnical: boolean;
   onToggleAllColumns: () => void;
   onToggleTechnical: () => void;
+  variantCount: number;
+  showVariants: boolean;
+  onToggleVariants: () => void;
   page: number;
   canPrevious: boolean;
   canNext: boolean;
@@ -57,10 +60,11 @@ export function SampleSection({ detail, season, onSeasonChange, sampleColumns, s
       <div className="flex items-center gap-2.5">{schemaDisclosure}</div>
       <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
         {detail.seasons.length ? <select aria-label="Filter sample rows by season" className="h-8 rounded-control bg-field px-3 text-ui font-medium text-ink shadow-btn" value={season} onChange={event => onSeasonChange(event.target.value)}><option value="">All seasons</option>{detail.seasons.map(value => <option key={value} value={value}>{value}</option>)}</select> : null}
-        {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size ? <Popover>
+        {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <Popover>
           <PopoverTrigger asChild><Button variant="quiet" size="sm">Columns{hiddenColumnCount ? <span className="tabular-nums text-ink-3">+{hiddenColumnCount}</span> : null}<ChevronDown aria-hidden="true" width={12} height={12} className="text-ink-3" /></Button></PopoverTrigger>
-          <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-48 gap-1 p-1.5" aria-label="Column display options">
+          <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-52 gap-1 p-1.5" aria-label="Column display options">
             {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
+            {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
             {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
           </PopoverContent>
         </Popover> : null}
