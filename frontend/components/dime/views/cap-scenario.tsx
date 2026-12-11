@@ -15,6 +15,7 @@ import {
 import type { ViewContext } from "@/lib/view-context";
 import type { YearTotals } from "./cap-payroll";
 import { CapStatusPanel, type ApronState } from "./cap-panels";
+import { CapProvenance } from "./cap-grid";
 import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
 
 function SigningForm({
@@ -26,13 +27,13 @@ function SigningForm({
 }) {
   return (
     <form
-      className={bordered ? "mt-4 border-t border-line pt-3" : "mt-2"}
+      className={bordered ? "mt-4 border-t border-line pt-3" : "mt-3"}
       onSubmit={(e) => {
         e.preventDefault();
         vm.addSigning();
       }}
     >
-      <div className="grid gap-3">
+      <div className="grid gap-2.5">
         <label className="block">
           <span className="mb-1 block text-meta font-semibold text-ink-2">
             Player
@@ -45,28 +46,30 @@ function SigningForm({
             className="w-full"
           />
         </label>
-        <label className="block">
-          <span className="mb-1 block text-meta font-semibold text-ink-2">
-            Salary ($M/yr)
-          </span>
-          <TextField
-            value={vm.signingAmount}
-            onChange={(e) => vm.setSigningAmount(e.target.value)}
-            placeholder="12"
-            aria-label="Signing amount in millions of dollars per year"
-            inputMode="decimal"
-            className="w-full tabular-nums"
-          />
-        </label>
-        <Button
-          type="submit"
-          variant={vm.canAddSigning ? "accent" : "secondary"}
-          aria-label="Add signing"
-          disabled={!vm.canAddSigning}
-          className="w-full justify-center"
-        >
-          Add signing
-        </Button>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <label className="block">
+            <span className="mb-1 block text-meta font-semibold text-ink-2">
+              Salary
+            </span>
+            <TextField
+              value={vm.signingAmount}
+              onChange={(e) => vm.setSigningAmount(e.target.value)}
+              placeholder="$M/yr"
+              aria-label="Signing amount in millions of dollars per year"
+              inputMode="decimal"
+              className="w-full tabular-nums"
+            />
+          </label>
+          <Button
+            type="submit"
+            variant={vm.canAddSigning ? "accent" : "secondary"}
+            aria-label="Add signing"
+            disabled={!vm.canAddSigning}
+            className="justify-center whitespace-nowrap"
+          >
+            Add signing
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -248,6 +251,7 @@ export function ScenarioAside({
   team,
   state,
   yearTotals,
+  seasons,
   onAsk,
 }: {
   vm: CapScenarioView;
@@ -255,42 +259,60 @@ export function ScenarioAside({
   team: string;
   state: ApronState | null | undefined;
   yearTotals: (season: string) => YearTotals | null;
+  seasons: string[];
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const { moves, scenario } = vm;
   return (
-    <aside className={`w-full shrink-0 space-y-3 lg:sticky lg:top-6 lg:self-start lg:w-[300px]`}>
-      <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
-          <span className="flex items-center gap-3">
-            {moves.length > 0 && <SyncStatus state={vm.draftSyncState} />}
-            {moves.length > 0 ? (
-              <span className="text-meta tabular-nums text-ink-3">
-                {moves.length} move{moves.length === 1 ? "" : "s"}
+    <aside className="w-full shrink-0 lg:flex lg:w-[300px] lg:flex-col">
+      <div className="space-y-3">
+        <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
+            {moves.length > 0 && (
+              <span className="flex items-center gap-3">
+                <SyncStatus state={vm.draftSyncState} />
+                <span className="text-meta tabular-nums text-ink-3">
+                  {moves.length} move{moves.length === 1 ? "" : "s"}
+                </span>
               </span>
-            ) : (
-              <span className="text-meta text-ink-3">No moves yet</span>
             )}
-          </span>
-        </div>
-        {moves.length > 0 && (
-          <p className="mt-1 text-meta text-ink-2">
-            Evaluation season {vm.scenarioSeason ?? "mixed"}
-          </p>
-        )}
-        {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
-        {moves.length > 0 && (
-          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
-        )}
-        <SigningForm vm={vm} bordered={moves.length > 0} />
-      </section>
+          </div>
+          {moves.length === 0 ? (
+            <div className="mt-2 space-y-1">
+              <p className="text-ui leading-5 text-ink-2">
+                Model signings, waivers and option decisions against the aprons.
+              </p>
+              <p className="text-meta leading-5 text-ink-3">
+                Select an option cell in the grid, or open a player row menu
+                for a waiver or trade-out.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-meta text-ink-2">
+              Evaluation season {vm.scenarioSeason ?? "mixed"}
+            </p>
+          )}
+          {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
+          {moves.length > 0 && (
+            <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
+          )}
+          <SigningForm vm={vm} bordered={moves.length > 0} />
+        </section>
 
-      <CapStatusPanel
+        <CapStatusPanel
+          sheet={sheet}
+          totals={yearTotals(sheet.season)}
+          state={state}
+          scenario={scenario}
+        />
+      </div>
+
+      <CapProvenance
         sheet={sheet}
-        totals={yearTotals(sheet.season)}
-        state={state}
-        scenario={scenario}
+        seasons={seasons}
+        yearTotals={yearTotals}
+        className="mt-3 border-t border-line-soft pt-2 text-meta leading-4 text-ink-3 lg:mt-auto"
       />
     </aside>
   );

@@ -14,6 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ds/Button";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { THRESHOLD_LINES, thresholdColor } from "@/components/ds/ThresholdAxis";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
 import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
@@ -306,23 +307,38 @@ function PlayerRow({
   optionDecision,
   optionToggled,
   removedFromSeason,
+  moveAdded,
 }: {
   player: CapPlayer;
   seasons: string[];
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
   optionToggled: (player: CapPlayer, season: string) => void;
   removedFromSeason: (player: CapPlayer) => string | null;
+  moveAdded: (move: ScenarioMove) => void;
 }) {
+  const currentSeason = seasons[0];
+  const underContract = player.years.some(
+    (year) => year.season === currentSeason && year.salary != null,
+  );
   return (
     <tr className="group">
       <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
-        <span className="block min-w-0">
-          <span className="block whitespace-nowrap text-ui font-medium leading-4 text-ink">
+        <span className="relative block min-w-0 pr-8 any-pointer-coarse:pr-12">
+          <span className="block truncate text-ui font-medium leading-4 text-ink">
             {player.player}
           </span>
-          <span className="block min-h-3 whitespace-nowrap text-meta leading-3 text-ink-3">
+          <span className="block min-h-3 truncate text-meta leading-3 text-ink-3">
             {compactContractType(player.contract_type)}
           </span>
+          {underContract && (
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none any-pointer-coarse:pointer-events-auto group-hover:bg-inset opacity-0 any-pointer-coarse:opacity-100 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 motion-reduce:transition-none">
+              <OverflowMenu label={`Actions for ${player.player}`} align="start">
+                <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
+                <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>
+                <OverflowMenuItem onSelect={() => moveAdded({ kind: "trade_out", player: player.player })}>Trade out</OverflowMenuItem>
+              </OverflowMenu>
+            </span>
+          )}
         </span>
       </td>
       {seasons.map((season) => (
@@ -724,23 +740,26 @@ function ProvenanceLine({
   );
 }
 
-function GridLegend({
+export function CapProvenance({
   sheet,
   seasons,
   yearTotals,
-  unavailableTypeCount,
+  className = "",
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
   yearTotals: (season: string) => YearTotals | null;
-  unavailableTypeCount: number;
+  className?: string;
 }) {
   const partialData = seasons.some((season) => {
     const totals = yearTotals(season);
     return payrollPartial(totals) || committedPartial(totals);
   });
+  const unavailableTypeCount = sheet.players.filter(
+    (player) => contractTypeLine(player.contract_type) === null,
+  ).length;
   return (
-    <div className="border-t border-line-soft pt-2">
+    <div className={className}>
       <ProvenanceLine
         sheet={sheet}
         partialData={partialData}
@@ -758,6 +777,7 @@ export function CapGrid({
   optionDecision,
   optionToggled,
   removedFromSeason,
+  moveAdded,
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
@@ -766,10 +786,10 @@ export function CapGrid({
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
   optionToggled: (player: CapPlayer, season: string) => void;
   removedFromSeason: (player: CapPlayer) => string | null;
+  moveAdded: (move: ScenarioMove) => void;
 }) {
   const gridContinuation = useScrollContinuation();
   const gridScrollNode = useRef<HTMLDivElement | null>(null);
-  const gridLegendNode = useRef<HTMLDivElement | null>(null);
   const footerScrollNode = useRef<HTMLDivElement | null>(null);
   const syncFooterScroll = useCallback(() => {
     const node = gridScrollNode.current;
@@ -799,14 +819,11 @@ export function CapGrid({
     const fitGridToViewport = () => {
       const node = gridScrollNode.current;
       if (!node) return;
-      const legend = gridLegendNode.current;
       const footer = footerScrollNode.current;
-      const legendHeight = legend ? legend.offsetHeight + 8 : 0;
       const footerHeight = footer ? footer.offsetHeight : 0;
       const available =
         window.innerHeight -
         node.getBoundingClientRect().top -
-        legendHeight -
         footerHeight -
         16;
       const headerHeight =
@@ -831,17 +848,12 @@ export function CapGrid({
     window.addEventListener("resize", fitGridToViewport);
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fitGridToViewport);
-    if (gridLegendNode.current) observer?.observe(gridLegendNode.current);
     if (footerScrollNode.current) observer?.observe(footerScrollNode.current);
     return () => {
       window.removeEventListener("resize", fitGridToViewport);
       observer?.disconnect();
     };
   });
-
-  const unavailableTypeCount = sheet.players.filter(
-    (p) => contractTypeLine(p.contract_type) === null,
-  ).length;
 
   return (
     <>
@@ -867,6 +879,7 @@ export function CapGrid({
                 optionDecision={optionDecision}
                 optionToggled={optionToggled}
                 removedFromSeason={removedFromSeason}
+                moveAdded={moveAdded}
               />
             ))}
           </tbody>
@@ -887,14 +900,6 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
-      </div>
-      <div ref={gridLegendNode} className="mt-1 text-meta leading-4 text-ink-3">
-        <GridLegend
-          sheet={sheet}
-          seasons={seasons}
-          yearTotals={yearTotals}
-          unavailableTypeCount={unavailableTypeCount}
-        />
       </div>
     </>
   );

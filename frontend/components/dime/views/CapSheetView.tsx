@@ -383,6 +383,7 @@ function CapSheetWorkspace({
   optionDecision,
   optionToggled,
   removedFromSeason,
+  playerMoveAdded,
 }: {
   onAsk?: AskHandler;
   sheet: CapSheetResponse;
@@ -398,6 +399,7 @@ function CapSheetWorkspace({
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
   optionToggled: (player: CapPlayer, season: string) => void;
   removedFromSeason: (player: CapPlayer) => string | null;
+  playerMoveAdded: (move: ScenarioMove) => void;
 }) {
   const { moves } = vm;
   return (
@@ -427,6 +429,7 @@ function CapSheetWorkspace({
           optionDecision={optionDecision}
           optionToggled={optionToggled}
           removedFromSeason={removedFromSeason}
+          moveAdded={playerMoveAdded}
         />
       </section>
 
@@ -436,6 +439,7 @@ function CapSheetWorkspace({
         team={team}
         state={state}
         yearTotals={yearTotals}
+        seasons={seasons}
         onAsk={onAsk}
       />
     </div>
@@ -470,6 +474,32 @@ export default function CapSheetView({
 
   function removedFromSeason(player: CapPlayer): string | null {
     return removalSeason(moves, player, seasons[0]);
+  }
+
+  function playerMoveAdded(move: ScenarioMove) {
+    vm.setMoves((current) => {
+      const replacedGroups = new Set(
+        current
+          .filter(
+            (existing) =>
+              (existing.kind === "waive" || existing.kind === "trade_out") &&
+              existing.player === move.player &&
+              existing.group,
+          )
+          .map((existing) => existing.group as string),
+      );
+      return [
+        ...current.filter((existing) => {
+          const samePlayerRemoval =
+            (existing.kind === "waive" || existing.kind === "trade_out") &&
+            existing.player === move.player;
+          const incompleteTrade =
+            existing.group != null && replacedGroups.has(existing.group);
+          return !samePlayerRemoval && !incompleteTrade;
+        }),
+        move,
+      ];
+    });
   }
 
   function yearTotals(season: string): YearTotals | null {
@@ -538,6 +568,7 @@ export default function CapSheetView({
           optionDecision={optionDecision}
           optionToggled={optionToggled}
           removedFromSeason={removedFromSeason}
+          playerMoveAdded={playerMoveAdded}
         />
       )}
     </div>

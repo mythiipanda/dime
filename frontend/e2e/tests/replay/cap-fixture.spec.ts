@@ -44,6 +44,19 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await evidenceShot(page, testInfo, "cap-scenario");
 });
 
+test("cap fixture player row menu adds a waiver", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installTheme(page, "light");
+  await installBackendStub(page);
+  await page.goto("/?tab=cap&fixture=cap");
+  await expect(page.getByText("Jayson Tatum")).toBeVisible();
+  await page.getByText("Jayson Tatum").hover();
+  await page.getByRole("button", { name: "Actions for Jayson Tatum" }).click();
+  await page.getByRole("button", { name: "Waive", exact: true }).click();
+  await expect(page.getByText(/waive Jayson Tatum/)).toBeVisible();
+  await expect(page.getByText("1 move")).toBeVisible();
+});
+
 for (const width of [1440, 320]) {
   test(`option toggle accessible action copy is state-aware at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
