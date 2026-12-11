@@ -16,6 +16,7 @@ import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-
 import { citationDetails } from "../../lib/citation-details";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
 import { failureCopy } from "../../lib/stream/labels";
+import { normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
@@ -70,9 +71,9 @@ function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
 export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
   const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
   if (!text && !carry?.submission?.blocks.length) return null;
-  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{text}</AnswerMarkdown>;
+  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{normalizeAnswerText(text)}</AnswerMarkdown>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{block.text}</AnswerMarkdown>
+    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{normalizeAnswerText(block.text)}</AnswerMarkdown>
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
@@ -92,6 +93,16 @@ function FailureNotice({ failure, partial, onRetry }: { failure: { kind: string;
         <p className="mt-0.5 leading-relaxed text-ink-2">{body}</p>
       </div>
       {onRetry && <button className="failure-retry" onClick={onRetry}>Try again</button>}
+    </div>
+  );
+}
+
+function PayloadNoiseNote({ empty }: { empty: boolean }) {
+  return (
+    <div className="payload-noise-note" role="note">
+      {empty
+        ? "This answer arrived in a format that couldn't be displayed — try asking again."
+        : "Part of this answer arrived in a format that couldn't be displayed."}
     </div>
   );
 }
@@ -165,6 +176,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, ho
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
+      {message.payloadNoise ? <PayloadNoiseNote empty={!message.text.trim() && !message.carry?.submission?.blocks.length && !message.artifacts.length} /> : null}
       {message.carry?.submission?.omitted?.length ? <OmittedNote omitted={message.carry.submission.omitted} /> : null}
       {message.stopped ? <StoppedNote /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
