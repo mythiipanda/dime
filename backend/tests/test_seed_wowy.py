@@ -43,3 +43,42 @@ def test_row_shape_matches_existing_warehouse_row() -> None:
     assert isinstance(parsed[0], dict)
     assert isinstance(parsed[1], list)
     assert isinstance(parsed[1][0], dict)
+
+
+def test_negative_fetch_log_entries_skip_refetch(tmp_path, capsys) -> None:
+    import duckdb
+    from datetime import datetime, timezone
+
+    db = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID INTEGER, teamTricode VARCHAR, PLAYER_ID INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022600001', 1610612763, 'MEM', 1642285, '2026-27')")
+    con.execute("CREATE TABLE silver_wowy (single_row_table_data VARCHAR, multi_row_table_data VARCHAR, win_loss_record VARCHAR, _source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
+    con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+    now = datetime.now(timezone.utc).isoformat()
+    con.execute("INSERT INTO fetch_log VALUES ('silver_wowy', '2026-27', 'wowy:1642285', 'pbpstats', ?, 0)", [now])
+    con.close()
+    rc = seed.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "1 fresh this week, fetching 0" in out
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM silver_wowy").fetchone()[0] == 0
+    con.close()
+
+
+def test_stale_negative_fetch_log_entries_refetch(tmp_path, capsys) -> None:
+    import duckdb
+
+    db = tmp_path / "wh.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (GAME_ID VARCHAR, TEAM_ID INTEGER, teamTricode VARCHAR, PLAYER_ID INTEGER, _season VARCHAR)")
+    con.execute("INSERT INTO silver_boxscores VALUES ('0022600001', 1610612763, 'MEM', 1642285, '2026-27')")
+    con.execute("CREATE TABLE silver_wowy (single_row_table_data VARCHAR, multi_row_table_data VARCHAR, win_loss_record VARCHAR, _source VARCHAR, _season VARCHAR, _fetched_at VARCHAR, _entity VARCHAR)")
+    con.execute("CREATE TABLE fetch_log (dataset VARCHAR, season VARCHAR, entity VARCHAR, source VARCHAR, fetched_at VARCHAR, rows INTEGER)")
+    con.execute("INSERT INTO fetch_log VALUES ('silver_wowy', '2026-27', 'wowy:1642285', 'pbpstats', '2026-01-01T00:00:00+00:00', 0)")
+    con.close()
+    rc = seed.main(["--season", "2026-27", "--warehouse", str(db), "--sleep", "0", "--dry-run"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "0 fresh this week, fetching 1" in out
