@@ -6,9 +6,10 @@ import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedBoardRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { playerHeadshotUrl, teamColor } from "../lib/team-colors";
+import { playerHeadshotUrl } from "../lib/team-colors";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
+import { TeamDot } from "./dime/TeamDot";
 import { AskAction } from "./dime/AskAction";
 import { addColumn, addRow, boardCsv, boardPrompt, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
@@ -117,25 +118,22 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const contextPresentation = contextMetric ? metricPresentation(contextMetric) : undefined;
   const pool = templatePoolParts(template, metrics);
   return <article aria-label={`${template.title} template`} className="@container flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-4 text-left">
-    <span className="flex items-baseline justify-between gap-3">
-      <span className="font-head text-lg font-semibold tracking-tight text-ink">{template.title}</span>
-      <span className="shrink-0 text-meta text-ink-3">{template.tag}</span>
-    </span>
+    <h3 className="font-head text-lg font-semibold tracking-tight text-ink">{template.title}</h3>
     <span className="mt-1.5 block text-ui leading-relaxed text-ink-2">{template.summary}</span>
     {pool.length ? <span className="mt-3 block text-meta text-ink-3">{pool.join(" · ")}</span> : null}
     {preview?.length ? <span className="mt-1.5 block border-t border-line-soft">
-      <span className="hidden grid-cols-[1rem_2rem_12rem_6rem_2.5rem_4rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
+      <span className="hidden grid-cols-[1rem_2rem_minmax(12rem,1fr)_6rem_2.5rem_4rem] items-center gap-2 border-b border-line-soft pb-1 text-meta text-ink-3 @lg:grid">
         <span className="col-start-4 col-span-2 text-right">{seedMetric?.label}</span>
         <span className="col-start-6 leading-tight text-right">{contextMetric?.label}</span>
       </span>
       {preview.map((row, index) => {
         const shot = playerHeadshotUrl(row.id);
-        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_12rem_6rem_2.5rem_4rem]">
+        return <span key={row.id} className="grid grid-cols-[1rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line-soft py-2 last:border-b-0 @lg:grid-cols-[1rem_2rem_minmax(12rem,1fr)_6rem_2.5rem_4rem]">
           <span className="col-start-1 w-4 shrink-0 text-meta tabular-nums text-ink-3">{ranks[index] ?? "–"}</span>
           <span className="col-start-2 hidden h-6 w-8 shrink-0 overflow-hidden rounded @lg:block">{shot ? <img src={shot} alt="" loading="lazy" width={32} height={24} className="h-full w-full object-cover object-top" onError={event => { (event.target as HTMLImageElement).style.display = "none"; }} /> : null}</span>
           <span className="col-start-2 flex min-w-0 items-baseline gap-1.5 @lg:col-start-3">
-            <span className="truncate text-ui font-medium text-ink">{row.name}</span>
-            <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3">{row.team && teamColor(row.team) ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: teamColor(row.team) ?? undefined }} /> : null}{row.team}</span>
+            <span className="truncate text-ui font-medium text-ink" title={row.name}>{row.name}</span>
+            <span className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-3"><TeamDot team={row.team} className="size-1.5" />{row.team}</span>
           </span>
           {discriminates ? <DataBar value={row.value} domain={domain} size="dense" labelPosition="hidden" format={scaleFormat} className="col-start-4 hidden w-24 shrink-0 @lg:flex" trackClassName="min-w-0" barClassName="bg-ink-3" ariaLabel={seedMetric ? `${row.name} ${seedMetric.label}` : row.name} /> : null}
           <span className="col-start-3 whitespace-nowrap text-right text-ui font-semibold tabular-nums text-ink @lg:col-start-5">{row.value != null ? formatBoardValue(row.value, presentation) : "-"}</span>

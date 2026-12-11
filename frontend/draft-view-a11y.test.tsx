@@ -71,13 +71,24 @@ test("draft workspace horizontal tables expose named keyboard-focusable scroll r
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<DraftView />));
+    await act(async () => root.render(<DraftView onAsk={() => {}} />));
     await flush();
     for (const label of ["2026 prospect board", "New York Knicks fit targets", "2027 free agents", "2028-29 cap room"]) {
       const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
       assert.ok(region, `${label} exposes a named scroll region`);
       assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
     }
+    const fitRegion = host.querySelector('[role="region"][aria-label="New York Knicks fit targets"]')!;
+    const firstFitCells = fitRegion.querySelectorAll("tbody tr:first-child td");
+    assert.ok(firstFitCells[0].className.includes("border-b"), "fit rows carry hairline rules");
+    assert.equal(firstFitCells[0].getAttribute("title"), "Fixture Wing");
+    assert.equal(firstFitCells[4].childElementCount, 0, "fit per-game stats render as plain numerals");
+    assert.equal(host.querySelector("header")?.querySelector('button[aria-label="Pin to board"]'), null, "the workspace header does not pin the board artifact");
+    const boardHeading = [...host.querySelectorAll("h2")].find(element => element.textContent?.includes("Big board"));
+    assert.ok(boardHeading?.closest("section")?.querySelector('button[aria-label="Pin to board"]'), "the board pin lives on the board section");
+    const ask = [...host.querySelectorAll("button")].find(element => element.textContent?.trim() === "Scouting brief");
+    assert.ok(ask, "the scouting brief action is available");
+    assert.equal(ask?.textContent, "Scouting brief");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;

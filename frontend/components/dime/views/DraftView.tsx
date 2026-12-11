@@ -300,7 +300,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
   const salaryDomain = barDomain(agentRows.map(row => row.prior_salary));
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
-  const ppgDomain = barDomain((fit?.targets ?? []).map(row => row.ppg));
   const classChoices = Array.from(new Set([blocks?.board?.season ?? draftClass, ...(blocks?.board?.available_seasons ?? [])].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
   const sortedBoardRows = useMemo(() => sortDraftRows(boardRows, boardSort), [boardRows, boardSort]);
 
@@ -427,7 +426,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>
-              <AskAction onAsk={onAsk} className="h-8" label="Ask Dime for a scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
+              <AskAction onAsk={onAsk} variant="quiet" className="h-8 text-ink-2" label="Scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
             </span>
           )}
           {data && sortedBoardRows.length > 0 && (
@@ -463,28 +462,28 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                 <FitCapSummary cap={fit?.cap} capSeason={fitCapSeason} gaps={fit?.gaps ?? []} />
                 {fit?.targets.length ? (
                   <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                    <table className="w-full min-w-[680px] table-fixed text-left text-meta">
+                    <table className="w-full min-w-[680px] max-w-[960px] table-fixed text-left text-meta">
                       <thead className=" text-meta text-ink-3">
                         <tr>{[
-                          { label: "Player", width: "w-[26%]" },
-                          { label: "Team", width: "w-[10%]" },
-                          { label: "Type", width: "w-[13%]" },
-                          { label: "Prior", numeric: true, width: "w-[15%]" },
-                          { label: "PPG", numeric: true, width: "w-[12%]" },
-                          { label: "RPG", numeric: true, width: "w-[12%]" },
-                          { label: "APG", numeric: true, width: "w-[12%]" },
+                          { label: "Player", width: "w-[22%]" },
+                          { label: "Team", width: "w-[8%]" },
+                          { label: "Type", width: "w-[11%]" },
+                          { label: "Prior", numeric: true, width: "w-[17%]" },
+                          { label: "PPG", numeric: true, width: "w-[14%]" },
+                          { label: "RPG", numeric: true, width: "w-[14%]" },
+                          { label: "APG", numeric: true, width: "w-[14%]" },
                         ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${column.width}`}>{column.label}</EvidenceTh>)}</tr>
                       </thead>
                       <tbody className="">
                         {fit!.targets.map(row => (
                           <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
-                            <EvidenceTd className="truncate py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
-                            <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
-                            <EvidenceTd className="py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3"><BarCell compact value={row.ppg} domain={ppgDomain}>{oneDecimal(row.ppg)}</BarCell></EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
-                            <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
+                            <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3 font-medium text-ink" title={row.name}>{row.name}</EvidenceTd>
+                            <EvidenceTd className="border-b border-line-soft py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                            <EvidenceTd className="border-b border-line-soft py-2 pr-3 text-meta text-ink-3">{faTypeLabel(row.fa_type)}</EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{money(row.prior_salary)}</EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.ppg)}</EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.rpg)}</EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 tabular-nums">{oneDecimal(row.apg)}</EvidenceTd>
                           </tr>
                         ))}
                       </tbody>
