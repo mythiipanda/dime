@@ -213,10 +213,10 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
               <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
-                <span className="flex min-w-0 items-center justify-between gap-1">
-                  <span className="min-w-0 truncate">{row.player}</span>
+                <span className="relative block min-w-0 pr-8">
+                  <span className="block min-w-0 truncate">{row.player}</span>
                   {editing && (
-                    <span className="flex shrink-0 items-center rounded transition-colors group-hover:bg-surface-2 sm:pointer-fine:[&>button]:h-7 sm:pointer-fine:[&>button]:min-h-7 sm:pointer-fine:[&>button]:w-7 sm:pointer-fine:[&>button]:px-0">
+                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 motion-reduce:transition-none">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -300,6 +300,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   }
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
+  const signingPrimary = moves.length === 0 && !signingOpen;
 
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
@@ -311,29 +312,26 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
         <div className="mt-2">
           <p className="text-ui font-medium text-ink">Baseline projection</p>
           <p className="mt-0.5 text-meta leading-[1.45] text-ink-3">The current roster is unchanged.</p>
-          {editing && <SigningForm onAdd={addMove} />}
         </div>
       ) : (
-        <>
-          <div className="mt-2 space-y-1.5">
-            <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
-          </div>
-          {editing && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
-                Sign a free agent
-                <ChevronDown width={13} height={13} strokeWidth={2.2} className={`text-ink-3 transition-transform duration-150 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-              </Button>
-              {(share.phase !== "minted" || shareChanged) && (
-                <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
-                  {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
-                </Button>
-              )}
-            </div>
-          )}
-          {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
-        </>
+        <div className="mt-2 space-y-1.5">
+          <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
+        </div>
       )}
+      {editing && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant={signingPrimary ? "accent" : "secondary"} aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
+            Sign a free agent
+            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 ${signingOpen ? "rotate-180" : ""} ${signingPrimary ? "text-page/80" : "text-ink-3"}`} aria-hidden="true" />
+          </Button>
+          {moves.length > 0 && (share.phase !== "minted" || shareChanged) && (
+            <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
+              {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
+            </Button>
+          )}
+        </div>
+      )}
+      {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
       {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink
