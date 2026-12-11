@@ -483,11 +483,11 @@ test("Matchup dossier follows the selected game until compare is customized", as
     return Response.json({ ok: true });
   }, async host => {
     const dossier = () => host.querySelector("#matchup-dossier-heading")?.closest("section")?.textContent ?? "";
-    assert.match(dossier(), /Where can this game be won\?/);
+    assert.match(dossier(), /Season matchup evidence/);
     assert.doesNotMatch(dossier(), /BOS vs DET/);
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
-    assert.match(dossier(), /Where can this game be won\?/);
+    assert.match(dossier(), /Season matchup evidence/);
     assert.match(dossier(), /ComparingNYKagainstLAL/);
     assert.doesNotMatch(dossier(), /NYK vs LAL/);
     await act(async () => host.querySelector<HTMLElement>("details summary")!.click());
@@ -495,15 +495,15 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const atl = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("ATL"));
     assert.ok(atl);
     await act(async () => atl!.click());
-    assert.match(dossier(), /Who holds the season edge\?/);
+    assert.match(dossier(), /Season matchup evidence/);
     assert.match(dossier(), /ATL vs LAL/);
     await act(async () => switchTo("BOS")!.click());
-    assert.match(dossier(), /Who holds the season edge\?/);
+    assert.match(dossier(), /Season matchup evidence/);
     assert.match(dossier(), /ATL vs LAL/);
     const reset = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(reset);
     await act(async () => reset!.click());
-    assert.match(dossier(), /Where can this game be won\?/);
+    assert.match(dossier(), /Season matchup evidence/);
     assert.doesNotMatch(dossier(), /BOS vs DET/);
   });
 });
@@ -557,26 +557,26 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     return Response.json({ ok: true });
   }, async host => {
     const text = host.textContent!;
-    assert.match(text, /Did the season evidence hold\?/);
+    assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.match(text, /BOS won by 14\. The season profile was even where it could be tested\. The final created the separation\./);
     const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
     const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
     assert.deepEqual(comparisonCells("Game result"), ["Game result", "Even", "BOS by 14", "New edge"]);
     assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8", "New edge"]);
     assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9", "New edge"]);
-    assert.match(text, /What decided it\?/);
+    assert.match(text, /Final-game detail/);
     assert.match(text, /Largest quarter edgeBOS by 9Q3 · BOS 32–23 DET/);
     assert.match(text, /Largest runBOS 11–0Q3 6:12–2:48/);
     assert.match(text, /Largest leadBOS by 14Q4 0:32/);
     assert.match(text, /Quarter flow/);
     assert.match(text, /Jaylen Brown/);
-    assert.match(text, /What shaped the season matchup\?/);
-    assert.ok(text.indexOf("Did the season evidence hold?") < text.indexOf("What decided it?"), "the explicit final-versus-season answer leads the deciding evidence");
-    assert.ok(text.indexOf("What decided it?") < text.indexOf("What shaped the season matchup?"), "final-game evidence leads the neutral season dossier");
+    assert.match(text, /Season matchup evidence/);
+    assert.ok(text.indexOf("BOS won by 14.") < text.indexOf("Final-game detail"), "the explicit final-versus-season verdict leads the deciding evidence");
+    assert.ok(text.indexOf("Final-game detail") < text.indexOf("Season matchup evidence"), "final-game evidence leads the neutral season dossier");
     assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
     assert.doesNotMatch(text, /Game breakdown|Final-game evidence is primary/);
     assert.doesNotMatch(text, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
-    assert.match(text, /Who controls the possession battle\?Season rates, attack against opposing defense · edges in percentage points/);
+    assert.match(text, /Four factorsSeason rates, attack against opposing defense · edges in percentage points/);
     assert.equal((text.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
     assert.match(text, /Source coverage is unavailable for this matchup/);
     assert.doesNotMatch(text, /Warehouse tables/);
@@ -601,8 +601,7 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
     if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
     return Response.json({ ok: true });
   }, async host => {
-    assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence|What decided it\?/);
-    assert.match(host.textContent!, /Did the season evidence hold\?/);
+    assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
     assert.match(host.textContent!, /Detailed final-game statistics are unavailable, so the comparison uses the verified final score only\./);
     assert.match(host.textContent!, /BOS won by 14\./);
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
@@ -613,7 +612,8 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
     const seasonRows = [...host.querySelectorAll('th[scope="row"]')].map(node => node.textContent);
     assert.equal(seasonRows.includes("Net rating"), false, "the season table does not repeat the net-rating edge already tested above");
     const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("Season ratings"));
-    assert.equal(collapsedPregame, undefined, "pregame evidence is inline rather than collapsed when no game evidence exists");
+    assert.ok(collapsedPregame, "pregame evidence is collapsed behind a disclosure even when no game evidence exists");
+    assert.equal(collapsedPregame.open, false);
   });
 });
 

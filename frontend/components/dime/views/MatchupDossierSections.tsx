@@ -113,7 +113,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     { id: "b", attackTeam: payload.team_b, defenseTeam: payload.team_a, attack: b, defense: a },
   ];
   return (
-    <SectionShell title="Who controls the possession battle?" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label="Four-factors matchup table" tabIndex={0}>
           <table className="w-full table-fixed border-collapse">
@@ -221,7 +221,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
 
 function KeyPlayers({ data }: { data: MatchupDossierData }) {
   return (
-    <SectionShell title="Who tilts the matchup?" subtitle="Roles, production, and availability">
+    <SectionShell title="Key players" subtitle="Roles, production, and availability">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <TeamScoutingCard source={data.teamA} />
         <TeamScoutingCard source={data.teamB} />
@@ -283,7 +283,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
 
 function RotationMatchups({ data }: { data: MatchupDossierData }) {
   return (
-    <SectionShell title="Which rotation holds up over 48 minutes?" subtitle="Rotation shape and most-used lineups">
+    <SectionShell title="Rotations and lineups" subtitle="Starter and bench shape, most-used units">
       <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
         <RotationPanel source={data.teamA} />
         <RotationPanel source={data.teamB} />
@@ -298,7 +298,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
   const bH2h = h2hZoneRows(data.teamB).slice(0, 5);
   const unavailable = rows.length === 0;
   return (
-    <SectionShell title="Where are the cleanest looks?" subtitle="Season zone shares and direct head-to-head accuracy" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Shot zones" subtitle="Season zone shares and direct head-to-head accuracy" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="space-y-6">
           <div className="overflow-x-auto" role="region" aria-label="Season shot-zone comparison" tabIndex={0}>

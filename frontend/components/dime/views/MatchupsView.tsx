@@ -125,16 +125,22 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
     <div className="w-full">
       <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
       <div className="overflow-x-auto" role="region" aria-label={`Season statistical comparison for ${aName} and ${bName}`} tabIndex={0}>
-        <table className="w-full table-auto border-collapse">
+        <table className="w-full min-w-[440px] max-w-[520px] table-fixed border-collapse">
           <caption className="sr-only">Season statistical comparison for {aName} and {bName}</caption>
+          <colgroup>
+            <col className="w-[32%]" />
+            <col className="w-[19%]" />
+            <col className="w-[30%]" />
+            <col className="w-[19%]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-line text-meta text-ink-3">
-              <th scope="col" className="py-2 pr-4 text-left font-medium">Metric</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
+              <th scope="col" className="py-2 pr-3 text-left font-medium">Metric</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">
                 <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
               </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Edge</th>
-              <th scope="col" className="py-2 pl-3 text-right font-medium">
+              <th scope="col" className="px-2 py-2 text-right font-medium">Edge</th>
+              <th scope="col" className="py-2 pl-2 text-right font-medium">
                 <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={bName} color={colors.home} />{bName}</span>
               </th>
             </tr>
@@ -144,10 +150,10 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
               const edge = statEdgeText(r, aName, bName);
               return (
                 <tr key={r.label} className="border-b border-line last:border-b-0">
-                  <th scope="row" className="py-2.5 pr-4 text-left text-ui font-medium leading-snug text-ink-2">{r.label}</th>
-                  <td className="px-3 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
-                  <td className="px-3 py-2.5 text-right text-ui tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
-                  <td className="py-2.5 pl-3 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
+                  <th scope="row" className="py-2.5 pr-3 text-left text-ui font-medium leading-snug text-ink-2">{r.label}</th>
+                  <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
+                  <td className="px-2 py-2.5 text-right text-ui tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
+                  <td className="py-2.5 pl-2 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
                 </tr>
               );
             })}

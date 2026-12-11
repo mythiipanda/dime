@@ -323,23 +323,29 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   return (
     <div className="mt-3">
       <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-        <table className="w-full table-auto border-collapse">
+        <table className="w-full min-w-[440px] max-w-[520px] table-fixed border-collapse">
           <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
+          <colgroup>
+            <col className="w-[34%]" />
+            <col className="w-[24%]" />
+            <col className="w-[24%]" />
+            <col className="w-[18%]" />
+          </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-meta text-ink-3">
               <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">Evidence</th>
-              <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">Season edge</th>
-              <th scope="col" className="px-2 py-2 text-right font-medium sm:px-4">Final edge</th>
-              <th scope="col" className="py-2 pl-2 text-right font-medium sm:pl-4">Read</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Season edge</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Final edge</th>
+              <th scope="col" className="py-2 pl-2 text-right font-medium">Read</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(row => (
               <tr key={row.label} className="border-b border-line last:border-b-0">
                 <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink-2 sm:px-4">{row.season}</td>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-head font-bold tabular-nums leading-snug text-ink sm:px-4">{row.final}</td>
-                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-ui font-bold tabular-nums leading-snug text-ink-2 sm:pl-4">{row.readLabel}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-ui font-head font-bold tabular-nums leading-snug text-ink">{row.final}</td>
+                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-ui font-bold tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
               </tr>
             ))}
           </tbody>
@@ -384,15 +390,14 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
   return (
-    <section aria-labelledby="game-evidence-heading" className="mt-4">
-      <h3 id="game-evidence-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">Did the season evidence hold?</h3>
+    <section aria-label="Final result against season expectation" className="mt-4">
       {loading ? <p className="mt-3 text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
       {!loading && (comparisons.length > 0 || facts.length > 0 || evidenceState === "absent") ? (
         <div className={facts.length ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] xl:gap-x-6" : ""}>
           <div className="min-w-0">
             {comparisons.length ? (
               <>
-                <p className="mt-2 text-ui font-medium leading-snug text-ink">{expectationSummary(comparisons, game)}</p>
+                <p className="text-body font-semibold leading-snug tracking-tight text-ink">{expectationSummary(comparisons, game)}</p>
                 {comparisons.length > 1 ? (
                   <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
                 ) : null}
@@ -419,8 +424,8 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
           ) : null}
         </div>
       ) : null}
-      {!loading && seasonEvidence && hasEvidence ? (
-        <QuietDetails label="Season ratings" className="mt-3">
+      {!loading && seasonEvidence ? (
+        <QuietDetails label="Season ratings before tip-off" className="mt-3">
           {seasonEvidence}
         </QuietDetails>
       ) : null}
@@ -446,15 +451,9 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
           label="Some final-game statistics could not be loaded."
         />
       ) : null}
-      {!loading && seasonEvidence && !hasEvidence ? (
-        <div className="mt-4 border-t border-line pt-4">
-          <h4 className="text-ui font-bold leading-tight text-ink">Season ratings before tip-off</h4>
-          <div className="mt-2">{seasonEvidence}</div>
-        </div>
-      ) : null}
       {!loading && hasEvidence && evidence ? (
         <div className="mt-5 border-t border-line pt-4">
-          <h4 className="text-ui font-bold leading-tight text-ink">What decided it?</h4>
+          <h4 className="text-ui font-bold leading-tight text-ink">Final-game detail</h4>
           <div className={`mt-4 grid gap-x-8 gap-y-5 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
             {hasTableEvidence ? (
               <div className="min-w-0 space-y-5">
