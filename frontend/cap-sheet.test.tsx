@@ -779,8 +779,18 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.ok(caveatedCell?.className.includes("text-ink"), "caveated salary stays at full ink strength");
     assert.ok(!caveatedCell?.className.includes("text-ink-3"), "annotated salary is never dimmed like disabled data");
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
-    assert.match(mounted.host.textContent ?? "", /not fully guaranteed or undeclared/, "the surface legend decodes the footnote-marker channel");
-    assert.match(mounted.host.textContent ?? "", /excl\.\s*excluded from roster payroll/, "the legend keys the exclusion tag with its own entry");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
+    const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
+      (button) =>
+        button.getAttribute("aria-label") ===
+        "Cap sheet methodology and provenance",
+    );
+    assert.ok(legendTrigger, "methodology trigger renders");
+    await click(legendTrigger);
+    const legendText = mounted.host.ownerDocument.body.textContent ?? "";
+    assert.match(legendText, /not fully guaranteed or undeclared/, "the methodology popover decodes the footnote-marker channel");
+    assert.match(legendText, /excluded from roster payroll/, "the methodology popover keys the exclusion tag with its own entry");
+    assert.match(legendText, /not under contract/, "the methodology popover decodes the empty-cell dash");
   } finally {
     await mounted.cleanup();
   }

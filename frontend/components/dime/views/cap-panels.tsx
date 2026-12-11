@@ -184,6 +184,7 @@ export function CapOrientation({
       role="group"
       aria-label={`${sheet.team} cap orientation for ${cur}`}
       className="mt-2 border-b border-line-soft pb-3 text-meta"
+      style={{ paddingRight: "var(--cap-grid-gutter, 0px)" }}
     >
       {totals && lines && (
         <div
@@ -227,102 +228,107 @@ export function CapOrientation({
   );
 }
 
-export function ApronStatePanel({
+function ApronDetailRows({ state }: { state: ApronState }) {
+  return (
+    <div className="space-y-1 text-meta">
+      {(
+        [
+          ["Tax", state.over_tax],
+          ["First apron", state.over_apron1],
+          ["Second apron", state.over_apron2],
+        ] as const
+      ).map(([label, over]) => (
+        <div
+          key={label}
+          className="flex items-baseline justify-between gap-3"
+        >
+          <span className="text-ink-2">{label}</span>
+          {over ? (
+            <StatusPill tone="red">over</StatusPill>
+          ) : (
+            <span className="text-ink-3">under</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RestrictionList({
+  restrictions,
+}: {
+  restrictions: NonNullable<ScenarioResponse["restrictions"]>;
+}) {
+  return (
+    <div className="space-y-2">
+      {restrictions.map((r, i) => (
+        <div key={i}>
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
+            >
+              {r.status}
+            </span>
+            <span className="text-meta text-ink-3">
+              {r.threshold}
+            </span>
+          </div>
+          <p className="mt-0.5 text-meta leading-5 text-ink-2">
+            {r.rule}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CapStatusPanel({
   sheet,
   totals,
   state,
+  scenario,
 }: {
   sheet: CapSheetResponse;
   totals: YearTotals | null;
   state: ApronState | null | undefined;
+  scenario: ScenarioResponse | null;
 }) {
+  const restrictions = scenario?.restrictions ?? [];
+  const errors = scenario?.errors ?? [];
+  const anyOver = !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
+  const allClear = !!state && !anyOver && restrictions.length === 0;
+  const screening = state != null && apronScreeningEstimate(sheet, totals);
   return (
     <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
-      <h2 className="font-head text-body font-bold text-ink">
-        Apron state
-      </h2>
-      {state ? (
-        <div className="mt-2 space-y-1 text-meta">
-          {apronScreeningEstimate(sheet, totals) && (
-            <p className="pb-1 text-meta leading-5 text-ink-3">
+      {!state ? (
+        <DataState
+          tone="absent"
+          label="Apron state unavailable."
+        />
+      ) : allClear ? (
+        <p className="text-meta leading-5 text-ink-2">
+          Under tax and both aprons
+          {scenario ? " · no restrictions active" : ""}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <ApronDetailRows state={state} />
+          {restrictions.length > 0 && (
+            <div className="border-t border-line-soft pt-2">
+              <RestrictionList restrictions={restrictions} />
+            </div>
+          )}
+          {screening && (
+            <p className="text-meta leading-5 text-ink-3">
               Screening estimate from the salary ledger; not a final
               CBA legality determination.
             </p>
           )}
-          {(
-            [
-              ["Tax", state.over_tax],
-              ["First apron", state.over_apron1],
-              ["Second apron", state.over_apron2],
-            ] as const
-          ).map(([label, over]) => (
-            <div
-              key={label}
-              className="flex items-baseline justify-between gap-3"
-            >
-              <span className="text-ink-2">{label}</span>
-              {over ? (
-                <StatusPill tone="red">over</StatusPill>
-              ) : (
-                <span className="text-ink-3">under</span>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <DataState
-          tone="absent"
-          label="Apron state unavailable."
-          className="mt-2"
-        />
-      )}
-    </section>
-  );
-}
-
-export function RestrictionsPanel({
-  scenario,
-}: {
-  scenario: ScenarioResponse | null;
-}) {
-  return (
-    <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
-      {scenario?.restrictions?.length ? (
-        <>
-          <h2 className="font-head text-body font-bold text-ink">
-            Restrictions
-          </h2>
-          <div className="mt-2 space-y-2">
-            {scenario.restrictions.map((r, i) => (
-              <div key={i}>
-                <div className="flex items-baseline gap-1.5">
-                  <span
-                    className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
-                  >
-                    {r.status}
-                  </span>
-                  <span className="text-meta text-ink-3">
-                    {r.threshold}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-meta leading-5 text-ink-2">
-                  {r.rule}
-                </p>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : (
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-head text-body font-bold text-ink">
-            Restrictions
-          </h2>
-          <span className="text-meta text-ink-3">none active</span>
         </div>
       )}
-      {scenario?.errors?.length ? (
+      {errors.length > 0 && (
         <div className="mt-2 pt-2">
-          {scenario.errors.map((err, i) => (
+          {errors.map((err, i) => (
             <p key={i} className="text-meta text-red">
               {typeof err === "string"
                 ? err
@@ -330,7 +336,7 @@ export function RestrictionsPanel({
             </p>
           ))}
         </div>
-      ) : null}
+      )}
     </section>
   );
 }

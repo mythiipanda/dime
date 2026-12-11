@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { contractLabel } from "@/lib/contract-labels";
@@ -161,11 +161,11 @@ function ColumnGroup({
       {seasons.map((season) => (
         <col
           key={season}
-          className={`w-28${
+          className={
             season === sheet.season
-              ? ` ${currentSeasonTint} border-x border-line-strong`
-              : ""
-          }`}
+              ? `${currentSeasonTint} border-x border-line-strong`
+              : undefined
+          }
         />
       ))}
     </colgroup>
@@ -512,6 +512,8 @@ function ThresholdRows({
   );
 }
 
+const gridTableWidth = "w-full min-w-[50rem] table-fixed border-collapse text-meta";
+
 function TotalsFooter({
   sheet,
   seasons,
@@ -524,7 +526,7 @@ function TotalsFooter({
   includePending: boolean;
 }) {
   return (
-    <table className="w-max table-fixed border-collapse text-meta">
+    <table className={gridTableWidth}>
       <ColumnGroup sheet={sheet} seasons={seasons} />
       <tbody>
         <PayrollTotalsRows
@@ -630,10 +632,31 @@ function ProvenanceDetail({
             salary or a final CBA legality determination.
           </p>
         )}
-        <p>
-          Cells marked P or T carry a player or team option; select the
-          cell to exercise or decline it in the scenario.
-        </p>
+        <div>
+          <p className="font-bold text-ink">Reading the grid</p>
+          <ul className="mt-1 space-y-1">
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="w-5 shrink-0 text-center font-bold leading-none text-ink-3">*</span>
+              <span>salary not fully guaranteed or undeclared</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
+                <OptionMark letter="P" interactive />
+              </span>
+              <span>player or team option (select the cell to exercise or decline it in the scenario)</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
+                <ExcludedTag />
+              </span>
+              <span>excluded from roster payroll</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="w-5 shrink-0 text-center leading-none text-ink-3">—</span>
+              <span>not under contract</span>
+            </li>
+          </ul>
+        </div>
         {sheet.meta.payroll_proxy_disclosure && (
           <p>{sheet.meta.payroll_proxy_disclosure}</p>
         )}
@@ -701,61 +724,6 @@ function ProvenanceLine({
   );
 }
 
-function KeyEntry({
-  glyph,
-  meaning,
-}: {
-  glyph: ReactNode;
-  meaning: string;
-}) {
-  return (
-    <span className="inline-flex max-w-full items-center gap-1.5">
-      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center">
-        {glyph}
-      </span>
-      <span className="min-w-0">{meaning}</span>
-    </span>
-  );
-}
-
-function AnnotationKey() {
-  return (
-    <span
-      className="inline-flex flex-wrap items-center gap-x-5 gap-y-1.5 text-ink-2"
-      aria-label="Grid annotation key"
-    >
-      <KeyEntry
-        glyph={
-          <span className="text-ui font-bold leading-none text-ink-3">*</span>
-        }
-        meaning="not fully guaranteed or undeclared"
-      />
-      <KeyEntry
-        glyph={<ExcludedTag />}
-        meaning="excluded from roster payroll"
-      />
-      <KeyEntry
-        glyph={
-          <span className="inline-flex items-center gap-0.5">
-            <OptionMark letter="P" interactive />
-            <OptionMark letter="T" interactive />
-          </span>
-        }
-        meaning="player or team option"
-      />
-      <KeyEntry
-        glyph={
-          <span className="text-ui leading-none text-ink-3">—</span>
-        }
-        meaning="not under contract"
-      />
-      <span className="inline-flex max-w-full items-center">
-        Select an option cell to exercise or decline it in the scenario.
-      </span>
-    </span>
-  );
-}
-
 function GridLegend({
   sheet,
   seasons,
@@ -772,15 +740,12 @@ function GridLegend({
     return payrollPartial(totals) || committedPartial(totals);
   });
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft pt-2">
-      <AnnotationKey />
-      <span className="ml-auto inline-flex min-w-0">
-        <ProvenanceLine
-          sheet={sheet}
-          partialData={partialData}
-          unavailableTypeCount={unavailableTypeCount}
-        />
-      </span>
+    <div className="border-t border-line-soft pt-2">
+      <ProvenanceLine
+        sheet={sheet}
+        partialData={partialData}
+        unavailableTypeCount={unavailableTypeCount}
+      />
     </div>
   );
 }
@@ -813,6 +778,9 @@ export function CapGrid({
     if (footer.scrollLeft !== node.scrollLeft) footer.scrollLeft = node.scrollLeft;
     const gutter = `${node.offsetWidth - node.clientWidth}px`;
     if (footer.style.paddingRight !== gutter) footer.style.paddingRight = gutter;
+    const section = node.closest("section");
+    if (section instanceof HTMLElement && section.style.getPropertyValue("--cap-grid-gutter") !== gutter)
+      section.style.setProperty("--cap-grid-gutter", gutter);
   }, []);
   const syncGridScroll = useCallback(() => {
     const node = gridScrollNode.current;
@@ -887,7 +855,7 @@ export function CapGrid({
       <div className="relative">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-        <table className="w-max table-fixed border-collapse text-meta">
+        <table className={gridTableWidth}>
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>
