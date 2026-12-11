@@ -29,21 +29,14 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className={`flex min-h-18 flex-col rounded-lg border border-dashed px-3 py-2.5 transition-colors ${
+      className={`flex h-8 items-center justify-between gap-2 rounded-lg border border-dashed px-3 transition-colors ${
         active ? "border-accent bg-accent-tint" : "border-line-strong bg-field"
       }`}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
-        {active ? (
-          <span className="text-meta font-semibold text-accent-ink">Release to add</span>
-        ) : null}
-      </div>
-      {active ? null : (
-        <p className="flex flex-1 items-center pt-1 text-meta leading-snug text-ink-2">
-          Click or drag players and picks here to build the package.
-        </p>
-      )}
+      <span className="text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
+      {active ? (
+        <span className="text-meta font-semibold text-accent-ink">Release to add</span>
+      ) : null}
     </div>
   );
 }

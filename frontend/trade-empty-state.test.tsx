@@ -33,6 +33,7 @@ test("empty trades surface teaches package construction and legible draft capita
         ? [{ year: 2028, round: 1, orig: "NYK" }]
         : [
             { year: 2027, round: 1, orig: "DAL" },
+            { year: 2027, round: 1, orig: "DAL", protection: "top-3 protected" },
             { year: 2028, round: 1, orig: "DAL" },
             { year: 2029, round: 1, orig: "DAL" },
             { year: 2030, round: 1, orig: "DAL" },
@@ -65,7 +66,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(composerText, /New York sends/, "the second empty slot names its outgoing package");
     assert.equal((composerText.match(/0 players/g) ?? []).length, 0, "empty slots do not impersonate package measurements");
     assert.equal((composerText.match(/\$0\.0M outgoing/g) ?? []).length, 0, "empty slots do not impersonate zero-salary data");
-    assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 2, "each empty slot teaches the package-building gesture");
+    assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 0, "the duplicated per-slot instruction copy is gone");
+    assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 1, "the composer states the building gesture once");
     assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
@@ -81,11 +83,22 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /border-dashed/, "empty packages read as drop zones");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-8\b/, "empty packages collapse to slim one-line strips");
+    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
+    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag"), false, "slim strips do not repeat the instruction");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each roster carries a structured draft-pick section");
-    assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 10, "the leading pick inventory stays visible before overflow");
-    assert.match(pickStrips[0]?.textContent ?? "", /1\s*more/, "remaining picks collapse behind a descriptive count");
+    assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 11, "the full pick inventory renders with duplicates merged");
+    assert.equal(/\bmore\b/.test(pickStrips[0]?.textContent ?? ""), false, "the ragged overflow count is gone");
+    const yearColumns = pickStrips[0]?.querySelectorAll("[data-pick-year]") ?? [];
+    assert.equal(yearColumns.length, 6, "each draft year pins a fixed column");
+    assert.match(yearColumns[0]?.textContent ?? "", /^2027/, "the year header caps its column");
+    const firstColumnChips = yearColumns[0]?.querySelectorAll("[data-pick-chip]") ?? [];
+    assert.equal(firstColumnChips.length, 2, "same-year same-origin duplicates merge into one chip");
+    assert.ok([...firstColumnChips].some((chip) => chip.textContent?.includes("2")), "the merged chip carries a count badge");
+    const merged = [...firstColumnChips].find((chip) => chip.textContent?.includes("2"));
+    assert.match(merged?.getAttribute("aria-label") ?? "", /top-3 protected/, "the merged chip discloses each underlying asset");
     assert.match(pickStrips[0]?.textContent ?? "", /2027/, "pick groups use full years");
     assert.match(pickStrips[0]?.textContent ?? "", /1st/, "pick chips use legible round labels");
     assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bh-7\b/, "pick chips have real hit targets");
@@ -97,8 +110,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(secondRound?.getAttribute("class") ?? "", /\bbg-surface\b/, "second-round picks stay quieter");
     assert.match(firstRound?.getAttribute("style") ?? "", /color-mix/, "first-round picks borrow the team hue");
     assert.equal(secondRound?.getAttribute("style") ?? "", "", "second-round picks do not carry the premium tint");
-    assert.match(pickStrips[0]?.textContent ?? "", /11 total/, "the inventory count is labeled");
-    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 11 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
+    assert.match(pickStrips[0]?.textContent ?? "", /12 total/, "the inventory count is labeled");
+    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 12 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
       assert.equal(select.getAttribute("aria-label"), `Team ${side + 1}`);
@@ -107,7 +120,10 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
-    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 1, "the shared salary scale renders once across the comparison");
+    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 2, "each roster column carries the salary scale as its own axis");
+    for (const axis of host.querySelectorAll("[data-salary-scale]")) {
+      assert.ok(axis.closest("[role='region']"), "the scale lives inside the roster column it describes");
+    }
     const scale = host.querySelector("[data-salary-scale] span.relative");
     assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
     assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
