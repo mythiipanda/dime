@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
@@ -38,24 +38,50 @@ function formatSigned(value: number) {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 
-function Source({ asOf }: { asOf?: string }) {
+const STALE_SECTION_MS = 14 * 24 * 60 * 60 * 1000;
+
+function sectionTime(asOf?: string): number | null {
+  if (!asOf) return null;
+  const time = Date.parse(asOf);
+  return Number.isNaN(time) ? null : time;
+}
+
+export function dossierFreshness(sections: Record<string, Section> | undefined) {
+  const entries = Object.entries(sections ?? {});
+  const times = entries.map(([, section]) => sectionTime(section?.as_of)).filter((time): time is number => time != null);
+  const canonicalTime = times.length > 0 ? Math.max(...times) : null;
+  const canonicalEntry = entries.find(([, section]) => sectionTime(section?.as_of) === canonicalTime);
+  const staleKeys = new Set(
+    canonicalTime == null
+      ? []
+      : entries
+          .filter(([, section]) => {
+            const time = sectionTime(section?.as_of);
+            return time != null && canonicalTime - time > STALE_SECTION_MS;
+          })
+          .map(([key]) => key),
+  );
+  return { canonicalAsOf: canonicalEntry?.[1]?.as_of ?? null, staleKeys };
+}
+
+function StaleNote({ asOf }: { asOf?: string }) {
   const date = asOf ? compactDate(asOf) : null;
   if (!date) return null;
   return (
-    <span className="max-w-full whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
-      as of {date}
+    <span className="max-w-full text-meta font-normal leading-5 tabular-nums text-ink-3">
+      Older data · as of {date}
     </span>
   );
 }
 
-function SectionShell({ title, asOf, error, children, className }: { title: string; asOf?: string; error?: string | null; children: ReactNode; className?: string }) {
+function SectionShell({ title, asOf, stale, error, children, className }: { title: string; asOf?: string; stale?: boolean; error?: string | null; children: ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
         <div className="min-w-0">
           <h2 className="font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
         </div>
-        <Source asOf={asOf} />
+        {stale ? <StaleNote asOf={asOf} /> : null}
       </div>
       {error ? (
         <DataState tone="error" label={error} className="mt-5" />
@@ -114,27 +140,65 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorsTable({ factors }: { factors: NonNullable<ScoutModel["factors"]> }) {
-  const { offense, defense } = factors;
+function FactorDumbbell({ label, offense, defense, team }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string }) {
+  const off = typeof offense === "number" && Number.isFinite(offense) ? offense : null;
+  const def = typeof defense === "number" && Number.isFinite(defense) ? defense : null;
+  const peak = Math.max(off ?? 0, def ?? 0, 0.01) * 1.12;
+  const position = (value: number) => `${Math.min(100, Math.max(0, (value / peak) * 100))}%`;
+  const tint = teamColor(team);
+  const summary = `${label}: offense ${formatFactorValue(off)}, defense ${formatFactorValue(def)}`;
+  const low = off != null && def != null ? Math.min(off, def) : null;
+  const high = off != null && def != null ? Math.max(off, def) : null;
   return (
-    <DataTable label="Four factors on offense and defense">
-      <thead>
-        <tr>
-          <th scope="col" className={tableHeadCell}>Factor</th>
-          <th scope="col" className={tableHeadNumeric}>Offense</th>
-          <th scope="col" className={tableHeadNumeric}>Defense</th>
-        </tr>
-      </thead>
-      <tbody>
-        {FACTOR_KEYS.map((key) => (
-          <tr key={key}>
-            <th scope="row" className={cn(tableCell, "font-normal text-ink")}>{FACTOR_LABELS[key]}</th>
-            <td className={tableNumeric}>{formatFactorValue(offense[key])}</td>
-            <td className={tableNumeric}>{formatFactorValue(defense[key])}</td>
-          </tr>
-        ))}
-      </tbody>
-    </DataTable>
+    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.25rem_3.25rem] items-center gap-x-3">
+      <span className="text-ui text-ink">{label}</span>
+      <span className="relative block h-5" role="img" aria-label={summary}>
+        <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line" aria-hidden="true" />
+        {low != null && high != null ? (
+          <span
+            className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line-strong"
+            style={{ left: position(low), width: `calc(${position(high)} - ${position(low)})` }}
+            aria-hidden="true"
+          />
+        ) : null}
+        {def != null ? (
+          <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3 ring-2 ring-surface" style={{ left: position(def) }} aria-hidden="true" />
+        ) : null}
+        {off != null ? (
+          <span
+            className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", tint ? "" : "bg-accent-ink")}
+            style={{ left: position(off), ...(tint ? { backgroundColor: tint } : {}) }}
+            aria-hidden="true"
+          />
+        ) : null}
+      </span>
+      <span className="text-right text-ui font-bold tabular-nums text-ink">{formatFactorValue(off)}</span>
+      <span className="text-right text-ui tabular-nums text-ink-3">{formatFactorValue(def)}</span>
+    </div>
+  );
+}
+
+function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel["factors"]>; team?: string }) {
+  const { offense, defense } = factors;
+  const tint = teamColor(team);
+  return (
+    <div className="grid gap-y-3" role="group" aria-label="Four factors on offense and defense">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.25rem_3.25rem] items-end gap-x-3">
+        <span aria-hidden="true" />
+        <span aria-hidden="true" />
+        <span className="text-right text-meta font-bold leading-none text-ink-2">
+          <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={tint ? { backgroundColor: tint } : undefined} aria-hidden="true" />
+          Offense
+        </span>
+        <span className="text-right text-meta font-bold leading-none text-ink-3">
+          <span className="mr-1 inline-block size-1.5 rounded-full bg-ink-3 align-middle" aria-hidden="true" />
+          Defense
+        </span>
+      </div>
+      {FACTOR_KEYS.map((key) => (
+        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} />
+      ))}
+    </div>
   );
 }
 
@@ -217,17 +281,92 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
 
 const ROTATION_CORE_ROWS = 9;
 
-function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; teamAbbrev?: string }) {
+function RotationRow({ player, ppgDomain, tint, teamAbbrev }: { player: RotationPlayer; ppgDomain: DataBarDomain; tint: string | null | undefined; teamAbbrev?: string }) {
+  const name = String(player.PLAYER ?? "?");
+  const mpg = rotationNumber(player.MPG);
+  const pts = rotationNumber(player.PPG);
+  const diff = rotationNumber(player.DIFF);
+  const headshot = playerHeadshotUrl(player.PLAYER_ID);
+  return (
+    <tr>
+      <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
+        <span className="flex items-center gap-2.5">
+          <span
+            className="ds-player-avatar relative overflow-hidden"
+            aria-hidden="true"
+            style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
+          >
+            <span className="flex size-full items-center justify-center font-bold leading-none tracking-wide text-ink" style={{ fontSize: 10 }}>
+              {playerInitials(name)}
+            </span>
+            {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
+          </span>
+          <span>{name}</span>
+        </span>
+      </th>
+      <td className={cn(tableNumeric, "pl-6")}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+      <td className={cn(tableNumeric, "pl-6")}>
+        <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
+          <DataBar
+            value={pts}
+            domain={ppgDomain}
+            tone="team"
+            team={teamAbbrev}
+            trackClassName="h-2 bg-line-strong"
+            labelPosition="hidden"
+            format={(value) => value.toFixed(0)}
+            className="w-full"
+            ariaLabel={`${name} points per game`}
+          />
+          <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
+        </span>
+      </td>
+      <td className={cn(tableNumeric, "pl-6")}>{diff == null ? "-" : formatSigned(diff)}</td>
+    </tr>
+  );
+}
+
+function TierLabelRow({ label }: { label: string }) {
+  return (
+    <tr>
+      <td colSpan={4} className="border-b border-line pb-1 pt-4 text-meta font-bold text-ink-3">
+        {label}
+      </td>
+    </tr>
+  );
+}
+
+function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers"]; teamAbbrev?: string }) {
   const [expanded, setExpanded] = useState(false);
-  const collapsible = players.length > ROTATION_CORE_ROWS + 1;
-  const shown = collapsible && !expanded ? players.slice(0, ROTATION_CORE_ROWS) : players;
-  const hiddenCount = players.length - shown.length;
+  const core = tiers.core;
+  const bench = tiers.bench;
+  const fringe = tiers.fringe;
+  const all = [...core, ...bench, ...fringe];
+  const tiered = core.length > 0 && bench.length + fringe.length > 0;
   const tint = teamColor(teamAbbrev);
-  const maxPts = Math.max(...players.map((player) => rotationNumber(player.PPG) ?? 0), 0.01);
+  const maxPts = Math.max(...all.map((player) => rotationNumber(player.PPG) ?? 0), 0.01);
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
+
+  let visible: RotationPlayer[];
+  let grouped: { label: string; players: RotationPlayer[] }[] = [];
+  if (tiered) {
+    visible = expanded ? all : core;
+    if (expanded) {
+      if (bench.length > 0) grouped.push({ label: "Bench", players: bench });
+      if (fringe.length > 0) grouped.push({ label: "Fringe", players: fringe });
+    }
+  } else {
+    const collapsible = all.length > ROTATION_CORE_ROWS + 1;
+    visible = collapsible && !expanded ? all.slice(0, ROTATION_CORE_ROWS) : all;
+  }
+  const hiddenCount = all.length - visible.length;
+  const collapsible = hiddenCount > 0 || expanded;
+  const rowProps = { ppgDomain, tint, teamAbbrev };
+  const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
+
   return (
     <div className="min-w-0">
-      <DataTable label={`${players.length} player rotation rows`}>
+      <DataTable label={`${all.length} player rotation rows`}>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
@@ -242,50 +381,17 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
           </tr>
         </thead>
         <tbody>
-          {shown.map((player, index) => {
-            const name = String(player.PLAYER ?? "?");
-            const mpg = rotationNumber(player.MPG);
-            const pts = rotationNumber(player.PPG);
-            const diff = rotationNumber(player.DIFF);
-            const headshot = playerHeadshotUrl(player.PLAYER_ID);
-            return (
-              <tr key={`${name}-${index}`}>
-                <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
-                  <span className="flex items-center gap-2.5">
-                    <span
-                      className="ds-player-avatar relative overflow-hidden"
-                      aria-hidden="true"
-                      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
-                    >
-                      <span className="flex size-full items-center justify-center font-bold leading-none tracking-wide text-ink" style={{ fontSize: 10 }}>
-                        {playerInitials(name)}
-                      </span>
-                      {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
-                    </span>
-                    <span>{name}</span>
-                  </span>
-                </th>
-                <td className={cn(tableNumeric, "pl-6")}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-                <td className={cn(tableNumeric, "pl-6")}>
-                  <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
-                    <DataBar
-                      value={pts}
-                      domain={ppgDomain}
-                      tone="team"
-                      team={teamAbbrev}
-                      trackClassName="h-2 bg-line-strong"
-                      labelPosition="hidden"
-                      format={(value) => value.toFixed(0)}
-                      className="w-full"
-                      ariaLabel={`${name} points per game`}
-                    />
-                    <span className="text-right font-bold text-ink">{pts == null ? "-" : pts.toFixed(1)}</span>
-                  </span>
-                </td>
-                <td className={cn(tableNumeric, "pl-6")}>{diff == null ? "-" : formatSigned(diff)}</td>
-              </tr>
-            );
-          })}
+          {(tiered ? core : visible).map((player, index) => (
+            <RotationRow key={rowKey(player, index)} player={player} {...rowProps} />
+          ))}
+          {grouped.map((group) => (
+            <Fragment key={group.label}>
+              <TierLabelRow label={group.label} />
+              {group.players.map((player, index) => (
+                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} {...rowProps} />
+              ))}
+            </Fragment>
+          ))}
         </tbody>
       </DataTable>
       {collapsible ? (
@@ -296,7 +402,7 @@ function RotationTable({ players, teamAbbrev }: { players: RotationPlayer[]; tea
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-control py-1.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           <ChevronDown className={cn("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
-          {expanded ? "Show fewer" : `${hiddenCount} more`}
+          {expanded ? "Show fewer" : tiered ? `Show bench and fringe (${hiddenCount})` : `${hiddenCount} more`}
         </button>
       ) : null}
     </div>
@@ -566,19 +672,22 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
+function EdgeAnalysis({ a, b, edge, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; edge?: string | null; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
   const thin = [a, b]
     .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
     .map((side) => side.abbrev ?? "");
-  const trailing = provenance ? (
-    <div className="flex items-center justify-end">
-      <ExactSourcesPopover provenance={provenance} />
+  const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
+  const trailing = (
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+      {canonicalDate ? <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">Dossier as of {canonicalDate}</span> : null}
+      {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
     </div>
-  ) : undefined;
+  );
   return (
     <div className="w-full min-w-0">
+      {edge ? <p className="mb-3 max-w-3xl font-head text-body font-bold leading-6 tracking-tight text-ink">{edge}</p> : null}
       <EdgeComparisonTable a={a} b={b} winnerSide={winnerSide} tied={tied} trailing={trailing} />
       {thin.length > 0 ? <div className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
     </div>
@@ -590,10 +699,11 @@ export function EdgeSection({ data }: { data: Dossier }) {
   const b = data.pack?.opponent;
   if (!data.edge) return null;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
+  const { canonicalAsOf } = dossierFreshness(data.sections);
   return (
     <section className="mt-2 w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
       {quantitative ? (
-        <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
+        <EdgeAnalysis a={a} b={b} edge={data.edge} provenance={data.provenance} canonicalAsOf={canonicalAsOf} />
       ) : (
         <div>
           <h2 className="font-head text-body font-bold text-ink">Edge</h2>
@@ -604,47 +714,49 @@ export function EdgeSection({ data }: { data: Dossier }) {
   );
 }
 
-export function TeamSelect({ id, value, onChange }: { id: string; value: string; onChange: (team: string) => void }) {
+export function TeamSelect({ id, label, value, onChange }: { id: string; label?: string; value: string; onChange: (team: string) => void }) {
   return (
-    <span className="relative flex-1">
+    <span className="relative w-[5.75rem]">
       <TeamColorDot abbrev={value} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={matchupSelectClass}>
+      <select id={id} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={matchupSelectClass}>
         {NBA_TEAM_ABBRS.map((team) => <option key={team} value={team}>{team}</option>)}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
     </span>
   );
 }
 
 export function DossierSections({ model, shownTeam, shownOpponent }: { model: ScoutModel; shownTeam: string; shownOpponent: string }) {
   const { sections } = model;
+  const { staleKeys } = dossierFreshness(sections);
+  const freshness = (key: string) => ({ asOf: sections[key]?.as_of, stale: staleKeys.has(key) });
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-7 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell title="Rotation shape" asOf={sections.rotation?.as_of} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
-          <RotationTable key={shownOpponent} players={model.rotationPlayers} teamAbbrev={shownOpponent} />
+        <SectionShell title="Rotation shape" {...freshness("rotation")} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
+          <RotationTable key={shownOpponent} tiers={model.rotationTiers} teamAbbrev={shownOpponent} />
         </SectionShell>
 
-        <SectionShell title="Top lineups" asOf={sections.top_lineups?.as_of} error={sectionError(sections.top_lineups, model.lineups.length === 0)}>
+        <SectionShell title="Top lineups" {...freshness("top_lineups")} error={sectionError(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
         </SectionShell>
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-5">
-        <SectionShell title="Injury report" asOf={sections.injuries?.as_of} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
+        <SectionShell title="Injury report" {...freshness("injuries")} error={sectionError(sections.injuries, sections.injuries?.rows == null)}>
           <InjuryList injuries={model.injuries} />
         </SectionShell>
 
-        <SectionShell title="Four factors" asOf={sections.four_factors?.as_of} error={sectionError(sections.four_factors, !model.factors)}>
-          {model.factors ? <FactorsTable factors={model.factors} /> : null}
+        <SectionShell title="Four factors" {...freshness("four_factors")} error={sectionError(sections.four_factors, !model.factors)}>
+          {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
         </SectionShell>
 
-        <SectionShell title="Shot profile" asOf={sections.shot_profile?.as_of} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" {...freshness("shot_profile")} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} opponent={shownOpponent} />
         </SectionShell>
       </div>
 
-      <SectionShell className="xl:col-span-6" title="Recent form" asOf={sections.recent_form?.as_of} error={sectionError(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} error={sectionError(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -656,7 +768,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" title="Season series" asOf={sections.head_to_head?.as_of} error={sectionError(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} error={sectionError(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>
