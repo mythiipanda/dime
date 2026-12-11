@@ -7,6 +7,7 @@ import { FolderOpen, Plus } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
+import { DataBarScale } from "@/components/ds/DataBar";
 import PinButton from "../PinButton";
 import { AskAction } from "../AskAction";
 import type {
@@ -209,6 +210,12 @@ export default function TradesView({
   const hasWork = pkgs.some(
     (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
   );
+  const showSalaryScale =
+    sharedMaxSalary > 0 &&
+    teams.some((abbr) => {
+      const roster = assets[abbr];
+      return roster?.state === "ready" && roster.players.length > 0;
+    });
 
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-3 px-4 py-4 max-md:flex-none! max-md:pb-20">
@@ -312,6 +319,17 @@ export default function TradesView({
         onSwapSides={teams.length === 2 ? swapSides : undefined}
       />
 
+      {showSalaryScale && (
+        <div data-salary-scale className="flex items-baseline justify-center gap-2">
+          <span className="text-meta font-medium text-ink-2">Roster salaries</span>
+          <DataBarScale
+            domain={[0, sharedMaxSalary]}
+            format={(v) => (v === 0 ? "$0" : `$${Math.round(v)}M`)}
+            showMidpoint={false}
+            className="w-28 shrink-0"
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-3 md:flex-row">
         {teams.map((abbr, index) => (
           <TradeTeamColumn

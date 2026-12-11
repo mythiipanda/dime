@@ -91,9 +91,14 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(pickStrips.length, 2, "each roster carries a structured draft-pick section");
     assert.equal(pickStrips[0]?.querySelectorAll("[data-pick-chip]").length, 11, "the full pick inventory renders with duplicates merged");
     assert.equal(/\bmore\b/.test(pickStrips[0]?.textContent ?? ""), false, "the ragged overflow count is gone");
+    assert.match(pickStrips[0]?.firstElementChild?.getAttribute("class") ?? "", /\bh-9\b/, "the pick inventory is capped to one fixed-height rail");
+    const pickRail = pickStrips[0]?.querySelector("[role='group']");
+    assert.match(pickRail?.getAttribute("class") ?? "", /\boverflow-x-auto\b/, "overflowing picks stay on one scrolling line");
+    assert.equal(pickRail?.getAttribute("tabindex"), "0", "the pick rail can scroll from the keyboard");
     const yearColumns = pickStrips[0]?.querySelectorAll("[data-pick-year]") ?? [];
-    assert.equal(yearColumns.length, 6, "each draft year pins a fixed column");
-    assert.match(yearColumns[0]?.textContent ?? "", /^2027/, "the year header caps its column");
+    assert.equal(yearColumns.length, 6, "each draft year pins an inline group");
+    assert.match(yearColumns[0]?.textContent ?? "", /^2027/, "the year label introduces its chips");
+    assert.match(yearColumns[0]?.getAttribute("class") ?? "", /\bitems-center\b/, "year groups stay on the single chip line");
     const firstColumnChips = yearColumns[0]?.querySelectorAll("[data-pick-chip]") ?? [];
     assert.equal(firstColumnChips.length, 2, "same-year same-origin duplicates merge into one chip");
     assert.ok([...firstColumnChips].some((chip) => chip.textContent?.includes("2")), "the merged chip carries a count badge");
@@ -110,7 +115,7 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(secondRound?.getAttribute("class") ?? "", /\bbg-surface\b/, "second-round picks stay quieter");
     assert.match(firstRound?.getAttribute("style") ?? "", /color-mix/, "first-round picks borrow the team hue");
     assert.equal(secondRound?.getAttribute("style") ?? "", "", "second-round picks do not carry the premium tint");
-    assert.match(pickStrips[0]?.textContent ?? "", /12 total/, "the inventory count is labeled");
+    assert.match(pickStrips[0]?.textContent ?? "", /7 firsts · 5 seconds/, "the inventory compresses to grouped round counts");
     for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 12 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
@@ -120,10 +125,10 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
-    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 2, "each roster column carries the salary scale as its own axis");
-    for (const axis of host.querySelectorAll("[data-salary-scale]")) {
-      assert.ok(axis.closest("[role='region']"), "the scale lives inside the roster column it describes");
-    }
+    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 1, "the shared salary domain carries one scale annotation");
+    const salaryScale = host.querySelector("[data-salary-scale]")!;
+    assert.equal(salaryScale.closest("[role='region']"), null, "the shared scale is hoisted out of the individual roster cards");
+    assert.match(salaryScale.textContent ?? "", /Roster salaries/, "the shared axis names the measurement it describes");
     const scale = host.querySelector("[data-salary-scale] span.relative");
     assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
     assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
@@ -132,7 +137,8 @@ test("empty trades surface teaches package construction and legible draft capita
     const meter = row.querySelector("[role='meter']");
     assert.match(meter?.getAttribute("class") ?? "", /\bh-1\b/, "salary bars use the dense geometry");
     assert.equal((meter?.getAttribute("class") ?? "").includes("border-line-soft"), false, "salary bars drop the boxed track");
-    assert.match(meter?.getAttribute("class") ?? "", /\bbg-transparent\b/, "the salary bar carries magnitude without chrome");
+    assert.match(meter?.getAttribute("class") ?? "", /\bbg-inset\b/, "the salary bar sits on a subtle scale track");
+    assert.equal((meter?.getAttribute("class") ?? "").includes("bg-transparent"), false, "small salaries no longer float without a baseline");
     const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft") && el.getAttribute("class")?.includes("opacity-40"));
     assert.match(affordance?.getAttribute("class") ?? "", /\bopacity-40\b/, "the add affordance remains visible at rest");
     assert.match(affordance?.getAttribute("class") ?? "", /group-hover:opacity-100/);
