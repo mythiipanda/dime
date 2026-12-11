@@ -116,6 +116,13 @@ const FACTOR_LABELS: Record<string, string> = {
 };
 const FACTOR_KEYS = Object.keys(FACTOR_LABELS);
 
+const FACTOR_DOMAINS: Record<string, [number, number]> = {
+  efg_pct: [0.45, 0.6],
+  tov_pct: [0.1, 0.18],
+  oreb_pct: [0.2, 0.38],
+  ftr: [0.15, 0.35],
+};
+
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
   return (
     <DataTable label={label}>
@@ -141,11 +148,12 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorDumbbell({ label, offense, defense, team }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string }) {
+function FactorDumbbell({ label, offense, defense, team, domain }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string; domain: [number, number] }) {
   const off = typeof offense === "number" && Number.isFinite(offense) ? offense : null;
   const def = typeof defense === "number" && Number.isFinite(defense) ? defense : null;
-  const peak = Math.max(off ?? 0, def ?? 0, 0.01) * 1.12;
-  const position = (value: number) => `${Math.min(100, Math.max(0, (value / peak) * 100))}%`;
+  const [floor, ceiling] = domain;
+  const span = Math.max(ceiling - floor, 0.0001);
+  const position = (value: number) => `${Math.min(100, Math.max(0, ((value - floor) / span) * 100))}%`;
   const tint = teamColor(team);
   const summary = `${label}: offense ${formatFactorValue(off)}, defense ${formatFactorValue(def)}`;
   const low = off != null && def != null ? Math.min(off, def) : null;
@@ -197,7 +205,7 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
         </span>
       </div>
       {FACTOR_KEYS.map((key) => (
-        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} />
+        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} domain={FACTOR_DOMAINS[key] ?? [0, 1]} />
       ))}
     </div>
   );
@@ -227,14 +235,15 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
           <th scope="col" className={headCell}>Record</th>
           <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Off</th>
           <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Def</th>
-          <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Top unit +/-</th>
+          <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>Top unit +/- per 48</th>
         </tr>
       </thead>
       <tbody>
         {[a, b].map((side) => {
           const topLineup = side.top_lineups?.[0];
-          const topUnit = topLineup?.PLUS_MINUS;
-          const topUnitMin = typeof topLineup?.MIN === "number" ? Math.round(topLineup.MIN) : null;
+          const topUnit = typeof topLineup?.PLUS_MINUS === "number" ? topLineup.PLUS_MINUS : null;
+          const topUnitMin = typeof topLineup?.MIN === "number" && topLineup.MIN > 0 ? Math.round(topLineup.MIN) : null;
+          const topUnitPer48 = topUnit != null && topUnitMin != null ? (topUnit / topUnitMin) * 48 : null;
           return (
             <tr key={side.abbrev} className="border-t border-line">
               <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left">
@@ -253,10 +262,10 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.off_rating === "number" ? side.off_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>{typeof side.def_rating === "number" ? side.def_rating.toFixed(1) : "-"}</td>
               <td className={cn(numCell, "hidden sm:table-cell")}>
-                {typeof topUnit === "number" ? (
+                {topUnitPer48 != null ? (
                   <span className="whitespace-nowrap">
-                    <span className="font-semibold text-ink">{formatSigned(topUnit)}</span>
-                    {topUnitMin != null ? <span className="text-meta text-ink-3"> in {topUnitMin} min</span> : null}
+                    <span className="font-semibold text-ink">{formatSigned(topUnitPer48)}</span>
+                    <span className="text-meta text-ink-3"> in {topUnitMin} min</span>
                   </span>
                 ) : "-"}
               </td>
@@ -673,7 +682,7 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-function EdgeAnalysis({ a, b, edge, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; edge?: string | null; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
+function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
   const tied = a.net_rating === b.net_rating;
   const winnerSide = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
   const thin = [a, b]
@@ -688,7 +697,6 @@ function EdgeAnalysis({ a, b, edge, provenance, canonicalAsOf }: { a: PackTeam; 
   );
   return (
     <div className="w-full min-w-0">
-      {edge ? <p className="mb-3 max-w-3xl font-head text-body font-bold leading-6 tracking-tight text-ink">{edge}</p> : null}
       <EdgeComparisonTable a={a} b={b} winnerSide={winnerSide} tied={tied} trailing={trailing} />
       {thin.length > 0 ? <div className="mt-1.5 text-meta leading-5 tabular-nums text-ink-3">Lineup sample: {thin.join(" and ")} 50–100 min</div> : null}
     </div>
@@ -698,13 +706,13 @@ function EdgeAnalysis({ a, b, edge, provenance, canonicalAsOf }: { a: PackTeam; 
 export function EdgeSection({ data }: { data: Dossier }) {
   const a = data.pack?.team;
   const b = data.pack?.opponent;
-  if (!data.edge) return null;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
+  if (!quantitative && !data.edge) return null;
   const { canonicalAsOf } = dossierFreshness(data.sections);
   return (
     <section className="mt-2 w-full border-y border-line bg-surface px-4 py-3.5 sm:px-5">
       {quantitative ? (
-        <EdgeAnalysis a={a} b={b} edge={data.edge} provenance={data.provenance} canonicalAsOf={canonicalAsOf} />
+        <EdgeAnalysis a={a} b={b} provenance={data.provenance} canonicalAsOf={canonicalAsOf} />
       ) : (
         <div>
           <h2 className="font-head text-body font-bold text-ink">Edge</h2>
