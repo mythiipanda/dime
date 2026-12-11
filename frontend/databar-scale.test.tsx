@@ -199,6 +199,17 @@ test("scale ticks add aligned hairlines with selective labels", async () => {
   }
 });
 
+test("scale labels can retire while endpoint and midpoint hairlines remain", async () => {
+  const { host, dom, root } = await render(<DataBarScale domain={[-3, 3]} signed showMidpoint={false} showScaleLabels={false} />);
+  try {
+    assert.equal(host.textContent, "", "a quiet shared scale carries no repeated numeric strip");
+    assert.equal(host.querySelectorAll("[class*='h-[3px]']").length, 3, "terminal and zero hairlines still anchor the bar domain");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("markers render a threshold tick in the track and a label on the scale", async () => {
   const money = (value: number) => `$${(value / 1_000_000).toFixed(1)}M`;
   const { host, dom, root } = await render(<DataBar value={190_000_000} domain={[0, 220_000_000]} showScale format={money} markers={[{ value: 165_000_000, label: "cap" }]} labelPosition="hidden" />);
