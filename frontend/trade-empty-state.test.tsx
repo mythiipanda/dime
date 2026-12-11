@@ -67,7 +67,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal((composerText.match(/0 players/g) ?? []).length, 0, "empty slots do not impersonate package measurements");
     assert.equal((composerText.match(/\$0\.0M outgoing/g) ?? []).length, 0, "empty slots do not impersonate zero-salary data");
     assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 0, "the duplicated per-slot instruction copy is gone");
-    assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 1, "the composer states the building gesture once");
+    assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 0, "the detached centered instruction strip is gone");
+    assert.equal((composerText.match(/Click or drag from the roster below/g) ?? []).length, 2, "each empty slot carries the building gesture as ghost content");
     assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
     for (const deadCopy of [
@@ -82,10 +83,11 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the package slots do not repeat the old hint");
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /border-dashed/, "empty packages read as drop zones");
+    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border-dashed"), false, "resting packages drop the wireframe dashed void");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "resting packages read as quiet filled rows");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-8\b/, "empty packages collapse to slim one-line strips");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
-    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag"), false, "slim strips do not repeat the instruction");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Click or drag from the roster below/, "the hint lives inside the drop zone as ghost content");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each roster carries a structured draft-pick section");
@@ -113,8 +115,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.ok(secondRound, "second-round picks are visible");
     assert.match(firstRound?.getAttribute("class") ?? "", /\bbg-field\b/, "first-round picks use a filled treatment");
     assert.match(secondRound?.getAttribute("class") ?? "", /\bbg-surface\b/, "second-round picks stay quieter");
-    assert.match(firstRound?.getAttribute("style") ?? "", /color-mix/, "first-round picks borrow the team hue");
-    assert.equal(secondRound?.getAttribute("style") ?? "", "", "second-round picks do not carry the premium tint");
+    assert.equal(firstRound?.getAttribute("style") ?? "", "", "resting first-round picks stay neutral — team tint is reserved for the pressed state");
+    assert.equal(secondRound?.getAttribute("style") ?? "", "", "resting second-round picks stay neutral");
     assert.match(pickStrips[0]?.textContent ?? "", /7 firsts · 5 seconds/, "the inventory compresses to grouped round counts");
     for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 12 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
@@ -125,14 +127,7 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(select.className, /font-semibold/, "the integrated header reads as a header");
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
     }
-    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 1, "the shared salary domain carries one scale annotation");
-    const salaryScale = host.querySelector("[data-salary-scale]")!;
-    assert.equal(salaryScale.closest("[role='region']"), null, "the shared scale is hoisted out of the individual roster cards");
-    assert.match(salaryScale.textContent ?? "", /Roster salaries/, "the shared axis names the measurement it describes");
-    const scale = host.querySelector("[data-salary-scale] span.relative");
-    assert.match(scale?.getAttribute("class") ?? "", /\bw-28\b/);
-    assert.match(scale?.getAttribute("class") ?? "", /\bshrink-0\b/);
-    assert.equal(scale?.textContent?.includes("$20.0M"), false, "the narrow roster scale collapses to endpoint labels");
+    assert.equal(host.querySelectorAll("[data-salary-scale]").length, 0, "the redundant floating salary scale legend is removed — rows print exact salaries");
     const row = host.querySelector("[data-roster-row]")!;
     const meter = row.querySelector("[role='meter']");
     assert.match(meter?.getAttribute("class") ?? "", /\bh-1\b/, "salary bars use the dense geometry");

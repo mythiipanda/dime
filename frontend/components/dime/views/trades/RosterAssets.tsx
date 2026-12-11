@@ -143,7 +143,7 @@ export function RosterAssets({
   const pickedIconStyle = color
     ? { color: `color-mix(in srgb, ${color} 65%, var(--ink))` }
     : undefined;
-  const firstPickStyle = color
+  const pickedChipStyle = color
     ? {
         backgroundColor: `color-mix(in srgb, ${color} 16%, var(--field))`,
         borderColor: `color-mix(in srgb, ${color} 42%, var(--line-strong))`,
@@ -154,8 +154,7 @@ export function RosterAssets({
       picks={roster.picks}
       pkg={pkg}
       side={side}
-      pickedRowStyle={pickedRowStyle}
-      firstPickStyle={firstPickStyle}
+      pickedChipStyle={pickedChipStyle}
       separated={roster.players.length > 0}
       onAssetDrag={onAssetDrag}
       removeItem={removeItem}
@@ -336,12 +335,37 @@ function roundNoun(round: number, count: number) {
   return count === 1 ? base : `${base}s`;
 }
 
+function useScrollEdges(pickCount: number) {
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const measure = () => {
+      setEdges({
+        left: rail.scrollLeft > 1,
+        right: rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1,
+      });
+    };
+    measure();
+    rail.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(rail);
+    return () => {
+      rail.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [pickCount]);
+  return { railRef, edges };
+}
+
 function PickChips({
   picks,
   pkg,
   side,
-  pickedRowStyle,
-  firstPickStyle,
+  pickedChipStyle,
   separated,
   onAssetDrag,
   removeItem,
@@ -350,8 +374,7 @@ function PickChips({
   picks: DraftPick[];
   pkg: Package;
   side: number;
-  pickedRowStyle: { backgroundColor: string } | undefined;
-  firstPickStyle: { backgroundColor: string; borderColor: string } | undefined;
+  pickedChipStyle: { backgroundColor: string; borderColor: string } | undefined;
   separated: boolean;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
@@ -394,7 +417,7 @@ function PickChips({
             ? "border-line-strong bg-field font-medium text-ink hover:border-ink-3 hover:bg-hover"
             : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-field"
         }`}
-        style={picked ? { ...firstPickStyle, ...pickedRowStyle } : first.round === 1 ? firstPickStyle : undefined}
+        style={picked ? pickedChipStyle : undefined}
         aria-pressed={picked}
         aria-label={label}
         draggable
@@ -420,6 +443,7 @@ function PickChips({
     .sort((a, b) => a[0] - b[0])
     .map(([round, count]) => `${count} ${roundNoun(round, count)}`)
     .join(" · ");
+  const { railRef, edges } = useScrollEdges(sorted.length);
   return (
     <div
       data-draft-picks
@@ -434,20 +458,29 @@ function PickChips({
               {countSummary}
             </span>
             <span className="h-4 w-px shrink-0 bg-line-soft" aria-hidden="true" />
-            <div
-              role="group"
-              aria-label={`Draft pick inventory: ${countSummary}`}
-              tabIndex={0}
-              className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-            >
-              {years.map((column) => (
-                <div key={column.year} data-pick-year className="flex shrink-0 items-center gap-1">
-                  <span className="pl-0.5 pr-0.5 text-meta font-semibold tabular-nums leading-none text-ink-3">
-                    {column.year}
-                  </span>
-                  {column.groups.map((members) => renderPickGroup(members))}
-                </div>
-              ))}
+            <div className="relative h-full min-w-0 flex-1">
+              <div
+                ref={railRef}
+                role="group"
+                aria-label={`Draft pick inventory: ${countSummary}`}
+                tabIndex={0}
+                className="flex h-full items-center gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+              >
+                {years.map((column) => (
+                  <div key={column.year} data-pick-year className="flex shrink-0 items-center gap-1">
+                    <span className="pl-0.5 pr-0.5 text-meta font-semibold tabular-nums leading-none text-ink-3">
+                      {column.year}
+                    </span>
+                    {column.groups.map((members) => renderPickGroup(members))}
+                  </div>
+                ))}
+              </div>
+              {edges.left ? (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-surface to-transparent" />
+              ) : null}
+              {edges.right ? (
+                <span aria-hidden="true" data-pick-edge-fade className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-surface to-transparent" />
+              ) : null}
             </div>
           </>
         )}
