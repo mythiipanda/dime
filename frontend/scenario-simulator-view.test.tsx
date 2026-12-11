@@ -199,10 +199,11 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.match(host.textContent!, /DEN sends/, "the incoming lane is titled by the partner's side of the trade");
     const outgoingSearch = host.querySelector("#scenario-outgoing-search")!;
     const incomingSearch = host.querySelector("#scenario-incoming-search")!;
-    const lanePair = outgoingSearch.closest(".divide-x");
+    const lanePair = outgoingSearch.closest(".divide-y");
     assert.ok(lanePair, "the two trade lanes share one divided container so they read as sides of one exchange");
     assert.ok(lanePair!.contains(incomingSearch), "both lanes live inside the shared exchange container");
-    assert.equal(lanePair!.className.includes("grid-cols-2"), true, "the lanes sit side by side");
+    assert.equal(lanePair!.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
+    assert.equal(lanePair!.className.includes("sm:grid-cols-2"), true, "wider layouts sit the lanes side by side");
     await act(async () => {
       dateDetails!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -527,7 +528,7 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
   }
 });
 
-test("first-run cap position composes payroll concentration and a landmark-anchored distance-to-tax scale", async () => {
+test("first-run cap position composes payroll concentration and a landmark-anchored cap-line scale", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -594,25 +595,26 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
       await new Promise(resolve => setTimeout(resolve, 30));
     });
     assert.equal(details!.open, true, "ledger expands on demand");
-    assert.match(host.textContent!, /Distance to tax/);
+    assert.match(host.textContent!, /Ordered moves/, "the zero-move sequence has a visible destination instead of a void");
+    assert.match(host.textContent!, /No moves yet\. Add the first one above\./);
+    assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
-    assert.match(host.textContent!, /payroll \$190\.0M/, "the payroll marker is direct-labeled with its value on the scale");
-    assert.match(host.textContent!, /cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
-    assert.match(host.textContent!, /tax \$187\.0M/, "the tax position is direct-labeled with its value");
-    assert.match(host.textContent!, /apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
-    assert.match(host.textContent!, /apron 2 \$207\.0M/, "the second apron position is direct-labeled with its value");
+    assert.doesNotMatch(host.textContent!, /payroll \$190\.0M/i, "the payroll value is not repeated as a floating scale label");
+    assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
+    assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
+    assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
+    assert.match(host.textContent!, /Apron 2 \$207\.0M/, "the second apron position is direct-labeled with its value");
     const scaleRegion = host.querySelector("[role='img'][aria-label*='luxury tax line']")!;
     assert.ok(scaleRegion, "scale is present with an accessible summary");
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
-    const distanceSegment = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.opacity === "0.18");
-    assert.ok(distanceSegment, "the payroll-to-tax distance is explicitly encoded");
-    assert.ok(Number.parseFloat(distanceSegment!.style.width) < 10, "the landmark-anchored domain encodes a small tax gap as honestly small");
-    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("h-[9px]")).map(element => Number.parseFloat(element.style.left));
+    assert.equal([...scaleRegion.querySelectorAll("span")].some(element => element.style.opacity === "0.18"), false, "the scale does not duplicate the stated tax margin as a second filled encoding");
+    assert.ok(scaleRegion.querySelector(".h-\\[8px\\]"), "the scale track has enough visual weight for the cap landmarks");
+    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("h-[14px]")).map(element => Number.parseFloat(element.style.left));
     assert.equal(tickPositions.length, 4, "every cap-system landmark is drawn on the track");
     assert.ok(Math.min(...tickPositions) < 10, "the salary cap anchors the left end of the scale");
     assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
-    const payrollMarker = [...scaleRegion.querySelectorAll("span")].find(element => element.className.includes("-bottom-[4px]"));
-    assert.ok(payrollMarker, "a precise full-height payroll marker remains");
+    const payrollMarker = [...scaleRegion.querySelectorAll("span")].find(element => element.className.includes("-bottom-[5px]"));
+    assert.ok(payrollMarker, "a full-height payroll marker remains visually dominant");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
