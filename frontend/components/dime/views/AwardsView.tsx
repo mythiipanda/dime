@@ -5,8 +5,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { Button } from "@/components/ds/Button";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
@@ -347,7 +346,6 @@ function DriverEvidence({ evidence, stat }: { evidence?: EvidenceDatum; stat: st
 function caseQualifierLabel(qualifier: string): string {
   if (qualifier === "best in pool") return "Pool best";
   if (qualifier === "strongest edge") return "Top strength";
-  if (qualifier === "weakest edge") return "Relative weakness";
   return qualifier;
 }
 
@@ -387,9 +385,7 @@ function selectCaseEdge(candidate: Candidate, columns: string[]): CaseEdge | nul
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
   const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
-  const weakness = parsedAgainst && parsedAgainst.qualifier !== "nearest pool average" ? parsedAgainst : null;
   if (parsedFor && outsideColumns(parsedFor)) return { kind: "fragment", fragment: parsedFor };
-  if (weakness && outsideColumns(weakness)) return { kind: "fragment", fragment: weakness };
   const noiseFor = candidate.case_for && !parsedFor ? humanizeFallbackCase(candidate.case_for) : "";
   const noiseAgainst = candidate.case_against && !parsedAgainst && !repeatAverage ? humanizeFallbackCase(candidate.case_against) : "";
   const noise = noiseFor || noiseAgainst;
@@ -514,11 +510,11 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
     .filter((group) => group.candidates.length > 0);
   if (groups.length === 0) return null;
   return (
-    <section aria-label="Other award races" className="mt-8">
+    <section aria-label="Other award races" className="mt-8 xl:mt-0">
       <div className="flex items-baseline px-1 pb-2">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
       </div>
-      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2 xl:grid-cols-1 xl:gap-y-7">
         {groups.map(({ board, candidates }) => {
           const presentation = scorePresentation(candidates);
           return (
@@ -544,6 +540,35 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       </div>
     </section>
   );
+}
+
+function LadderInfoPopover() {
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label="About the evidence bars and index"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Info size={13} strokeWidth={2} aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="text-meta leading-5">
+        <p className="text-ink-2">
+          Each bar is a z-score: how far that stat sits from the pool average, in standard deviations, on a −3σ to +3σ scale. The center tick marks the pool average.
+        </p>
+        <p className="text-ink-2">
+          Columns are the pool's leading driver stats. A blank cell means the stat is not one of that player's three strongest drivers.
+        </p>
+        <p className="text-ink-2">
+          The index combines the drivers into one number, rounded to one decimal. Candidates level at that precision share a rank.
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function sigmaScaleTick(value: number): string {
+  if (value === 0) return "0";
+  return `${value > 0 ? "+" : "−"}${Math.abs(value)}σ`;
 }
 
 function displayWinnerSource(source: string): string {
@@ -574,43 +599,30 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
           <div className={`hidden ${ladderGridClass(columns.length)} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
-            <span className="text-meta font-bold text-ink-2">Player</span>
+            <span className="self-end text-meta font-bold text-ink-2">Player</span>
             <span className={`${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} col-start-4 grid gap-x-3`} aria-label="Evidence">
               {columns.map((stat) => (
-                <span key={stat} className="min-w-0 text-right">
-                  <span className="block truncate text-meta font-bold text-ink-2">
+                <span key={stat} className="min-w-0">
+                  <span className="block truncate text-right text-meta font-bold text-ink-2">
                     {displayStatLabel(stat)}
                   </span>
+                  <DataBarScale
+                    domain={[-3, 3]}
+                    signed
+                    showMidpoint={false}
+                    format={sigmaScaleTick}
+                    className="mt-0.5 font-normal"
+                  />
                 </span>
               ))}
             </span>
-            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold leading-tight text-ink-2`}>
+            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2`}>
               Index
+              <LadderInfoPopover />
             </span>
           </div>
-          <div className="flex items-center gap-2 border-b border-line px-1 py-1">
-            <p className="min-w-0 flex-1 truncate text-meta leading-4 text-ink-3">
-              Bars: z-score vs pool average · center tick = pool average · blank = outside the top three
-            </p>
-            <Popover>
-              <PopoverTrigger
-                aria-label="About the evidence bars and index"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Info size={13} strokeWidth={2} aria-hidden="true" />
-              </PopoverTrigger>
-              <PopoverContent align="end" className="text-meta leading-5">
-                <p className="text-ink-2">
-                  Each bar is a z-score: how far that stat sits from the pool average, in standard deviations, on a −3σ to +3σ scale. The center tick marks the pool average.
-                </p>
-                <p className="text-ink-2">
-                  Columns are the pool's leading driver stats. A blank cell means the stat is not one of that player's three strongest drivers.
-                </p>
-                <p className="text-ink-2">
-                  The index combines the drivers into one number, rounded to one decimal. Candidates level at that precision share a rank.
-                </p>
-              </PopoverContent>
-            </Popover>
+          <div className="flex items-center justify-end border-b border-line px-1 py-0.5 lg:hidden">
+            <LadderInfoPopover />
           </div>
           <LadderRow
             candidate={leader}
@@ -760,6 +772,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
   });
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
+  const hasRaceIndex = Boolean(active) && boards.some((board) => board.award !== active?.award && board.ok && board.candidates.length > 0);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -832,7 +845,8 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         <>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
             {active && (
-              <div key={active.award} className="flex min-h-full flex-col">
+              <div key={active.award} className={`flex min-h-full flex-col${hasRaceIndex ? " xl:grid xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start xl:gap-x-10" : ""}`}>
+                <div className="min-w-0">
                 <Board
                   board={active}
                   winners={winnerHistory[active.award] ?? []}
@@ -860,6 +874,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
                     />
                   ) : undefined}
                 />
+                </div>
                 <AwardRaceIndex boards={boards} activeAward={active.award} />
               </div>
             )}
