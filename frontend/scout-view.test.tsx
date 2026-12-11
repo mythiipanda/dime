@@ -239,7 +239,8 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.ok(shotSection?.textContent?.includes("40.0%"), "zone share renders directly beside its label");
     assert.ok(shotSection?.textContent?.includes("62.0%"), "zone accuracy renders on narrow and wide layouts");
     assert.equal(shotSection?.querySelector("[style*='color-mix']"), null, "shot zones no longer use a ranked pastel color ramp");
-    assert.ok(shotSection?.querySelector('[role="img"][aria-label*="Restricted area 40.0% of attempts, 62.0% shooting"]'), "the neutral composition bar keeps a direct accessible summary");
+    assert.ok(shotSection?.querySelector('[role="meter"][aria-label="Restricted area share of attempts"]'), "each zone row carries its own share meter with an accessible label");
+    assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");
     assert.ok(text.indexOf("Shot profile") < text.indexOf("Four factors"), "shot evidence leads the right rail when injuries are empty");
     assert.ok(text.indexOf("Four factors") < text.indexOf("Injury report"), "the compact injury state yields to factor evidence");
     const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
