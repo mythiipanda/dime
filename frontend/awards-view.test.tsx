@@ -119,9 +119,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.4σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
     assert.equal((host.textContent?.match(/σ/g) ?? []).length, 4, "visible sigma numerals are reserved for projection index values");
-    assert.equal(host.querySelectorAll('[role="meter"]').length, 5, "each visible driver carries a visual pool-distance meter");
+    assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
-    assert.doesNotMatch(text, /10\.0 · pool average 8\.0/, "the case line does not repeat a weakness already visible as a fixed evidence column");
+    assert.match(text, /10\.0 · pool average 8\.0/, "a weakness outside the fixed evidence columns still surfaces in the case line");
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
@@ -155,16 +155,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its exact projection in standard-deviation units");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
     assert.ok(!ladder?.textContent?.includes("—"), "the selective evidence grid does not use em-dashes for non-driver statistics");
-    assert.ok(ladder?.textContent?.includes("–"), "a non-driver statistic renders a muted en-dash in its value position");
+    assert.ok(!ladder?.textContent?.includes("–"), "a statistic outside a player's strongest drivers renders as a truly empty cell, not a glyph");
     assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
-    assert.ok(!chasePack?.textContent?.includes("11.5"), "a candidate's next-best driver does not migrate into a column with a different meaning");
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
-    const openMarkers = [...host.querySelectorAll('[role="img"]')].map((node) => node.getAttribute("aria-label") ?? "");
-    assert.ok(openMarkers.some((label) => label.includes("PPG is outside")), "a non-driver column gets an explicit non-data visual state");
-    assert.ok(openMarkers.some((label) => label.includes("RPG is outside")), "the chase pack distinguishes outside-driver evidence from missing data");
-    assert.ok(leaderRow.querySelectorAll('[role="img"]').length === 0, "the leader row never holes out because columns are chosen from its available evidence");
-    const leaderRpg = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "10.0" && node.className.includes("tabular-nums"));
-    assert.ok(leaderRpg?.className.includes("text-ink-3"), "a real non-driver value renders muted rather than disappearing behind an absence marker");
+    assert.equal(host.querySelectorAll('[role="img"]').length, 0, "no absence glyphs remain anywhere in the ladder");
+    assert.ok(chasePack?.textContent?.includes("11.5"), "a driver shared across the chase pack earns its own evidence column when frequency justifies it");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -175,8 +170,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
     assert.ok(!raceIndex?.textContent?.includes("trails by"), "the cross-award index does not repeat derivable gap arithmetic");
-    assert.match(text, /Bold values are a player's three strongest drivers/, "the driver encoding is explained persistently on the glass");
-    assert.match(text, /Index is the weighted composite in standard deviations/, "the index key is stated in plain language");
+    assert.doesNotMatch(text, /Bold values are a player's three strongest drivers/, "the ladder no longer narrates its own visual language in a prose legend");
+    assert.doesNotMatch(text, /Index is the weighted composite in standard deviations/, "the index key is not stated as instructional prose");
+    const indexHeader = [...host.querySelectorAll("span")].find((node) => node.textContent === "Index" && node.hasAttribute("title"));
+    assert.ok(indexHeader?.getAttribute("title")?.includes("standard deviations"), "the index semantics fold into a column-header tooltip");
+    const evidenceHeader = [...host.querySelectorAll("span")].find((node) => node.textContent === "Team win rate" && node.hasAttribute("title"));
+    assert.ok(evidenceHeader?.getAttribute("title")?.includes("strongest drivers"), "the driver encoding folds into evidence column-header tooltips");
     assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
   } finally {
     await act(async () => root.unmount());

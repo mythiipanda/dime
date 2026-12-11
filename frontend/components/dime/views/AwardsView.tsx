@@ -317,9 +317,10 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
       signed
       tone={leader ? "accent" : "ink"}
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-7 flex-none lg:w-11"
-      trackClassName="h-[3px] bg-line"
-      barClassName={leader ? "opacity-90" : "opacity-65"}
+      className="w-16 flex-none lg:w-full"
+      trackClassName="h-1 bg-line/70"
+      baselineClassName="bg-ink-3"
+      barClassName={leader ? "opacity-90" : "opacity-70"}
     />
   );
 }
@@ -327,20 +328,7 @@ function DriverMagnitude({ z, label, leader = false }: { z: number; label: strin
 function DriverEvidence({ evidence, stat, leader = false }: { evidence?: EvidenceDatum; stat: string; leader?: boolean }) {
   const label = displayStatLabel(stat);
   if (!evidence) {
-    return (
-      <span className="flex min-h-6 items-baseline gap-2 whitespace-nowrap lg:block lg:min-h-9 lg:w-full lg:min-w-0">
-        <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-        <span className="flex flex-col items-start lg:items-end">
-          <span
-            role="img"
-            aria-label={`${label} is outside the player's three strongest drivers`}
-            className="select-none text-ui leading-none tabular-nums text-ink-3 opacity-60 lg:text-right"
-          >
-            –
-          </span>
-        </span>
-      </span>
-    );
+    return <span aria-hidden="true" className="lg:block lg:min-h-9 lg:w-full lg:min-w-0" />;
   }
   const valueTone = evidence.driver
     ? leader ? "font-bold text-ink" : "font-semibold text-ink-2"
@@ -348,7 +336,7 @@ function DriverEvidence({ evidence, stat, leader = false }: { evidence?: Evidenc
   return (
     <span className="flex items-baseline gap-2 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
       <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="flex flex-col items-start gap-0.5 whitespace-nowrap lg:items-end lg:gap-1">
+      <span className="flex flex-col items-start gap-0.5 whitespace-nowrap lg:w-full lg:items-end lg:gap-1">
         <span className={`text-ui tabular-nums lg:text-right ${valueTone}`}>{evidence.value ?? "—"}</span>
         {typeof evidence.z === "number" ? <DriverMagnitude z={evidence.z} label={label} leader={leader} /> : null}
       </span>
@@ -414,23 +402,32 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
 
 function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
   const counts = new Map<string, number>();
-  for (const candidate of board.candidates) {
-    for (const driver of Array.isArray(candidate.drivers) ? candidate.drivers : []) {
-      const key = statKey(driver.stat ?? "");
-      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const names = new Map<string, string>();
+  const firstSeen = new Map<string, number>();
+  let order = 0;
+  for (const candidate of rankedCandidates(board)) {
+    for (const datum of evidenceByStat(candidate).values()) {
+      const key = statKey(datum.stat ?? "");
+      if (!key) continue;
+      if (datum.driver) counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (!names.has(key)) names.set(key, datum.stat);
+      if (!firstSeen.has(key)) firstSeen.set(key, order++);
     }
   }
   const leader = rankedCandidates(board)[0];
   if (!leader) return [];
-  const leaderEvidence = [...evidenceByStat(leader).values()];
-  const leaderOrder = new Map(leaderEvidence.map((datum, index) => [statKey(datum.stat), index]));
-  return leaderEvidence
+  const leaderOrder = new Map(
+    [...evidenceByStat(leader).values()].map((datum, index) => [statKey(datum.stat), index]),
+  );
+  return [...names.keys()]
     .sort((a, b) => {
-      const countGap = (counts.get(statKey(b.stat)) ?? 0) - (counts.get(statKey(a.stat)) ?? 0);
-      return countGap || (leaderOrder.get(statKey(a.stat)) ?? 0) - (leaderOrder.get(statKey(b.stat)) ?? 0);
+      const countGap = (counts.get(b) ?? 0) - (counts.get(a) ?? 0);
+      if (countGap) return countGap;
+      const leaderGap = (leaderOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (leaderOrder.get(b) ?? Number.MAX_SAFE_INTEGER);
+      return leaderGap || (firstSeen.get(a) ?? 0) - (firstSeen.get(b) ?? 0);
     })
     .slice(0, columnCount)
-    .map((datum) => datum.stat);
+    .map((key) => names.get(key) ?? key);
 }
 
 function LadderRow({ candidate, columns, leader }: {
@@ -563,9 +560,6 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <p className="border-b border-line px-1 pb-1.5 pt-2 text-meta leading-4 text-ink-3 lg:border-b-0 lg:pb-0">
-            Bold values are a player's three strongest drivers; muted values are not. Bars show direction and distance from the pool average. Index is the weighted composite in standard deviations.
-          </p>
           <div className={`hidden ${ladderGridClass(columns.length)} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
             <span />
             <span />
@@ -573,11 +567,21 @@ function Board({ board, winners, action }: { board: AwardBoard; winners: WinnerR
             <span className={`${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} col-start-4 grid gap-x-3`} aria-label="Evidence">
               {columns.map((stat) => (
                 <span key={stat} className="min-w-0 text-right">
-                  <span className="block truncate text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                  <span
+                    className="block truncate text-meta font-bold text-ink-2"
+                    title="Bold values are among the player's three strongest drivers; the bar measures distance from the pool average"
+                  >
+                    {displayStatLabel(stat)}
+                  </span>
                 </span>
               ))}
             </span>
-            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold text-ink-2`}>Index</span>
+            <span
+              className={`${fourColumns ? "col-start-8" : "col-start-7"} min-w-0 self-end text-right text-meta font-bold text-ink-2`}
+              title="Weighted composite of the evidence, in standard deviations from the pool average"
+            >
+              Index
+            </span>
           </div>
           <LadderRow
             candidate={leader}
