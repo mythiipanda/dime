@@ -439,6 +439,41 @@ function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: 
     });
 }
 
+type CapHoldRun = { amount: number | null; seasons: string[] };
+
+function consecutiveSeasons(first: string, second: string): boolean {
+  return Number(second.slice(0, 4)) === Number(first.slice(0, 4)) + 1;
+}
+
+function capHoldRuns(cells: CapHoldCell[], seasons: ProjectionSeason[]): CapHoldRun[] {
+  const runs: CapHoldRun[] = [];
+  let current: CapHoldRun | null = null;
+  cells.forEach((cell, index) => {
+    if (!cell) {
+      current = null;
+      return;
+    }
+    const season = seasons[index].season;
+    const lastSeason = current?.seasons[current.seasons.length - 1];
+    if (current && current.amount === cell.amount && lastSeason != null && consecutiveSeasons(lastSeason, season)) {
+      current.seasons.push(season);
+      return;
+    }
+    current = { amount: cell.amount, seasons: [season] };
+    runs.push(current);
+  });
+  return runs;
+}
+
+function capHoldAmountLabel(run: CapHoldRun): string {
+  const amount = run.amount != null ? formatMoneyCompact(run.amount) : "unpriced";
+  return run.seasons.length > 1 && run.amount != null ? `${amount} per year` : amount;
+}
+
+function capHoldSeasonLabel(seasons: string[]): string {
+  return seasons.length > 1 ? `${seasons[0]} through ${seasons[seasons.length - 1]}` : seasons[0];
+}
+
 export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
   if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
@@ -452,6 +487,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           const entries = row.cells
             .map((cell, index) => ({ cell, season: withHolds[index].season }))
             .filter((entry): entry is { cell: NonNullable<CapHoldCell>; season: string } => entry.cell != null);
+          const runs = capHoldRuns(row.cells, withHolds);
           const renounceable = entries.filter((entry) => entry.cell.amount != null);
           return (
             <div key={row.player} className="border-t border-line/70 py-2.5 first:border-t-0">
@@ -473,11 +509,11 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   </OverflowMenu>
                 )}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {entries.map((entry) => (
-                  <span key={entry.season} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap rounded bg-surface-2/70 px-2 py-1 text-meta">
-                    <span className="text-ink-3">{entry.season}</span>
-                    <span className="font-semibold tabular-nums text-ink">{entry.cell.amount != null ? formatMoneyCompact(entry.cell.amount) : "unpriced"}</span>
+              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                {runs.map((run) => (
+                  <span key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta">
+                    <span className="font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
+                    <span className="text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
                   </span>
                 ))}
               </div>

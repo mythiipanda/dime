@@ -26,9 +26,12 @@ const PROJECTION = {
         { exception: "ntmle", amount: 12_900_000, used: 0, remaining: 12_900_000, hard_caps: false, exceeds: null, unavailable: false },
         { exception: "bae", amount: 4_700_000, used: 0, remaining: 4_700_000, hard_caps: false, exceeds: null, unavailable: false },
       ],
-      cap_holds: 32_000_000,
+      cap_holds: 34_700_000,
       cap_holds_exactness: "exact",
-      cap_hold_details: [{ player: "Fixture Wing", amount: 32_000_000, fa_type: "Bird" }],
+      cap_hold_details: [
+        { player: "Fixture Wing", amount: 32_000_000, fa_type: "Bird" },
+        { player: "Fixture Big", amount: 2_700_000, fa_type: "Bird" },
+      ],
     },
     {
       season: "2027-28", pay_before: 150_000_000, pay_after: 162_000_000, cap_room: 14_000_000,
@@ -45,9 +48,12 @@ const PROJECTION = {
       exceptions: [
         { exception: "ntmle", amount: 12_900_000, used: 12_000_000, remaining: 900_000, hard_caps: true, exceeds: null, unavailable: false },
       ],
-      cap_holds: 33_000_000,
+      cap_holds: 35_700_000,
       cap_holds_exactness: "exact",
-      cap_hold_details: [{ player: "Fixture Wing", amount: 33_000_000, fa_type: "Bird" }],
+      cap_hold_details: [
+        { player: "Fixture Wing", amount: 33_000_000, fa_type: "Bird" },
+        { player: "Fixture Big", amount: 2_700_000, fa_type: "Bird" },
+      ],
     },
     {
       season: "2028-29", pay_before: 130_000_000, pay_after: 130_000_000, cap_room: null,
@@ -132,11 +138,12 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const capHoldsGroup = host.querySelector('[role="group"][aria-label="Cap holds by season"]')!;
     assert.ok(capHoldsGroup, "cap holds keep an accessible group label");
     assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
-    assert.equal(capHoldsGroup.querySelector("table"), null, "cap holds are stacked season chips rather than a clipped table");
+    assert.equal(capHoldsGroup.querySelector("table"), null, "cap holds stay inline rather than collapsing into a clipped table");
     const capHoldsText = capHoldsGroup.textContent ?? "";
-    assert.ok(capHoldsText.indexOf("2026-27") < capHoldsText.indexOf("$32.0M"), "the first cap-hold amount stays keyed to its season");
-    assert.ok(capHoldsText.indexOf("2027-28") < capHoldsText.indexOf("$33.0M"), "the second cap-hold amount stays keyed to its season");
-    assert.match(capHoldsText, /2026-27 total\s*\$32\.0M/, "season totals remain visible without horizontal overflow");
+    assert.match(capHoldsText, /Fixture Wing[\s\S]*?\$32\.0M\s*2026-27\s*\$33\.0M\s*2027-28/, "changing cap-hold amounts stay itemized by season");
+    assert.match(capHoldsText, /\$2\.7M per year\s*2026-27 through 2027-28/, "identical cap-hold amounts collapse into one season range");
+    assert.equal((capHoldsText.match(/\$2\.7M per year/g) ?? []).length, 1, "the repeated cap-hold value is emphasized once");
+    assert.match(capHoldsText, /2026-27 total\s*\$34\.7M/, "season totals remain visible without horizontal overflow");
     const renounceTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Renounce cap holds for Fixture Wing");
     assert.ok(renounceTrigger, "renounce actions remain keyboard-accessible from each player row");
     await act(async () => renounceTrigger.click());
@@ -164,26 +171,33 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(host.querySelector('[aria-label="Cap, tax and apron legend"]'), null, "the redundant threshold legend is removed");
     const firstSeasonRow = meter.parentElement?.parentElement;
     const barColumn = meter.parentElement;
-    for (const pattern of [/cap\s*\$165\.0M/, /tax\s*\$200\.4M/, /apron 1\s*\$209\.0M/, /apron 2\s*\$221\.7M/]) {
-      assert.match(barColumn?.textContent ?? "", pattern, `the first season directly labels ${pattern}`);
+    assert.equal((barColumn?.textContent ?? "").trim(), "", "per-row threshold annotation confetti is removed");
+    const meterLabel = meter.getAttribute("aria-label") ?? "";
+    for (const pattern of [/\$165\.0M salary cap/, /\$200\.4M tax line/, /\$209\.0M first apron/, /\$221\.7M second apron/]) {
+      assert.match(meterLabel, pattern, `the first season keeps ${pattern} in its accessible meter description`);
     }
-    assert.ok(meter.querySelectorAll('[class*="w-[3px]"]').length >= 4, "threshold and payroll markers use legible geometry");
+    assert.ok(meter.querySelectorAll('[class*="w-[3px]"]').length >= 4, "threshold markers use legible geometry");
+    assert.equal(meter.querySelectorAll('[class*="w-px"]').length, 4, "the shared scale draws gridlines at each $50M interval");
+    assert.equal(meter.querySelectorAll('[class*="w-[4px]"]').length, 0, "the redundant payroll-end marker is removed");
     const heroColumn = firstSeasonRow?.querySelector(".md\\:text-right");
     assert.doesNotMatch(heroColumn?.textContent ?? "", /\$165\.0M|\$200\.4M|apron/, "the hero column carries only payroll and over-cap status");
-    assert.equal([...host.querySelectorAll("button")].some((button) => (button.getAttribute("aria-label") ?? "").includes("details for 20")), false, "threshold values are stable labels rather than floating popover triggers");
+    assert.equal([...host.querySelectorAll("button")].some((button) => (button.getAttribute("aria-label") ?? "").includes("details for 20")), false, "threshold values stay out of floating popover triggers");
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
     assert.equal((text.match(/\$125M/g) ?? []).length, 0, "the compressed scale omits midpoint microcopy");
+    assert.equal((text.match(/\$100\.0M/g) ?? []).length, 1, "one labelled reference tick quantifies the grid interval");
+    assert.equal((text.match(/\$200\.0M/g) ?? []).length, 0, "higher intermediate tick labels stay out of the compact scale");
     assert.equal((text.match(/\$250\.0M/g) ?? []).length, 1, "the shared payroll scale exposes its maximum once");
     const meters = host.querySelectorAll('[role="meter"][aria-label*="salary cap"]');
-    const secondBarColumn = meters[1]?.parentElement;
-    for (const pattern of [/cap\s*\$176\.0M/, /tax\s*\$214\.0M/, /apron 1\s*\$223\.0M/, /apron 2\s*\$237\.0M/]) {
-      assert.match(secondBarColumn?.textContent ?? "", pattern, `the second season directly labels ${pattern}`);
+    const secondMeterLabel = meters[1]?.getAttribute("aria-label") ?? "";
+    for (const pattern of [/\$176\.0M salary cap/, /\$214\.0M tax line/, /\$223\.0M first apron/, /\$237\.0M second apron/]) {
+      assert.match(secondMeterLabel, pattern, `the second season keeps ${pattern} in its accessible meter description`);
     }
+    assert.equal((meters[1]?.parentElement?.textContent ?? "").trim(), "", "the second season also omits repeated threshold labels");
     assert.doesNotMatch(text, /vs prior season|\(\+\$11\.0M\)/, "year-over-year telemetry stays out of the threshold axis");
-    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 1, "the first season cap label appears once");
-    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "the first season tax label appears once");
-    assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 1, "the second season cap label appears once");
+    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 0, "the first season cap value leaves the visual annotation layer");
+    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 0, "the first season tax value leaves the visual annotation layer");
+    assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 0, "the second season cap value leaves the visual annotation layer");
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
     assert.ok(Boolean(signingTrigger.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING), "the planner header owns the signing action ahead of the projection content");
     await act(async () => root.unmount());
