@@ -660,6 +660,19 @@ def check_team_games_entity_invariants(con) -> list[str]:
             f"rows in {seasons} — the seeded layout is one entity per season; "
             "mixed layout means a partial legacy-write merge and self-joins "
             "mis-pair or double-count")
+    league_rows = con.execute(
+        "SELECT COUNT(*) FROM silver_team_games WHERE _entity = 'league'"
+    ).fetchone()[0]
+    if league_rows:
+        seasons = [r[0] for r in con.execute(
+            "SELECT DISTINCT _season FROM silver_team_games "
+            "WHERE _entity = 'league' ORDER BY 1 DESC LIMIT 4").fetchall()]
+        problems.append(
+            f"silver_team_games: {league_rows} rows keyed _entity='league' in "
+            f"{seasons} — the canonical layout is team:<tid> only; league-keyed "
+            "rows are invisible to every keyed read (get_team_hub, "
+            "get_scouting_report) and a uniform-league season escapes the "
+            "dual/mixed layout checks above")
     mismatched = con.execute(
         "SELECT COUNT(*) FROM silver_team_games "
         "WHERE _entity != 'league' AND _entity != 'team:' || CAST(\"Team_ID\" "
