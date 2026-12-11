@@ -343,11 +343,11 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
     <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="text-ui font-bold text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${7.5 + visible.length * 6}rem` }}>
+        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${7.5 + visible.length * 5}rem` }}>
           <colgroup>
             <col className="w-[7.5rem]" />
             {visible.map((block) => (
-              <col key={block.season} className="w-[6rem]" />
+              <col key={block.season} />
             ))}
           </colgroup>
           <thead>
