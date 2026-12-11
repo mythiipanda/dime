@@ -10,7 +10,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import ArtifactChart from "../ArtifactChart";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { TeamDot } from "../TeamDot";
-import { AskAction } from "../AskAction";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
 import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
@@ -30,20 +29,16 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (ast != null) stats.push({ label: "AST", value: ast.toFixed(1) });
   if (!stats.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 max-sm:gap-x-4">
-      {stats.length > 0 && (
-        <div className="min-w-0">
-          <p className="text-meta font-medium text-ink-3">Career averages</p>
-          <dl className="mt-1.5 flex items-start gap-x-4 max-sm:gap-x-3.5">
-            {stats.map((stat) => (
-              <div key={stat.label} className="min-w-0">
-                <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
-                <dd className="mt-0.5 font-head text-lg font-bold leading-none tabular-nums text-ink">{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+    <div className="mt-3 border-t border-line/60 pt-2.5">
+      <p className="text-meta font-medium text-ink-3">Career averages</p>
+      <dl className="mt-1 flex flex-wrap items-end gap-x-5 gap-y-2 max-sm:gap-x-4">
+        {stats.map((stat) => (
+          <div key={stat.label} className="min-w-0">
+            <dt className="text-meta font-medium text-ink-3">{stat.label}</dt>
+            <dd className="mt-0.5 font-head text-lg font-bold leading-none tabular-nums text-ink">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -62,11 +57,23 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const firstSeason = arc[0]?.season ?? "";
   const lastSeason = arc[arc.length - 1]?.season ?? "";
   const tenure = firstSeason && lastSeason ? `${firstSeason} → ${lastSeason}` : firstSeason;
+  const analyzeArc = () => {
+    if (!onAsk) return;
+    onAsk(`Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`, {
+      kind: "career_arc",
+      summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+      entities: {
+        player,
+        ...(selectedSeason ? { season: selectedSeason } : {}),
+        seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
+      },
+    });
+  };
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex min-w-0 items-center gap-4">
+    <div className="grid gap-x-8 gap-y-4 border-b border-line/60 pb-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="flex min-w-0 items-start gap-4">
         <Headshot id={headshotId} size={72} crop="square" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 font-head text-title font-bold leading-none tracking-tight text-ink">
             <span className="truncate">{career?.meta?.player ?? player}</span>
             {arc[arc.length - 1]?.team_abbreviation && (
@@ -81,31 +88,24 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
               {arc.length} seasons · {tenure}
             </p>
           )}
+          <CareerStats arc={arc} />
         </div>
       </div>
-      <CareerStats arc={arc} />
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <AskAction
-          onAsk={onAsk}
-          label="Ask Dime to break down the arc"
-          text={`Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`}
-          context={{
-            kind: "career_arc",
-            summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
-            entities: {
-              player,
-              ...(selectedSeason ? { season: selectedSeason } : {}),
-              seasons: (career?.rows ?? []).map((row) => row.season).filter(Boolean),
-            },
-          }}
-        />
-        <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
-          Shot chart
-        </Button>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:w-[224px] lg:flex-col lg:items-stretch lg:justify-between lg:self-stretch">
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full">
+          {onAsk && (
+            <Button variant="accent" size="sm" className="lg:flex-1" onClick={analyzeArc}>
+              Analyze arc
+            </Button>
+          )}
+          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)}>
+            Shot chart
+          </Button>
+        </div>
         <form
           role="search"
           aria-label="Switch player"
-          className="relative flex items-center max-sm:w-full"
+          className="relative flex items-center max-sm:w-full lg:w-full"
           onSubmit={(e) => {
             e.preventDefault();
             if (query.trim()) {
@@ -120,7 +120,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search players"
             aria-label="Search players"
-            className="h-8 w-[168px] rounded-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-accent max-sm:w-full"
+            className="h-8 w-[184px] rounded-full lg:w-full border border-line bg-field pl-8 pr-3 text-ui text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-sm:w-full"
           />
         </form>
       </div>
@@ -244,11 +244,12 @@ function TrajectoryCharts({ arc, player }: { arc: ArcSeason[]; player: string })
             series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts) }]}
             xLabels={ptsSeasons.map(compactSeasonLabel)}
             title="Scoring trajectory"
-            height={272}
+            height={208}
             exportable={false}
             hideLegend
             inlineMarkLabels
             anchoredAnnotations
+            fitYDomain
             marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
             annotations={ptsAnnotations}
           />
@@ -322,7 +323,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
       const headH = head.getBoundingClientRect().height;
       const rowH = row.getBoundingClientRect().height;
       if (headH <= 0 || rowH <= 0) return;
-      const budget = 232;
+      const budget = 256;
       const visibleRows = Math.max(4, Math.floor((budget - headH) / rowH));
       const totalH = headH + arc.length * rowH;
       const rowsH = headH + visibleRows * rowH;
