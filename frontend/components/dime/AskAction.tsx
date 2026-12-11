@@ -11,6 +11,7 @@ export function AskAction({
   context,
   label,
   size = "sm",
+  variant = "secondary",
   className,
   disabled,
   testId,
@@ -20,6 +21,7 @@ export function AskAction({
   context: ViewContext | undefined;
   label: string;
   size?: "xs" | "sm";
+  variant?: "secondary" | "quiet";
   className?: string;
   disabled?: boolean;
   testId?: string;
@@ -28,7 +30,7 @@ export function AskAction({
   return (
     <Button
       size={size}
-      variant="secondary"
+      variant={variant}
       className={className}
       disabled={disabled}
       data-testid={testId}
