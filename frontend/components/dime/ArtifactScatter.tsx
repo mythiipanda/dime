@@ -253,7 +253,7 @@ export default function ArtifactScatter({
     </ResponsiveContainer>
     {hiddenLabels > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Showing {placements.size} of {points.length} labels. Inspect points or open chart data for the full set.</p>}
     {footnote && <EvidenceFootnote text={footnote} />}
-    <QuietDetails label="View chart data">
+    <QuietDetails label="Chart data">
       <ArtifactTable title={`${title} data`} columns={[{ key: "label", label: "Label" }, { key: "x", label: xLabel, numeric: true }, { key: "y", label: yLabel, numeric: true }]} rows={points.map(point => [point.label, point.x, point.y])} />
     </QuietDetails>
   </div>;

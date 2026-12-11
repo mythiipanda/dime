@@ -97,12 +97,12 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       <button className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
     </div>
     {collapsed && <button className="icon-button mx-auto mb-2" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button>}
-    <button className="sidebar-row mt-2 mb-3" onClick={onNewChat} title="New chat"><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span></button>
+    <button className="sidebar-row sidebar-action mt-2 mb-3" onClick={onNewChat} aria-label="New chat" title="New chat"><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">New chat</span>}</button>
     <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" aria-label="Main navigation">
       <div className="flex flex-col gap-0.5">
         {items.map((item, index) => <Fragment key={item.id}>
-          {item.group && item.group !== items[index - 1]?.group && <p className="sidebar-copy mt-5 mb-1 px-2 text-meta text-ink-3">{item.group}</p>}
-          {item.href ? <a className="sidebar-row" href={item.href} title={item.label} onPointerEnter={item.prepare} onFocus={item.prepare}>{item.icon}<span className="sidebar-copy">{item.label}</span></a> : <button className="sidebar-row" title={item.label} aria-current={activeNav === item.id ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare} onClick={() => onNavigate(item.id)}>{item.icon}<span className="sidebar-copy">{item.label}</span></button>}
+          {item.group && item.group !== items[index - 1]?.group && <p className="sidebar-group-label">{item.group}</p>}
+          {item.href ? <a className="sidebar-row" href={item.href} aria-label={item.label} title={item.label} onPointerEnter={item.prepare} onFocus={item.prepare}>{item.icon}<span className="sidebar-copy">{item.label}</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">{item.label}</span>}</a> : <button className="sidebar-row" aria-label={item.label} title={item.label} aria-current={activeNav === item.id ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare} onClick={() => onNavigate(item.id)}>{item.icon}<span className="sidebar-copy">{item.label}</span>{collapsed && <span className="sidebar-flyout" aria-hidden="true">{item.label}</span>}</button>}
         </Fragment>)}
       </div>
     </nav>

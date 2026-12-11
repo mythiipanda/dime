@@ -18,9 +18,10 @@ import { scoutingEvents } from "./lib/replay-fixture";
 import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 
-test("navigation exposes only this port's destinations, with Tools grouped", () => {
-  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Trades", "Compare", "Draft", "Cap", "League cap", "Planner", "Scenarios", "History", "Matchups", "Scout", "Awards"]);
-  assert.ok(shellNavigation.slice(7).every(item => "group" in item && item.group === "Tools"));
+test("navigation exposes only this port's destinations, with tools split into families", () => {
+  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Compare", "History", "Matchups", "Scout", "Awards", "Trades", "Draft", "Cap", "League cap", "Planner", "Scenarios"]);
+  assert.ok(shellNavigation.slice(7, 12).every(item => "group" in item && item.group === "Analyze"));
+  assert.ok(shellNavigation.slice(12).every(item => "group" in item && item.group === "Cap & roster"));
   for (const item of shellNavigation) assert.equal(parseShellTab(item.id), item.id);
   for (const invalid of [null, "explore", "lineups", "props", "invalid"]) assert.equal(parseShellTab(invalid), "chat");
   assert.equal(validThread("thread_01-abc"), true);
