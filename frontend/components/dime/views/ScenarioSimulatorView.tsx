@@ -21,7 +21,7 @@ import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { TeamDot } from "../TeamDot";
 import ScenarioEvaluationCard from "./scenario-evaluation";
 import { PlayerChip } from "./scenario-players";
-import { PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
+import { PayrollDistribution, PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
 import { faTypeLabel } from "@/lib/contract-labels";
 import { projectionSeasons } from "@/lib/scenario-step-results";
 
@@ -407,10 +407,13 @@ export default function ScenarioSimulatorView() {
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
-        {payrollRows ? (!moves.length ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Roster, cap holds and dead money" className="border-line-strong shadow-card">{payrollRows}</Panel> : <details className="rounded-control border border-line-strong bg-surface px-4 py-3 shadow-card">
-          <summary className="cursor-pointer text-ui font-semibold text-ink">Baseline payroll · {team} {BASE_SEASON}<span className="ml-2 text-meta font-normal text-ink-3">roster, cap holds and dead money before any moves</span></summary>
-          <div className="mt-3">{payrollRows}</div>
-        </details>) : null}
+        {payrollRows ? <Panel title={`Baseline payroll · ${team} ${BASE_SEASON}`} description="Largest commitments as a share of team payroll, before any moves" className="border-line-strong shadow-card">
+          <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
+          <details className="mt-3 border-t border-line-soft pt-2.5">
+            <summary className="cursor-pointer text-meta font-semibold text-ink-2">Full roster ledger<span className="ml-2 font-normal text-ink-3">every roster row, cap hold and dead-money charge</span></summary>
+            <div className="mt-3">{payrollRows}</div>
+          </details>
+        </Panel> : null}
         {disclosures.length ? <details className="rounded-control bg-surface px-3 py-2 text-meta text-ink-3 shadow-hairline"><summary className="cursor-pointer font-bold text-ink-2">Evaluation basis and disclosures</summary><ul className="mt-2 list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></details> : null}
       </div>
     </div>
