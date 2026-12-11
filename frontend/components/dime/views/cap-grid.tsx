@@ -20,7 +20,7 @@ import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals }
 
 const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
-const currentSeasonTint = "bg-[color-mix(in_srgb,var(--inset)_42%,var(--page))]";
+const currentSeasonTint = "bg-[color-mix(in_srgb,var(--field)_55%,var(--page))]";
 
 function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
@@ -48,20 +48,24 @@ function ExcludedTag() {
 function OptionMark({
   letter,
   active = false,
+  interactive = false,
   title,
 }: {
   letter: string;
   active?: boolean;
+  interactive?: boolean;
   title?: string;
 }) {
   return (
     <span
       aria-hidden="true"
       title={title}
-      className={`flex size-4 items-center justify-center rounded border text-meta font-semibold uppercase leading-none transition-colors ${
+      className={`flex size-4 items-center justify-center rounded text-meta font-semibold uppercase leading-none transition-colors ${
         active
-          ? "border-accent/60 bg-accent-tint text-accent-ink"
-          : "border-line-strong text-ink-2 group-hover/cell:border-accent/60 group-hover/cell:text-accent-ink group-focus-visible/cell:border-accent/60 group-focus-visible/cell:text-accent-ink"
+          ? "border border-accent/60 bg-accent-tint text-accent-ink"
+          : interactive
+            ? "border border-accent/50 text-accent-ink group-hover/cell:bg-accent-tint group-focus-visible/cell:bg-accent-tint"
+            : "text-ink-3"
       }`}
     >
       {letter}
@@ -75,6 +79,7 @@ function MoneyWithOption({
   guaranteeCaveat = false,
   excluded = false,
   active = false,
+  interactive = false,
   titlePrefix,
 }: {
   salary: number | null | undefined;
@@ -82,6 +87,7 @@ function MoneyWithOption({
   guaranteeCaveat?: boolean;
   excluded?: boolean;
   active?: boolean;
+  interactive?: boolean;
   titlePrefix?: string;
 }) {
   if (salary == null) {
@@ -120,6 +126,7 @@ function MoneyWithOption({
           <OptionMark
             letter={letter}
             active={active}
+            interactive={interactive}
             title={titlePrefix ? `${option} option — ${titlePrefix}` : `${option} option`}
           />
         ) : null}
@@ -141,30 +148,24 @@ function guaranteeNote(
     : "The source does not declare whether this salary is guaranteed";
 }
 
-function columnWidths(movesEmpty: boolean) {
-  return movesEmpty ? "w-[232px] sm:w-[256px]" : "w-[224px] sm:w-[248px]";
-}
-
 function ColumnGroup({
   sheet,
   seasons,
-  movesEmpty,
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
-  movesEmpty: boolean;
 }) {
   return (
     <colgroup>
-      <col className={columnWidths(movesEmpty)} />
+      <col className="w-[224px] sm:w-[248px]" />
       {seasons.map((season) => (
         <col
           key={season}
-          className={
+          className={`w-28${
             season === sheet.season
-              ? `${currentSeasonTint} border-x border-line-strong`
-              : undefined
-          }
+              ? ` ${currentSeasonTint} border-x border-line-strong`
+              : ""
+          }`}
         />
       ))}
     </colgroup>
@@ -190,7 +191,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-30 whitespace-nowrap bg-page pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? "border-b-2 border-accent" : "border-b border-line-strong"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
@@ -283,6 +284,7 @@ function PlayerSeasonCell({
             option={year.option}
             guaranteeCaveat={guaranteeCaveat}
             active={decision?.exercise === true}
+            interactive
             titlePrefix="click the cell to exercise or decline it in the scenario"
           />
         </button>
@@ -415,7 +417,7 @@ function PayrollTotalsRows({
                 <span>{row === "payroll" ? "Payroll estimate" : "Committed salary"}</span>
                 {partial && (
                   <span className="text-meta font-normal leading-3 text-ink-3">
-                    ∗ partial
+                    (partial)
                   </span>
                 )}
               </span>
@@ -513,19 +515,17 @@ function ThresholdRows({
 function TotalsFooter({
   sheet,
   seasons,
-  movesEmpty,
   yearTotals,
   includePending,
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
-  movesEmpty: boolean;
   yearTotals: (season: string) => YearTotals | null;
   includePending: boolean;
 }) {
   return (
-    <table className="w-full min-w-[772px] table-fixed border-collapse text-meta sm:min-w-[796px]">
-      <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
+    <table className="w-max table-fixed border-collapse text-meta">
+      <ColumnGroup sheet={sheet} seasons={seasons} />
       <tbody>
         <PayrollTotalsRows
           sheet={sheet}
@@ -735,12 +735,13 @@ function AnnotationKey() {
         meaning="excluded from roster payroll"
       />
       <KeyEntry
-        glyph={<OptionMark letter="P" />}
-        meaning="player option"
-      />
-      <KeyEntry
-        glyph={<OptionMark letter="T" />}
-        meaning="team option"
+        glyph={
+          <span className="inline-flex items-center gap-0.5">
+            <OptionMark letter="P" interactive />
+            <OptionMark letter="T" interactive />
+          </span>
+        }
+        meaning="player or team option"
       />
       <KeyEntry
         glyph={
@@ -748,6 +749,9 @@ function AnnotationKey() {
         }
         meaning="not under contract"
       />
+      <span className="inline-flex max-w-full items-center">
+        Select an option cell to exercise or decline it in the scenario.
+      </span>
     </span>
   );
 }
@@ -784,7 +788,6 @@ function GridLegend({
 export function CapGrid({
   sheet,
   seasons,
-  movesEmpty,
   includePending,
   yearTotals,
   optionDecision,
@@ -793,7 +796,6 @@ export function CapGrid({
 }: {
   sheet: CapSheetResponse;
   seasons: string[];
-  movesEmpty: boolean;
   includePending: boolean;
   yearTotals: (season: string) => YearTotals | null;
   optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
@@ -885,8 +887,8 @@ export function CapGrid({
       <div className="relative">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-        <table className="w-full min-w-[772px] table-fixed border-collapse text-meta sm:min-w-[796px]">
-          <ColumnGroup sheet={sheet} seasons={seasons} movesEmpty={movesEmpty} />
+        <table className="w-max table-fixed border-collapse text-meta">
+          <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>
             {sheet.players.map((player) => (
@@ -913,7 +915,6 @@ export function CapGrid({
         <TotalsFooter
           sheet={sheet}
           seasons={seasons}
-          movesEmpty={movesEmpty}
           yearTotals={yearTotals}
           includePending={includePending}
         />
