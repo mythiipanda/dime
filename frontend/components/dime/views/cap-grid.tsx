@@ -67,12 +67,16 @@ function compactContractType(tag: string | null | undefined): string | null {
   return line.replace("extension", "ext.").replace(" contract", "");
 }
 
+const gridMoney = { fixedDecimals: true } as const;
+
 function MoneyWithOption({
   salary,
   option,
+  guaranteeCaveat = false,
 }: {
   salary: number | null | undefined;
   option?: string | null;
+  guaranteeCaveat?: boolean;
 }) {
   if (salary == null) {
     return <span className="sr-only">not under contract</span>;
@@ -80,7 +84,15 @@ function MoneyWithOption({
   const letter = option?.[0] ?? "";
   return (
     <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
-      <span className="min-w-0 flex-1 text-right">{moneyMillions(salary)}</span>
+      <span className="min-w-0 flex-1 text-right">
+        {guaranteeCaveat ? (
+          <span className="underline decoration-dashed decoration-1 underline-offset-[3px]">
+            {moneyMillions(salary, gridMoney)}
+          </span>
+        ) : (
+          moneyMillions(salary, gridMoney)
+        )}
+      </span>
       <span className="ml-1 flex size-4 shrink-0 items-center justify-center">
         {letter ? (
           <span
@@ -95,19 +107,6 @@ function MoneyWithOption({
       {letter ? <span className="sr-only">{option} option</span> : null}
     </span>
   );
-}
-
-function contractRuleClass(
-  year: CapPlayer["years"][number] | undefined,
-  inactive: boolean,
-): string | null {
-  if (!year || year.salary == null || inactive) return null;
-  return [
-    "pointer-events-none absolute inset-x-0 bottom-[3px] z-0 h-0 border-t",
-    year.guaranteed === true
-      ? "border-solid border-[color-mix(in_srgb,var(--ink)_32%,transparent)]"
-      : "border-dashed border-[color-mix(in_srgb,var(--ink)_42%,transparent)]",
-  ].join(" ");
 }
 
 function guaranteeNote(
@@ -230,7 +229,8 @@ function PlayerSeasonCell({
   const clickable =
     !!year.option && year.salary != null && !removed && !nonStandard;
   const inactive = declined || removed;
-  const ruleClass = contractRuleClass(year, inactive);
+  const guaranteeCaveat =
+    year.guaranteed !== true && year.salary != null && !inactive;
   const guarantee = guaranteeNote(year);
   const cellNotes = removed
     ? [`${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`]
@@ -255,7 +255,6 @@ function PlayerSeasonCell({
       } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
       title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
-      {ruleClass ? <span aria-hidden="true" className={ruleClass} /> : null}
       {clickable ? (
         <button
           type="button"
@@ -265,12 +264,17 @@ function PlayerSeasonCell({
           aria-pressed={decided}
           onClick={() => optionToggled(player, year.season)}
         >
-          <MoneyWithOption salary={year.salary} option={year.option} />
+          <MoneyWithOption
+            salary={year.salary}
+            option={year.option}
+            guaranteeCaveat={guaranteeCaveat}
+          />
         </button>
       ) : (
         <MoneyWithOption
           salary={year.salary}
           option={year.option && year.salary != null ? year.option : null}
+          guaranteeCaveat={guaranteeCaveat}
         />
       )}
     </td>
@@ -339,7 +343,7 @@ function PayrollTotalCell({
     row === "payroll" && value != null && lines && value > lines.apron2;
   const amount = (
     <span className="flex items-baseline justify-end whitespace-nowrap leading-4">
-      <span>{moneyMillions(value)}</span>
+      <span>{moneyMillions(value, gridMoney)}</span>
     </span>
   );
   return (
@@ -473,7 +477,7 @@ function ThresholdRows({
                 style={breached ? { color: thresholdColor(line) } : undefined}
               >
                 <span className="flex items-baseline justify-end whitespace-nowrap">
-                  <span>{moneyMillions(threshold)}</span>
+                  <span>{moneyMillions(threshold, gridMoney)}</span>
                 </span>
               </td>
             );
@@ -675,12 +679,12 @@ function GuaranteeLegend() {
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" aria-label="Salary guarantee legend">
       <span className="text-ink-3">Salary</span>
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
-        <span aria-hidden="true" className="h-0 w-5 border-t border-solid border-[color-mix(in_srgb,var(--ink)_32%,transparent)]" />
-        guaranteed
+        <span aria-hidden="true" className="text-ink-3 underline decoration-dashed decoration-1 underline-offset-[3px]">dimmed</span>
+        = not fully guaranteed or undeclared
       </span>
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
-        <span aria-hidden="true" className="h-0 w-5 border-t border-dashed border-[color-mix(in_srgb,var(--ink)_42%,transparent)]" />
-        dimmed = not fully guaranteed or excluded from roster payroll
+        <span aria-hidden="true" className="text-ink-3 opacity-60">dimmed</span>
+        = excluded from roster payroll
       </span>
     </span>
   );

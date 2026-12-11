@@ -49,15 +49,12 @@ function thresholdLabel(key: ThresholdDelta["key"]): string {
   return fullName.charAt(0).toUpperCase() + fullName.slice(1);
 }
 
-function deltaCopy(delta: number): string {
-  if (delta === 0) return "At threshold";
-  const amount = moneyMillions(Math.abs(delta));
-  return delta < 0 ? `${amount} over` : `${amount} below`;
-}
+const stripMoney = { fixedDecimals: true } as const;
 
-function signedDeltaCopy(delta: number): string {
-  if (delta === 0) return "Even";
-  return `${delta < 0 ? "−" : "+"}${moneyMillions(Math.abs(delta))}`;
+function deltaCopy(delta: number): string {
+  if (delta === 0) return "at threshold";
+  const amount = moneyMillions(Math.abs(delta), stripMoney);
+  return delta < 0 ? `${amount} over` : `${amount} under`;
 }
 
 type BindingConstraint = {
@@ -82,33 +79,21 @@ function bindingConstraint(
   );
 }
 
-function bindingStatusCopy(binding: BindingConstraint): string {
-  const name = thresholdName(binding.key);
-  if (binding.delta === 0) return `At the ${name}`;
-  const amount = moneyMillions(Math.abs(binding.delta));
-  return `${binding.delta < 0 ? "Over" : "Under"} the ${name} by ${amount}`;
-}
-
-function bindingStatusColor(binding: BindingConstraint): string | undefined {
-  if (binding.delta > 0) return undefined;
-  return binding.key === "tax" ? "var(--orange)" : thresholdColor(binding.key);
-}
-
 function payrollAdditionParts(
   totals: YearTotals,
   includePending: boolean,
 ): string[] {
   const parts: string[] = [];
   if (totals.base.cap_holds > 0) {
-    parts.push(`+${moneyMillions(totals.base.cap_holds)} cap holds`);
+    parts.push(`+${moneyMillions(totals.base.cap_holds, stripMoney)} cap holds`);
   }
   if (totals.base.incomplete_roster_charges > 0) {
     parts.push(
-      `+${moneyMillions(totals.base.incomplete_roster_charges)} roster charges`,
+      `+${moneyMillions(totals.base.incomplete_roster_charges, stripMoney)} roster charges`,
     );
   }
   if (includePending && totals.pending > 0) {
-    parts.push(`+${moneyMillions(totals.pending)} team options`);
+    parts.push(`+${moneyMillions(totals.pending, stripMoney)} team options`);
   }
   return parts;
 }
@@ -134,8 +119,6 @@ function ThresholdDeltaCells({
           <div
             key={row.key}
             className={`min-w-0 px-3 py-2 ${binding ? "bg-inset" : "bg-surface"}`}
-            aria-label={`${thresholdLabel(row.key)}: ${deltaCopy(delta)}`}
-            title={deltaCopy(delta)}
           >
             <dt className={`whitespace-nowrap text-meta leading-4 ${reference ? "font-medium text-ink-3" : "font-semibold text-ink-3"}`}>
               {thresholdLabel(row.key)}
@@ -150,8 +133,7 @@ function ThresholdDeltaCells({
               }`}
               style={breached ? { color } : undefined}
             >
-              <span aria-hidden="true">{signedDeltaCopy(delta)}</span>
-              <span className="sr-only">{deltaCopy(delta)}</span>
+              {deltaCopy(delta)}
             </dd>
           </div>
         );
@@ -185,21 +167,12 @@ export function CapOrientation({
       ? payrollAdditionParts(totals, includePending)
       : [];
   const binding = totals && lines ? bindingConstraint(totals.payroll, lines) : null;
-  const bindingColor = binding ? bindingStatusColor(binding) : undefined;
   return (
     <div
       role="group"
       aria-label={`${sheet.team} cap orientation for ${cur}`}
       className="mt-3 text-meta"
     >
-      {totals && lines && binding && (
-        <p
-          className="mb-1 whitespace-nowrap text-ui font-bold leading-5 text-ink"
-          style={bindingColor ? { color: bindingColor } : undefined}
-        >
-          {bindingStatusCopy(binding)}
-        </p>
-      )}
       {totals && lines && (
         <dl
           aria-label="Payroll compared with cap thresholds"
@@ -210,13 +183,13 @@ export function CapOrientation({
               {cur} payroll
             </dt>
             <dd className="mt-0.5 whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-              {moneyMillions(totals.payroll)}
+              {moneyMillions(totals.payroll, stripMoney)}
             </dd>
             {payrollDiverges && (
               <dd className="mt-1 text-pretty text-meta leading-4 text-ink-3">
-                Committed salary {moneyMillions(totals.committed)}
+                Committed salary {moneyMillions(totals.committed, stripMoney)}
                 {totals.base.dead_money > 0
-                  ? ` including ${moneyMillions(totals.base.dead_money)} dead money`
+                  ? ` including ${moneyMillions(totals.base.dead_money, stripMoney)} dead money`
                   : ""}
                 {payrollAdditions.length > 0
                   ? ` · ${payrollAdditions.join(" · ")}`

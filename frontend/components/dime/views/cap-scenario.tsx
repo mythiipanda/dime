@@ -157,7 +157,7 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
       {scenario && (
         <p className="pt-1.5 text-meta tabular-nums text-ink">
           <span className="text-ink-2">Payroll after:</span>{" "}
-          <span className="font-bold">{moneyMillions(scenario.pay_after)}</span>
+          <span className="font-bold">{moneyMillions(scenario.pay_after, { fixedDecimals: true })}</span>
         </p>
       )}
     </div>

@@ -698,15 +698,16 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const text = strip.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198M/g) ?? []).length, 1, "the payroll figure renders once");
-    assert.match(groupText, /Under the luxury tax by \$2\.4M/, "the orientation names the binding constraint in words");
-    assert.match(text, /\+\$2\.4M/, "threshold cells use signed deltas instead of repeated direction copy");
-    const visibleDeltaText = [...strip.querySelectorAll('dd span[aria-hidden="true"]')].map((node) => node.textContent).join(" ");
-    assert.equal(visibleDeltaText.includes("below"), false, "visible direction copy no longer repeats in every threshold cell");
-    const capCell = strip.querySelector('[aria-label^="Salary cap:"]');
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once at fixed precision");
+    assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the strip already carries");
+    const stripCell = (label: string) =>
+      [...strip.children].find((cell) => cell.querySelector("dt")?.textContent === label);
+    const taxCell = stripCell("Luxury tax");
+    assert.equal(taxCell?.querySelector("dd")?.textContent?.trim(), "$2.4M under", "threshold deltas render direction words instead of sign-alone semantics");
+    assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the strip");
+    const capCell = stripCell("Salary cap");
     assert.ok(capCell?.querySelector("dd")?.className.includes("text-ink-3"), "the soft-cap reference is visually quiet");
-    const taxCell = strip.querySelector('[aria-label^="Luxury tax:"]');
-    assert.ok(taxCell?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
+    assert.ok((taxCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the binding threshold cell carries the emphasis");
     const taxLabel = [...mounted.host.querySelectorAll("td")].find(
       (cell) => cell.textContent?.trim() === "Luxury tax",
     ) as HTMLElement | undefined;
@@ -722,14 +723,16 @@ test("cap orientation is one strip without duplicate committed salary and money 
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
     assert.equal(optionGutter?.textContent?.trim(), "p", "the same gutter carries the option chip");
-    const contractRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
-    assert.equal(contractRules.length, 5, "each salaried season carries a thin contract rule");
-    assert.ok(contractRules[0]?.className.includes("border-solid"), "guaranteed salary uses a solid rule");
-    assert.ok(contractRules[3]?.className.includes("border-dashed"), "not-fully-guaranteed salary uses a dashed rule");
-    assert.equal(contractRules.some((rule) => rule.className.includes("h-[14px]")), false, "the salary-magnitude pill fill is gone");
+    const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
+    assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
+    const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
+    assert.equal(guaranteedFigure?.querySelector(".decoration-dashed"), null, "guaranteed salary carries no underline");
     const dimmedCell = tatumRow.querySelectorAll("td")[4];
+    const caveatedFigure = dimmedCell?.querySelector(".flex-1 .decoration-dashed");
+    assert.ok(caveatedFigure, "not-fully-guaranteed salary carries a dashed underline hugging the figure");
+    assert.match(caveatedFigure?.textContent ?? "", /^\$\d+\.\dM$/, "the underline wraps only the money figure");
     assert.match(dimmedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "dimmed salary is interrogable");
-    assert.match(mounted.host.textContent ?? "", /dimmed = not fully guaranteed or excluded from roster payroll/, "the surface legend decodes the dimming channel");
+    assert.match(mounted.host.textContent ?? "", /= not fully guaranteed or undeclared/, "the surface legend decodes the dashed-underline channel");
   } finally {
     await mounted.cleanup();
   }
@@ -820,9 +823,12 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.match(text, /Over the second apron by \$10\.7M/);
-    const apronCell = dom.window.document.querySelector('[aria-label^="Second apron:"]');
-    assert.match(apronCell?.textContent ?? "", /−\$10\.7M/);
+    assert.doesNotMatch(text, /Over the second apron by/, "the strip carries the breach without a restating headline");
+    const apronCell = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] > div')].find(
+      (cell) => cell.querySelector("dt")?.textContent === "Second apron",
+    );
+    assert.equal(apronCell?.querySelector("dd")?.textContent?.trim(), "$10.7M over", "the breached constraint reads in direction words");
+    assert.ok((apronCell as HTMLElement | undefined)?.className.includes("bg-inset"), "the strictest breached constraint keeps the binding emphasis");
     assert.equal((apronCell?.querySelector("dd") as HTMLElement | null)?.style.color, "var(--red)");
   } finally {
     await act(async () => root.unmount());
