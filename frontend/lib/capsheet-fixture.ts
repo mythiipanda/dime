@@ -361,7 +361,8 @@ export const capSheetFixture: CapSheetResponse = {
   ],
   totals: Object.fromEntries(
     SEASONS.map((season, i) => {
-      const rosterPayroll = 189337323 + i * 8400000;
+      const trailing = i === SEASONS.length - 1;
+      const rosterPayroll = trailing ? 0 : 189337323 + i * 8400000;
       const deadMoney = [8662677, 7660317, 1002360, 0, 0, 0][i];
       const deadDetail =
         deadMoney > 0
@@ -390,7 +391,7 @@ export const capSheetFixture: CapSheetResponse = {
         {
           committed,
           roster_payroll: rosterPayroll,
-          pending_option: i === 1 ? 2726487 : i >= 2 ? 62786682 : 0,
+          pending_option: trailing ? 0 : i === 1 ? 2726487 : i >= 2 ? 62786682 : 0,
           dead_money: deadMoney,
           dead_money_detail: deadDetail,
           cap_holds: capHolds,
