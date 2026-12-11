@@ -38,10 +38,6 @@ export function thresholdColor(lineKey: ThresholdKey): string {
   return THRESHOLD_LINES.find((entry) => entry.key === lineKey)?.color ?? "var(--ink-2)";
 }
 
-export function ThresholdSwatch({ lineKey, className }: { lineKey: ThresholdKey; className?: string }) {
-  return <span aria-hidden="true" className={cn("inline-block h-2.5 w-[2px] shrink-0 rounded-full", className)} style={{ backgroundColor: thresholdColor(lineKey) }} />;
-}
-
 export function ThresholdTickLabels({
   ticks,
   format,
