@@ -384,25 +384,22 @@ test("Morning page shows the backend error without substituting data", async () 
   });
 });
 
-test("Matchup comparison markers position ratings on the shared signed scale", async () => {
+test("Matchup comparison uses paired values and explicit edges", async () => {
   const team = (abbr: string, net: number, pace = 100) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: net, off_rating: 110, def_rating: 110, pace, ts_pct: 58, fg3_pct: 37, form: ["W", "L", "W", "W", "L", "W", "L", "W", "W", "L"], injuries: null });
   await mount(<MatchupsView />, async input => {
     if (String(input).includes("/matchups")) return Response.json({ ok: true, date: "2026-10-21", season: "2026-27", games: [{ id: "g1", away: team("AAA", 0), home: team("BBB", 10, 103), time: "7:00 pm ET", network: "", date: "2026-10-21" }] });
     return Response.json({ ok: true });
   }, async host => {
     assert.match(host.textContent!, /Net rating/);
-    const marker = (label: string) => host.querySelector<HTMLElement>(`[role="meter"][aria-label="${label} Net rating"]`);
-    const zero = marker("AAA");
-    const plusTen = marker("BBB");
-    assert.ok(zero && plusTen, "both net rating markers render");
-    assert.equal(zero!.style.left, "50%", `zero net rating sits at the zero midpoint, got ${zero!.style.left}`);
-    assert.ok(/^83\.3/.test(plusTen!.style.left), `+10 net on the signed [-15,15] domain sits at five sixths of the scale, got ${plusTen!.style.left}`);
-    const positions = [...host.querySelectorAll<HTMLElement>("span[style]")].map(element => element.style.left).filter(l => l.endsWith("%"));
-    assert.ok(positions.length >= 12, `every row renders positioned markers, got ${positions.join(",")}`);
+    assert.equal(host.querySelectorAll('[role="meter"]').length, 0, "paired values replace positional meter tracks");
+    assert.equal(host.querySelectorAll('[title*="scale:"]').length, 0, "no hidden heterogeneous scale survives in tooltips");
+    const row = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
+    const cells = (label: string) => [...(row(label)?.children ?? [])].map(node => node.textContent);
+    assert.deepEqual(cells("Net rating"), ["Net rating", "0.0", "+10.0", "BBB +10.0"]);
+    assert.deepEqual(cells("Pace"), ["Pace", "100.0", "103.0", "3.0 apart"]);
+    assert.deepEqual(cells("3P%"), ["3P%", "37.0%", "37.0%", "Even"]);
     assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
     assert.doesNotMatch(host.textContent!, /Higher is better/);
-    assert.match(host.textContent!, /3\.0 apart/);
-    assert.doesNotMatch(host.textContent!, /BBB by 3\.0/);
     const glyphs = [...host.querySelectorAll("span")].filter(node => /^[WL]$/.test(node.textContent ?? ""));
     assert.equal(glyphs.length, 0, "the masthead does not spell out ten glyphs per team");
     assert.equal((host.textContent!.match(/Last 10/g) ?? []).length, 1, "one shared recent-form label serves both teams");
@@ -428,8 +425,8 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const dom = new JSDOM(html);
   const document = dom.window.document;
   assert.deepEqual([...document.querySelectorAll('th[scope="rowgroup"]')].map(node => node.textContent), ["BOS attack against DET defense", "DET attack against BOS defense"]);
-  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(2) td")].map(node => node.textContent), ["56.5%", "55.2%", "Attack +1.3"]);
-  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(3) td")].map(node => node.textContent), ["14.0%", "12.8%", "Defense +1.2"], "turnover edges invert because lower is better for the attack");
+  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(2) td")].map(node => node.textContent), ["56.5%", "55.2%", "BOS +1.3"]);
+  assert.deepEqual([...document.querySelectorAll("tbody tr:nth-child(3) td")].map(node => node.textContent), ["14.0%", "12.8%", "DET +1.2"], "turnover edges invert because lower is better for the attack");
   assert.equal(document.querySelectorAll("tbody tr").length, 10, "each factor renders once per attack direction beneath its group heading");
   assert.match(document.querySelector("thead")!.textContent!, /AttackDefenseEdge/);
   assert.doesNotMatch(document.querySelector("thead")!.textContent!, /\boffense\b|\bgap\b/);
@@ -437,6 +434,8 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.match(table.className, /w-full/);
   assert.doesNotMatch(table.className, /max-w-\[760px\]/);
   assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
+  assert.match(document.querySelector("tbody td")!.className, /text-ui/, "primary factor evidence uses body-size type");
+  assert.equal(document.querySelectorAll("tbody span[style]").length, 0, "edge values carry no invisible-scale micro-bars");
   dom.window.close();
 });
 
@@ -525,16 +524,24 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     return Response.json({ ok: true });
   }, async host => {
     const text = host.textContent!;
+    assert.match(text, /Did the season evidence hold\?/);
+    assert.match(text, /BOS won by 14\. The season profile was even where it could be tested\. The final created the separation\./);
+    const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
+    const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
+    assert.deepEqual(comparisonCells("Game result"), ["Game result", "Even", "BOS by 14", "New edge"]);
+    assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8", "New edge"]);
+    assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9", "New edge"]);
     assert.match(text, /What decided it\?/);
     assert.match(text, /Largest quarter edgeBOS by 9Q3 · BOS 32–23 DET/);
     assert.match(text, /Largest runBOS 11–0Q3 6:12–2:48/);
     assert.match(text, /Largest leadBOS by 14Q4 0:32/);
     assert.match(text, /Quarter flow/);
     assert.match(text, /Jaylen Brown/);
-    assert.match(text, /Did the season evidence hold\?/);
-    assert.ok(text.indexOf("What decided it?") < text.indexOf("Did the season evidence hold?"), "final-game evidence leads the season dossier");
+    assert.match(text, /What shaped the season matchup\?/);
+    assert.ok(text.indexOf("Did the season evidence hold?") < text.indexOf("What decided it?"), "the explicit final-versus-season answer leads the deciding evidence");
+    assert.ok(text.indexOf("What decided it?") < text.indexOf("What shaped the season matchup?"), "final-game evidence leads the neutral season dossier");
     assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
-    assert.doesNotMatch(text, /Game breakdown|BOS won by 14|Final-game evidence is primary/);
+    assert.doesNotMatch(text, /Game breakdown|Final-game evidence is primary/);
     assert.doesNotMatch(text, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
     assert.match(text, /Who controls the possession battle\?Season rates, attack against opposing defense · edges in percentage points/);
     assert.equal((text.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
@@ -550,7 +557,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
   });
 });
 
-test("Final matchup without detailed evidence collapses the shell and keeps pregame context inline", async () => {
+test("Final matchup without detailed evidence discloses the gap and keeps pregame context inline", async () => {
   const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   await mount(<MatchupsView onAsk={() => {}} />, async (input) => {
     const url = String(input);
@@ -561,6 +568,11 @@ test("Final matchup without detailed evidence collapses the shell and keeps preg
     return Response.json({ ok: true });
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|Game evidence|What decided it\?/);
+    assert.match(host.textContent!, /Did the season evidence hold\?/);
+    assert.match(host.textContent!, /Detailed final-game statistics are unavailable\./);
+    assert.match(host.textContent!, /The comparison uses the verified final score only\./);
+    const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
+    assert.deepEqual([...(outcomeRow?.children ?? [])].map(node => node.textContent), ["Game result", "Even", "BOS by 14", "New edge"]);
     assert.match(host.textContent!, /What was expected\?/);
     assert.match(host.textContent!, /Season ratings before tip-off/);
     const collapsedPregame = [...host.querySelectorAll("details")].find(node => node.textContent?.includes("What was expected? · season ratings"));

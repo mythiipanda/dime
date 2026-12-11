@@ -55,8 +55,6 @@ type StatRow = {
   home: number;
   fmt: (v: number) => string;
   lowerBetter?: boolean;
-  domain: readonly [number, number];
-  signed?: boolean;
   neutral?: boolean;
   deltaSuffix?: string;
 };
@@ -67,16 +65,16 @@ const signed = (v: number) => formatSignedNumber(v, 1);
 
 function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   const rows: StatRow[] = [];
-  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, domain: readonly [number, number] = [0, 100], signedDomain = false, neutral = false) => {
+  const add = (label: string, a: number | null, h: number | null, fmt: (v: number) => string, lowerBetter = false, neutral = false) => {
     if (a !== null && h !== null && Number.isFinite(a) && Number.isFinite(h))
-      rows.push({ label, away: a, home: h, fmt, lowerBetter, domain, signed: signedDomain, neutral, ...(fmt === pct1 ? { deltaSuffix: " pp" } : {}) });
+      rows.push({ label, away: a, home: h, fmt, lowerBetter, neutral, ...(fmt === pct1 ? { deltaSuffix: " pp" } : {}) });
   };
-  add("Net rating", away.net_rating, home.net_rating, signed, false, [-15, 15], true);
-  add("Offensive rating", away.off_rating, home.off_rating, f1, false, [100, 125]);
-  add("Defensive rating", away.def_rating, home.def_rating, f1, true, [100, 125]);
-  add("Pace", away.pace, home.pace, f1, false, [94, 106], false, true);
-  add("3P%", away.fg3_pct, home.fg3_pct, pct1, false, [30, 42]);
-  add("TS%", away.ts_pct, home.ts_pct, pct1, false, [50, 64]);
+  add("Net rating", away.net_rating, home.net_rating, signed);
+  add("Offensive rating", away.off_rating, home.off_rating, f1);
+  add("Defensive rating", away.def_rating, home.def_rating, f1, true);
+  add("Pace", away.pace, home.pace, f1, false, true);
+  add("3P%", away.fg3_pct, home.fg3_pct, pct1);
+  add("TS%", away.ts_pct, home.ts_pct, pct1);
   return rows;
 }
 
@@ -92,114 +90,56 @@ function TeamDot({ abbr, color: givenColor }: { abbr: string; color?: string | n
   );
 }
 
-function scalePosition(value: number, domain: readonly [number, number]): number {
-  const [min, max] = domain;
-  if (!(max > min) || !Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
-}
-
-function endpointColorStyle(color: string): CSSProperties {
-  return {
-    "--endpoint-color": `color-mix(in srgb, ${color} 92%, black)`,
-    "--endpoint-color-dark": `color-mix(in srgb, ${color} 58%, white)`,
-  } as CSSProperties;
-}
-
-function DumbbellRow({ r, aName, bName }: { r: StatRow; aName: string; bName: string }) {
+function statEdgeText(r: StatRow, aName: string, bName: string): { text: string; decisive: boolean } {
   const awayLead = !r.neutral && (r.lowerBetter ? r.away < r.home : r.away > r.home);
   const homeLead = !r.neutral && (r.lowerBetter ? r.home < r.away : r.home > r.away);
-  const awayPos = scalePosition(r.away, r.domain);
-  const homePos = scalePosition(r.home, r.domain);
-  const zeroPos = scalePosition(0, r.domain);
-  const spanLeft = Math.min(awayPos, homePos);
-  const spanWidth = Math.abs(awayPos - homePos);
   const leaderAbbr = awayLead ? aName : homeLead ? bName : null;
   const delta = Math.abs(r.away - r.home);
   const deltaValue = r.fmt(delta).replace(/^\+/, "").replace(/%$/, "");
-  const pairColors = surfaceTeamColorPair(aName, bName);
-  const awayColor = pairColors.away ?? "var(--ink)";
-  const homeColor = pairColors.home ?? "var(--ink)";
-
-  const marker = (pos: number, label: string, value: number, lane: "above" | "below", color: string) => {
-    return (
-      <span
-        key={label}
-        role="meter"
-        aria-label={label}
-        aria-valuemin={r.domain[0]}
-        aria-valuemax={r.domain[1]}
-        aria-valuenow={value}
-        className={`absolute size-3 -translate-x-1/2 rounded-full ${lane === "above" ? "bottom-[calc(50%+1px)]" : "top-[calc(50%+1px)]"}`}
-        style={{ left: `${pos}%`, backgroundColor: color, boxShadow: "0 0 0 2px var(--surface)" }}
-      />
-    );
-  };
-  const dotLabel = (pos: number, value: number, lane: "above" | "below", leader: boolean, color: string) => {
-    return (
-      <span
-        aria-hidden
-        className={`absolute whitespace-nowrap leading-none tabular-nums text-ui text-[var(--endpoint-color)] dark:text-[var(--endpoint-color-dark)] ${leader ? "font-bold" : "font-medium opacity-85"} ${lane === "above" ? "bottom-[calc(50%+16px)]" : "top-[calc(50%+16px)]"}`}
-        style={{ ...endpointColorStyle(color), left: `clamp(24px, ${pos}%, calc(100% - 24px))`, transform: "translateX(-50%)" }}
-      >
-        {r.fmt(value)}
-      </span>
-    );
-  };
-
-  const deltaText = delta < 0.05
-    ? "even"
-    : r.neutral
-      ? `${deltaValue}${r.deltaSuffix ?? ""} apart`
-      : leaderAbbr
-        ? `${leaderAbbr} by ${deltaValue}${r.deltaSuffix ?? ""}`
-        : "even";
-
-  return (
-    <div className="min-w-0 border-t border-line py-2">
-      <div className="flex min-w-0 items-baseline justify-between gap-2 whitespace-nowrap leading-tight">
-        <span className="truncate text-ui text-ink-2">{r.label}</span>
-        <span className={`text-meta font-bold tabular-nums leading-tight ${delta >= 0.05 ? "text-ink" : "text-ink-3"}`}>
-          {deltaText}
-        </span>
-      </div>
-      <div
-        className="relative mt-1 h-[56px]"
-        title={`${r.label} scale: ${r.fmt(r.domain[0]).replace(/^\+/, "")} to ${r.fmt(r.domain[1]).replace(/^\+/, "")}`}
-      >
-        <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
-        {r.signed && (
-          <span aria-hidden className="absolute top-1/2 h-2 w-px -translate-x-1/2 -translate-y-1/2 bg-line-strong" style={{ left: `${zeroPos}%` }} />
-        )}
-        {spanWidth > 0.5 && (
-          <span
-            aria-hidden
-            className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full opacity-25"
-            style={{ left: `${spanLeft}%`, width: `${spanWidth}%`, backgroundColor: "var(--ink-3)" }}
-          />
-        )}
-        {marker(awayPos, `${aName} ${r.label}`, r.away, "above", awayColor)}
-        {marker(homePos, `${bName} ${r.label}`, r.home, "below", homeColor)}
-        {dotLabel(awayPos, r.away, "above", awayLead, awayColor)}
-        {dotLabel(homePos, r.home, "below", homeLead, homeColor)}
-      </div>
-    </div>
-  );
+  if (delta < 0.05) return { text: "Even", decisive: false };
+  if (r.neutral) return { text: `${deltaValue}${r.deltaSuffix ?? ""} apart`, decisive: false };
+  return { text: leaderAbbr ? `${leaderAbbr} +${deltaValue}${r.deltaSuffix ?? ""}` : "Even", decisive: !!leaderAbbr };
 }
 
-function MatchupBars({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
+function SeasonComparison({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const colors = surfaceTeamColorPair(aName, bName);
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pb-1 text-meta leading-tight text-ink-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={aName} color={colors.away} /><span className="font-bold text-ink-2">{aName}</span></span>
-          <span className="inline-flex items-center gap-1.5"><TeamDot abbr={bName} color={colors.home} /><span className="font-bold text-ink-2">{bName}</span></span>
-        </div>
-        <span>Ratings per 100 possessions · pace per 48 minutes</span>
-      </div>
-      <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map((r) => <DumbbellRow key={r.label} r={r} aName={aName} bName={bName} />)}
-      </div>
+      <p className="pb-1 text-right text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
+      <table className="w-full table-fixed border-collapse">
+        <caption className="sr-only">Season statistical comparison for {aName} and {bName}</caption>
+        <colgroup>
+          <col className="w-[36%]" />
+          <col className="w-[18%]" />
+          <col className="w-[18%]" />
+          <col className="w-[28%]" />
+        </colgroup>
+        <thead>
+          <tr className="border-b border-line text-meta text-ink-3">
+            <th scope="col" className="py-2 pr-2 text-left font-medium">Metric</th>
+            <th scope="col" className="px-2 py-2 text-right font-medium">
+              <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
+            </th>
+            <th scope="col" className="px-2 py-2 text-right font-medium">
+              <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={bName} color={colors.home} />{bName}</span>
+            </th>
+            <th scope="col" className="py-2 pl-2 text-right font-medium">Edge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const edge = statEdgeText(r, aName, bName);
+            return (
+              <tr key={r.label} className="border-b border-line last:border-b-0">
+                <th scope="row" className="py-2.5 pr-2 text-left text-ui font-medium leading-snug text-ink-2">{r.label}</th>
+                <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
+                <td className="px-2 py-2.5 text-right text-ui font-medium tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
+                <td className={`py-2.5 pl-2 text-right text-ui tabular-nums leading-snug ${edge.decisive ? "font-medium text-ink" : "text-ink-3"}`}>{edge.text}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -493,18 +433,18 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
                 <span className="text-meta text-ink-3">Season ratings before tip-off</span>
               </div>
               <div className="mt-2">
-                <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+                <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
               </div>
             </section>
           ) : gameEvidenceState === "loading" ? null : (
             <QuietDetails label="What was expected? · season ratings" className="mt-4">
-              <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+              <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             </QuietDetails>
           )
         ) : (
           <div className="mt-4 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-6">
             <div className="min-w-0">
-              <MatchupBars rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
+              <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} />
             </div>
             <div className="mt-3 min-w-0 xl:mt-0 xl:self-start xl:border-l xl:border-line xl:pl-6">
               <InjuryNotes game={game} flush />
