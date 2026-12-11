@@ -1,4 +1,5 @@
 import { BACKEND } from "./chat";
+import { exactMoney, formatMoneyCompact } from "./money";
 import { apiPath } from "./api";
 
 export interface CapLines {
@@ -130,17 +131,12 @@ export async function getLeagueCapExplorer(
 
 export function moneyCompact(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—";
-  const sign = value < 0 ? "−" : "";
-  const absolute = Math.abs(value);
-  if (absolute >= 1_000_000)
-    return `${sign}$${(absolute / 1_000_000).toFixed(1)}M`;
-  if (absolute >= 1_000) return `${sign}$${Math.round(absolute / 1_000)}K`;
-  return `${sign}$${absolute}`;
+  return formatMoneyCompact(value);
 }
 
 export function moneyExact(value?: number | null): string {
   if (value == null || Number.isNaN(value)) return "—";
-  return `${value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US")}`;
+  return exactMoney(value);
 }
 
 export function moneySignedCompact(value?: number | null): string {

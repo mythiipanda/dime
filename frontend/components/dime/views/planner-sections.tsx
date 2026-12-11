@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { formatMoneyFixed, type ProjectionSeason } from "@/lib/planner";
+import type { ProjectionSeason } from "@/lib/planner";
+import { formatMoneyCompact } from "@/lib/money";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { exactnessLabel } from "@/lib/contract-labels";
@@ -133,7 +134,7 @@ function ledgerAmount(value: number): number {
 }
 
 function formatLedgerAmount(value: number): string {
-  return `$${(value / 1_000_000).toFixed(1)}M`;
+  return formatMoneyCompact(value);
 }
 
 function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
@@ -374,8 +375,8 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
                   return (
                     <td key={block.season} className="px-2 py-2.5 text-right">
                       <span className="flex flex-col items-end gap-0.5">
-                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyFixed(row.remaining)} left` : formatMoneyFixed(row.amount)}</span>
-                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoneyFixed(row.amount)}</span>}
+                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyCompact(row.remaining)} left` : formatMoneyCompact(row.amount)}</span>
+                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoneyCompact(row.amount)}</span>}
                         {row.hard_caps && <span className="whitespace-nowrap rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
                         {row.exceeds != null && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
                         {row.unavailable && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
@@ -469,7 +470,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                       <span className="text-ink-3/50">–</span>
                     ) : (
                       <>
-                        <span className="tabular-nums text-ink">{cell.amount != null ? formatMoneyFixed(cell.amount) : "unpriced"}</span>
+                        <span className="tabular-nums text-ink">{cell.amount != null ? formatMoneyCompact(cell.amount) : "unpriced"}</span>
                         {cell.amount != null && (
                           <span className="absolute inset-0 flex items-center justify-center bg-surface opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/cell:opacity-100">
                             <button
@@ -501,7 +502,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
               {withHolds.map((block) => (
                 <td key={block.season} className="px-2 py-2.5 text-right">
                   <span className="flex flex-col items-end">
-                    <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoneyFixed(block.cap_holds) : "unpriced"}</span>
+                    <span className="font-bold tabular-nums text-ink">{block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}</span>
                     {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
                       <span className="text-right text-meta font-normal leading-[1.3] text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
                     )}
@@ -534,7 +535,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
                   <span className="text-ink-2">{effect.detail}</span>
                   <span className={`tabular-nums ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
                     {effect.delta >= 0 ? "+" : "−"}
-                    {formatMoneyFixed(Math.abs(effect.delta))}
+                    {formatMoneyCompact(Math.abs(effect.delta))}
                   </span>
                   {effect.exactness !== "exact" && <span className="text-meta text-ink-3">{exactnessLabel(effect.exactness)}</span>}
                   {effect.disclosure && <span className="w-full text-meta leading-[1.5] text-ink-3">{effect.disclosure}</span>}

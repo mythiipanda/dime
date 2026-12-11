@@ -5,11 +5,16 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import ScenarioSimulatorView from "./components/dime/views/ScenarioSimulatorView";
-import { formatMoneyFixed } from "./lib/planner";
+import { formatMoneyCompact } from "./lib/money";
 
-test("scenario money columns keep one decimal in millions", () => {
-  assert.equal(formatMoneyFixed(15_000_000), "$15.0M");
-  assert.equal(formatMoneyFixed(500_000), "$0.5M");
+test("money compact keeps fixed one-decimal millions, thousands below a million, sign before dollar", () => {
+  assert.equal(formatMoneyCompact(15_000_000), "$15.0M");
+  assert.equal(formatMoneyCompact(58_500_000), "$58.5M");
+  assert.equal(formatMoneyCompact(59_000_000), "$59.0M");
+  assert.equal(formatMoneyCompact(500_000), "$500K");
+  assert.equal(formatMoneyCompact(450_000), "$450K");
+  assert.equal(formatMoneyCompact(-45_000_000), "−$45.0M");
+  assert.equal(formatMoneyCompact(-450_000), "−$450K");
 });
 
 async function type(element: Element, value: string) {

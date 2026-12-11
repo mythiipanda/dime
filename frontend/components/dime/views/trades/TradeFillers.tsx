@@ -39,7 +39,7 @@ export function TradeFillers({
           className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
           onClick={() => suggestFillers(side)}
         >
-          Side {team} needs ${(needs / 1_000_000).toFixed(1)}M more
+          Side {team} needs {money(needs / 1_000_000)} more
           outgoing · suggest fillers
         </button>
       )}

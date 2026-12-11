@@ -1,8 +1,9 @@
 import type { Package } from "./trade-types";
+import { formatMoneyCompact } from "@/lib/money";
 
 export const TRADE_SEASON = "2026-27";
 
-export const money = (v: number) => `$${v.toFixed(1)}M`;
+export const money = (v: number) => formatMoneyCompact(v * 1_000_000);
 
 export const normalizePlayerName = (name: string) =>
   name.toLowerCase().replace(/[^a-z]/g, "");

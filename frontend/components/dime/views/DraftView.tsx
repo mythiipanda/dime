@@ -22,7 +22,7 @@ import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { Select } from "../../ds/Select";
 import { StatusPill } from "../../ds/StatusPill";
 
-import { moneyMillions } from "@/lib/money";
+import { formatMoneyCompact } from "@/lib/money";
 
 
 function barDomain(values: (number | null | undefined)[]): DataBarDomain {
@@ -41,7 +41,7 @@ function BarCell({ value, domain, compact = false, children }: { value: number |
   );
 }
 
-const money = moneyMillions;
+const money = formatMoneyCompact;
 const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 100).toFixed(1)}%`;
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);

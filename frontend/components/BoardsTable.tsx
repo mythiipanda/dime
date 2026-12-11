@@ -9,7 +9,7 @@ import { DataBar } from "./ds/DataBar";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
 import { playerHeadshotUrl } from "../lib/team-colors";
 import { TeamDot } from "./dime/TeamDot";
-import { measureColumnProfile } from "../lib/numeric-semantics";
+import { formatMoneyCompact, measureColumnProfile } from "../lib/numeric-semantics";
 
 function BestMarker() {
   return <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rotate-45 rounded-none bg-accent" />;
@@ -52,8 +52,7 @@ export function formatBoardValue(value: number, presentation?: BoardPresentation
     return signedValueText(rounded, Math.abs(rounded).toLocaleString("en-US", { maximumFractionDigits: 4 }), signed);
   }
   if (presentation.format === "currency") {
-    const body = `$${(Math.abs(value) / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
-    return signedValueText(value, body, signed);
+    return signedValueText(value, formatMoneyCompact(Math.abs(value)), signed);
   }
   const digits = presentation.format === "integer" ? 0 : 1;
   const rounded = Math.round(value * 10 ** digits) / 10 ** digits;

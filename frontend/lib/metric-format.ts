@@ -1,3 +1,4 @@
+import { formatMoneyCompact } from "./numeric-semantics";
 export function unitEmbeddedInline(unit: string | undefined): boolean {
   return unit === "%" || unit === "usd_dollars" || unit === "usd_millions" || Boolean(unit && unit.startsWith("$"));
 }
@@ -16,9 +17,7 @@ export function formatHeadlineMetric(value: unknown, unit: string | undefined): 
     const sign = dollars < 0 ? "−" : "";
     if (abs >= 1_000_000_000_000) return `${sign}$${(abs / 1_000_000_000_000).toFixed(1)}T`;
     if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(1)}B`;
-    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(0)}K`;
-    return `${sign}$${abs.toFixed(0)}`;
+    return formatMoneyCompact(dollars);
   }
   if (Number.isInteger(num)) {
     const abs = Math.abs(num);

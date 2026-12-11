@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { formatMoneyFixed } from "@/lib/planner";
+import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
 import { thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
@@ -87,10 +87,10 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const payrollPos = pos(payroll);
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
   const spread = spreadCenters(ordered.map(tick => {
-    const value = formatMoneyFixed(tick.value);
+    const value = formatMoneyCompact(tick.value);
     return { key: tick.key, desired: (pos(tick.value) / 100) * layoutWidth, width: labelWidths[`threshold:${tick.key}`] ?? estimatedLabelWidth(tick.name, value) };
   }), layoutWidth);
-  const payrollText = formatMoneyFixed(payroll);
+  const payrollText = formatMoneyCompact(payroll);
   const payrollWidth = labelWidths.payroll ?? payrollText.length * 7.2 + 54;
   const payrollCenter = centeredWithin((payrollPos / 100) * layoutWidth, payrollWidth, layoutWidth);
   const pct = (x: number) => (x / layoutWidth) * 100;
@@ -111,7 +111,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
         <span aria-hidden="true" className="absolute -top-[5px] -bottom-[5px] w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${payrollPos}%`, backgroundColor: fill, boxShadow: "0 0 0 1.5px var(--surface)" }} />
       </div>
       {ordered.map(tick => {
-        const value = formatMoneyFixed(tick.value);
+        const value = formatMoneyCompact(tick.value);
         const key = `threshold:${tick.key}`;
         return <span key={tick.key} ref={element => {
           if (element) labelRefs.current.set(key, element);
@@ -147,7 +147,7 @@ export function PayrollSection({ label }: { label: string }) {
 export function PayrollRow({ name, amount, cap, note, muted = false }: { name: string; amount: number | null; cap: number | null; note?: string; muted?: boolean }) {
   return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
     <span className="flex min-w-0 flex-col justify-center text-meta text-ink"><span className={`max-w-full truncate ${muted ? "text-ink-2" : ""}`}>{name}</span>{note ? <span className="truncate text-meta leading-snug text-ink-3">{note}</span> : null}</span>
-    <span className={`text-right text-ui font-semibold tabular-nums ${muted ? "text-ink-2" : "text-ink"}`}>{amount != null ? formatMoneyFixed(amount) : "–"}</span>
+    <span className={`text-right text-ui font-semibold tabular-nums ${muted ? "text-ink-2" : "text-ink"}`}>{amount != null ? formatMoneyCompact(amount) : "–"}</span>
     <span className="text-right text-meta tabular-nums text-ink-2">{capShare(amount, cap)}</span>
   </div>;
 }
@@ -167,8 +167,8 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
     <ul className="space-y-2">
       {rows.map(row => <li key={row.key} className="grid grid-cols-[minmax(0,12.5rem)_minmax(48px,1fr)_4.25rem] items-center gap-x-3">
         <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
-        <DataBar value={row.amount} domain={[0, payroll]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className={row.aggregate ? "opacity-45" : undefined} ariaLabel={`${row.name} ${formatMoneyFixed(row.amount)} of ${formatMoneyFixed(payroll)} team payroll`} />
-        <span className={`shrink-0 text-right text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{formatMoneyFixed(row.amount)}</span>
+        <DataBar value={row.amount} domain={[0, payroll]} tone={row.aggregate ? "ink" : "accent"} labelPosition="hidden" className={row.aggregate ? "opacity-45" : undefined} ariaLabel={`${row.name} ${formatMoneyCompact(row.amount)} of ${formatMoneyCompact(payroll)} team payroll`} />
+        <span className={`shrink-0 text-right text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{formatMoneyCompact(row.amount)}</span>
       </li>)}
     </ul>
   </section>;
