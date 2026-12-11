@@ -63,7 +63,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(cells[0], "34.4");
     assert.match(cells[1], /28\.7$/);
     assert.equal(cells[2], "-");
-    assert.ok(row.querySelector('[role="meter"][aria-label="Jaylen Brown points per game"]'), "the PPG bar exposes its meter scale");
+    assert.ok(row.querySelector('[role="meter"][aria-label="Jaylen Brown minutes per game"]'), "the minutes bar exposes its meter scale");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
@@ -98,7 +98,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     const caption = Array.from(host.querySelectorAll("span")).find((el) => el.textContent === "Scouting NYK: rotation, lineups and tendencies");
     assert.ok(caption, "the scouting context line stays visible as secondary metadata");
     assert.ok(!caption?.closest("div")?.contains(action ?? null), "the game-plan action is separated from the caption line");
-    assert.ok(host.querySelector('[role="img"][aria-label*="Net ratings on a shared scale"]'), "the edge strip carries the shared net-rating scale");
+    assert.ok(host.querySelector('[role="meter"][aria-label*="leads by 1.9 net points per 100 possessions"]'), "the edge strip encodes the net-rating gap itself");
     await act(async () => action?.click());
     assert.equal(asked[0], "Create a game plan for BOS against NYK. Cover where NYK is dangerous, where they are vulnerable, and what BOS should attack.");
     assert.doesNotMatch(host.textContent!, /Ask Dime for a game plan/);
