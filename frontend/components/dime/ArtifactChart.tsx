@@ -396,6 +396,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const annotationRows = (annotations ?? []).filter(a => a.index >= 0 && a.index < count);
   const numericValues = series.flatMap(s => s.values.filter((value): value is number => typeof value === "number"));
   const fittedYDomain = fitYDomain ? paddedLineDomain([...numericValues, ...(marks ?? []).map(mark => mark.value)]) : null;
+  const zeroYDomain = !fittedYDomain && includeZeroY ? paddedLineDomain([...numericValues, 0, ...(marks ?? []).map(mark => mark.value)]) : null;
+  const lineYDomain = fittedYDomain ?? zeroYDomain;
   const domainValues = includeZeroY ? [...numericValues, 0] : numericValues;
   const domainFloor = domainValues.length ? Math.min(...domainValues) : 0;
   const annotationMidpoint = annotationRows.length > 0
@@ -517,7 +519,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
           : <LineChart data={rows} margin={{ top: anchoredAnnotations ? 24 : 8, right: lineLabelMargin, bottom: xLabel ? 16 : 8, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} ticks={fittedYDomain ? paddedLineTicks(fittedYDomain) : undefined} domain={includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : fittedYDomain ?? ["auto", "auto"]} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={48} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYDomain ? paddedLineTicks(lineYDomain) : undefined} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke={inlineMarkLabels ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={anchoredAnnotations ? 0.58 : undefined} strokeWidth={anchoredAnnotations ? 1 : inlineMarkLabels ? 1.5 : undefined} strokeDasharray={anchoredAnnotations ? undefined : inlineMarkLabels ? "2 3" : "4 3"} label={inlineMarkLabels ? renderInlineReferenceLabel(m.label, inlineMarkSides[i] ?? inlineMarkSide, inlineMarkPlacement(m.value)) : undefined} />)}
               {series.map((s, i) => {
