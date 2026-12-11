@@ -503,18 +503,78 @@ export function stripSubmissionPayloadJson(text: string): string {
     return out;
 }
 
+const PAYLOAD_RESCUE_MIN_PROSE_CHARS = 150;
+
+function extractJsonStringLiterals(text: string): string[] {
+    const out: string[] = [];
+    let i = 0;
+    while (i < text.length) {
+        if (text[i] !== '"') {
+            i += 1;
+            continue;
+        }
+        let j = i + 1;
+        let buf = "";
+        let closed = false;
+        while (j < text.length) {
+            const ch = text[j];
+            if (ch === "\\") {
+                const next = text[j + 1] ?? "";
+                if (next === "n")
+                    buf += "\n";
+                else if (next === "t")
+                    buf += "\t";
+                else if (next === "u" && /^[0-9a-fA-F]{4}$/.test(text.slice(j + 2, j + 6))) {
+                    buf += String.fromCharCode(parseInt(text.slice(j + 2, j + 6), 16));
+                    j += 4;
+                }
+                else
+                    buf += next;
+                j += 2;
+                continue;
+            }
+            if (ch === '"') {
+                closed = true;
+                break;
+            }
+            buf += ch;
+            j += 1;
+        }
+        if (!closed)
+            break;
+        out.push(buf);
+        i = j + 1;
+    }
+    return out;
+}
+
+function payloadSerializationShape(trimmed: string): boolean {
+    return trimmed.startsWith('["') || trimmed.startsWith("[{") || trimmed.startsWith("{") || /^[,\s]*[\{\[]/.test(trimmed);
+}
+
+function rescuePayloadSerialization(text: string): string | undefined {
+    const trimmed = text.trim();
+    if (!payloadSerializationShape(trimmed))
+        return undefined;
+    const prose = extractJsonStringLiterals(trimmed).filter(lit => lit.trim().length >= PAYLOAD_RESCUE_MIN_PROSE_CHARS);
+    if (prose.length === 0)
+        return "";
+    return prose.map(lit => lit.trim()).join("\n\n");
+}
+
 export function unwrapJsonEncodedBlockText(text: string): string {
     let out = text;
     for (let round = 0; round < 3; round++) {
         const trimmed = out.trim();
-        if (!trimmed.startsWith("[") && !trimmed.startsWith('"'))
+        if (!trimmed.startsWith("[") && !trimmed.startsWith('"') && !trimmed.startsWith(",") && !trimmed.startsWith("{"))
             return out;
         let parsed: unknown;
         try {
             parsed = JSON.parse(trimmed);
         }
         catch {
-            return out;
+            const rescued = rescuePayloadSerialization(out);
+            return rescued === undefined ? out : rescued;
         }
         if (typeof parsed === "string") {
             if (parsed === out)
@@ -524,7 +584,8 @@ export function unwrapJsonEncodedBlockText(text: string): string {
         }
         if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === "string"))
             return parsed.join("\n\n");
-        return out;
+        const rescued = rescuePayloadSerialization(out);
+        return rescued === undefined ? out : rescued;
     }
     return out;
 }
