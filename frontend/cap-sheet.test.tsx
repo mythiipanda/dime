@@ -720,15 +720,18 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once at fixed precision");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the payroll figure renders at the headline and labels the scale marker");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const scale = instrument.querySelector("span.bg-inset");
     assert.ok(scale, "the threshold scale track renders");
     const tickMarks = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("-inset-y"),
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("inset-y"),
     );
     assert.ok(tickMarks.length >= 5, "each threshold and payroll carry a positioned mark on the scale");
+    const protruding = tickMarks.filter((span) => span.className.includes("-inset-y"));
+    assert.equal(protruding.length, 1, "payroll is the only mark breaking out of the band");
+    assert.ok(protruding[0]?.className.includes("rounded-full"), "the payroll marker reads as a handle, not a hairline");
     assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");

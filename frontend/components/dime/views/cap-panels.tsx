@@ -119,8 +119,18 @@ function ThresholdScale({
   const zones = zoneSegments(ticks, positionOf);
   return (
     <div className={className}>
-      <span aria-hidden="true" className="relative mt-1 block h-2.5 rounded-sm border border-line bg-inset">
-        <span className="absolute inset-0 overflow-hidden rounded-sm">
+      <span aria-hidden="true" className="relative block h-4">
+        <span
+          className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink"
+          style={{
+            left: `clamp(28px, ${payrollPosition}%, calc(100% - 28px))`,
+          }}
+        >
+          {formatMoneyCompact(payroll)}
+        </span>
+      </span>
+      <span aria-hidden="true" className="relative mt-1.5 block h-2.5 rounded-sm border border-line bg-inset">
+        <span className="absolute inset-0 overflow-hidden rounded-sm opacity-60">
           {zones.map((zone) => (
             <span
               key={zone.key}
@@ -136,25 +146,25 @@ function ThresholdScale({
         {ticks.map((tick) => (
           <span
             key={tick.key}
-            className="absolute -inset-y-[2px] w-[2px] -translate-x-1/2"
+            className="absolute inset-y-0 w-px -translate-x-1/2"
             style={{
               left: `${positionOf(tick.value)}%`,
               backgroundColor: tick.color,
-              boxShadow: "0 0 0 1px var(--surface)",
             }}
           />
         ))}
         <span
-          className="absolute -inset-y-[4px] w-[3px] -translate-x-1/2 rounded-sm"
+          className="absolute -inset-y-[5px] w-[5px] -translate-x-1/2 rounded-full"
           style={{
             left: `${payrollPosition}%`,
             backgroundColor: "var(--ink)",
-            boxShadow: "0 0 0 1px var(--surface)",
+            boxShadow: "0 0 0 1.5px var(--surface)",
           }}
         />
       </span>
       <ThresholdPositionedLabels
         className="mt-1.5"
+        quiet
         ticks={ticks}
         positionOf={positionOf}
         format={formatMoneyCompact}

@@ -60,6 +60,7 @@ export function ThresholdPositionedLabels({
   title,
   className,
   detailOf,
+  quiet = false,
 }: {
   ticks: readonly ThresholdTick[];
   positionOf: (value: number) => number;
@@ -67,6 +68,7 @@ export function ThresholdPositionedLabels({
   title?: string;
   className?: string;
   detailOf?: (tick: ThresholdTick) => ThresholdTickDetail;
+  quiet?: boolean;
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -136,7 +138,7 @@ export function ThresholdPositionedLabels({
             }}
           >
             <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-              <span className="font-semibold text-ink-2">{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span>
+              <span className={quiet ? "text-ink-3" : "font-semibold text-ink-2"}>{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span>
             </span>
             {detail && (
               <span
