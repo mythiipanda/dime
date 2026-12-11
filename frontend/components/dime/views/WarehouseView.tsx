@@ -97,12 +97,7 @@ export default function WarehouseView() {
     setPage(0);
   };
 
-  const controls = catalog ? (selected ? <>
-    <div className="relative w-full min-w-40 sm:w-60">
-      <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-      <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={columnQuery} onChange={event => setColumnQuery(event.target.value)} className="pl-9" />
-    </div>
-  </> : <>
+  const controls = catalog ? (selected ? null : <>
     <span className="text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</span>
     <div className="relative w-full min-w-40 sm:w-60">
       <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
@@ -116,7 +111,7 @@ export default function WarehouseView() {
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
         {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
         <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
-          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? () => setSelected(null) : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} page={page} onPageChange={setPage} controls={controls} />
+          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? () => setSelected(null) : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} onQueryChange={setColumnQuery} page={page} onPageChange={setPage} controls={controls} />
         </div>
       </div>
     </div>}
