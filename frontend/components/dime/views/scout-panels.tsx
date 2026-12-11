@@ -9,8 +9,7 @@ import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
-import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
-import { playerInitials } from "@/lib/player-initials";
+import { teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
@@ -108,20 +107,31 @@ function sectionError(section: Section | undefined, missing: boolean): string | 
   return "not available";
 }
 
-const FACTOR_LABELS: Record<string, string> = {
+const FACTOR_LABELS = {
   efg_pct: "eFG%",
   tov_pct: "TOV%",
   oreb_pct: "OREB%",
   ftr: "FTr",
-};
-const FACTOR_KEYS = Object.keys(FACTOR_LABELS);
+} as const;
+type FactorKey = keyof typeof FACTOR_LABELS;
+type FactorDirection = "high" | "low";
+const FACTOR_KEYS = Object.keys(FACTOR_LABELS) as FactorKey[];
 
-const FACTOR_DOMAINS: Record<string, [number, number]> = {
+const FACTOR_DOMAINS: Record<FactorKey, [number, number]> = {
   efg_pct: [0.45, 0.6],
   tov_pct: [0.1, 0.18],
   oreb_pct: [0.2, 0.38],
   ftr: [0.15, 0.35],
 };
+
+const FACTOR_DIRECTIONS: Record<FactorKey, { offense: FactorDirection; defense: FactorDirection }> = {
+  efg_pct: { offense: "high", defense: "low" },
+  tov_pct: { offense: "low", defense: "high" },
+  oreb_pct: { offense: "high", defense: "low" },
+  ftr: { offense: "high", defense: "low" },
+};
+
+const FACTOR_TICK_POSITIONS = [0, 25, 50, 75, 100];
 
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
   return (
@@ -148,41 +158,64 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
   );
 }
 
-function FactorDumbbell({ label, offense, defense, team, domain }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string; domain: [number, number] }) {
+function FactorValue({ value, direction, emphasis }: { value: number | null; direction: FactorDirection; emphasis?: boolean }) {
+  return (
+    <span className={cn("flex items-center justify-end gap-1 text-right text-ui tabular-nums", emphasis ? "font-bold text-ink" : "text-ink-2")}>
+      <span className="w-3 text-center text-meta font-normal leading-none text-ink-3" aria-hidden="true">{direction === "high" ? "→" : "←"}</span>
+      <span>{formatFactorValue(value)}</span>
+    </span>
+  );
+}
+
+function FactorDumbbell({ label, offense, defense, team, domain, directions }: { label: string; offense: number | null | undefined; defense: number | null | undefined; team?: string; domain: [number, number]; directions: { offense: FactorDirection; defense: FactorDirection } }) {
   const off = typeof offense === "number" && Number.isFinite(offense) ? offense : null;
   const def = typeof defense === "number" && Number.isFinite(defense) ? defense : null;
-  const [floor, ceiling] = domain;
+  const observed = [off, def].filter((value): value is number => value != null);
+  const floor = Math.min(domain[0], ...observed);
+  const ceiling = Math.max(domain[1], ...observed);
   const span = Math.max(ceiling - floor, 0.0001);
-  const position = (value: number) => `${Math.min(100, Math.max(0, ((value - floor) / span) * 100))}%`;
+  const position = (value: number) => Math.min(100, Math.max(0, ((value - floor) / span) * 100));
   const tint = teamColor(team);
-  const summary = `${label}: offense ${formatFactorValue(off)}, defense ${formatFactorValue(def)}`;
+  const offenseDirection = directions.offense === "high" ? "offense higher" : "offense lower";
+  const defenseDirection = directions.defense === "high" ? "defense higher" : "defense lower";
+  const summary = `${label}: offense ${formatFactorValue(off)}, defense ${formatFactorValue(def)}; scale ${formatFactorValue(floor)} to ${formatFactorValue(ceiling)}; better direction: ${offenseDirection}, ${defenseDirection}`;
   const low = off != null && def != null ? Math.min(off, def) : null;
   const high = off != null && def != null ? Math.max(off, def) : null;
   return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.25rem_3.25rem] items-center gap-x-3">
+    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_3.5rem] items-center gap-x-3">
       <span className="text-ui text-ink">{label}</span>
-      <span className="relative block h-5" role="img" aria-label={summary}>
-        <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line" aria-hidden="true" />
+      <span className="relative block h-8" role="img" aria-label={summary}>
+        <span className="absolute inset-x-0 top-2.5 h-0.5 -translate-y-1/2 bg-line" aria-hidden="true" />
+        {FACTOR_TICK_POSITIONS.map((tick) => (
+          <span
+            key={tick}
+            className={cn("absolute top-2.5 w-px -translate-y-1/2 bg-line-strong", tick === 0 || tick === 100 ? "h-1.5" : "h-1", tick === 0 ? "" : tick === 100 ? "-translate-x-full" : "-translate-x-1/2")}
+            style={{ left: `${tick}%` }}
+            aria-hidden="true"
+          />
+        ))}
         {low != null && high != null ? (
           <span
-            className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line-strong"
-            style={{ left: position(low), width: `calc(${position(high)} - ${position(low)})` }}
+            className="absolute top-2.5 h-0.5 -translate-y-1/2 bg-line-strong"
+            style={{ left: `${position(low)}%`, width: `${position(high) - position(low)}%` }}
             aria-hidden="true"
           />
         ) : null}
         {def != null ? (
-          <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-2 bg-transparent" style={{ left: position(def) }} aria-hidden="true" />
+          <span className="absolute top-2.5 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-2 bg-page" style={{ left: `${position(def)}%` }} aria-hidden="true" />
         ) : null}
         {off != null ? (
           <span
-            className={cn("absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full", tint ? "" : "bg-accent-ink")}
-            style={{ left: position(off), ...(tint ? { backgroundColor: tint } : {}) }}
+            className={cn("absolute top-2.5 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full", tint ? "" : "bg-accent-ink")}
+            style={{ left: `${position(off)}%`, ...(tint ? { backgroundColor: tint } : {}) }}
             aria-hidden="true"
           />
         ) : null}
+        <span className="absolute left-0 top-5 text-meta leading-none tabular-nums text-ink-3" aria-hidden="true">{formatFactorValue(floor)}</span>
+        <span className="absolute right-0 top-5 text-meta leading-none tabular-nums text-ink-3" aria-hidden="true">{formatFactorValue(ceiling)}</span>
       </span>
-      <span className="text-right text-ui font-bold tabular-nums text-ink">{formatFactorValue(off)}</span>
-      <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(def)}</span>
+      <FactorValue value={off} direction={directions.offense} emphasis />
+      <FactorValue value={def} direction={directions.defense} />
     </div>
   );
 }
@@ -192,20 +225,21 @@ function FactorsComparison({ factors, team }: { factors: NonNullable<ScoutModel[
   const tint = teamColor(team);
   return (
     <div className="grid gap-y-3" role="group" aria-label="Four factors on offense and defense">
-      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_3.25rem_3.25rem] items-end gap-x-3">
-        <span aria-hidden="true" />
-        <span aria-hidden="true" />
-        <span className="text-right text-meta font-bold leading-none text-ink-2">
-          <span className="mr-1 inline-block size-1.5 rounded-full align-middle" style={tint ? { backgroundColor: tint } : undefined} aria-hidden="true" />
-          Offense
-        </span>
-        <span className="text-right text-meta font-bold leading-none text-ink-2">
-          <span className="mr-1 inline-block size-1.5 rounded-full border border-ink-2 bg-surface align-middle" aria-hidden="true" />
-          Defense
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className="min-w-0 text-meta leading-none text-ink-3">Arrows point in the better direction</span>
+        <span className="flex items-center gap-4 text-meta font-bold leading-none text-ink-2">
+          <span className="flex items-center gap-1.5">
+            <span className={cn("inline-block size-2.5 rounded-full", tint ? "" : "bg-accent-ink")} style={tint ? { backgroundColor: tint } : undefined} aria-hidden="true" />
+            Offense
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block size-3 rounded-full border-2 border-ink-2 bg-page" aria-hidden="true" />
+            Defense
+          </span>
         </span>
       </div>
       {FACTOR_KEYS.map((key) => (
-        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} domain={FACTOR_DOMAINS[key] ?? [0, 1]} />
+        <FactorDumbbell key={key} label={FACTOR_LABELS[key]} offense={offense[key]} defense={defense[key]} team={team} domain={FACTOR_DOMAINS[key]} directions={FACTOR_DIRECTIONS[key]} />
       ))}
     </div>
   );
@@ -291,29 +325,14 @@ function EdgeComparisonTable({ a, b, winnerSide, tied, trailing }: { a: PackTeam
 
 const ROTATION_CORE_ROWS = 9;
 
-function RotationRow({ player, ppgDomain, tint, teamAbbrev }: { player: RotationPlayer; ppgDomain: DataBarDomain; tint: string | null | undefined; teamAbbrev?: string }) {
+function RotationRow({ player, ppgDomain, teamAbbrev }: { player: RotationPlayer; ppgDomain: DataBarDomain; teamAbbrev?: string }) {
   const name = String(player.PLAYER ?? "?");
   const mpg = rotationNumber(player.MPG);
   const pts = rotationNumber(player.PPG);
   const diff = rotationNumber(player.DIFF);
-  const headshot = playerHeadshotUrl(player.PLAYER_ID);
   return (
     <tr>
-      <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>
-        <span className="flex items-center gap-2.5">
-          <span
-            className="ds-player-avatar relative overflow-hidden"
-            aria-hidden="true"
-            style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 22%, transparent)` } : undefined}
-          >
-            <span className="flex size-full items-center justify-center font-bold leading-none tracking-wide text-ink" style={{ fontSize: 10 }}>
-              {playerInitials(name)}
-            </span>
-            {headshot ? <img src={headshot} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover object-top" onError={(event) => { event.currentTarget.style.display = "none"; }} /> : null}
-          </span>
-          <span>{name}</span>
-        </span>
-      </th>
+      <th scope="row" className={cn(tableCell, "whitespace-nowrap font-normal text-ink")}>{name}</th>
       <td className={cn(tableNumeric, "pl-6")}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={cn(tableNumeric, "pl-6")}>
         <span className="grid grid-cols-[minmax(3rem,1fr)_4.5ch] items-center gap-3">
@@ -353,7 +372,6 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
   const fringe = tiers.fringe;
   const all = [...core, ...bench, ...fringe];
   const tiered = core.length > 0 && bench.length + fringe.length > 0;
-  const tint = teamColor(teamAbbrev);
   const maxPts = Math.max(...all.map((player) => rotationNumber(player.PPG) ?? 0), 0.01);
   const ppgDomain: DataBarDomain = [0, Math.max(40, Math.ceil(maxPts))];
 
@@ -371,7 +389,7 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
   }
   const hiddenCount = all.length - visible.length;
   const collapsible = hiddenCount > 0 || expanded;
-  const rowProps = { ppgDomain, tint, teamAbbrev };
+  const rowProps = { ppgDomain, teamAbbrev };
   const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
 
   return (

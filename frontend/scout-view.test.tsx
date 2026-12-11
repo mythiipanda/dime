@@ -51,8 +51,9 @@ test("scout rotation renders per-game points rather than season totals", async (
   const { default: ScoutView } = await import("./components/dime/views/ScoutView");
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
+  const asked: string[] = [];
   try {
-    await act(async () => root.render(<ScoutView />));
+    await act(async () => root.render(<ScoutView onAsk={(text) => asked.push(text)} />));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
@@ -63,6 +64,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(cells[1], /28\.7$/);
     assert.equal(cells[2], "-");
     assert.ok(row.querySelector('[role="meter"][aria-label="Jaylen Brown points per game"]'), "the PPG bar exposes its meter scale");
+    assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
@@ -84,7 +86,20 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /Defense/, "four-factor legend labels the defense series");
     const dumbbell = host.querySelector('[role="img"][aria-label*="eFG%"]');
     assert.ok(dumbbell, "four factors render as comparative dumbbells");
-    assert.match(dumbbell?.getAttribute("aria-label") ?? "", /offense 55\.0%, defense 52\.0%/, "dumbbell exposes both values to assistive tech");
+    const dumbbellLabel = dumbbell?.getAttribute("aria-label") ?? "";
+    assert.match(dumbbellLabel, /offense 55\.0%, defense 52\.0%/, "dumbbell exposes both values to assistive tech");
+    assert.match(dumbbellLabel, /scale 45\.0% to 60\.0%/, "the dumbbell scale declares its endpoints");
+    assert.match(dumbbellLabel, /better direction: offense higher, defense lower/, "the dumbbell scale declares each better direction");
+    assert.equal(dumbbell?.textContent, "45.0%60.0%", "scale endpoints render beside the track");
+    assert.match(dumbbell?.parentElement?.textContent ?? "", /→55\.0%/, "the offense value carries its better-direction arrow");
+    assert.match(dumbbell?.parentElement?.textContent ?? "", /←52\.0%/, "the defense value carries its better-direction arrow");
+    assert.match(host.textContent!, /Arrows point in the better direction/, "the compact legend explains the direction arrows");
+    const action = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Create game plan");
+    assert.ok(action, "the game-plan action uses terse task language");
+    assert.match(action?.closest("div")?.textContent ?? "", /Scouting NYK: rotation, lineups and tendencies/, "the game-plan action sits beside the scouting context line");
+    await act(async () => action?.click());
+    assert.equal(asked[0], "Create a game plan for BOS against NYK. Cover where NYK is dangerous, where they are vulnerable, and what BOS should attack.");
+    assert.doesNotMatch(host.textContent!, /Ask Dime for a game plan/);
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
@@ -118,7 +133,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
         },
         provenance: { warehouse_id: "warehouse-test", sources: [] },
         sections: {
-          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55, ftr: 0.238 }, defense: { efg_pct: 0.52, ftr: 0.201 } } },
+          four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55, ftr: 0.358 }, defense: { efg_pct: 0.52, ftr: 0.201 } } },
           injuries: {
             source: "silver_injury_entries",
             rows: [
@@ -144,8 +159,10 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     assert.match(host.textContent!, /in 312 min/, "the minutes base stays visible beside the normalized rate");
     assert.doesNotMatch(host.textContent!, /\+80\.0/, "raw season plus-minus no longer renders as a head-to-head verdict");
     assert.match(host.textContent!, /per 48/, "the column header declares the normalized units");
-    assert.match(host.textContent!, /23\.8%/, "free-throw rate renders as a percentage");
-    assert.doesNotMatch(host.textContent!, /0\.238/, "free-throw rate no longer renders as a bare decimal");
+    assert.match(host.textContent!, /35\.8%/, "free-throw rate renders as a percentage");
+    assert.doesNotMatch(host.textContent!, /0\.358/, "free-throw rate no longer renders as a bare decimal");
+    const ftrScale = host.querySelector('[role="img"][aria-label*="FTr"]')?.getAttribute("aria-label") ?? "";
+    assert.match(ftrScale, /scale 15\.0% to 35\.8%/, "the visible scale expands instead of clipping an outlying value");
     const injurySection = host.textContent!;
     assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
     assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
