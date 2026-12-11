@@ -207,7 +207,7 @@ test("Warehouse sample grid groups adjacent metric families under compact super-
   const rows = [{ PLAYER_NAME: "Alpha Wing", NET_RATING: 4.1, OFF_RATING: 118.4, DEF_RATING: 114.3, TS_PCT: 0.585, EFG_PCT: 0.542, PIE: 0.149 }];
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const groupHeaders = [...host.querySelectorAll<HTMLElement>('thead th[scope="colgroup"]')];
-    assert.deepEqual(groupHeaders.map(th => th.textContent), ["Ratings", "Shooting"], "adjacent rating and shooting families gain compact super-headers");
+    assert.deepEqual(groupHeaders.map(th => th.textContent), ["Ratings · per 100 poss", "Shooting"], "adjacent rating and shooting families gain compact super-headers with the shared scale hoisted into the group label");
     assert.equal((groupHeaders[0] as HTMLTableCellElement | undefined)?.colSpan, 3, "the ratings super-header spans exactly the three adjacent rating columns");
     assert.equal((groupHeaders[1] as HTMLTableCellElement | undefined)?.colSpan, 2, "the shooting super-header spans exactly the two adjacent shooting columns");
     const pieHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("PIE"));

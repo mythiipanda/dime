@@ -94,6 +94,8 @@ const ANALYTICAL_PRIORITY: string[] = [
   "net_rating", "e_net_rating", "netrtg",
   "off_rating", "e_off_rating", "ortg", "offrtg", "offensive_rating",
   "def_rating", "e_def_rating", "drtg", "defrtg", "defensive_rating",
+  "gp", "g", "games", "games_played",
+  "min", "mpg", "minutes", "minutes_per_game",
   "pie", "per", "ws", "bpm", "vorp",
   "ts_pct", "ts", "true_shooting_pct",
   "efg_pct", "efg",
@@ -103,15 +105,13 @@ const ANALYTICAL_PRIORITY: string[] = [
   "ast", "apg", "assists",
   "stl", "spg", "steals",
   "blk", "bpg", "blocks",
-  "gp", "g", "games", "games_played",
-  "min", "mpg", "minutes", "minutes_per_game",
 ];
 const PRIORITY_INDEX = new Map(ANALYTICAL_PRIORITY.map((name, index) => [name, index]));
 
 export function analyticalRank(name: string): number {
   return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
 }
-const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses)$/i;
+const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses|min|mpg|minutes|minutes_per_game)$/i;
 
 export function defaultSortColumn(columns: WarehouseColumn[]): string | null {
   const numeric = columns.filter(column => isNumericType(column.type));

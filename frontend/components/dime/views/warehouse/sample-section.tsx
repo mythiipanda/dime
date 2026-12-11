@@ -36,7 +36,7 @@ function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean
   return null;
 }
 
-export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaColumns, schemaHasNotes }: {
+export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaColumns, schemaHasNotes, stabilizedDefault }: {
   detail: TableDetail;
   season: string;
   onSeasonChange: (season: string) => void;
@@ -44,6 +44,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   onQueryChange: (query: string) => void;
   schemaColumns: WarehouseColumn[];
   schemaHasNotes: boolean;
+  stabilizedDefault: boolean;
   sampleColumns: WarehouseColumn[];
   sampleNoise: Set<string>;
   sampleShape: SampleShape;
@@ -98,7 +99,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         </PopoverContent>
       </Popover>
     </div>
-    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
+    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
     <RowsStatus detail={detail} settled={settled} />
   </section>;
 }

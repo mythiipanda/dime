@@ -64,9 +64,8 @@ function CopyTableName({ name }: { name: string }) {
       setCopied(false);
     }
   };
-  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={name} aria-label={`Copy table name ${name}`} className="whitespace-nowrap px-1.5 font-medium text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none">
+  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none">
     {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
-    {copied ? "Copied" : "Copy table name"}
   </Button>;
 }
 
@@ -206,7 +205,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-1 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} />
+      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} stabilizedDefault={userSorting == null} />
     </div> : null}
   </>;
 }
