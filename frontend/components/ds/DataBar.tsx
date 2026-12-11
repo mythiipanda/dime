@@ -52,6 +52,11 @@ export type DataBarMarker = {
   label?: string;
 };
 
+type DataBarScaleTick = {
+  value: number;
+  label?: boolean;
+};
+
 const compactTickFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 const defaultScaleFormat: DataBarScaleFormat = (value) =>
@@ -78,6 +83,7 @@ export function DataBarScale({
   unit,
   markers = [],
   showMidpoint = true,
+  scaleTicks = [],
   className,
 }: {
   domain: DataBarDomain;
@@ -86,6 +92,7 @@ export function DataBarScale({
   unit?: string;
   markers?: readonly DataBarMarker[];
   showMidpoint?: boolean;
+  scaleTicks?: readonly DataBarScaleTick[];
   className?: string;
 }) {
   if (!validDomain(domain)) return null;
@@ -103,6 +110,10 @@ export function DataBarScale({
   const visibleMarkers = markers
     .filter((marker) => Number.isFinite(marker.value))
     .map((marker, index) => ({ marker, index, position: positionInDomain(marker.value, domain) }));
+  const visibleScaleTicks = scaleTicks
+    .filter((tick) => Number.isFinite(tick.value) && tick.value !== domain[0] && tick.value !== domain[1])
+    .map((tick, index) => ({ tick, index, position: positionInDomain(tick.value, domain) }))
+    .filter(({ position }) => position > 0 && position < 100);
   return (
     <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3", className)}>
       <span className="absolute inset-x-0 top-0 h-px bg-line" />
@@ -113,9 +124,21 @@ export function DataBarScale({
       {visibleMarkers.map(({ position, index }) => (
         <span key={`marker-tick-${index}`} className="absolute top-0 h-[5px] w-[2px] -translate-x-1/2 bg-accent" style={{ left: `${position}%` }} />
       ))}
+      {visibleScaleTicks.map(({ position, index }) => (
+        <span key={`scale-tick-${index}`} className="absolute top-0 h-[3px] w-px -translate-x-1/2 bg-line-strong" style={{ left: `${position}%` }} />
+      ))}
       <span className="shrink-0">{scaleFormat(domain[0])}</span>
       {midLabelVisible ? <span className="absolute -translate-x-1/2" style={{ left: "50%" }}>{scaleFormat(midValue)}</span> : null}
       {zeroLabelVisible ? <span data-zero-tick className="absolute -translate-x-1/2" style={{ left: `${zero}%` }}>{scaleFormat(0)}</span> : null}
+      {visibleScaleTicks.map(({ tick, position, index }) => tick.label ? (
+        <span
+          key={`scale-label-${index}`}
+          className={cn("absolute text-ink-3", position > 82 ? "-translate-x-full" : position < 12 ? null : "-translate-x-1/2")}
+          style={{ left: `${position}%` }}
+        >
+          {scaleFormat(tick.value)}
+        </span>
+      ) : null)}
       {visibleMarkers.map(({ marker, position, index }) => marker.label ? (
         <span
           key={`marker-label-${index}`}

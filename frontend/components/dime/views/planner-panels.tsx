@@ -7,7 +7,7 @@ import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { Info } from "lucide-react";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export const BASE_SEASON = "2026-27";
@@ -36,9 +36,47 @@ function hardCapLabel(hardCap: string): string {
 }
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
+const SCALE_GRID_STEP = 50_000_000;
 
 const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center";
 
+function scaleGridValues(domain: DataBarDomain): number[] {
+  const span = domain[1] - domain[0];
+  if (!Number.isFinite(span) || span <= 0) return [];
+  const lines: number[] = [];
+  for (let value = Math.floor(domain[0] / SCALE_GRID_STEP) * SCALE_GRID_STEP + SCALE_GRID_STEP; value < domain[1]; value += SCALE_GRID_STEP) {
+    lines.push(value);
+  }
+  return lines;
+}
+
+function payrollScaleTicks(domain: DataBarDomain): { value: number; label: boolean }[] {
+  const span = domain[1] - domain[0];
+  const values = scaleGridValues(domain);
+  const labelled = values.find((value) => {
+    const position = (value - domain[0]) / span;
+    return value % (SCALE_GRID_STEP * 2) === 0 && position > 0.12 && position < 0.82;
+  });
+  return values.map((value) => ({ value, label: value === labelled }));
+}
+
+function ScaleGridLines({ domain }: { domain: DataBarDomain }) {
+  const span = domain[1] - domain[0];
+  if (!Number.isFinite(span) || span <= 0) return null;
+  const lines = scaleGridValues(domain);
+  return (
+    <>
+      {lines.map((value) => (
+        <span
+          key={value}
+          aria-hidden="true"
+          className="absolute inset-y-0 w-px -translate-x-1/2"
+          style={{ left: `${clampPercent(((value - domain[0]) / span) * 100)}%`, backgroundColor: "var(--grid-line)" }}
+        />
+      ))}
+    </>
+  );
+}
 
 function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
@@ -54,7 +92,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const overageColor = violation ? "var(--red)" : "var(--orange)";
   const ticks = thresholdTicks(lines);
   return (
-    <div className={`flex min-w-0 flex-col self-center ${className}`}>
+    <div className={`min-w-0 self-center ${className}`}>
       <span
         className="relative block h-3 bg-inset"
         role="meter"
@@ -82,18 +120,11 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
             }}
           />
         )}
+        <ScaleGridLines domain={domain} />
         {ticks.map((tick) => (
           <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
         ))}
-        {payPos > 0 && payPos < 100 && (
-          <span
-            className="absolute -inset-y-[5px] w-[4px] -translate-x-1/2 rounded-full bg-ink"
-            style={{ left: `${payPos}%`, boxShadow: "0 0 0 1px var(--surface)" }}
-            aria-hidden="true"
-          />
-        )}
       </span>
-      <ThresholdPositionedLabels className="mt-1" quiet ticks={ticks} positionOf={pos} format={formatMoneyCompact} />
     </div>
   );
 }
@@ -121,13 +152,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
             }}
           />
         )}
-        {payPos > 0 && payPos < 100 && (
-          <span
-            className="absolute -inset-y-[5px] w-[4px] -translate-x-1/2 rounded-full bg-ink"
-            style={{ left: `${payPos}%`, boxShadow: "0 0 0 1px var(--surface)" }}
-            aria-hidden="true"
-          />
-        )}
+        <ScaleGridLines domain={domain} />
       </span>
     </div>
   );
@@ -273,7 +298,17 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
         <div className="mt-1 border-t border-line/70 pt-1.5">
           {covered.length > 0 && (
             <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center">
-              <DataBarScale domain={domain} format={formatMoneyCompact} showMidpoint={false} className="col-start-2 min-w-0 self-start md:row-start-1 [&>span]:text-ink-2" />
+              <div className="col-start-2 min-w-0 self-start md:row-start-1">
+                <DataBarScale domain={domain} format={formatMoneyCompact} showMidpoint={false} scaleTicks={payrollScaleTicks(domain)} className="w-full [&>span]:text-ink-2" />
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2">
+                  {THRESHOLD_LINES.map((line) => (
+                    <span key={line.key} className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-[2px] shrink-0" style={{ backgroundColor: line.color }} aria-hidden="true" />
+                      {line.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
               <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2 md:col-start-3 md:row-start-1 md:justify-end">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2.5 shrink-0" style={{ backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)" }} aria-hidden="true" />
