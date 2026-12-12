@@ -45,6 +45,7 @@ const EXAMPLES: ExampleMatchup[] = [
 ];
 
 const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg");
+const TEASER_CAPTION = `${TEASER_METRICS[0].label} · ${DEFAULT_SEASON} season lines`;
 
 type TeaserLines = (SeasonLine | null)[];
 
@@ -212,6 +213,12 @@ function compareStatus(count: number): string | null {
   return null;
 }
 
+function teaserCaption(teasers: Record<string, TeaserLines | null | undefined>): string | null {
+  const lines = EXAMPLES.map(example => teasers[example.key]);
+  if (lines.some(value => value === undefined)) return TEASER_CAPTION;
+  return lines.some(value => value?.some(Boolean)) ? TEASER_CAPTION : null;
+}
+
 export function CompareEmptyState({ picks, starterLoading, starterError, onAddPick, onRemovePick, onCompare, onLoadExample }: {
   picks: Pick[];
   starterLoading: string | null;
@@ -250,52 +257,54 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
     />
   );
   const status = compareStatus(picks.length);
+  const examplesCaption = teaserCaption(teasers);
   return (
-    <div className="flex w-full flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <header className="w-full max-w-5xl">
-        <h1 id="compare-composer-title" className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>Compare players</h1>
-        <p className="mt-1.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
-      </header>
-      <section
-        aria-labelledby="compare-composer-title"
-        className="mt-5 grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
-      >
-        <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
-          <div className="grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
-            {renderSlot(0)}
-            <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3 sm:h-12">vs</span>
-            {renderSlot(1)}
-            {visibleSlots > 2 && (
-              <div className={`grid gap-3 sm:col-span-3 ${visibleSlots === 3 ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}>
-                {Array.from({ length: visibleSlots - 2 }, (_, index) => renderSlot(index + 2))}
-              </div>
-            )}
+    <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center-safe">
+        <header className="w-full">
+          <h1 id="compare-composer-title" className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>Compare players</h1>
+          <p className="mt-1.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
+        </header>
+        <section
+          aria-labelledby="compare-composer-title"
+          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
+        >
+          <div className="flex min-w-0 flex-col justify-center px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center lg:grid-cols-1">
+              {renderSlot(0)}
+              <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">vs</span>
+              {renderSlot(1)}
+              {visibleSlots > 2 && (
+                <div className={`grid gap-3 sm:col-span-3 lg:col-span-1 ${visibleSlots === 3 ? "sm:grid-cols-1" : "sm:grid-cols-2"} lg:grid-cols-1`}>
+                  {Array.from({ length: visibleSlots - 2 }, (_, index) => renderSlot(index + 2))}
+                </div>
+              )}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+              {status && <p id="compare-composer-status" role="status" className="mr-auto text-meta text-ink-3">{status}</p>}
+              <Button
+                id="compare-composer-submit"
+                variant={canCompare ? "primary" : "secondary"}
+                size="md"
+                onClick={onCompare}
+                disabled={!canCompare}
+                aria-describedby={status ? "compare-composer-status" : undefined}
+                className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
+              >Compare</Button>
+            </div>
+            {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
           </div>
-          {status && <p id="compare-composer-status" role="status" className="mt-3 max-w-xl text-meta text-ink-3">{status}</p>}
-          <div className="flex-1" aria-hidden="true" />
-          <div className="mt-5 flex max-w-xl items-center justify-end border-t border-line-soft pt-4">
-            <Button
-              id="compare-composer-submit"
-              variant="primary"
-              size="md"
-              onClick={onCompare}
-              disabled={!canCompare}
-              aria-describedby={status ? "compare-composer-status" : undefined}
-              className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
-            >Compare</Button>
-          </div>
-          {starterError && <p role="alert" className="mt-4 max-w-xl rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
-        </div>
-        <aside className="@container flex min-w-0 flex-col justify-center border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
-          <div className="px-5 pb-2 pt-5 sm:px-6 lg:pt-6">
-            <h2 id="compare-examples-title" className="font-head text-ui font-semibold tracking-tight text-ink">Start with a matchup</h2>
-            <p className="mt-1 text-meta text-ink-3">{TEASER_METRICS[0].label} · {DEFAULT_SEASON} season lines</p>
-          </div>
-          <div className="pb-3">
-            <ExampleRail teasers={teasers} starterLoading={starterLoading} onLoadExample={onLoadExample} />
-          </div>
-        </aside>
-      </section>
+          <aside className="@container flex min-w-0 flex-col justify-center border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
+            <div className="px-5 pb-2 pt-5 sm:px-6 lg:pt-6">
+              <h2 id="compare-examples-title" className="font-head text-ui font-semibold tracking-tight text-ink">Start with a matchup</h2>
+              {examplesCaption && <p className="mt-1 text-meta text-ink-3">{examplesCaption}</p>}
+            </div>
+            <div className="pb-3">
+              <ExampleRail teasers={teasers} starterLoading={starterLoading} onLoadExample={onLoadExample} />
+            </div>
+          </aside>
+        </section>
+      </div>
     </div>
   );
 }
