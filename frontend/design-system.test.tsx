@@ -351,7 +351,7 @@ test("history trajectories outrank their chrome and references", () => {
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
   assert.match(career, /variant="primary" size="sm" onClick=\{analyzeArc\}/, "analyze arc carries the one primary treatment — the page's main action is never muted beside navigation handoffs");
-  assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart stays a quiet navigation action");
+  assert.match(career, /variant="secondary" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart shares the one consistent secondary treatment beside the primary");
   const comps = readFileSync(new URL("./components/dime/views/history-comps.tsx", import.meta.url), "utf8");
   assert.ok(comps.includes('aria-label="Select a season to compare eras"'), "the season picker lives inside the era-comps section it controls");
   assert.ok(!career.includes('aria-label="Select a season to compare eras"'), "the trajectory panel carries no picker whose consequence materializes off-screen");
