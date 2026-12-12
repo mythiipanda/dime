@@ -339,7 +339,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
       )}
       {editing && moves.length === 0 && !signingOpen && (
         <div className="mt-3">
-          <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
+          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
             Sign a free agent
           </Button>
         </div>
