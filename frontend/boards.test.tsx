@@ -7,7 +7,7 @@ import { addRow, boardTemplates, getBoard, listBoards, newBoard, saveBoard, type
 
 const metricLabels: Record<string, string> = { ppg: "Points", ts_pct: "TS%", usg_pct: "Usage", ast_pct: "Assist share", fg3_pct: "3P%", salary_2026_27: "2026–27 salary", bpg: "Blocks", reb_pct: "Rebound share", def_rating: "Defensive rating", mpg: "Minutes", apg: "Assists", ast_to: "Assist / turnover", tov_pct: "Turnover rate", pie: "PIE", net_rating: "Net rating", gp: "Games played" };
 const metrics: BoardMetric[] = [...new Set(boardTemplates.flatMap(template => template.columns))].map((id) => ({ id, label: metricLabels[id] ?? id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") || id === "pie" ? "pct" : id === "gp" ? "count" : id.includes("rating") || id === "ast_to" ? "rating" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: id !== "def_rating", definition: `${id} definition` }));
-const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" }, "1629029": { name: "Luka Dončić", team: "DAL" } };
+const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" }, "1629029": { name: "Luka Dončić", team: "DAL" }, "1628983": { name: "Shai Gilgeous-Alexander", team: "OKC" } };
 const requests: { path: string; body: Record<string, unknown> }[] = [];
 const asks: string[] = [];
 
@@ -43,7 +43,7 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
     if (path.endsWith("/metrics")) return options.catalogFailure ? Response.json({ detail: "Metric catalog unavailable" }, { status: 503 }) : Response.json({ ok: true, metrics });
     if (path.endsWith("/seed")) {
       const requested = typeof body.n === "number" ? body.n : 3;
-      const ids = options.seedEmpty ? [] : [201939, 203999, 1629029].slice(0, requested);
+      const ids = options.seedEmpty ? [] : [201939, 203999, 1629029, 1628983].slice(0, requested);
       const metricId = String(body.metric_id || "ppg");
       const cells = Object.fromEntries(ids.map((pid, index) => [pid, { [metricId]: { value: index === 0 ? 31.4 : 27.6, citation: { table: "silver_player_season", column: metricId.toUpperCase(), season: body.season, source: "warehouse-test", fetched_at: "2026-09-01", sql: "SELECT * FROM silver_player_season WHERE _season = ?", params: [body.season], row_key: { PLAYER_ID: pid } } } }]));
       return Response.json({ ok: true, player_ids: ids, cells, players });
@@ -77,11 +77,12 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
     assert.equal(button(m.host, "Create custom board").dataset.variant, "secondary", "custom creation is the quiet expert escape hatch, not the main path");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "primary");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "primary"), "each curated card carries the primary commitment; the custom-board chooser stays secondary");
-    assert.equal([...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.dataset.variant === "primary").length, 4, "the only saturated actions on the surface are the four curated templates");
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"), "template actions stay quiet so the data, not the chrome, carries the surface");
+    assert.ok(useTemplateButtons.every(el => el.className.includes("text-accent-ink")), "the quiet action keeps an accent-colored label so it still reads as the card's commitment");
+    assert.equal([...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.dataset.variant === "primary").length, 0, "no saturated-primary chrome competes with the numbers on the template gallery");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -92,7 +93,7 @@ test("empty libraries use one board creation gallery", async () => {
     const previewFills = requests.filter(r => r.path.endsWith("/fill"));
     assert.equal(previewFills.length, 4);
     assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "pie", "reb_pct", "ts_pct"]);
-    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 3));
+    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 4), "previews seed one row beyond the visible three so the continuation cue is real data");
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
     const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
@@ -135,8 +136,13 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["12rem", "", "", ""], "the player column is capped so the slack distributes evenly across the numeric columns");
-    assert.equal(previewTable.querySelectorAll("tbody tr").length, 3);
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["", "5.25rem", "4.5rem", "4.5rem"], "numeric columns size to content while the player column flexes into the slack");
+    assert.equal(previewTable.querySelectorAll("tbody tr").length, 4, "three full rows plus one clipped continuation row");
+    const scoringPreview = scoringCard.querySelector('[role="region"][aria-label="Scoring guards preview"] table')!;
+    const continuationRow = scoringPreview.querySelectorAll("tbody tr")[3];
+    assert.ok(continuationRow.textContent?.includes("Shai Gilgeous-Alexander"), "the continuation row is the honest fourth-ranked player, not fabricated filler");
+    assert.ok(continuationRow.querySelector("td")!.className.includes("py-0"), "the continuation row is clipped to a sliver");
+    assert.ok(continuationRow.querySelector("span[class*='mask-image']"), "the continuation row fades out as a continuation cue");
     assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-bottom")), "metric headers bottom-align so a wrapped long label stays composed with single-line labels");
     assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => !el.className.includes("hover:")), "preview rows are static samples with no false interactive affordance");
     const rimCard = m.host.querySelector('[aria-label="Rim protectors template"]')!;
@@ -178,7 +184,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
     const fill = requests.find((r) => r.path.endsWith("/fill"))!;
-    assert.deepEqual(fill.body.player_ids, [201939, 203999, 1629029]);
+    assert.deepEqual(fill.body.player_ids, [201939, 203999, 1629029, 1628983]);
     assert.equal(fill.body.season, "2025-26");
     const saved = listBoards()[0]; assert.equal(getBoard(saved.id)?.cells["201939"].ppg.value, 25.5);
     await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry · Points"]')!);
