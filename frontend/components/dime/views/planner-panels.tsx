@@ -42,9 +42,35 @@ function formatPayrollScale(value: number): string {
   return `$${Math.round(value / 1_000_000)}M`;
 }
 
-function formatThresholdCompact(value: number): string {
-  const millions = Math.round((value / 1_000_000) * 10) / 10;
-  return `$${millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)}M`;
+function makeThresholdFormat(ticks: readonly { value: number }[]): (value: number) => string {
+  const decimals = ticks.some((tick) => Math.round((tick.value / 1_000_000) * 10) % 10 !== 0) ? 1 : 0;
+  return (value: number) => `$${(value / 1_000_000).toFixed(decimals)}M`;
+}
+
+const NUMBER_LINE_TICK_COLOR = "color-mix(in srgb, var(--ink) 30%, transparent)";
+
+function numberLineTicks(lines: ProjectionSeason["lines"]) {
+  return thresholdTicks(lines ?? {}).map((tick) => ({ ...tick, color: NUMBER_LINE_TICK_COLOR }));
+}
+
+function PayrollEndpointMark({ leftPercent, color }: { leftPercent: number; color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute bottom-[-2px] top-[1px] w-[2.5px] -translate-x-1/2 rounded-full"
+      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1.5px var(--page)" }}
+    />
+  );
+}
+
+function NumberLineBaseline() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute left-0 right-0 top-[7px] h-[2px] rounded-full"
+      style={{ backgroundColor: "color-mix(in srgb, var(--ink) 20%, transparent)" }}
+    />
+  );
 }
 
 const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center";
@@ -97,47 +123,28 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
   if (!Number.isFinite(span) || span <= 0) return null;
   const pos = (value: number) => clampPercent(((value - domain[0]) / span) * 100);
   const payPos = pos(block.pay_after);
-  const capPos = pos(lines.cap);
   const violation = Boolean(block.hard_cap_violation) || block.pay_after > lines.apron2;
-  const overCapWidth = Math.max(0, payPos - capPos);
-  const underCapWidth = payPos - overCapWidth;
-  const overageColor = violation ? "var(--red)" : "var(--orange)";
-  const ticks = thresholdTicks(lines);
+  const overCap = block.pay_after > lines.cap;
+  const endpointColor = violation ? "var(--red)" : overCap ? "var(--orange)" : "var(--ink)";
+  const ticks = numberLineTicks(lines);
   return (
     <div className={`col-span-2 row-start-2 min-w-0 self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative block h-3 bg-inset"
+        className="relative block h-3"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} against the ${formatMoneyCompact(lines.cap)} salary cap, ${formatMoneyCompact(lines.tax)} tax line, ${formatMoneyCompact(lines.apron1)} first apron and ${formatMoneyCompact(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyCompact(domain[1])}`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
-        {underCapWidth > 0 && (
-          <span
-            className="absolute inset-y-0 left-0"
-            style={{
-              width: `${underCapWidth}%`,
-              backgroundColor: `color-mix(in srgb, var(--ink) 70%, transparent)`,
-            }}
-          />
-        )}
-        {overCapWidth > 0 && (
-          <span
-            className="absolute inset-y-0"
-            style={{
-              left: `${capPos}%`,
-              width: `${overCapWidth}%`,
-              backgroundColor: `color-mix(in srgb, ${overageColor} 75%, transparent)`,
-            }}
-          />
-        )}
+        <NumberLineBaseline />
         {ticks.map((tick) => (
-          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline={!labelThresholds} />
+          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline />
         ))}
+        <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
       </span>
       {labelThresholds && (
-        <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={formatThresholdCompact} overflow="drop" className="mt-0.5" />
+        <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={makeThresholdFormat(ticks)} overflow="drop" className="mt-[7px]" />
       )}
     </div>
   );
@@ -150,22 +157,15 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   return (
     <div className={`col-span-2 row-start-2 flex min-w-0 flex-col self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative block h-3 bg-inset"
+        className="relative block h-3"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}. Salary cap, luxury tax and apron amounts are unavailable for this season`}
         aria-valuemin={domain[0]}
         aria-valuemax={domain[1]}
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
-        {payPos > 0 && (
-          <span
-            className="absolute inset-y-0 left-0"
-            style={{
-              width: `${payPos}%`,
-              backgroundColor: "color-mix(in srgb, var(--ink) 70%, transparent)",
-            }}
-          />
-        )}
+        <NumberLineBaseline />
+        <PayrollEndpointMark leftPercent={payPos} color="var(--ink)" />
       </span>
     </div>
   );
@@ -246,7 +246,7 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
     beyond.length > 0 ? "cap and tax figures not yet published for later seasons" : null,
   ].filter(Boolean).join(" · ");
   return (
-    <section aria-labelledby="multi-season-payroll-title" className="mt-5">
+    <section aria-labelledby="multi-season-payroll-title">
       <h2 id="multi-season-payroll-title" className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
