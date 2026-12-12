@@ -168,8 +168,8 @@ export function VerdictBanner({
     <div
       className={
         check.state === "ok" || check.state === "ok-legs"
-          ? "rounded-card border border-line bg-surface px-2.5 py-1.5 shadow-hairline max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain"
-          : "px-1 max-md:sticky max-md:top-2 max-md:z-20"
+          ? "border-b border-material-line px-5 py-3 max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain sm:px-7"
+          : "px-5 py-2 max-md:sticky max-md:top-2 max-md:z-20 sm:px-7"
       }
       aria-live="polite"
       role="region"

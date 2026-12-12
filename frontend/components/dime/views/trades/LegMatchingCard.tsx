@@ -60,7 +60,7 @@ export function LegMatchingCard({
               ])
             }
           >
-            Add to exception inventory
+            Add exception
           </button>
         </div>
       )}

@@ -28,13 +28,16 @@ export function TradeColumnFooter({
   sendToCapSheet,
 }: TradeColumnFooterProps) {
   const entry = manualEntry?.side === side ? manualEntry : null;
+  const hasExceptionWorkspace = inventory.some((row) => row.team === abbr) || entry;
+  const hasIdleExceptionAction = tradeActive && !inventory.some((row) => row.team === abbr) && !entry;
+  if (!hasExceptionWorkspace && !hasIdleExceptionAction && !showCapHandoff) return null;
   return (
-    <div className="mt-auto space-y-2">
+    <div className="mt-auto shrink-0 space-y-2 border-t border-material-line px-4 py-3">
       {(inventory.some((row) => row.team === abbr) || entry) && (
-        <div className="rounded-card border border-line bg-surface px-3 py-2 text-meta shadow-hairline">
+        <div className="px-1 py-1 text-meta">
           <div className="flex items-baseline justify-between gap-2">
             <span className=" text-meta tracking-wider text-ink-3">
-              exception inventory
+              trade exceptions
             </span>
             {inventory.some((row) => row.team === abbr) && (
               <span className=" text-meta text-ink-3">
@@ -64,7 +67,7 @@ export function TradeColumnFooter({
                           rows.filter((_, at) => at !== index),
                         )
                       }
-                      title="Remove from inventory"
+                      title="Remove exception"
                     >
                       ×
                     </button>
@@ -144,7 +147,7 @@ export function TradeColumnFooter({
             variant="quiet"
             className="text-ink-3"
             onClick={() => setManualEntry({ side, amount: "" })}
-            title="Exceptions come from your own prior constructions or manual entry; real-world inventory is not derivable from the warehouse"
+            title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
           >
             Add exception
           </Button>
@@ -152,7 +155,7 @@ export function TradeColumnFooter({
       )}
       {showCapHandoff && (
         <button
-          className="w-full rounded-full border border-line bg-surface px-3.5 py-1.5 text-left text-meta text-ink-2 shadow-hairline hover:bg-field"
+          className="w-full rounded-full border border-material-line bg-material-raised px-3.5 py-2 text-left text-meta font-medium text-ink-2 shadow-hairline transition-colors duration-150 hover:bg-material-panel"
           onClick={() => sendToCapSheet(side)}
         >
           Send {abbr} to the working scenario → cap sheet & planner
