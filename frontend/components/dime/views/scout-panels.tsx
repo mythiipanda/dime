@@ -287,7 +287,7 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
   const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
   if (!hasRecord && topUnits.length === 0) return null;
   return (
-    <dl className="max-w-[24rem] space-y-1.5 border-t border-line pt-3 text-meta leading-5 tabular-nums">
+    <dl className="max-w-[24rem] space-y-1.5 text-meta leading-5 tabular-nums">
       {hasRecord ? (
         <div className="flex gap-3">
           <dt className="w-14 shrink-0 text-ink-3">Record</dt>
@@ -739,7 +739,7 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
       <PopoverTrigger asChild>
         <Button size="xs" variant="quiet" className="whitespace-nowrap px-0 text-ink-2">Sources</Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Sources for opponent prep" className="w-96 max-w-[92vw] bg-surface text-ink">
+      <PopoverContent align="start" aria-label="Sources for opponent prep" className="w-96 max-w-[92vw] bg-surface text-ink">
         <h3 className="text-ui font-bold text-ink">Sources</h3>
         {sources.length > 0 ? (
           <dl className="mt-2 grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
@@ -774,18 +774,18 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   return (
     <div className="w-full min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
-        </div>
+        {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)_minmax(0,16rem)]">
         <div className="min-w-0">
           <EdgeComparisonTable a={a} b={b} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="min-w-0">
           <EdgeDelta a={a} b={b} />
+        </div>
+        <div className="min-w-0 md:col-start-2 lg:col-start-3">
           <EdgeMetadata a={a} b={b} />
         </div>
       </div>
@@ -804,11 +804,9 @@ export function EdgeSection({ data }: { data: Dossier }) {
         <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
       ) : (
         <div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="font-head text-body font-bold text-ink">Edge</h2>
-            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              {data.provenance ? <ExactSourcesPopover provenance={data.provenance} /> : null}
-            </div>
+            {data.provenance ? <ExactSourcesPopover provenance={data.provenance} /> : null}
           </div>
           <p className="mt-2 max-w-4xl font-head text-xl leading-7 font-bold tracking-tight text-ink">{data.edge}</p>
         </div>
