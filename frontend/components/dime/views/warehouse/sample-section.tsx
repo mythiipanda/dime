@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Calendar, Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
+import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -18,7 +19,7 @@ import { detailComplete, rowsTarget } from "./use-detail-rows";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
   return <button type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 touch-manipulation items-center gap-2 rounded-control px-2 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-    <span className="flex size-4 shrink-0 items-center justify-center">{checked ? <Check aria-hidden="true" width={13} height={13} className="text-accent-ink" /> : null}</span>
+    <span className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${checked ? "border-ink-2" : "border-line-strong"}`}>{checked ? <Check aria-hidden="true" width={13} height={13} className="text-ink" /> : null}</span>
     <span>{label}</span>
   </button>;
 }
@@ -28,8 +29,8 @@ function seasonOptions(seasons: string[]) {
 }
 
 function SmallSampleToggle({ checked, legend, onChange }: { checked: boolean; legend: string; onChange: (checked: boolean) => void }) {
-  const control = <label className="group order-4 flex h-8 touch-manipulation cursor-pointer items-center gap-2 rounded-control px-2 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink md:order-3">
-    <Checkbox checked={checked} onChange={event => onChange(event.target.checked)} />
+  const control = <label className="group flex h-8 touch-manipulation cursor-pointer items-center gap-2 rounded-control bg-inset px-2.5 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover hover:text-ink">
+    <Checkbox checked={checked} onChange={event => onChange(event.target.checked)} className="checked:border-ink-2 checked:bg-transparent checked:opacity-100 [&+svg]:text-ink" />
     <span>Include small samples</span>
   </label>;
   return <Tooltip content={`Small samples have ${legend}.`} side="bottom" align="start" sideOffset={5}>{control}</Tooltip>;
@@ -64,6 +65,7 @@ function ProvenanceRow({ label, children, stale = false }: { label: string; chil
 function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: boolean }) {
   const rows = rowsTextFor(detail, settled);
   const sourceText = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : null;
+  const sourceSummary = detail.sources.length === 1 ? sourceLabel(detail.sources[0]) : detail.sources.length > 1 ? `${detail.sources.length} sources` : null;
   const coverage = coverageText(detail);
   const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
   const dataThrough = dataThroughValue ? fmtDateOrRaw(dataThroughValue) : null;
@@ -71,28 +73,31 @@ function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: 
   const fetched = fetchedValue && Number.isFinite(Date.parse(fetchedValue)) ? fetchedValue : null;
   const age = fmtRelativeAge(fetched);
   const stale = fetched ? Date.now() - Date.parse(fetched) > 30 * 86400000 : false;
-  const freshnessText = dataThrough ? `data through ${dataThrough}` : fetched ? `fetched ${fmtDate(fetched)}` : null;
-  const triggerLabel = [rows.text, sourceText, freshnessText].filter(Boolean).join(", ");
+  const freshnessText = dataThrough ? `through ${dataThrough}` : fetched ? `fetched ${fmtDate(fetched)}` : null;
   return <>
     {rows.loading ? <span role="status" className="sr-only">{rows.detailText}</span> : null}
-    <Popover>
-      <PopoverTrigger asChild><button type="button" aria-label={`Table data provenance: ${triggerLabel}`} className="ds-field group order-3 ml-auto flex h-8 w-auto max-w-full touch-manipulation items-center gap-2 px-2.5 text-left text-ui md:order-4">
-        <span className="shrink-0 font-medium tabular-nums text-ink">{rows.text}</span>
-        {sourceText ? <span className="hidden min-w-0 truncate text-ink-3 lg:inline">· {sourceText}</span> : null}
-        {dataThrough ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· through {dataThrough}</span> : fetched ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· fetched {fmtDate(fetched)}</span> : null}
-        <ChevronDown aria-hidden="true" width={13} height={13} className="shrink-0 text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-      </button></PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
+    <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta leading-4 text-ink-3">
+        <span className="shrink-0 tabular-nums">{rows.text}</span>
+        {sourceSummary ? <span className="min-w-0">{sourceSummary}</span> : null}
+        {freshnessText ? <span className={`shrink-0 ${stale ? "text-orange" : ""}`}>{freshnessText}</span> : null}
+      </div>
+      <Popover>
+        <PopoverTrigger asChild><Button variant="quiet" size="xs" aria-label="Show source and freshness details" className="group size-7 shrink-0 px-0 text-ink-3">
+          <ChevronDown aria-hidden="true" width={13} height={13} className="transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+        </Button></PopoverTrigger>
+        <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
         <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
           <ProvenanceRow label="Scope">{tableDomainLabel({ name: detail.table, layer: detail.layer })}</ProvenanceRow>
           <ProvenanceRow label="Rows">{rows.detailText}</ProvenanceRow>
           {coverage ? <ProvenanceRow label="Seasons">{coverage}</ProvenanceRow> : null}
           {sourceText ? <ProvenanceRow label="Source">{sourceText}</ProvenanceRow> : null}
           {dataThrough ? <ProvenanceRow label="Data through">{dataThrough}</ProvenanceRow> : null}
-          {fetched ? <ProvenanceRow label="Updated" stale={stale}>{fmtDateTime(fetched)}{age && age !== "today" ? ` · ${age}` : ""}</ProvenanceRow> : null}
+          {fetched ? <ProvenanceRow label="Updated" stale={stale}><span className="block">{fmtDateTime(fetched)}</span>{age && age !== "today" ? <span className="block">{age}</span> : null}</ProvenanceRow> : null}
         </dl>
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+    </div>
   </>;
 }
 
@@ -143,18 +148,14 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const sortable = detailComplete(detail);
   const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
-  return <section ref={sectionRef} aria-label="Table rows">
-    <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length ? <div className="relative w-44 min-w-36">
-        <Select aria-label="Filter rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-full px-2.5 pl-8" contentClassName="min-w-36" />
-        <Calendar aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-      </div> : null}
+  return <section ref={sectionRef}>
+    <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
+      {detail.seasons.length ? <Select aria-label="Filter rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-40 min-w-36 border-transparent bg-inset px-2.5 font-normal text-ink-2 shadow-none hover:bg-hover" contentClassName="min-w-36" /> : null}
       <Popover>
-        <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2.5 px-2.5 text-left text-ui">
-          <span className="text-meta text-ink-3">Columns</span>
-          <span className="font-medium tabular-nums text-ink">{gridColumns.length} of {detail.columns.length}</span>
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group h-8 gap-1.5 bg-inset px-2.5 font-normal text-ink-2 hover:bg-hover">
+          <span className="tabular-nums">{gridColumns.length} of {detail.columns.length} columns</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-        </button></PopoverTrigger>
+        </Button></PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
           <div className="relative">
             <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
