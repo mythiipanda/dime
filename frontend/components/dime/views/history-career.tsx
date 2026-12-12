@@ -57,11 +57,11 @@ function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          variant="quiet"
+          variant="secondary"
           size="sm"
           aria-label="Switch player"
           title="Switch player"
-          className="h-8 w-8 px-0 text-ink-2 hover:text-ink max-md:h-11 max-md:w-11"
+          className="h-8 w-8 px-0 max-md:h-11 max-md:w-11"
         >
           <UserRoundSearch size={15} aria-hidden="true" />
         </Button>
@@ -133,13 +133,13 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1 max-md:w-full">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
           {onAsk && (
             <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
               Analyze arc
             </Button>
           )}
-          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 text-ink-2 hover:text-ink max-md:h-11 max-md:flex-1">
+          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 max-md:h-11 max-md:flex-1">
             Shot chart
           </Button>
           <PlayerSwitch onPlayer={onPlayer} />
@@ -311,7 +311,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               hideLegend
               inlineMarkLabels
               anchoredAnnotations
-              includeZeroY
+              fitYDomain
               flush
               includeDataTable={false}
               activeIndex={raptorActiveIndex}

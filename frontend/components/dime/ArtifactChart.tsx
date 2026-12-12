@@ -107,6 +107,28 @@ export function planPaddedLineScale(values: number[]): { domain: [number, number
   return { domain: [cleanScaleValue(lower), cleanScaleValue(upper)], ticks };
 }
 
+function planZeroBaselineLineScale(values: number[]): { domain: [number, number]; ticks: number[] } | null {
+  if (!values.length) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min;
+  if (span === 0) {
+    const step = Math.max(Math.abs(min) * 0.1, 1);
+    const domain: [number, number] = [cleanScaleValue(min - step), cleanScaleValue(max + step)];
+    return { domain, ticks: [domain[0], cleanScaleValue(min), domain[1]] };
+  }
+  const padding = Math.max(span * 0.12, 0.2);
+  const lower = min - padding;
+  const upper = max + padding;
+  const step = niceLineStep((upper - lower) / 4);
+  const first = Math.ceil(lower / step) * step;
+  const ticks: number[] = [];
+  for (let value = first; value <= upper + step / 1000; value += step) {
+    ticks.push(cleanScaleValue(value));
+  }
+  return { domain: [cleanScaleValue(lower), cleanScaleValue(upper)], ticks };
+}
+
 export function rollingAverageValues(values: (number | null)[], window: number): (number | null)[] {
   if (!Number.isInteger(window) || window < 2) return values.map(() => null);
   return values.map((_, index) => {
@@ -477,7 +499,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     : includeZeroY
       ? [...numericValues, 0, ...(marks ?? []).map(mark => mark.value)]
       : null;
-  const lineYScale = scaleValues ? planPaddedLineScale(scaleValues) : null;
+  const hasZeroBaselineMark = variant === "line" && (marks ?? []).some((mark) => mark.value === 0);
+  const lineYScale = scaleValues ? (hasZeroBaselineMark ? planZeroBaselineLineScale(scaleValues) : planPaddedLineScale(scaleValues)) : null;
   const lineYTicks = (() => {
     if (!lineYScale || !lineInlineMarkLabels) return lineYScale?.ticks;
     const markValues = (marks ?? []).map(mark => mark.value);
@@ -585,7 +608,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-2"><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
-      {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: m.value === 0 ? "var(--ink-2)" : "var(--ink-3)", borderTopStyle: m.value === 0 ? "solid" : "dashed" }} />{m.label}</span>)}
+      {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className="inline-flex min-w-0 items-center gap-2 break-words text-ink-3"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: "var(--ink-3)", borderTopStyle: "dashed" }} />{m.label}</span>)}
       {exportable && <button type="button" className="icon-button -my-1.5 ml-auto" aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button>}
     </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
@@ -627,10 +650,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => {
-                const baseline = m.value === 0;
-                return <ReferenceLine key={`mark-${i}`} y={m.value} stroke={baseline ? "var(--ink-2)" : "var(--ink-3)"} strokeOpacity={baseline ? 0.6 : 0.45} strokeWidth={baseline ? 1.1 : 1} strokeDasharray={baseline ? undefined : "2 4"} label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels) : undefined} />;
-              })}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels) : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
