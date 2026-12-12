@@ -37,7 +37,7 @@ function groupTables(tables: WarehouseTableSummary[]): TableGroup[] {
   return groups;
 }
 
-export function WarehouseTableStrip({ tables, selected, onSelect, variant = "field" }: { tables: WarehouseTableSummary[]; selected: string | null; onSelect: (name: string) => void; variant?: "field" | "title" }) {
+export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, variant = "field" }: { tables: WarehouseTableSummary[]; selected: string | null; onSelect: (name: string) => void; onBrowseAll?: (() => void) | null; variant?: "field" | "title" }) {
   const ref = useRef<HTMLUListElement>(null);
   const groups = useMemo(() => groupTables(tables), [tables]);
   const selectedDomain = useMemo(() => groups.find(group => group.tables.some(table => table.name === selected))?.label ?? groups[0]?.label ?? "", [groups, selected]);
@@ -64,7 +64,12 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
     setOpen(false);
     onSelect(name);
   };
+  const browseAll = () => {
+    setOpen(false);
+    onBrowseAll?.();
+  };
   const title = selected ? displayNameFor(selected, tables) : "Select table";
+  const showDomainControls = groups.length > 1;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-1.5 inline-flex touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-ink transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -75,8 +80,8 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
         <ChevronDown aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button>}
     </PopoverTrigger>
-    <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[42rem] gap-3 p-3" aria-label="Warehouse table list">
-      <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
+    <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[42rem] max-w-[calc(100vw-2rem)] gap-3 p-3" aria-label="Warehouse table list">
+      {showDomainControls ? <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
         {groups.map(group => {
           const active = group.label === activeGroup.label;
           return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-7 touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
@@ -84,8 +89,8 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
             <span className="tabular-nums text-ink-3">{group.tables.length}</span>
           </button>;
         })}
-      </div>
-      <ul ref={ref} className="grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
+      </div> : null}
+      <ul ref={ref} className={`grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3${showDomainControls ? " border-t border-line" : ""}`} aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
         {activeGroup.tables.length ? activeGroup.tables.map(table => {
           const active = table.name === selected;
           const displayName = tableDisplayName(table);
@@ -99,6 +104,9 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
           </li>;
         }) : <li className="px-2 py-6 text-meta text-ink-2 sm:col-span-2 lg:col-span-3">No tables match this search</li>}
       </ul>
+      {onBrowseAll ? <div className="border-t border-line pt-1">
+        <button type="button" onClick={browseAll} className="flex h-8 w-full touch-manipulation items-center rounded-control px-2 text-left text-meta font-semibold text-ink-2 transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">All tables</button>
+      </div> : null}
     </PopoverContent>
   </Popover>;
 }

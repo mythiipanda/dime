@@ -110,6 +110,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
     assert.match(document.body.textContent!, /DECIMAL\(10,2\)/);
     assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
+    assert.equal(host.querySelector('[aria-label="Back to all warehouse tables"]'), null, "the table switcher owns table escape without a duplicate header back-link");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
     assert.equal(host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')?.getAttribute("aria-label"), "Warehouse table: Advanced", "the table switcher announces the natural table name rather than the warehouse slug");
@@ -123,6 +124,9 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
     await act(async () => tableOption("Broken")!.click());
     assert.match(host.textContent!, /Could not load this table/);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => tableOption("All tables")!.click());
+    assert.ok(host.querySelector('input[aria-label="Search tables and columns"]'), "the switcher menu returns to the complete table browser");
   });
 });
 
@@ -142,6 +146,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
     assert.ok(tableWidth < 899, `fitted grid leaves unused slack outside the table instead of inflating text columns (got ${tableWidth})`);
+    assert.ok(host.querySelector("tbody tr:first-child td")?.className.includes("border-b"), "dense rows carry hairline horizontal separators");
     assert.equal(host.querySelector("thead th button > span:first-child")?.childElementCount, 1, "headers without any scale hint stay on one compact line");
   });
 });
@@ -251,6 +256,21 @@ test("Warehouse sample grid applies full metric scales and keeps uniform numeric
     const playerWidth = allWidths[0];
     assert.ok(playerWidth < 130, `player column stays near its content width instead of absorbing surplus (got ${playerWidth})`);
     assert.ok(numericWidths[0] > 68, `numeric pitch rises toward its cap when the container has slack (got ${numericWidths[0]})`);
+  });
+});
+
+test("Warehouse compressed grid surrenders text slack before numeric pitch", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    ...Array.from({ length: 7 }, (_, index) => ({ name: `NET_RATING_${index}`, type: "DOUBLE", unit: null, note: null, nullable: true })),
+  ];
+  const row: Record<string, unknown> = { PLAYER_NAME: "Giannis Antetokounmpo" };
+  columns.slice(1).forEach(column => { row[column.name] = 4.1; });
+  await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={680} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+    const widths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
+    assert.ok(widths[0] <= 152.5, `the identity column yields its slack first under compression (got ${widths[0]})`);
+    assert.ok(Math.min(...widths.slice(1)) >= 72, `numeric columns keep their scanning floor (got ${widths.slice(1)})`);
+    assert.ok(Math.max(...widths.slice(1)) < 78, `numeric columns compress as one rhythm after text slack is spent (got ${widths.slice(1)})`);
   });
 });
 
