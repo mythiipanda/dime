@@ -248,9 +248,9 @@ test("sortable evidence tables announce ordering, retain missing-last sorting an
 test("failed runs do not retain process-only narration as answer prose", () => {
   const processText = "This is a comprehensive trade evaluation question. Let me load the relevant skills and gather the necessary data. Now let me gather the cap sheet.";
   assert.equal(processOnlyNarration(processText), true);
-  const message = assistantMessageFromSnapshot({ text: processText, thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  const message = assistantMessageFromSnapshot({ text: processText, thinking: [], reasoning: "", tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
   assert.equal(message.text, "");
-  const substantive = assistantMessageFromSnapshot({ text: "Giannis earns $58.5 million this season.", thinking: [], tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
+  const substantive = assistantMessageFromSnapshot({ text: "Giannis earns $58.5 million this season.", thinking: [], reasoning: "", tools: [], artifacts: [], suggestions: [], carry: null, failed: { kind: "timeout", message: "Timed out" }, done: true }, "");
   assert.equal(substantive.text, "Giannis earns $58.5 million this season.");
 });
 

@@ -24,6 +24,7 @@ function emptySnapshot(): StreamSnapshot {
   return {
     text: "",
     thinking: [],
+    reasoning: "",
     tools: [],
     artifacts: [],
     suggestions: [],
@@ -35,6 +36,7 @@ function emptySnapshot(): StreamSnapshot {
 
 const MAX_THINKING_ROWS = 12;
 const MAX_TOOLS = 24;
+const MAX_REASONING_CHARS = 60000;
 
 type EventReducer = (d: Record<string, unknown>) => DimeStreamEvent[];
 
@@ -42,6 +44,10 @@ const EVENT_REDUCERS: Record<string, EventReducer> = {
   token: (d) => {
     const text = asString(d.text);
     return text ? [{ type: "text_delta", text }] : [];
+  },
+  reasoning: (d) => {
+    const text = asString(d.text);
+    return text ? [{ type: "reasoning_delta", text }] : [];
   },
   status: (d) => {
     const label = asString(d.text);
@@ -212,6 +218,8 @@ export class DimeStream {
   private hasTypedFailure = false;
   private rawText = "";
   private sawFinal = false;
+  private reasoningFirstAt: number | null = null;
+  private reasoningLastAt: number | null = null;
 
   snapshot(): StreamSnapshot {
     return {
@@ -313,6 +321,15 @@ export class DimeStream {
         this.rawText += event.text;
         if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText);
         break;
+      case "reasoning_delta": {
+        const now = Date.now();
+        if (this.reasoningFirstAt === null) this.reasoningFirstAt = now;
+        this.reasoningLastAt = now;
+        const next = this.snap.reasoning + event.text;
+        this.snap.reasoning = next.length > MAX_REASONING_CHARS ? next.slice(0, MAX_REASONING_CHARS) : next;
+        this.snap.reasoningMs = Math.max(0, this.reasoningLastAt - this.reasoningFirstAt);
+        break;
+      }
       case "thinking": {
         const last = this.snap.thinking[this.snap.thinking.length - 1];
         if (!last || last.label !== event.label) {
@@ -349,7 +366,16 @@ export function streamDimeChat(
 ): void {
   const stream = new DimeStream();
   let settled = false;
-  const emit = () => callbacks.onUpdate(stream.snapshot());
+  let emitScheduled = false;
+  const emit = () => {
+    if (emitScheduled) return;
+    emitScheduled = true;
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16);
+    raf(() => {
+      emitScheduled = false;
+      if (!settled) callbacks.onUpdate(stream.snapshot());
+    });
+  };
   const handlers: Parameters<typeof postChatStream>[2] =
     {
       onEvent: (type, data) => {

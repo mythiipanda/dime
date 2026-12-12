@@ -29,6 +29,8 @@ export type ChatMsg =
       stopped?: boolean;
       superseded?: boolean;
       thinking?: ThinkingRow[];
+      reasoning?: string;
+      reasoningMs?: number;
       tools?: ToolState[];
       durationMs?: number;
     };
@@ -61,6 +63,8 @@ export function assistantMessageFromSnapshot(
     carry: snap.carry,
     failure,
     thinking: snap.thinking ?? [],
+    ...(snap.reasoning ? { reasoning: snap.reasoning } : {}),
+    ...(snap.reasoningMs !== undefined ? { reasoningMs: snap.reasoningMs } : {}),
     tools: snap.tools ?? [],
     ...(stopped ? { stopped } : {}),
     ...(snap.durationMs !== undefined ? { durationMs: snap.durationMs } : {}),

@@ -7,6 +7,7 @@ import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
+import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, StoppedNote, TurnFailure, TurnIssue } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
@@ -135,6 +136,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   const followUps = contentlessRecovery ? [] : suggestedFollowUps;
   return <Message from="assistant" className="assistant-turn">
     <MessageContent className="gap-0">
+      <ReasoningTrace text={message.reasoning ?? ""} streaming={false} durationMs={message.reasoningMs} />
       <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
       {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} />}
@@ -155,10 +157,11 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   </Message>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
   return (
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
+        <ReasoningTrace text={live.reasoning ?? ""} streaming />
         <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
           <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>

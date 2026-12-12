@@ -1,7 +1,10 @@
 export const scoutingEvents: [string, unknown][] = [
+  ["reasoning", { text: "The user wants a scouting report on Shai Gilgeous-Alexander. I should pull his season evidence first" }],
   ["status", { text: "Reading player evidence" }],
+  ["reasoning", { text: " and check how his scoring efficiency holds up against high-volume lead guards before composing anything." }],
   ["tool_call", { event_id: "replay-tool", name: "player_season", data: { player: "Shai Gilgeous-Alexander" } }],
   ["tool_result", { event_id: "replay-tool", name: "player_season", rows: 1, ms: 86 }],
+  ["reasoning", { text: "\n\nThe season row is back: 32.7 points per game on 63.7% true shooting. That is elite creation volume with efficiency, so the report should lead with him as a primary option to build around." }],
   ["token", { text: "## A lead creator to build around\n\n" }],
   ["token", { text: "Gilgeous-Alexander pairs high-volume scoring with efficient decision-making. " }],
   ["custom_data", { node: "analytics", artifacts: [{ kind: "table", title: "Illustrative player season", columns: [{ key: "player", label: "Player" }, { key: "gp", label: "GP", numeric: true }, { key: "ppg", label: "PPG", numeric: true }, { key: "ts", label: "TS%", numeric: true }], rows: [["Shai Gilgeous-Alexander", "76", "32.7", "63.7%"]] }] }],
