@@ -30,8 +30,8 @@ export function PlayerHeadshot({ id, name, className = "flex size-7" }: { id: nu
   const [sourceIndex, setSourceIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const failed = sourceIndex >= sources.length;
-  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"` } as CSSProperties} className={`relative shrink-0 items-center justify-center overflow-hidden rounded-full bg-inset text-meta font-semibold text-ink-3 ring-1 ring-line-soft before:content-(--headshot-initials) ${className}`}>
-    {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={32} height={32} loading="lazy" className={"absolute inset-0 h-full w-full object-cover object-top" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => setSourceIndex(index => index + 1)} />}
+  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"`, background: "color-mix(in oklab, var(--ink) 7%, var(--surface))" } as CSSProperties} className={`relative shrink-0 items-center justify-center overflow-hidden rounded-full bg-inset text-meta font-semibold text-ink-3 ring-1 ring-line-soft before:content-(--headshot-initials) ${className}`}>
+    {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={32} height={32} loading="lazy" className={"absolute inset-0 h-full w-full origin-top scale-125 object-cover object-top transition-opacity duration-200 motion-reduce:transition-none" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setSourceIndex(index => index + 1); }} />}
   </span>;
 }
 

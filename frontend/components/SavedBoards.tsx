@@ -2,30 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { deleteBoard, listBoards, type Board } from "../lib/boards";
-import { playerHeadshotUrl } from "../lib/team-colors";
 import { Button } from "./ds/Button";
+import { PlayerHeadshot } from "./BoardsTable";
 
 function HeadshotStrip({ board }: { board: Board }) {
   const shown = board.rows.slice(0, 5);
   if (!shown.length) return null;
   return (
     <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-      {shown.map((row) => {
-        const shot = playerHeadshotUrl(row.player_id);
-        if (!shot) return null;
-        return (
-          <img
-            key={row.player_id}
-            src={shot}
-            alt=""
-            loading="lazy"
-            width={26}
-            height={19}
-            className="h-[19px] w-[26px] rounded object-cover object-top"
-            onError={(event) => { (event.target as HTMLImageElement).style.display = "none"; }}
-          />
-        );
-      })}
+      {shown.map((row) => <PlayerHeadshot key={row.player_id} id={row.player_id} name={row.name} className="flex size-6" />)}
     </span>
   );
 }
@@ -44,7 +29,7 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
       <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpen(board.id)}>
         <HeadshotStrip board={board} />
         <span className="min-w-0">
-          <span className="block truncate text-[13.5px] font-medium text-ink">{board.title}</span>
+          <span className="block truncate text-ui font-medium text-ink">{board.title}</span>
           <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{board.season} · {board.rows.length} players · {board.columns.length} metrics</span>
         </span>
       </button>

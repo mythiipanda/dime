@@ -79,10 +79,10 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
     const seedMetricId = template.seed.metric_id;
     const previewMetricIds = templatePreviewMetricIds(template).filter(id => id !== seedMetricId);
     const ctrl = new AbortController();
-    seedTemplateRows(boardStatsSeason, template, 2, ctrl.signal)
+    seedTemplateRows(boardStatsSeason, template, 3, ctrl.signal)
       .then(result => {
         if (ctrl.signal.aborted) return;
-        const ids = result.player_ids.slice(0, 2);
+        const ids = result.player_ids.slice(0, 3);
         const rowsFor = (cells: typeof result.cells) => ids.map(id => ({
           id,
           name: result.players[id]?.name || "Player not recorded",
@@ -145,7 +145,7 @@ function withValueIndex(rows: TemplatePreviewRow[], seedMetricId: string, costMe
 
 function previewCaption(template: BoardTemplate, rowsShown: number): string {
   const seed = template.seed;
-  const parts = [`Showing ${rowsShown} of ${seed?.n ?? rowsShown}`];
+  const parts = [`Top ${rowsShown} of ${seed?.n ?? rowsShown}`];
   if (seed?.min_mpg) parts.push(`${seed.min_mpg}+ MPG`);
   if (seed?.min_gp) parts.push(`${seed.min_gp}+ games`);
   parts.push(statsSeasonLabel);
@@ -155,15 +155,14 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full min-w-[25rem] table-fixed border-collapse">
+    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${11 + columns.length * 7}rem` }}>
       <colgroup>
-        <col style={{ width: "45%" }} />
-        {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${55 / columns.length}%` }} />)}
+        <col style={{ width: "11rem" }} />
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="whitespace-nowrap pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
@@ -207,7 +206,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
     {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
-    <div className="mt-auto border-t border-line-soft pt-3">
+    <div className="mt-4 border-t border-line-soft pt-3">
       {previewRows && previewRows.length > 0 ? <p className="text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
         {columnsReady ? <Popover>
@@ -247,7 +246,7 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   const [query, setQuery] = useState("");
   const filtered = metrics.filter(metric => `${metric.label} ${metric.definition}`.toLowerCase().includes(query.toLowerCase()));
   return <span className="flex items-center gap-2"><Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><Plus size={14} />Add metric</Button></DialogTrigger>
-    <DialogContent className="max-w-lg p-6"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
+    <DialogContent className="max-w-lg p-6"><DialogDescription className="sr-only">Search and add metrics to this board.</DialogDescription><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
       <TextField className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-meta text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-body font-bold">{metric.label}</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => onAdd(metric.id)}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-body text-ink-3">No matching metrics.</p>}</div>
     </DialogContent>
@@ -262,7 +261,7 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
-    <div className="grid gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+    <div className="grid items-start gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
@@ -499,7 +498,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling in current stats…"}</p>}
-    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <div className="border-y border-line px-4 py-12 text-center"><h2 className="font-head text-body font-bold text-ink">{seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare."}</h2>{!seeding && !board.rows.length && template?.seed && <Button className="mt-4" onClick={() => void populate(board, template)}>Add template players</Button>}</div>}
+    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <div className="border-b border-line-soft px-1 py-5"><h2 className="font-head text-body font-bold text-ink">{seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare."}</h2>{!seeding && !board.rows.length && template?.seed && <Button className="mt-3" onClick={() => void populate(board, template)}>Add template players</Button>}</div>}
     <BoardPins board={board} onCommit={commit} />
     
   </div>;
