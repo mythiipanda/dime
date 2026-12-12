@@ -64,7 +64,7 @@ export function PayrollCard({
               ])
             }
           >
-            Add to exception inventory
+            Add exception
           </button>
         </div>
       )}

@@ -15,8 +15,8 @@ export function Headshot({
   const [failed, setFailed] = useState(false);
   const box =
     shape === "row"
-      ? "size-[22px] rounded-full"
-      : "size-[18px] rounded-full";
+      ? "size-7 rounded-full"
+      : "size-5 rounded-full";
   if (!url || failed) {
     const initials = avatarInitials(name);
     return (
@@ -24,7 +24,7 @@ export function Headshot({
         aria-hidden="true"
         className={`flex shrink-0 items-center justify-center bg-hover-2 font-bold text-ink-3 ${box}`}
         style={{
-          fontSize: shape === "row" ? "9px" : "8px",
+          fontSize: shape === "row" ? "10px" : "8px",
         }}
       >
         {initials}
