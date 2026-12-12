@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Select } from "@/components/ds/Select";
@@ -29,9 +29,9 @@ function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean
   if (!settled) {
     const target = rowsTarget(detail.count);
     if (loaded >= target) return null;
-    return <p role="status" className="mt-2 text-right text-meta tabular-nums text-ink-3">Loading rows — {fmtRows(loaded)} of {fmtRows(target)}</p>;
+    return <p role="status" className="ml-auto text-right text-meta tabular-nums text-ink-3">Loading rows — {fmtRows(loaded)} of {fmtRows(target)}</p>;
   }
-  if (loaded < detail.count) return <p className="mt-2 text-right text-meta tabular-nums text-ink-3">Showing {fmtRows(loaded)} of {fmtRows(detail.count)} rows</p>;
+  if (loaded < detail.count) return <p className="ml-auto text-right text-meta tabular-nums text-ink-3">Showing {fmtRows(loaded)} of {fmtRows(detail.count)} rows</p>;
   return null;
 }
 
@@ -80,18 +80,18 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sortable = detailComplete(detail);
   return <section ref={sectionRef} aria-label="Table rows">
     <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length ? <div className="flex items-center gap-1.5">
-        <span className="text-meta text-ink-3">Season</span>
-        <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-auto min-w-36" contentClassName="min-w-36" />
+      {detail.seasons.length ? <div className="relative w-48 min-w-36">
+        <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-full px-2.5 pl-[3.625rem]" contentClassName="min-w-36" />
+        <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Season</span>
       </div> : null}
-      <div className="relative w-44 min-w-36">
-        <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 pl-9" />
+      <div className="relative w-52 min-w-40">
+        <TextField type="search" aria-label="Filter columns in this table" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-12 font-medium" />
+        <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Filter</span>
       </div>
       <Popover>
-        <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2 px-2.5 text-left text-ui font-medium">
-          <span className="text-ink">Columns</span>
-          <span className="tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length}</span>
+        <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2.5 px-2.5 text-left text-ui">
+          <span className="text-meta text-ink-3">Columns</span>
+          <span className="font-medium tabular-nums text-ink">{gridColumns.length} of {detail.columns.length}</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </button></PopoverTrigger>
         <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
@@ -104,8 +104,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
           <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
         </PopoverContent>
       </Popover>
+      <RowsStatus detail={detail} settled={settled} />
     </div>
     {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
-    <RowsStatus detail={detail} settled={settled} />
   </section>;
 }

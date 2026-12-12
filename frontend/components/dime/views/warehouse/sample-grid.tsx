@@ -147,10 +147,6 @@ type GroupCell = { kind: "start"; label: string; span: number } | { kind: "cover
 
 type GroupInfo = { cells: GroupCell[]; hoisted: Set<string> };
 
-function columnVisualFamily(column: WarehouseColumn): string {
-  return columnLabel(column).endsWith("%") ? "percent" : "plain";
-}
-
 function columnGroupInfo(columns: WarehouseColumn[]): GroupInfo {
   const runs: { start: number; end: number; label: string }[] = [];
   let index = 0;
@@ -167,16 +163,9 @@ function columnGroupInfo(columns: WarehouseColumn[]): GroupInfo {
   }
   const cells: GroupCell[] = columns.map(() => ({ kind: "empty" }));
   const hoisted = new Set<string>();
-  runs.forEach((run, runIndex) => {
+  runs.forEach(run => {
     const span = run.end - run.start;
-    if (span < 2) {
-      const neighbors = [runs[runIndex - 1], runs[runIndex + 1]].filter((entry): entry is { start: number; end: number; label: string } => Boolean(entry));
-      const mergesVisually = neighbors.some(entry => {
-        const boundary = entry.end === run.start ? entry.end - 1 : entry.start === run.end ? entry.start : -1;
-        return boundary >= 0 && columnVisualFamily(columns[run.start]) === columnVisualFamily(columns[boundary]);
-      });
-      if (!mergesVisually) return;
-    }
+    if (span < 2) return;
     const members = columns.slice(run.start, run.end);
     const hints = members.map(member => columnScaleHint(member));
     const shared = hints[0] && hints.every(hint => hint === hints[0]) ? hints[0] : null;
@@ -345,7 +334,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         if (cell.kind === "covered") return null;
         const pinned = columnIndex === 0 && !useFitted;
         const pinnedClass = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="px-2 pt-1 text-right text-meta font-normal leading-4 text-ink-3"><span className="block border-b border-line-strong pb-0.5">{cell.label}</span></th>;
+        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="px-2 pt-1 text-center text-meta font-normal leading-4 text-ink-3"><span className="block border-b border-line-strong pb-0.5">{cell.label}</span></th>;
         return <td key={column.name} className={`px-2 pt-1 ${pinnedClass}`} />;
       })}</tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {

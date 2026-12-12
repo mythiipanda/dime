@@ -76,13 +76,13 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls, 
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
     </div>;
   }
-  return <div className="group min-w-0">
-    {onBack ? <div className="-ml-2 mb-0.5 w-fit"><Button type="button" variant="quiet" size="xs" onClick={onBack} aria-label="Back to all warehouse tables" className="whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={12} height={12} /> All tables</Button></div> : null}
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+  return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+    {onBack ? <Button type="button" variant="quiet" size="xs" onClick={onBack} aria-label="Back to all warehouse tables" className="-ml-2 whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={12} height={12} /> All tables</Button> : null}
+    <div className="flex min-w-0 shrink-0 items-center gap-2">
       <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
       <CopyTableName name={summary.name} />
     </div>
-    {meta}
+    {meta ? <div className="ml-auto min-w-0 grow basis-64">{meta}</div> : null}
   </div>;
 }
 
@@ -101,7 +101,7 @@ function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSu
   const provenance = detail ? provenanceItems(detail, Boolean(season)) : [];
   const shapeText = capitalizeFirst(shapeItems.map(unbreakable).join(" · "));
   const provenanceText = provenance.map(unbreakable).join(" · ");
-  return <p aria-label="Table shape, source and freshness" className="mt-1 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 text-meta leading-5">
+  return <p aria-label="Table shape, source and freshness" className="flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-3 gap-y-0.5 text-meta leading-5">
     <span className="min-w-0 text-ink-2">{shapeText}</span>
     {provenanceText ? <span className="min-w-0 text-ink-3">{provenanceText}</span> : null}
   </p>;
@@ -210,7 +210,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
     <div className="py-5"><DataState tone="absent" label="Select a warehouse table" /></div>
   </div>;
   return <>
-    <div className="border-b border-line px-4 pb-2 pt-1.5 lg:px-5">
+    <div className="border-b border-line px-4 py-1.5 lg:px-5">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} meta={<DetailMetaLine summary={selectedSummary} detail={detail} season={season} />} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}

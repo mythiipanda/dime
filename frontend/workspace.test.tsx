@@ -205,9 +205,10 @@ test("Warehouse sample grid groups adjacent metric families under compact super-
     { name: "DEF_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
     { name: "TS_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
     { name: "EFG_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
+    { name: "USG_PCT", type: "DOUBLE", unit: "fraction_0_1", note: null, nullable: true },
     { name: "PIE", type: "DOUBLE", unit: null, note: null, nullable: true },
   ];
-  const rows = [{ PLAYER_NAME: "Alpha Wing", NET_RATING: 4.1, OFF_RATING: 118.4, DEF_RATING: 114.3, TS_PCT: 0.585, EFG_PCT: 0.542, PIE: 0.149 }];
+  const rows = [{ PLAYER_NAME: "Alpha Wing", NET_RATING: 4.1, OFF_RATING: 118.4, DEF_RATING: 114.3, TS_PCT: 0.585, EFG_PCT: 0.542, USG_PCT: 0.284, PIE: 0.149 }];
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const groupHeaders = [...host.querySelectorAll<HTMLElement>('thead th[scope="colgroup"]')];
     assert.deepEqual(groupHeaders.map(th => th.textContent), ["Ratings · per 100 poss", "Shooting"], "adjacent rating and shooting families gain compact super-headers with the shared scale hoisted into the group label");
@@ -215,7 +216,9 @@ test("Warehouse sample grid groups adjacent metric families under compact super-
     assert.equal((groupHeaders[1] as HTMLTableCellElement | undefined)?.colSpan, 2, "the shooting super-header spans exactly the two adjacent shooting columns");
     const pieHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("PIE"));
     assert.match(pieHeader?.textContent ?? "", /0\u20131 share/, "PIE carries a persistent scale line instead of leaving fraction versus percent ambiguous");
-    assert.equal(groupHeaders.length, 2, "a lone impact column forms no one-column group");
+    assert.equal(groupHeaders.length, 2, "lone usage and impact columns form no one-column groups");
+    assert.ok(groupHeaders.every(th => th.className.includes("text-center")), "group labels center over the columns they span");
+    assert.equal(groupHeaders.some(th => th.textContent === "Usage"), false, "the usage label is not repeated above its lone USG% column");
     const firstRow = host.querySelector("thead tr");
     assert.equal(firstRow?.querySelector('th[scope="col"]'), null, "the super-header row is separate from the sortable label row");
   });
