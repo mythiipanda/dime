@@ -37,9 +37,15 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
   return cellLength;
 }
 
+function headerTextNeed(column: WarehouseColumn): number {
+  const labelNeed = columnLabel(column).length * 7.4;
+  const scaleNeed = (columnScaleHint(column) ?? "").length * 6.4;
+  return Math.max(labelNeed, scaleNeed) + 15;
+}
+
 function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
   const cellLength = cellContentLength(column, rows, precision);
-  const headerLength = columnLabel(column).length * 7.4 + 15;
+  const headerLength = headerTextNeed(column);
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.7);
   let width = contentLength + 26;
   if (isNumericType(column.type)) width = Math.max(width, 72);
@@ -61,7 +67,7 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
   const widths = columns.map(column => {
     const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null);
     if (!isNumericType(column.type)) return Math.min(TEXT_WIDTH_CAP, need);
-    const headerNeed = Math.min(NUMERIC_LABEL_CAP, columnLabel(column).length * 7.4 + 15 + 26);
+    const headerNeed = Math.min(NUMERIC_LABEL_CAP, headerTextNeed(column) + 26);
     return headerNeed > pitch + 6 ? headerNeed : pitch;
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
@@ -360,56 +366,6 @@ function headerTooltip(column: WarehouseColumn): string | null {
   return parts.join(" · ");
 }
 
-type ScaleSegment = {
-  start: number;
-  count: number;
-  hint: string | null;
-};
-
-function scaleSegments(hints: (string | null)[]): ScaleSegment[] {
-  const segments: ScaleSegment[] = [];
-  let blankStart = 0;
-  let blankCount = 0;
-  const flushBlanks = () => {
-    let start = blankStart;
-    let count = blankCount;
-    while (count) {
-      const size = start === 0 ? 1 : count;
-      segments.push({ start, count: size, hint: null });
-      start += size;
-      count -= size;
-    }
-    blankCount = 0;
-  };
-  const pushHintRun = (start: number, count: number, hint: string) => {
-    let position = start;
-    let remaining = count;
-    if (position === 0) {
-      segments.push({ start: 0, count: 1, hint });
-      position = 1;
-      remaining -= 1;
-    }
-    if (remaining > 0) segments.push({ start: position, count: remaining, hint });
-  };
-  let index = 0;
-  while (index < hints.length) {
-    const hint = hints[index];
-    let end = index + 1;
-    while (end < hints.length && hints[end] === hint) end += 1;
-    const count = end - index;
-    if (hint) {
-      flushBlanks();
-      pushHintRun(index, count, hint);
-    } else {
-      if (!blankCount) blankStart = index;
-      blankCount += count;
-    }
-    index = end;
-  }
-  flushBlanks();
-  return segments;
-}
-
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
   return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
@@ -442,19 +398,13 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   const scaleHints = useMemo(() => columns.map(column => columnScaleHint(column)), [columns]);
-  const scaleHeaderSegments = useMemo(() => scaleSegments(scaleHints), [scaleHints]);
-  const hasScaleHints = scaleHeaderSegments.some(segment => segment.hint);
+  const hasScaleHints = scaleHints.some(Boolean);
   return <>
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
     <div className="pb-5">
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup>{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
-      {hasScaleHints ? <tr>{scaleHeaderSegments.map(segment => {
-        const pinned = segment.start === 0 && !useFitted;
-        if (!segment.hint) return <th key={`scale-blank-${segment.start}`} colSpan={segment.count} aria-hidden="true" className={`h-4 border-b border-transparent px-2 py-0 ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`} />;
-        return <th key={`scale-${segment.start}`} scope="colgroup" colSpan={segment.count} className={`h-4 border-b border-line px-2 py-0 text-center align-bottom font-head text-meta font-normal leading-4 text-ink-3 ${pinned ? "sticky left-0 z-30 border-r bg-page" : ""}`}>{segment.hint}</th>;
-      })}</tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -464,9 +414,12 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
         const hint = scaleHints[columnIndex];
-        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap ${numeric ? "justify-end" : "justify-start"}`}>
-          <span className="min-w-0 truncate">{columnLabel(column)}</span>
-          {sortable && sorted ? <SortCaret direction={sorted} /> : null}
+        const labelContent = <span className={`flex w-full min-w-0 flex-col whitespace-nowrap ${numeric ? "items-end text-right" : "items-start text-left"}`}>
+          <span className="flex min-w-0 max-w-full items-center gap-1 leading-4">
+            <span className="min-w-0 truncate">{columnLabel(column)}</span>
+            {sortable && sorted ? <SortCaret direction={sorted} /> : null}
+          </span>
+          {hasScaleHints ? <span className="block h-4 max-w-full truncate text-meta font-normal leading-4 text-ink-3">{hint ?? ""}</span> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
@@ -476,7 +429,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           {labelContent}
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
-        return <th key={header.id} scope="col" aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>

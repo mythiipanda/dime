@@ -85,7 +85,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, variant = "fie
           </button>;
         })}
       </div>
-      <ul ref={ref} style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) transparent" }} className="grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
+      <ul ref={ref} className="grid max-h-64 grid-cols-1 content-start gap-x-3 overflow-y-auto overscroll-contain border-t border-line pt-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:grid-cols-2 lg:grid-cols-3" aria-label={`${activeGroup.label || "All"} tables`} tabIndex={0}>
         {activeGroup.tables.length ? activeGroup.tables.map(table => {
           const active = table.name === selected;
           const displayName = tableDisplayName(table);

@@ -78,18 +78,20 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     return Response.json({ ok: true, revision: "revision" });
   }, async (host, dom) => {
     const openColumns = async () => {
-      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => candidate.textContent?.startsWith("Columns"));
+      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => /\d+ of \d+ columns/.test(candidate.textContent ?? ""));
       assert.ok(button, "columns menu trigger renders");
       await act(async () => button!.click());
     };
     assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /through Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
     assert.match(host.textContent!, /3 rows/, "the toolbar keeps a persistent row-count anchor after loading finishes");
-    const dataTrigger = host.querySelector<HTMLElement>('button[aria-label^="Table data provenance"]');
-    assert.ok(dataTrigger, "row count, source and freshness share one provenance control");
-    assert.equal(dataTrigger?.querySelector("span")?.textContent, "3 rows", "the visible provenance control leads with the row count rather than a data eyebrow");
-    assert.match(dataTrigger?.textContent ?? "", /·\s*Test·\s*through Apr 12, 2026/, "the collapsed provenance uses explicit separators");
+    const dataTrigger = host.querySelector<HTMLElement>('button[aria-label="Show source and freshness details"]');
+    assert.ok(dataTrigger, "provenance detail lives behind one small discrete disclosure trigger");
+    const provenanceStatus = dataTrigger?.parentElement;
+    assert.match(provenanceStatus?.textContent ?? "", /3 rows/, "rows count renders as quiet status text beside the trigger");
+    assert.match(provenanceStatus?.textContent ?? "", /Test/, "the source renders as quiet status text rather than button chrome");
+    assert.match(provenanceStatus?.textContent ?? "", /through Apr 12, 2026/, "freshness renders as quiet status text rather than button chrome");
     const sampleToggle = [...host.querySelectorAll<HTMLElement>("label")].find(item => item.textContent?.includes("Include small samples"));
-    assert.equal(sampleToggle?.parentElement, dataTrigger?.parentElement, "the small-sample filter lives in the grid control row");
+    assert.equal(sampleToggle?.closest("section"), dataTrigger?.closest("section"), "the small-sample filter lives in the grid control row");
     assert.ok(sampleToggle && dataTrigger && Boolean(sampleToggle.compareDocumentPosition(dataTrigger) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING), "the small-sample filter precedes the provenance control");
     const sampleCheckbox = sampleToggle?.querySelector<HTMLInputElement>('input[type="checkbox"]');
     assert.equal(sampleCheckbox?.checked, true, "small samples are included by default");
@@ -132,7 +134,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
   await mount(<WarehouseSampleGrid columns={columns.slice(0, 8)} rows={[row]} shape={{ playerNameCol: null, teamCols: new Set<string>() }} fitted width={900} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('input[aria-label*="vertical scroll"]'), null);
     const region = host.querySelector('[role="region"]') as HTMLElement;
-    assert.equal(region.style.scrollbarWidth, "thin");
+    assert.equal(host.querySelector('input[type="range"]'), null, "scrolling stays on the region itself without slider furniture");
     assert.ok(region.style.maxHeight, "sample grid owns a viewport-bounded vertical scrollport");
     assert.ok(region.className.includes("overflow-auto"), "sample grid scrolls vertically inside the region");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
@@ -172,8 +174,9 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
     const winHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Win rate"));
     assert.ok(winHeader, "fraction columns use a rate label");
     assert.equal(winHeader?.querySelector("button > span:first-child > span:first-child")?.textContent, "Win rate", "percent signs leave the label line");
-    assert.doesNotMatch(winHeader?.textContent ?? "", /%/, "the label row no longer repeats the percent unit");
-    assert.equal(host.querySelector('thead tr:first-child th[scope="colgroup"]')?.textContent, "%", "the shared scale row carries the percent unit");
+    assert.equal(winHeader?.querySelector("button span.block")?.textContent, "%", "the percent scale rides inside the column header as a quiet secondary line");
+    assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "no separate scale band floats above the headers");
+    assert.equal(host.querySelectorAll("thead tr").length, 1, "the grid keeps a single header row");
     assert.match(host.textContent!, /Est\. Offensive Rating/);
     assert.match(host.textContent!, /53\.7/);
     assert.doesNotMatch(host.textContent!, /0\.537/);
@@ -230,12 +233,9 @@ test("Warehouse sample grid groups compact metric scales and keeps uniform numer
     const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
     const minHeader = headers.find(th => th.textContent?.includes("MIN"));
     const ratingHeader = headers.find(th => th.textContent?.includes("Net Rating"));
-    const scaleRow = host.querySelector("thead tr:first-child");
-    assert.match(scaleRow?.textContent ?? "", /per game/, "per-game scale is persistently visible in the shared scale row");
-    assert.match(scaleRow?.textContent ?? "", /per 100/, "rating scale is persistently visible without schema archaeology");
-    assert.doesNotMatch(minHeader?.textContent ?? "", /per game/, "the label row does not repeat the scale");
-    assert.doesNotMatch(ratingHeader?.textContent ?? "", /per 100/, "the rating label row does not repeat the scale");
-    assert.equal(minHeader?.querySelector("button > span:first-child")?.childElementCount, 1, "the label row carries only the metric label");
+    assert.equal(minHeader?.querySelector("button span.block")?.textContent, "per game", "the per-game scale rides inside the column header as a quiet secondary line");
+    assert.equal(ratingHeader?.querySelector("button span.block")?.textContent, "per 100", "the rating scale is persistently visible without schema archaeology");
+    assert.equal(minHeader?.querySelector("button > span:first-child > span:first-child")?.textContent, "MIN", "the label line keeps the compact metric label");
     assert.doesNotMatch(host.textContent!, /minutes_per_game/, "raw unit slugs stay in schema metadata");
     assert.equal(minHeader?.title, "", "headers do not depend on browser-native slug tooltips");
     assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
@@ -264,23 +264,18 @@ test("Warehouse sample grid groups shared scales and expands abbreviated metrics
   ];
   const rows = [{ PLAYER_NAME: "Alpha Wing", NET_RATING: 4.1, OFF_RATING: 118.4, DEF_RATING: 114.3, TS_PCT: 0.585, EFG_PCT: 0.542, USG_PCT: 0.284, PIE: 0.149 }];
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async (host, dom) => {
-    const scaleCells = [...host.querySelectorAll<HTMLTableCellElement>('thead tr:first-child th[scope="colgroup"]')];
-    const ratingScale = scaleCells.find(cell => cell.textContent === "per 100");
-    const percentScale = scaleCells.find(cell => cell.textContent === "%");
-    const pieScale = scaleCells.find(cell => cell.textContent === "0–1");
-    assert.equal(ratingScale?.colSpan, 3, "adjacent rating columns share one per-100 scale header");
-    assert.equal(percentScale?.colSpan, 3, "adjacent shooting and usage columns share one percent scale header");
-    assert.equal(pieScale?.colSpan, 1, "PIE keeps its distinct zero-to-one scale visible");
-    const labelRow = host.querySelectorAll("thead tr")[1];
-    assert.ok(labelRow?.querySelector('th[scope="col"]'), "the second header row is the sortable label row");
+    assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "no separate scale band floats above the headers");
+    const labelRow = host.querySelectorAll("thead tr")[0];
+    assert.ok(labelRow?.querySelector('th[scope="col"]'), "the single header row is the sortable label row");
     const headerNamed = (label: string) => [...labelRow!.querySelectorAll<HTMLElement>("th")].find(th => th.textContent?.includes(label));
-    for (const label of ["Net Rating", "Off Rating", "Def Rating"]) assert.doesNotMatch(headerNamed(label)?.textContent ?? "", /per 100/, `${label} does not repeat the grouped rating scale`);
+    for (const label of ["Net Rating", "Off Rating", "Def Rating"]) assert.equal(headerNamed(label)?.querySelector("button span.block")?.textContent, "per 100", `${label} carries its per-100 scale as a quiet secondary line`);
     for (const label of ["TS", "EFG", "USG"]) {
       const header = headerNamed(label);
       assert.ok(header, `${label} header renders`);
-      assert.doesNotMatch(header?.textContent ?? "", /%/, `${label} does not repeat the grouped percent scale`);
+      assert.equal(header?.querySelector("button span.block")?.textContent, "%", `${label} carries its percent scale as a quiet secondary line`);
       assert.equal(header?.querySelector("button > span:first-child > span:first-child")?.textContent, label, `${label} keeps its compact label`);
     }
+    assert.equal(headerNamed("PIE")?.querySelector("button span.block")?.textContent, "0–1", "PIE keeps its distinct zero-to-one scale visible");
     assert.equal(headerNamed("TS")?.querySelector("button")?.getAttribute("aria-label"), "True shooting percentage, percent scale", "TS exposes its full metric name accessibly");
     assert.equal(headerNamed("PIE")?.querySelector("button")?.getAttribute("aria-label"), "Player impact estimate, 0 to 1 scale", "PIE exposes its full metric name and scale accessibly");
     const tsButton = headerNamed("TS")?.querySelector("button");
@@ -303,12 +298,11 @@ test("Warehouse sample grid consolidates adjacent unit scales without exposing r
   columns.slice(3).forEach(column => { row[column.name] = 1.5; });
   await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
-    const perGameScale = [...host.querySelectorAll<HTMLTableCellElement>('thead tr:first-child th[scope="colgroup"]')].find(cell => cell.textContent === "per game");
-    assert.equal(perGameScale?.colSpan, 2, "identical adjacent per-game scales share one group cell");
-    const possHeader = [...host.querySelectorAll<HTMLElement>("thead tr:nth-child(2) th")].find(th => th.textContent?.includes("Poss"));
-    const minHeader = [...host.querySelectorAll<HTMLElement>("thead tr:nth-child(2) th")].find(th => th.textContent?.includes("MIN"));
-    assert.doesNotMatch(possHeader?.textContent ?? "", /per game/, "the label row does not repeat the grouped scale");
-    assert.doesNotMatch(minHeader?.textContent ?? "", /per game/, "each per-game column leaves the scale to the group row");
+    assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "no separate scale band floats above the headers");
+    const possHeader = [...host.querySelectorAll<HTMLElement>("thead tr th")].find(th => th.textContent?.includes("Poss"));
+    const minHeader = [...host.querySelectorAll<HTMLElement>("thead tr th")].find(th => th.textContent?.includes("MIN"));
+    assert.equal(possHeader?.querySelector("button span.block")?.textContent, "per game", "each per-game column carries the scale inside its own header");
+    assert.equal(minHeader?.querySelector("button span.block")?.textContent, "per game", "the per-game scale reads as a quiet secondary line inside the header");
     assert.equal(possHeader?.title, "", "browser-native slug tooltips are gone");
     assert.doesNotMatch(host.textContent!, /possessions_per_game|minutes_per_game/, "raw unit slugs stay in schema metadata, not the visible header");
   });
