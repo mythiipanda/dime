@@ -176,7 +176,7 @@ function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number
   return (
     <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:grid md:w-full md:grid-cols-[minmax(0,1fr)_4.9rem] md:items-center md:gap-x-3 md:justify-self-auto md:text-right">
       <span className={`order-2 whitespace-nowrap text-meta font-semibold md:order-1 md:min-w-0 md:self-center ${status ? tone : "hidden md:block"}`}>{status ?? ""}</span>
-      <span className="order-1 whitespace-nowrap font-head text-base font-bold leading-5 tabular-nums tracking-tight text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
+      <span className="ds-data-lg order-1 whitespace-nowrap text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
     </div>
   );
 }
@@ -235,8 +235,8 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
   const [scaleRef, scaleWidth] = useMeasuredWidth();
   const hasProjected = covered.some((block) => block.lines_projected);
   return (
-    <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
-      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
+    <section aria-labelledby="multi-season-payroll-title" className="mt-5">
+      <h2 id="multi-season-payroll-title" className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
       {covered.length > 0 && (
         <div className={`${SUMMARY_GRID} pt-1`}>
           <div className="col-span-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 md:col-span-1 md:col-start-2">
@@ -267,7 +267,7 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

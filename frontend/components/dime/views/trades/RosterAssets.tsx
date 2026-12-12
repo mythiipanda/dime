@@ -488,7 +488,224 @@ export function TeamPlayerRows({
   loadAssets: (abbr: string) => void;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+<<<<<<< HEAD
   addPlayer: (side: number, name: string) => void;
+||||||| 3fe373f6d
+  addPick: (side: number, id: string) => void;
+};
+
+function PickGroupChip({
+  members,
+  pkg,
+  side,
+  abbr,
+  pickedChipStyle,
+  onAssetDrag,
+  removeItem,
+  addPick,
+}: PickChipActionProps & { members: DraftPick[] }) {
+  const first = members[0]!;
+  const ids = members.map((member) => pickKey(member));
+  const pickedCount = ids.filter((id) => pkg.picks.includes(id)).length;
+  const picked = pickedCount > 0;
+  const nextId = ids.find((id) => !pkg.picks.includes(id));
+  const dragId = nextId ?? ids[0]!;
+  const summaries = [...new Set(members.map((member) => {
+    const summary = member.summary || pickLabel(member);
+    return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
+  }))];
+  const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
+  const terms = [first.protection?.toLowerCase() ?? "", first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
+  const foreign = Boolean(first.orig) && first.orig !== abbr;
+  return (
+    <button
+      type="button"
+      data-pick-chip
+      data-round={first.round}
+      className={`inline-flex min-h-8 shrink-0 cursor-pointer flex-col items-stretch justify-center rounded-control border px-2 py-1 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+        first.round === 1
+          ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
+          : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
+      } ${first.conditional || first.protection ? "border-dashed" : ""}`}
+      style={picked ? pickedChipStyle : undefined}
+      aria-pressed={picked}
+      aria-label={label}
+      draggable
+      onDragStart={(event) => onAssetDrag(event, `pick:${dragId}`)}
+      onClick={() =>
+        nextId ? addPick(side, nextId) : removeItem(side, "pick", ids[ids.length - 1]!)
+      }
+      title={label}
+    >
+      <span className="flex min-w-0 items-baseline justify-between gap-1.5">
+        <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
+        <span className="flex min-w-0 items-center justify-end gap-1">
+          {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
+          {foreign ? <span className="shrink-0 text-meta font-medium text-ink-2">{first.orig}</span> : null}
+          {members.length > 1 ? (
+            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
+              {members.length}
+            </span>
+          ) : null}
+        </span>
+      </span>
+      {terms ? (
+        <span className="mt-1 max-w-44 truncate text-left text-meta font-medium leading-none text-ink-2">
+          {terms}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function yearSpanLabel(groups: DraftPick[][]) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const group of groups)
+    for (const pick of group) {
+      if (pick.year < min) min = pick.year;
+      if (pick.year > max) max = pick.year;
+    }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
+  if (min === max) return String(min);
+  return `${min}–${max}`;
+}
+
+function roundName(round: number) {
+  return round === 1 ? "first" : round === 2 ? "second" : round === 3 ? "third" : `${round}th`;
+}
+
+function roundLabel(round: number) {
+  const ordinal = round === 1 ? "1st" : round === 2 ? "2nd" : round === 3 ? "3rd" : `${round}th`;
+  return `${ordinal} round`;
+}
+
+function rowPickedCount(groups: DraftPick[][], pkg: Package) {
+  let count = 0;
+  for (const group of groups)
+    for (const member of group)
+      if (pkg.picks.includes(pickKey(member))) count += 1;
+  return count;
+}
+
+function PickRoundRow({
+  row,
+  open,
+  onToggle,
+  chipProps,
+}: {
+  row: { round: number; count: number; groups: DraftPick[][] };
+  open: boolean;
+  onToggle: (round: number) => void;
+  chipProps: PickChipActionProps;
+=======
+  addPick: (side: number, id: string) => void;
+};
+
+function PickGroupChip({
+  members,
+  pkg,
+  side,
+  abbr,
+  pickedChipStyle,
+  onAssetDrag,
+  removeItem,
+  addPick,
+}: PickChipActionProps & { members: DraftPick[] }) {
+  const first = members[0]!;
+  const ids = members.map((member) => pickKey(member));
+  const pickedCount = ids.filter((id) => pkg.picks.includes(id)).length;
+  const picked = pickedCount > 0;
+  const nextId = ids.find((id) => !pkg.picks.includes(id));
+  const dragId = nextId ?? ids[0]!;
+  const summaries = [...new Set(members.map((member) => {
+    const summary = member.summary || pickLabel(member);
+    return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
+  }))];
+  const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
+  const foreign = Boolean(first.orig) && first.orig !== abbr;
+  const suffix = [
+    foreign ? first.orig : "",
+    first.protection?.toLowerCase() ?? "",
+    first.conditional ? "conditional" : "",
+  ].filter(Boolean).join(" · ");
+  return (
+    <button
+      type="button"
+      data-pick-chip
+      data-round={first.round}
+      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-control border px-2 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+        first.round === 1
+          ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
+          : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
+      } ${first.conditional || first.protection ? "border-dashed" : ""}`}
+      style={picked ? pickedChipStyle : undefined}
+      aria-pressed={picked}
+      aria-label={label}
+      draggable
+      onDragStart={(event) => onAssetDrag(event, `pick:${dragId}`)}
+      onClick={() =>
+        nextId ? addPick(side, nextId) : removeItem(side, "pick", ids[ids.length - 1]!)
+      }
+      title={label}
+    >
+      <span className={`shrink-0 font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
+      {suffix ? (
+        <span className="max-w-40 truncate text-meta font-medium text-ink-2">
+          {suffix}
+        </span>
+      ) : null}
+      {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
+      {members.length > 1 ? (
+        <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
+          {members.length}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function yearSpanLabel(groups: DraftPick[][]) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const group of groups)
+    for (const pick of group) {
+      if (pick.year < min) min = pick.year;
+      if (pick.year > max) max = pick.year;
+    }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
+  if (min === max) return String(min);
+  return `${min}–${max}`;
+}
+
+function roundName(round: number) {
+  return round === 1 ? "first" : round === 2 ? "second" : round === 3 ? "third" : `${round}th`;
+}
+
+function roundLabel(round: number) {
+  const ordinal = round === 1 ? "1st" : round === 2 ? "2nd" : round === 3 ? "3rd" : `${round}th`;
+  return `${ordinal} round`;
+}
+
+function rowPickedCount(groups: DraftPick[][], pkg: Package) {
+  let count = 0;
+  for (const group of groups)
+    for (const member of group)
+      if (pkg.picks.includes(pickKey(member))) count += 1;
+  return count;
+}
+
+function PickRoundRow({
+  row,
+  open,
+  onToggle,
+  chipProps,
+}: {
+  row: { round: number; count: number; groups: DraftPick[][] };
+  open: boolean;
+  onToggle: (round: number) => void;
+  chipProps: PickChipActionProps;
+>>>>>>> origin/dev
 }) {
   const color = teamColor(abbr);
   const showContract = rosterHasContract(roster);
@@ -497,6 +714,7 @@ export function TeamPlayerRows({
     [roster, query, sort],
   );
   return (
+<<<<<<< HEAD
     <div role="region" aria-label={`${abbr} roster`}>
       <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
       {roster?.state === "ready" && roster.players.length > 0 && players.length === 0 ? (
@@ -516,6 +734,219 @@ export function TeamPlayerRows({
           addPlayer={addPlayer}
         />
       ))}
+||||||| 3fe373f6d
+    <div data-pick-round={row.round} className="flex items-start gap-2">
+      <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
+        {roundLabel(row.round)}
+      </span>
+      <div className="min-w-0 flex-1">
+        {collapsible ? (
+          <button
+            type="button"
+            data-pick-disclosure={row.round}
+            aria-expanded={open}
+            aria-label={open
+              ? `Hide ${row.count} ${noun}-round picks`
+              : `Show ${row.count} ${noun}-round picks`}
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            onClick={() => onToggle(row.round)}
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-3 transition-transform ${open ? "rotate-180" : ""}`}
+              strokeWidth={2.5}
+            />
+            <span className="tabular-nums">{yearSpanLabel(row.groups)}</span>
+            {pickedInRow > 0 ? (
+              <span
+                className="grid size-4 place-items-center rounded-full text-meta font-semibold tabular-nums leading-none text-ink-2"
+                style={chipProps.pickedChipStyle}
+                aria-label={`${pickedInRow} in the package`}
+              >
+                {pickedInRow}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        <div className={`flex min-w-0 flex-wrap items-start gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
+          {collapsed
+            ? null
+            : row.groups.map((members) => (
+                <PickGroupChip
+                  key={members.map((member) => pickKey(member)).join("+")}
+                  members={members}
+                  {...chipProps}
+                />
+              ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PickChips({
+  picks,
+  pkg,
+  side,
+  abbr,
+  pickedChipStyle,
+  separated,
+  onAssetDrag,
+  removeItem,
+  addPick,
+}: PickChipActionProps & { picks: DraftPick[]; separated: boolean }) {
+  const [openRounds, setOpenRounds] = useState<Record<number, boolean>>({});
+  const sorted = picks
+    .slice()
+    .sort((a, b) => a.round - b.round || a.year - b.year || a.orig.localeCompare(b.orig));
+  const roundRows = groupByRoundAndYear(sorted);
+  const chipProps: PickChipActionProps = {
+    side,
+    abbr,
+    pkg,
+    pickedChipStyle,
+    onAssetDrag,
+    removeItem,
+    addPick,
+  };
+  const onToggle = (round: number) =>
+    setOpenRounds((current) => ({ ...current, [round]: !current[round] }));
+  const totalCount = sorted.length;
+  return (
+    <div
+      data-draft-picks
+      className={`px-4 py-2.5 ${separated ? "border-b border-material-line" : ""}`}
+    >
+      <div className="pb-1 text-meta font-medium text-ink-2">Draft capital</div>
+      {sorted.length === 0 ? (
+        <div className="flex h-8 items-center">
+          <span className="text-meta text-ink-3">No draft picks</span>
+        </div>
+      ) : (
+        <div
+          role="group"
+          aria-label={`Draft capital: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
+          className="space-y-1"
+        >
+          {roundRows.map((row) => (
+            <PickRoundRow
+              key={row.round}
+              row={row}
+              open={Boolean(openRounds[row.round])}
+              onToggle={onToggle}
+              chipProps={chipProps}
+            />
+          ))}
+        </div>
+      )}
+=======
+    <div data-pick-round={row.round} className="flex items-start gap-2">
+      <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
+        {roundLabel(row.round)}
+      </span>
+      <div className="min-w-0 flex-1">
+        {collapsible ? (
+          <button
+            type="button"
+            data-pick-disclosure={row.round}
+            aria-expanded={open}
+            aria-label={open
+              ? `Hide ${row.count} ${noun}-round picks`
+              : `Show ${row.count} ${noun}-round picks`}
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            onClick={() => onToggle(row.round)}
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-3 transition-transform ${open ? "rotate-180" : ""}`}
+              strokeWidth={2.5}
+            />
+            <span className="tabular-nums">{yearSpanLabel(row.groups)}</span>
+            {pickedInRow > 0 ? (
+              <span
+                className="grid size-4 place-items-center rounded-full text-meta font-semibold tabular-nums leading-none text-ink-2"
+                style={chipProps.pickedChipStyle}
+                aria-label={`${pickedInRow} in the package`}
+              >
+                {pickedInRow}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        <div className={`flex min-w-0 flex-wrap items-start gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
+          {collapsed
+            ? null
+            : row.groups.map((members) => (
+                <PickGroupChip
+                  key={members.map((member) => pickKey(member)).join("+")}
+                  members={members}
+                  {...chipProps}
+                />
+              ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PickChips({
+  picks,
+  pkg,
+  side,
+  abbr,
+  pickedChipStyle,
+  separated,
+  onAssetDrag,
+  removeItem,
+  addPick,
+}: PickChipActionProps & { picks: DraftPick[]; separated: boolean }) {
+  const [openRounds, setOpenRounds] = useState<Record<number, boolean>>({});
+  const sorted = picks
+    .slice()
+    .sort((a, b) => a.round - b.round || a.year - b.year || a.orig.localeCompare(b.orig));
+  const roundRows = groupByRoundAndYear(sorted);
+  const chipProps: PickChipActionProps = {
+    side,
+    abbr,
+    pkg,
+    pickedChipStyle,
+    onAssetDrag,
+    removeItem,
+    addPick,
+  };
+  const onToggle = (round: number) =>
+    setOpenRounds((current) => ({ ...current, [round]: !current[round] }));
+  const totalCount = sorted.length;
+  return (
+    <div
+      data-draft-picks
+      className={`px-4 py-2.5 ${separated ? "border-b border-material-line" : ""}`}
+    >
+      <div className="pb-1 text-meta font-medium text-ink-2">Draft capital</div>
+      <div className="lg:h-26 lg:overflow-y-auto lg:overscroll-contain">
+        {sorted.length === 0 ? (
+          <div className="flex h-8 items-center">
+            <span className="text-meta text-ink-3">No draft picks</span>
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label={`Draft capital: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
+            className="space-y-1"
+          >
+            {roundRows.map((row) => (
+              <PickRoundRow
+                key={row.round}
+                row={row}
+                open={Boolean(openRounds[row.round])}
+                onToggle={onToggle}
+                chipProps={chipProps}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+>>>>>>> origin/dev
     </div>
   );
 }

@@ -37,15 +37,15 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
   return cellLength;
 }
 
-function headerTextNeed(column: WarehouseColumn): number {
+function headerTextNeed(column: WarehouseColumn, visibleHint: string | null): number {
   const labelNeed = columnLabel(column).length * 7.4;
-  const scaleNeed = (columnScaleHint(column) ?? "").length * 6.4;
-  return Math.max(labelNeed, scaleNeed) + 15;
+  if (!visibleHint) return labelNeed + 15;
+  return labelNeed + visibleHint.length * 6.4 + 19;
 }
 
-function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
+function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null, visibleHint: string | null): number {
   const cellLength = cellContentLength(column, rows, precision);
-  const headerLength = headerTextNeed(column);
+  const headerLength = headerTextNeed(column, visibleHint);
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.7);
   let width = contentLength + 26;
   if (isNumericType(column.type)) width = Math.max(width, 72);
@@ -55,7 +55,19 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: nu
 const NUMERIC_PITCH_CAP = 104;
 const NUMERIC_PITCH_MIN = 72;
 const NUMERIC_LABEL_CAP = 92;
+const NUMERIC_UNIT_LABEL_CAP = 124;
+const IDENTITY_WIDTH_CAP = 176;
 const TEXT_WIDTH_CAP = 240;
+
+function compactScaleHint(hint: string): string {
+  if (hint === "per 100") return "/100";
+  if (hint === "per game") return "/game";
+  return hint;
+}
+
+function visibleScaleHints(hints: Array<string | null>): Array<string | null> {
+  return hints.map((hint, index) => hint && hint !== hints[index - 1] ? compactScaleHint(hint) : null);
+}
 
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
   let pitch = NUMERIC_PITCH_MIN;
@@ -64,41 +76,32 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
     const cellLength = cellContentLength(column, rows, precisionByColumn.get(column.name) ?? null);
     pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 8.1 + 26));
   });
-  const widths = columns.map(column => {
-    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null);
-    if (!isNumericType(column.type)) return Math.min(TEXT_WIDTH_CAP, need);
-    const headerNeed = Math.min(NUMERIC_LABEL_CAP, headerTextNeed(column) + 26);
+  const hints = visibleScaleHints(columns.map(column => columnScaleHint(column)));
+  const widths = columns.map((column, index) => {
+    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hints[index]);
+    if (!isNumericType(column.type)) return Math.min(index === 0 ? IDENTITY_WIDTH_CAP : TEXT_WIDTH_CAP, need);
+    const labelCap = hints[index] ? NUMERIC_UNIT_LABEL_CAP : NUMERIC_LABEL_CAP;
+    const headerNeed = Math.min(labelCap, headerTextNeed(column, hints[index]) + 26);
     return headerNeed > pitch + 6 ? headerNeed : pitch;
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
-}
-
-function surplusCap(column: WarehouseColumn, index: number): number {
-  if (index === 0) return 280;
-  return isNumericType(column.type) ? NUMERIC_PITCH_CAP : TEXT_WIDTH_CAP;
 }
 
 function grownWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
   const widths = columns.map(column => content.get(column.name) ?? NUMERIC_PITCH_CAP);
   let surplus = available - widths.reduce((sum, width) => sum + width, 0);
   for (let round = 0; round < 8 && surplus > 1; round += 1) {
-    const eligible = columns.map((column, index) => index).filter(index => widths[index] < surplusCap(columns[index], index) - 0.5);
+    const eligible = columns.map((column, index) => index).filter(index => index !== 0 && isNumericType(columns[index].type) && widths[index] < NUMERIC_PITCH_CAP - 0.5);
     if (!eligible.length) break;
     const share = surplus / eligible.length;
     let consumed = 0;
     eligible.forEach(index => {
-      const added = Math.min(surplusCap(columns[index], index) - widths[index], share);
+      const added = Math.min(NUMERIC_PITCH_CAP - widths[index], share);
       widths[index] += added;
       consumed += added;
     });
     surplus -= consumed;
     if (consumed <= 0.5) break;
-  }
-  if (surplus > 1) {
-    const evenShare = surplus / columns.length;
-    columns.forEach((column, index) => {
-      widths[index] += evenShare;
-    });
   }
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
@@ -137,8 +140,8 @@ function widthStyle(width: number | undefined): React.CSSProperties | undefined 
 
 function expandedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>, availableWidth: number): Map<string, number> {
   const content = contentWidths(columns, rows, precisionByColumn);
-  const base = new Map(columns.map((column, index) => {
-    const minimum = index === 0 ? 176 : 84;
+  const base = new Map(columns.map(column => {
+    const minimum = 84;
     return [column.name, Math.min(280, Math.max(minimum, content.get(column.name) ?? minimum))];
   }));
   const total = [...base.values()].reduce((sum, width) => sum + width, 0);
@@ -359,9 +362,11 @@ function scaleDescription(hint: string): string {
 function headerTooltip(column: WarehouseColumn): string | null {
   const expansion = metricExpansion(column);
   const label = columnLabel(column);
+  const hint = columnScaleHint(column);
   const expandsLabel = expansion != null && expansion.toLowerCase() !== label.toLowerCase();
-  if (!expandsLabel && !column.note) return null;
+  if (!expandsLabel && !column.note && !hint) return null;
   const parts = [expansion ?? label];
+  if (hint) parts.push(scaleDescription(hint));
   if (column.note) parts.push(column.note);
   return parts.join(" · ");
 }
@@ -398,7 +403,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   const scaleHints = useMemo(() => columns.map(column => columnScaleHint(column)), [columns]);
-  const hasScaleHints = scaleHints.some(Boolean);
+  const visibleHints = useMemo(() => visibleScaleHints(scaleHints), [scaleHints]);
   return <>
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
     <div className="pb-5">
@@ -414,12 +419,11 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
         const hint = scaleHints[columnIndex];
-        const labelContent = <span className={`flex w-full min-w-0 flex-col whitespace-nowrap ${numeric ? "items-end text-right" : "items-start text-left"}`}>
-          <span className="flex min-w-0 max-w-full items-center gap-1 leading-4">
-            <span className="min-w-0 truncate">{columnLabel(column)}</span>
-            {sortable && sorted ? <SortCaret direction={sorted} /> : null}
-          </span>
-          {hasScaleHints ? <span className="block h-4 max-w-full truncate text-meta font-normal leading-4 text-ink-3">{hint ?? ""}</span> : null}
+        const visibleHint = visibleHints[columnIndex];
+        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
+          <span className="min-w-0 truncate">{columnLabel(column)}</span>
+          {visibleHint ? <span className="shrink-0 text-meta font-normal text-ink-3">{visibleHint}</span> : null}
+          {sortable && sorted ? <SortCaret direction={sorted} /> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
