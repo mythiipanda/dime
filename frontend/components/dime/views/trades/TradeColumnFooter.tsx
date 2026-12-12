@@ -35,16 +35,7 @@ export function TradeColumnFooter({
     <div className="mt-auto shrink-0 space-y-2 border-t border-material-line px-4 py-3">
       {(inventory.some((row) => row.team === abbr) || entry) && (
         <div className="px-1 py-1 text-meta">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className=" text-meta tracking-wider text-ink-3">
-              trade exceptions
-            </span>
-            {inventory.some((row) => row.team === abbr) && (
-              <span className=" text-meta text-ink-3">
-                applied to evaluation
-              </span>
-            )}
-          </div>
+          <div className="text-meta font-medium text-ink-2">Trade exceptions</div>
           <div className="mt-1 space-y-1">
             {inventory.map(
               (row, index) =>
