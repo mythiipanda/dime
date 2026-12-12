@@ -31,9 +31,9 @@ function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
 function DirectionLabel({ abbr, side }: { abbr: string; side: number }) {
   const Arrow = side % 2 === 0 ? ArrowRight : ArrowLeft;
   return (
-    <span className="flex shrink-0 items-center gap-1 text-meta font-medium text-ink-2">
+    <span className="flex shrink-0 items-center gap-1 text-meta font-medium text-ink-2 @max-[26rem]:hidden">
       {abbr} sends
-      <Arrow aria-hidden="true" className="size-3 text-ink-3 max-lg:rotate-90" strokeWidth={2.5} />
+      <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
     </span>
   );
 }
@@ -55,18 +55,25 @@ export function TradePackage({
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className="flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-1"
+      className="@container flex min-h-9 min-w-0 flex-1 items-center gap-1 px-2 py-0.5"
     >
+      {accessory}
       <div
         data-package-well
-        className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-colors duration-150 ${
+        className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
           active
-            ? "border-accent bg-accent-tint"
-            : "border-material-line bg-material-inset"
+            ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
+            : isEmpty
+              ? "border-material-line-strong border-dashed bg-material-inset shadow-inset-field"
+              : "border-material-line bg-material-inset"
         }`}
       >
         <DirectionLabel abbr={abbr} side={side} />
-        {isEmpty ? null : (
+        {isEmpty ? (
+          <span className="min-w-0 flex-1 truncate text-meta text-ink-3">
+            Drop players or picks here
+          </span>
+        ) : (
           <>
             <div
               role="group"
@@ -83,9 +90,11 @@ export function TradePackage({
                     aria-label={`Remove ${name}`}
                     title={`Remove ${name}`}
                   >
-                    <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
-                    {name}
-                    <span className="tabular-nums text-ink-3">
+                    <span className="flex shrink-0 @max-[24rem]:hidden">
+                      <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
+                    </span>
+                    <span className="min-w-0 max-w-40 truncate">{name}</span>
+                    <span className="shrink-0 tabular-nums text-ink-3">
                       {roster?.state === "ready"
                         ? money(roster.players.find((player) => player.name === name)?.salary ?? 0)
                         : ""}
@@ -105,15 +114,20 @@ export function TradePackage({
                     {pickIdLabel(id)} ×
                   </button>
                 ))}
+                {salary > 0 ? (
+                  <>
+                    <span className="sr-only">Outgoing salary {money(salary)}</span>
+                    <span aria-hidden="true" className="ml-auto flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden">
+                      <span>Outgoing salary</span>
+                      <span className="ds-data-sm text-ink-2">{money(salary)}</span>
+                    </span>
+                  </>
+                ) : null}
               </div>
             </div>
-            {salary > 0 ? (
-              <span className="ds-data-sm shrink-0 text-ink-2"><span className="sr-only">Outgoing salary </span>{money(salary)}</span>
-            ) : null}
           </>
         )}
       </div>
-      {accessory}
     </div>
   );
 }
