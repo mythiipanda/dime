@@ -45,8 +45,10 @@ jobs:
             backend:
               - 'backend/**'
               - '.github/actions/fetch-warehouse/**'
+              - '.github/workflows/build-backend.yml'
             frontend:
               - 'frontend/**'
+              - '.github/workflows/build-backend.yml'
             analyst:
               - 'backend/analyst/**'
               - 'backend/shared/**'
