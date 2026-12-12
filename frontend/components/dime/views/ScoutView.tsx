@@ -1,12 +1,56 @@
 "use client";
 
-import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { Button } from "@/components/ds/Button";
 import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
-import { readScoutModel, useScoutDossier } from "./scout-data";
-import { DossierSections, EdgeSection, FreshnessNote, TeamColorDot, TeamSelect, dossierFreshness } from "./scout-panels";
+import { readScoutModel, useScoutDossier, type ScoutFailure } from "./scout-data";
+import { DossierSections, EdgeSection, FreshnessNote, TeamColorDot, TeamSelect, dossierFreshness, userFacingServiceMessage } from "./scout-panels";
 import { AskAction } from "../AskAction";
+
+function failureTime(at: number) {
+  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function capitalizeSentence(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return trimmed;
+  const sentence = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
+function failureSummary(error: ScoutFailure) {
+  if (error.network) return "the report service could not be reached";
+  return userFacingServiceMessage(error.message) ?? "the report service failed";
+}
+
+function failureCause(error: ScoutFailure) {
+  if (error.network) {
+    return "The request never reached the report service, so no matchup data loaded. Check the connection before trying again.";
+  }
+  const cleaned = userFacingServiceMessage(error.message);
+  if (cleaned) return capitalizeSentence(cleaned);
+  return "The report service failed without saying why, so no matchup data loaded. If another attempt fails the same way, the data for this matchup is likely missing.";
+}
+
+function focusOpponentSelect() {
+  const select = document.getElementById("scout-opponent");
+  if (select instanceof HTMLSelectElement) select.focus();
+}
+
+function DossierFailure({ team, opponent, error, onRetry }: { team: string; opponent: string; error: ScoutFailure; onRetry: () => void }) {
+  return (
+    <section role="alert" aria-label={`The ${team} vs ${opponent} report is unavailable`} className="mt-6 max-w-2xl rounded-lg border border-red bg-red-tint px-4 py-4 sm:px-5">
+      <h2 className="text-ui font-bold text-ink">The {team} vs {opponent} report isn't available</h2>
+      <p className="mt-1.5 text-ui leading-6 text-ink-2">{failureCause(error)}</p>
+      <p className="mt-1 text-meta tabular-nums text-ink-3">Failed at {failureTime(error.at)}</p>
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="sm" onClick={onRetry}>Try again</Button>
+        <Button variant="secondary" size="sm" onClick={focusOpponentSelect}>Choose another matchup</Button>
+      </div>
+    </section>
+  );
+}
 
 export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const {
@@ -23,10 +67,11 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   } = useScoutDossier();
   const model = data ? readScoutModel(data) : null;
   const canonicalAsOf = model ? dossierFreshness(model.data.sections).canonicalAsOf : null;
+  const fatal = !loading && error != null && !data && team !== opponent;
   const statusMessage = loading && data && team !== opponent
     ? <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>
     : !loading && error && data && team !== opponent
-      ? <span role="alert" className="text-red">{error}. Showing the last completed dossier. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>
+      ? <span role="alert" className="text-red">{capitalizeSentence(failureSummary(error))} Showing the last completed dossier. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>
       : null;
 
   return (
@@ -34,7 +79,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-72">
           <h1 className="font-head text-title font-bold leading-none tracking-tight text-ink">{shownTeam} vs {shownOpponent}</h1>
-          {team !== opponent && (
+          {team !== opponent && (model || loading) && (
             <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-3">
               <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
@@ -95,15 +140,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         {statusMessage}
       </div>
 
-      {!loading && error && !data && team !== opponent && (
-        <ErrorSurface
-          compact
-          level={2}
-          title="The scouting report couldn't be assembled"
-          detail={`Dime couldn't build the dossier for ${team} against ${opponent}. The selection is unchanged. Try again to reload this matchup.`}
-          onRetry={retry}
-        />
-      )}
+      {fatal && error ? (
+        <DossierFailure team={team} opponent={opponent} error={error} onRetry={retry} />
+      ) : null}
 
       {model && team !== opponent && (
         <div key={`${shownTeam}-${shownOpponent}`}>
