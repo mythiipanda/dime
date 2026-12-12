@@ -6,9 +6,10 @@ test("cap share link mints and renders a read-only recipient view", async ({ pag
   await installTheme(page, "light");
   await page.goto("/?tab=cap&fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
-  await page.getByLabel("signing name").fill("Recipient Smoke");
-  await page.getByLabel("signing amount in millions").fill("2.25");
-  await page.locator("button[type='submit'][aria-label='Add signing']").click();
+  await page.getByRole("button", { name: "Sign a free agent" }).click();
+  await page.getByLabel("Player", { exact: true }).fill("Recipient Smoke");
+  await page.getByLabel("Salary (millions of dollars per year)", { exact: true }).fill("2.25");
+  await page.getByRole("button", { name: "Add signing", exact: true }).click();
   await page.getByRole("button", { name: "Share scenario", exact: true }).click();
   const linkInput = page.getByLabel("share link");
   await expect(linkInput).toBeVisible({ timeout: 15_000 });

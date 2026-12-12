@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
-import { contractLabel } from "@/lib/contract-labels";
+import { contractLabel, contractNounLabel } from "@/lib/contract-labels";
 import { humanDate, humanizeMachineIdentifier, humanizeSourceName } from "@/lib/provenance";
 import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
 import {
@@ -27,13 +27,6 @@ function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
   return label === "type unavailable" ? null : label;
 }
-
-function compactContractType(tag: string | null | undefined): string | null {
-  const line = contractTypeLine(tag);
-  if (!line) return null;
-  return line.replace("extension", "ext.").replace(" contract", "");
-}
-
 
 function ExcludedTag() {
   return (
@@ -319,6 +312,7 @@ function PlayerRow({
   const underContract = player.years.some(
     (year) => year.season === currentSeason && year.salary != null,
   );
+  const contractType = contractNounLabel(player.contract_type, { underContract });
   return (
     <tr className="group">
       <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
@@ -327,7 +321,7 @@ function PlayerRow({
             {player.player}
           </span>
           <span className="block min-h-3 truncate text-meta leading-3 text-ink-3">
-            {compactContractType(player.contract_type)}
+            {contractType}
           </span>
           {underContract && (
             <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:bg-inset group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">

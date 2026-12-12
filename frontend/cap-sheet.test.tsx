@@ -76,6 +76,9 @@ async function mountCapSheet(
     localStorage: dom.window.localStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
   });
+  const elementProto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+  elementProto.attachEvent ??= () => {};
+  elementProto.detachEvent ??= () => {};
   const previousFetch = globalThis.fetch;
   const previousStorage = globalThis.localStorage;
   const scenarioRequests: ScenarioRequest[] = [];
@@ -285,9 +288,9 @@ test("same-season option-only scenarios derive the future option season", async 
   try {
     await clickOption(mounted.host, "Jaylen Brown", "2029-30");
     assert.equal(
-      mounted.host.querySelector('input[aria-label="Signing name"]'),
+      mounted.host.querySelector("#cap-signing-composer"),
       null,
-      "an untouched empty-state composer yields once another move authors the scenario",
+      "the collapsed signing composer stays closed once another move authors the scenario",
     );
     assert.ok(
       [...mounted.host.querySelectorAll("button")].some((entry) => entry.textContent?.includes("Sign a free agent")),
@@ -733,11 +736,9 @@ test("trailing seasons with no contracts or holds are clipped from the horizon",
 test("cap orientation is one integrated threshold instrument and money cells reserve the option gutter", async () => {
   const mounted = await mountCapSheet();
   try {
-    const group = mounted.host.querySelector('[role="group"][aria-label*="cap orientation"]');
-    assert.ok(group, "cap orientation renders");
-    const instruments = group.querySelectorAll('[aria-label="Payroll compared with cap thresholds"]');
-    assert.equal(instruments.length, 1, "payroll and thresholds share one instrument");
-    const instrument = instruments[0];
+    const group = mounted.host.querySelector('[role="group"][aria-label*="payroll compared with cap thresholds"]');
+    assert.ok(group, "payroll and thresholds share one instrument");
+    const instrument = group;
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
@@ -751,16 +752,19 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const bands = [...axis.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("color-mix"),
     );
-    assert.equal(bands.length, 3, "the tax and apron zones render as severity bands on the axis");
+    assert.equal(bands.length, 0, "faint zone fills are removed in favor of the precise threshold ladder");
     const tickMarks = [...axis.querySelectorAll("span")].filter(
-      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("inset-y") && span.className.includes("w-[2px]"),
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("-inset-y-[5px]") && span.className.includes("w-[3px]"),
     );
-    assert.equal(tickMarks.length, 4, "each threshold carries a positioned tick inside the band");
-    const protruding = [...axis.querySelectorAll("span")].filter(
-      (span) => span.className.includes("top-[-3px]"),
+    assert.equal(tickMarks.length, 4, "each threshold carries a legible positioned tick");
+    const payrollCallout = [...instrument.querySelectorAll("span")].find(
+      (span) => span.textContent?.includes("2026-27 payroll"),
     );
-    assert.equal(protruding.length, 1, "payroll is the only mark breaking out of the band");
-    assert.ok(!protruding[0]?.className.includes("rounded-full"), "the payroll needle is a hairline, never a draggable handle");
+    assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value is called out at the needle");
+    const needle = [...instrument.querySelectorAll("span")].filter(
+      (span) => span.className.includes("top-9") && span.className.includes("w-[3px]"),
+    );
+    assert.equal(needle.length, 1, "payroll carries one direct needle through the scale");
     assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
@@ -919,7 +923,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.doesNotMatch(text, /Over the second apron by/, "the instrument carries the breach without a restating headline");
-    const apronName = [...dom.window.document.querySelectorAll('[aria-label="Payroll compared with cap thresholds"] span')].find(
+    const apronName = [...dom.window.document.querySelectorAll('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].find(
       (span) => span.textContent === "apron 2",
     );
     assert.ok(apronName, "the second apron label renders on the scale");
@@ -1169,21 +1173,14 @@ test("option toggle naming follows the action activation performs", async () => 
   }
 });
 
-test("the persistent scenario rail opens with the signing composer and the primary action ignores an empty submission", async () => {
+test("the scenario rail keeps signing behind one action until valid terms exist", async () => {
   const mounted = await mountCapSheet();
   try {
-    const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
-    const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
-    const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
-    assert.ok(nameInput, "the signing composer is part of the resting workspace");
-    assert.ok(amountInput);
-    assert.ok(button);
-    assert.ok(![...mounted.host.querySelectorAll("button")].some((entry) => entry.textContent?.includes("Sign a free agent")), "no separate invoke gates the resting composer");
-    assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
-    assert.equal(amountInput.placeholder, "$M/yr", "the salary field carries a unit cue instead of a numeric example");
-    assert.equal(amountInput.value, "", "the salary field starts empty");
-    assert.doesNotMatch(mounted.host.textContent ?? "", /Start a move from an option cell or a player row menu in the grid/);
-    assert.doesNotMatch(mounted.host.textContent ?? "", /No moves yet/);
+    const trigger = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Sign a free agent")) as HTMLButtonElement;
+    assert.ok(trigger, "the resting rail offers one signing action");
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", "the signing composer starts closed");
+    assert.equal(trigger.getAttribute("aria-controls"), null, "the closed action does not point at an unmounted form");
+    assert.equal(mounted.host.querySelector("#cap-signing-composer"), null, "blank signing fields stay hidden before intent");
     const rail = mounted.host.querySelector("aside");
     const railText = rail?.textContent ?? "";
     assert.ok(railText.indexOf("Over the tax") >= 0 && railText.indexOf("Over the tax") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
@@ -1192,12 +1189,34 @@ test("the persistent scenario rail opens with the signing composer and the prima
     assert.equal(ledger, undefined, "the season ledger renders persistently rather than collapsing behind a disclosure");
     assert.match(railText, /Payroll vs tax/, "the payroll-versus-tax ledger is part of the resting rail");
     assert.match(railText, /Waive, trade, and option decisions start in the grid/, "one concise cue points at the grid editing model");
+    await click(trigger);
+    const form = mounted.host.querySelector("#cap-signing-composer");
+    assert.ok(form, "the action reveals the signing composer");
+    assert.equal(trigger.getAttribute("aria-expanded"), "true");
+    assert.equal(trigger.getAttribute("aria-controls"), "cap-signing-composer");
+    const inputs = [...form.querySelectorAll("input")] as HTMLInputElement[];
+    const [nameInput, amountInput] = inputs;
+    assert.equal(inputs.length, 2, "the composer keeps only player and salary fields");
+    assert.equal(mounted.host.ownerDocument.activeElement, nameInput, "opening the composer moves keyboard focus into its first field");
+    assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
+    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary \(millions of dollars per year\)/, "the salary label carries the unit in language");
+    assert.equal(amountInput.placeholder, "", "no placeholder masquerades as a prefilled salary");
+    const button = [...form.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
+    assert.ok(button, "the composer exposes its submit action");
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
     assert.equal(button.getAttribute("data-variant"), "secondary", "the unavailable submit is subdued instead of the loudest accent on the rail");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
     assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");
+    assert.ok(mounted.host.querySelector("#cap-signing-composer"), "an empty submission does not close or reset the composer");
     assert.doesNotMatch(mounted.host.textContent ?? "", /Payroll after/, "no scenario evaluation appears for an empty submission");
+    await act(async () => {
+      nameInput.dispatchEvent(new mounted.host.ownerDocument.defaultView!.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    assert.equal(mounted.host.querySelector("#cap-signing-composer"), null, "Escape closes the composer");
+    assert.equal(mounted.host.ownerDocument.activeElement, trigger, "closing returns focus to the signing action");
+
   } finally {
     await mounted.cleanup();
   }
@@ -1223,6 +1242,9 @@ test("a player row menu adds a waiver to the scenario", async () => {
     await click(waive);
     assert.match(mounted.host.textContent ?? "", /waive Jayson Tatum/);
     assert.match(mounted.host.textContent ?? "", /1 move/);
+    assert.match(mounted.host.textContent ?? "", /Would trigger\s+first apron/, "restriction states use curated status language");
+    const statusLabels = [...mounted.host.querySelectorAll("span")].filter((span) => span.className.includes("tracking-wide")).map((span) => span.textContent);
+    assert.ok(!statusLabels.includes("trigger"), "raw restriction enums never leak into the rail");
   } finally {
     await mounted.cleanup();
   }

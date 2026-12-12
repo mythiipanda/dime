@@ -12,9 +12,12 @@ for (const entry of matrix) {
     await installBackendStub(page);
     await page.goto("/?tab=cap&fixture=cap");
     await expect(page.getByRole("button", { name: "Team, Boston Celtics", exact: true })).toContainText("Boston Celtics");
-    await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: /payroll compared with cap thresholds/i })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
-    if (entry.width > 400) await expect(page.getByLabel("Signing name")).toBeVisible();
+    if (entry.width > 400) {
+      await expect(page.getByRole("button", { name: "Sign a free agent", exact: true })).toBeVisible();
+      await expect(page.getByLabel("Player", { exact: true })).toHaveCount(0);
+    }
     await expect(page.getByText(/fetched Nov 20, 2026/)).toBeVisible();
     await settle(page);
     await evidenceShot(page, testInfo, "cap-fixture");
@@ -66,8 +69,8 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await expect(page.getByRole("dialog")).toContainText("Dead money");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Sign a free agent", exact: true }).click();
-  await page.getByLabel("Signing name").fill("Harness Signing");
-  await page.getByLabel("Signing amount in millions of dollars per year").fill("1.5");
+  await page.getByLabel("Player", { exact: true }).fill("Harness Signing");
+  await page.getByLabel("Salary (millions of dollars per year)", { exact: true }).fill("1.5");
   await page.getByRole("button", { name: "Add signing", exact: true }).click();
   await expect(page.getByText(/sign Harness Signing/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share scenario", exact: true })).toBeVisible();
