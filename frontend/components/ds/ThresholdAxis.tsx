@@ -45,7 +45,7 @@ export function ThresholdTickMark({
   );
 }
 
-type PositionedLayout = Record<string, { shift: number; row: number }>;
+type PositionedLayout = Record<string, { shift: number; row: number; hidden?: boolean }>;
 
 const ROW_STEP = 15;
 const ROW_GAP = 8;
@@ -54,7 +54,66 @@ function sameLayout(a: PositionedLayout, b: PositionedLayout): boolean {
   const aKeys = Object.keys(a);
   const bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
-  return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row);
+  return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row && Boolean(a[key].hidden) === Boolean(b[key]?.hidden));
+}
+
+type LabelItem = { key: string; width: number; center: number; clamped: number };
+
+function resolveDropLayout(items: LabelItem[], width: number, next: PositionedLayout) {
+  let pool = items;
+  const hiddenKeys = new Set<string>();
+  for (;;) {
+    let end = Number.NEGATIVE_INFINITY;
+    const centers = new Map<string, number>();
+    for (const item of pool) {
+      const half = item.width / 2;
+      const resolved = Math.max(item.clamped, end + ROW_GAP + half);
+      centers.set(item.key, resolved);
+      end = resolved + half;
+    }
+    const last = pool[pool.length - 1];
+    if (!last) break;
+    const overflowPx = end - (width - 1);
+    if (overflowPx > 0) {
+      const first = pool[0];
+      const firstLeft = (centers.get(first.key) ?? first.center) - first.width / 2;
+      const shiftLeft = Math.min(overflowPx, Math.max(0, firstLeft - 1));
+      if (shiftLeft > 0) {
+        for (const item of pool) centers.set(item.key, (centers.get(item.key) ?? item.center) - shiftLeft);
+        end -= shiftLeft;
+      }
+    }
+    if (end <= width + 0.5 || pool.length === 1) {
+      for (const item of pool) {
+        next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row: 0 };
+      }
+      for (const key of hiddenKeys) next[key] = { shift: 0, row: 0, hidden: true };
+      break;
+    }
+    hiddenKeys.add(last.key);
+    pool = pool.slice(0, -1);
+  }
+}
+
+function resolveRowsLayout(items: LabelItem[], width: number, next: PositionedLayout) {
+  const rowEnds: number[] = [];
+  for (const item of items) {
+    let row = 0;
+    let resolved = item.clamped;
+    for (;;) {
+      const end = rowEnds[row];
+      if (end == null || resolved - item.width / 2 >= end + ROW_GAP) break;
+      resolved = end + ROW_GAP + item.width / 2;
+      if (resolved + item.width / 2 > width + 0.5) {
+        row += 1;
+        resolved = item.clamped;
+        continue;
+      }
+      break;
+    }
+    rowEnds[row] = resolved + item.width / 2;
+    next[item.key] = { shift: resolved - item.center, row };
+  }
 }
 
 export type ThresholdTickDetail = { text: string; color?: string } | null;
@@ -68,6 +127,7 @@ export function ThresholdPositionedLabels({
   detailOf,
   quiet = false,
   spacious = false,
+  overflow = "rows",
 }: {
   ticks: readonly ThresholdTick[];
   positionOf: (value: number) => number;
@@ -77,6 +137,7 @@ export function ThresholdPositionedLabels({
   detailOf?: (tick: ThresholdTick) => ThresholdTickDetail;
   quiet?: boolean;
   spacious?: boolean;
+  overflow?: "rows" | "drop";
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -96,23 +157,10 @@ export function ThresholdPositionedLabels({
           const clamped = Math.min(Math.max(center, measured / 2 + 1), Math.max(measured / 2 + 1, width - measured / 2 - 1));
           return { key: tick.key, width: measured, center, clamped };
         });
-        const rowEnds: number[] = [];
-        for (const item of items) {
-          let row = 0;
-          let resolved = item.clamped;
-          for (;;) {
-            const end = rowEnds[row];
-            if (end == null || resolved - item.width / 2 >= end + ROW_GAP) break;
-            resolved = end + ROW_GAP + item.width / 2;
-            if (resolved + item.width / 2 > width + 0.5) {
-              row += 1;
-              resolved = item.clamped;
-              continue;
-            }
-            break;
-          }
-          rowEnds[row] = resolved + item.width / 2;
-          next[item.key] = { shift: resolved - item.center, row };
+        if (overflow === "drop") {
+          resolveDropLayout(items, width, next);
+        } else {
+          resolveRowsLayout(items, width, next);
         }
       }
       setLayout((current) => (sameLayout(current, next) ? current : next));
@@ -122,16 +170,18 @@ export function ThresholdPositionedLabels({
     observer?.observe(container);
     for (const label of labelRefs.current.values()) observer?.observe(label);
     return () => observer?.disconnect();
-  }, [ordered, positionOf, spacious]);
+  }, [ordered, positionOf, spacious, overflow]);
 
   if (ordered.length === 0) return null;
-  const rows = Math.max(0, ...Object.values(layout).map((entry) => entry.row));
+  const visibleEntries = Object.values(layout).filter((entry) => !entry.hidden);
+  const rows = Math.max(0, ...visibleEntries.map((entry) => entry.row));
+  const allHidden = visibleEntries.length === 0 && Object.keys(layout).length > 0;
   const step = (detailOf ? ROW_STEP + 13 : ROW_STEP) + (spacious ? 6 : 0);
   return (
-    <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: `${rows * step + step + 5}px` }} title={title}>
+    <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: allHidden ? 0 : `${rows * step + step + 5}px` }} title={title}>
       {ordered.map((tick) => {
         const entry = layout[tick.key];
-        if (!entry || (entry.row === 0 && Math.abs(entry.shift) <= 4)) return null;
+        if (!entry || entry.hidden || (entry.row === 0 && Math.abs(entry.shift) <= 4)) return null;
         return (
           <span
             key={`leader-${tick.key}`}
@@ -149,12 +199,12 @@ export function ThresholdPositionedLabels({
       {ordered.map((tick) => {
         const entry = layout[tick.key] ?? { shift: 0, row: 0 };
         const detail = detailOf?.(tick) ?? null;
+        if (entry.hidden) return null;
         return (
           <span
             key={tick.key}
             ref={(node) => {
               if (node) labelRefs.current.set(tick.key, node);
-              else labelRefs.current.delete(tick.key);
             }}
             className={`absolute whitespace-nowrap tabular-nums leading-none ${spacious ? "text-ui" : "text-meta"} ${detailOf ? "flex flex-col items-center gap-1 text-center" : "inline-flex items-baseline gap-1"}`}
             style={{

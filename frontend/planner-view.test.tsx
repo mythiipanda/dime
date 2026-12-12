@@ -197,9 +197,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const scenarioHeading = [...host.querySelectorAll("h3")].find((heading) => heading.textContent === "Scenario");
     const scenarioPanel = scenarioHeading?.closest("section");
     assert.ok(scenarioPanel, "the scenario rail renders with zero moves");
-    assert.match(scenarioPanel.textContent ?? "", /Current roster/, "the zero state names the projected baseline");
-    assert.match(scenarioPanel.textContent ?? "", /baseline projection/, "the zero state states what the ledger represents");
-    assert.doesNotMatch(scenarioPanel.textContent ?? "", /No moves yet|Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
+    assert.match(scenarioPanel.textContent ?? "", /\$2\.4M below the luxury tax before the first move\./, "the zero state carries the baseline's nearest-threshold headroom");
+    assert.doesNotMatch(scenarioPanel.textContent ?? "", /Current roster|baseline projection|No moves yet|Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
+    assert.equal(scenarioPanel.querySelector(".bg-material-inset"), null, "the zero state is one quiet line rather than an inset placeholder card");
     assert.deepEqual([...host.querySelectorAll("h2")].map((heading) => heading.textContent), ["Multi-season payroll", "Payroll ledger"], "display type is reserved for the two principal ledger sections");
     const rail = scenarioPanel.closest("aside");
     assert.equal(rail?.getAttribute("aria-label"), "Scenario and cap availability", "scenario, exceptions, holds and effects compose one subordinate rail");
@@ -209,6 +209,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     }
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(initialSigningTrigger, "the zero state offers one signing action");
+    assert.equal(initialSigningTrigger.getAttribute("data-variant"), "secondary", "the signing action stays quiet so emphasis lives on the payroll data");
+    assert.equal(initialSigningTrigger.querySelector("svg"), null, "the disclosure toggle carries no menu chevron");
     assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing composer starts closed");
     assert.equal(scenarioPanel.querySelector('input[placeholder="Free agent name"]'), null, "blank signing fields stay hidden before intent");
     await act(async () => initialSigningTrigger.click());
@@ -256,8 +258,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const cardText = payrollCard?.textContent ?? "";
     const legendChips = payrollCard?.querySelectorAll("[class*='h-2.5'][class*='rounded-full']") ?? [];
     assert.equal(legendChips.length, 0, "the remote swatch legend is removed in favor of direct position labels");
-    for (const [name, value] of [["cap", "\\$165\\.0M"], ["tax", "\\$200\\.4M"], ["apron 1", "\\$209\\.0M"], ["apron 2", "\\$221\\.7M"]]) {
-      assert.match(barColumn?.textContent ?? "", new RegExp(`${name}\\s*${value}`), `the first season direct-labels the ${name} threshold at its position`);
+    for (const [name, value] of [["cap", "\\$165M"], ["tax", "\\$200\\.4M"], ["apron 1", "\\$209M"], ["apron 2", "\\$221\\.7M"]]) {
+      assert.match(barColumn?.textContent ?? "", new RegExp(`${name}\\s*${value}(?!\\d)`), `the first season direct-labels the ${name} threshold at its position`);
     }
     const meterLabel = meter.getAttribute("aria-label") ?? "";
     for (const pattern of [/\$165\.0M salary cap/, /\$200\.4M tax line/, /\$209\.0M first apron/, /\$221\.7M second apron/]) {
@@ -283,7 +285,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     }
     assert.equal((meters[1]?.parentElement?.textContent ?? "").trim(), "", "the second season also omits repeated threshold labels");
     assert.doesNotMatch(text, /vs prior season|\(\+\$11\.0M\)/, "year-over-year telemetry stays out of the threshold axis");
-    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 1, "the first season cap value is direct-labeled once at its position");
+    assert.equal((text.match(/cap\s*\$165M(?!\d)/g) ?? []).length, 1, "the first season cap value is direct-labeled once at its position");
     assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "the first season tax value is direct-labeled once at its position");
     assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 0, "the second season cap value stays out of repeated annotation");
     assert.equal((text.match(/apron 1/g) ?? []).length, 1, "the apron 1 identity appears once in the direct labels");
