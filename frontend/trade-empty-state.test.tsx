@@ -6,6 +6,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import TradesView from "./components/dime/views/TradesView";
+import { TradePackage } from "./components/dime/views/trades/TradePackage";
+import { emptyPackage } from "./components/dime/views/trades/trade-utils";
 
 const side = (team: string, player: string, out: number) => ({
   team,
@@ -72,27 +74,27 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal((composerText.match(/Click or drag from the roster below/g) ?? []).length, 0, "the duplicated per-slot caption is gone");
     assert.equal((composerText.match(/Click players or picks in the rosters below, or drag them onto a team\./g) ?? []).length, 0, "the instruction strip is gone — the wells explain themselves");
     assert.equal((composerText.match(/Click or drag players and picks here/g) ?? []).length, 0, "the duplicated per-slot drop hint is gone");
-    assert.equal((composerText.match(/Click a player or pick in the rosters below to add it, or drag it onto a team\./g) ?? []).length, 1, "one concise instruction composes the empty state");
+    assert.equal((composerText.match(/Click a player or pick in the rosters below to add it, or drag it onto a team\./g) ?? []).length, 0, "the manual instruction strip is removed");
     assert.equal((composer.getAttribute("class") ?? "").includes("border-dashed"), false, "the composer drops the prototype dashed outline");
     assert.match(composer.getAttribute("class") ?? "", /\bshadow-card\b/, "the composer keeps the quiet card chrome in every state");
     assert.match(composer.getAttribute("class") ?? "", /\bbg-surface\b/, "the composer sits on a solid surface in every state");
     const exampleCta = [...composer.querySelectorAll("button")].find((button) => button.textContent?.includes("Try a sample trade"));
-    assert.ok(exampleCta, "the sample trade is the inline empty-state action");
-    assert.equal(exampleCta.getAttribute("data-variant"), "accent", "the sample-trade action carries real visual weight in the empty composition");
+    assert.equal(exampleCta, undefined, "the arbitrary sample-trade generator is removed");
     assert.equal(composerText.includes("Use an example"), false, "the quiet demoted example button is gone");
-    const addTeamAction = [...composer.querySelectorAll("button")].find((button) => button.textContent?.includes("Add team"));
-    assert.ok(addTeamAction, "add-team is exposed in the first-run composition instead of hiding only in the overflow menu");
-    const loadSavedAction = [...composer.querySelectorAll("button")].find((button) => button.textContent?.includes("Load saved"));
-    assert.ok(loadSavedAction, "load-saved is exposed in the first-run composition");
+    assert.equal([...composer.querySelectorAll("button")].some((button) => button.textContent?.includes("Add team")), false, "add-team stays consolidated in the header overflow");
+    assert.equal([...composer.querySelectorAll("button")].some((button) => button.textContent?.includes("Load saved")), false, "load-saved stays consolidated in the header overflow");
     const menuTrigger = host.querySelector("button[aria-label='Trade builder actions']") as HTMLButtonElement | null;
     assert.ok(menuTrigger, "the builder overflow menu renders");
-    await act(async () => menuTrigger.click());
+    await act(async () => {
+      menuTrigger.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+      menuTrigger.click();
+    });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-    const menuExample = [...dom.window.document.querySelectorAll("[role='menuitem'], [role='menu'] button")].find((button) => button.textContent?.includes("Try a sample trade"));
-    assert.equal(menuExample, undefined, "the example trade no longer hides in the overflow menu");
+    const menuText = [...dom.window.document.querySelectorAll("[data-radix-popper-content-wrapper] button")].map((button) => button.textContent ?? "").join(" ");
+    assert.match(menuText, /Add team/, "add-team remains available once in the workspace actions");
+    assert.match(menuText, /Load saved/, "load-saved remains available once in the workspace actions");
+    assert.doesNotMatch(menuText, /sample trade/, "no arbitrary sample generator survives in the workspace actions");
     await act(async () => menuTrigger.click());
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-    await act(async () => exampleCta?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     assert.equal(composerText.includes("Evaluation framework"), false, "the idle composer does not carry an orphaned framework disclosure");
     assert.equal(composerText.includes("Payroll context"), false, "cap-line context waits for the verdict it explains");
@@ -104,7 +106,7 @@ test("empty trades surface teaches package construction and legible draft capita
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Click players or picks")), [false, false], "the package slots do not repeat the old hint");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Drop players or picks")), [true, true], "each empty slot carries its concise drop placeholder");
     assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
     assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border-dashed"), false, "the slots use a quiet solid treatment, not prototype dashed boxes");
@@ -112,7 +114,8 @@ test("empty trades surface teaches package construction and legible draft capita
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border"), false, "the slots lose their boxed inset outline in favor of tonal elevation");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("or click them in the roster below"), false, "the click-path narration is gone — the roster rows are visibly buttons");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bbg-field\b/, "each empty slot is an intentional filled target");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bh-10\b/, "empty slots stay compressed in the empty composer");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bmin-h-12\b/, "empty slots stay compressed while reading as targets");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bshadow-inset-field\b/, "empty slots use the inset control material");
     for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bitems-center\b/, "the slim well composes its label and hint on a single line");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-18"), false, "empty packages drop the tall void");
     for (const zone of dropZones) assert.equal(zone.querySelector("svg"), null, "the fake plus picker hint is gone — no icon promises an action the well does not perform");
@@ -180,13 +183,16 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(host.querySelectorAll("[data-salary-scale]").length, 0, "the redundant floating salary scale legend is removed — rows print exact salaries");
     const rosterRegions = [...host.querySelectorAll("[role='region']")].filter((el) => el.getAttribute("aria-label")?.includes("roster"));
     assert.equal(rosterRegions.length, 2, "each roster column renders");
-    for (const region of rosterRegions) {
-      assert.doesNotMatch(region.textContent ?? "", /Dallas Mavericks|New York Knicks/, "the roster inventory does not repeat the team identity the composer selector already owns");
-      assert.equal((region.firstElementChild?.getAttribute("class") ?? "").includes("sticky"), false, "the duplicate sticky team header is gone");
+    for (const [index, name] of ["Dallas Mavericks", "New York Knicks"].entries()) {
+      const header = rosterRegions[index]?.firstElementChild as HTMLElement | null;
+      assert.ok(header, "each roster opens with its team-asset header");
+      assert.match(header.textContent ?? "", new RegExp(name), "the roster inventory carries its own team identity");
+      assert.match(header.getAttribute("class") ?? "", /\bsticky\b/, "the team-asset header stays with the inventory while scanning");
+      assert.match(header.textContent ?? "", /Payroll/, "payroll is explicitly labeled");
+      assert.match(header.textContent ?? "", /Picks/, "pick count is explicitly labeled");
     }
-    assert.match(rosterRegions[0]?.firstElementChild?.textContent ?? "", /\$39\.5M/, "the quiet totals strip keeps the team payroll total");
-    assert.match(rosterRegions[0]?.firstElementChild?.textContent ?? "", /12 picks/, "the quiet totals strip keeps the draft capital count");
-    assert.match(rosterRegions[0]?.firstElementChild?.getAttribute("class") ?? "", /text-ink-3/, "the totals strip stays visually subordinate");
+    assert.match(rosterRegions[0]?.firstElementChild?.textContent ?? "", /\$39\.5M/, "the header keeps the team payroll total");
+    assert.match(rosterRegions[0]?.firstElementChild?.textContent ?? "", /12/, "the header keeps the draft capital count");
     const rosterCard = rosterRegions[0]?.parentElement;
     assert.equal((rosterCard?.getAttribute("class") ?? "").includes("border"), false, "the roster card drops its outline for tonal elevation");
     assert.match(rosterCard?.getAttribute("class") ?? "", /\bshadow-card\b/, "the roster card sits on the same tonal elevation as the composer");
@@ -196,7 +202,9 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(region.textContent ?? "", /Available players/, "each roster names its player section");
       assert.ok(region.querySelector("input[aria-label*='Filter']"), "each roster carries a player filter");
       assert.ok(region.querySelector("button[aria-label*='Sort']"), "each roster carries a sort control");
+      assert.equal(region.querySelector("[class*='overflow-y-auto']"), null, "players use the page scroll rather than a nested roster scroller");
     }
+    assert.doesNotMatch(host.textContent ?? "", /\d+ more players?/, "no hidden-row continuation count remains");
     const row = host.querySelector("[data-roster-row]")!;
     assert.equal(row.querySelector("span[class*='h-1']"), null, "the sqrt-compressed decorative salary bar is gone");
     assert.equal(row.querySelector("[role='meter']"), null, "no meter semantics float on a non-linear scale");
@@ -223,6 +231,31 @@ test("empty trades surface teaches package construction and legible draft capita
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;
+    dom.window.close();
+  }
+});
+
+test("an empty package slot exposes a direct drag-active state", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(TradePackage, {
+      side: 0,
+      pkg: emptyPackage(),
+      abbr: "DAL",
+      roster: undefined,
+      active: true,
+      playerIds: {},
+      removeItem: () => {},
+    })));
+    const target = host.querySelector("[data-drop-target]")!;
+    assert.match(target.textContent ?? "", /Release to add/, "the active target changes its instruction at the point of release");
+    assert.match(target.getAttribute("class") ?? "", /outline-accent/, "the active target carries an accent outline");
+    assert.match(target.getAttribute("class") ?? "", /bg-surface/, "the active target lifts out of the tinted drop lane");
+  } finally {
+    await act(async () => root.unmount());
     dom.window.close();
   }
 });

@@ -29,12 +29,19 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
-      className="flex h-10 items-center justify-between gap-2 rounded-lg bg-field px-3 transition-colors"
+      data-drop-target
+      className={`flex min-h-12 items-center rounded-lg px-3 py-2 shadow-inset-field transition-[background-color] ${
+        active
+          ? "bg-surface outline outline-1 -outline-offset-1 outline-accent"
+          : "bg-field"
+      }`}
     >
-      <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
-      {active ? (
-        <span className="truncate text-meta font-medium text-accent-ink">Release to add</span>
-      ) : null}
+      <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+        <span className="shrink-0 text-ui font-semibold text-ink">{placeName(abbr)} sends</span>
+        <span className={`truncate text-meta ${active ? "font-medium text-accent-ink" : "text-ink-3"}`}>
+          {active ? "Release to add" : "Drop players or picks"}
+        </span>
+      </div>
     </div>
   );
 }

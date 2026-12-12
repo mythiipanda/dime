@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 export type ContinuationEdges = { up: boolean; down: boolean; left: boolean; right: boolean };
 
@@ -79,36 +79,5 @@ export function ContinuationFade({
       aria-hidden="true"
       className={`pointer-events-none absolute z-20 ${edgePlacement[edge]} ${toneGradient[tone]} to-transparent transition-opacity duration-200 ${visible ? "opacity-100" : "opacity-0"}`}
     />
-  );
-}
-
-export function ScrollContinuation({
-  label,
-  className,
-  tone = "surface",
-  fade = "down",
-  children,
-}: {
-  label: string;
-  className?: string;
-  tone?: ContinuationTone;
-  fade?: "down" | "both";
-  children: ReactNode;
-}) {
-  const { ref, edges } = useScrollContinuation();
-  return (
-    <div className="relative">
-      <div
-        ref={ref as (node: HTMLDivElement | null) => void}
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-        className={`${className ?? ""} [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent]`}
-      >
-        {children}
-      </div>
-      {fade === "both" && <ContinuationFade edge="up" visible={edges.up} tone={tone} />}
-      <ContinuationFade edge="down" visible={edges.down} tone={tone} />
-    </div>
   );
 }
