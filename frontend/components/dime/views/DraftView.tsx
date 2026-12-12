@@ -404,10 +404,10 @@ const draftWorkspaceCss = `
   table-layout: fixed;
   border-collapse: collapse;
 }
-.draft-fit-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
+.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 44%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 19%; }
+.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 19%; }
+.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 18%; }
 @media (max-width: 520px) {
   .draft-fit-table { min-width: 26rem; }
   .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }

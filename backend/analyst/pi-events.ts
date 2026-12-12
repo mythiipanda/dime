@@ -24,6 +24,9 @@ export type AnalystEvent = {
     type: "token";
     text: string;
 } | {
+    type: "reasoning";
+    text: string;
+} | {
     type: "status";
     text: string;
 } | {

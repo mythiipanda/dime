@@ -48,6 +48,11 @@ export interface ThinkingEvent {
   detail?: string;
 }
 
+export interface ReasoningDeltaEvent {
+  type: "reasoning_delta";
+  text: string;
+}
+
 export type ToolActivityStatus = "running" | "ok" | "fail";
 
 export interface ToolActivityEvent {
@@ -111,6 +116,7 @@ export interface FailureEvent {
 export type DimeStreamEvent =
   | TextDeltaEvent
   | ThinkingEvent
+  | ReasoningDeltaEvent
   | ToolActivityEvent
   | ArtifactEvent
   | FinalEvent
@@ -141,6 +147,8 @@ export interface StreamFailure {
 export interface StreamSnapshot {
   text: string;
   thinking: ThinkingRow[];
+  reasoning: string;
+  reasoningMs?: number;
   tools: ToolState[];
   artifacts: DimeArtifact[];
   suggestions: string[];

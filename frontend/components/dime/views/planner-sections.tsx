@@ -215,7 +215,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain rounded-control focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
@@ -237,7 +237,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                   <span className="min-w-0 truncate">{row.player}</span>
                   {row.context && <span className="ml-auto shrink-0 pl-2 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
-                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center [&_button]:text-ink-3">
+                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:bg-surface-2 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none [&_button]:text-ink-3">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -403,13 +403,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
     <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${7.5 + visible.length * 5}rem` }}>
-          <colgroup>
-            <col className="w-[7.5rem]" />
-            {visible.map((block) => (
-              <col key={block.season} />
-            ))}
-          </colgroup>
+        <table className="border-collapse text-ui">
           <thead>
             <tr className="text-left">
               <th scope="col" className="py-2 pr-3 text-ui font-medium text-ink-3"><span className="sr-only">Exception</span></th>
@@ -552,23 +546,25 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           const runs = capHoldRuns(row.cells, withHolds);
           const renounceable = entries.filter((entry) => entry.cell.amount != null);
           return (
-            <div key={row.player} className="border-t border-line/70 py-2.5 first:border-t-0">
+            <div key={row.player} className="group border-t border-line/70 py-2.5 first:border-t-0">
               <div className="flex min-w-0 items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-ui font-medium text-ink">{row.player}</p>
                   {row.faTypes.length > 0 && <p className="mt-0.5 break-words text-meta text-ink-3">{row.faTypes.join(" · ")}</p>}
                 </div>
                 {renounceable.length > 0 && (
-                  <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
-                    {renounceable.map((entry) => (
-                      <OverflowMenuItem
-                        key={entry.season}
-                        onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
-                      >
-                        Renounce in {entry.season}
-                      </OverflowMenuItem>
-                    ))}
-                  </OverflowMenu>
+                  <span className="shrink-0 pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+                    <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
+                      {renounceable.map((entry) => (
+                        <OverflowMenuItem
+                          key={entry.season}
+                          onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
+                        >
+                          Renounce in {entry.season}
+                        </OverflowMenuItem>
+                      ))}
+                    </OverflowMenu>
+                  </span>
                 )}
               </div>
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -609,7 +605,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
       <div className="mt-3 space-y-3">
         {withEffects.map((block) => (
           <div key={block.season}>
-            <p className=" text-meta text-ink-3">{block.season}</p>
+            <p className="text-meta text-ink-3">{block.season}</p>
             <ul className="mt-1 space-y-1">
               {(block.effects ?? []).map((effect, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-ui">

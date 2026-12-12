@@ -3,15 +3,22 @@
 import { useState } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Skeleton } from "@/components/ds/Skeleton";
 import { humanizeSourceName } from "@/lib/provenance";
 import { historyApiUrl, useHistoryResource } from "./history-data";
 import { CATEGORIES, Headshot, SEASONS } from "./history-shared";
 import type { LeadersResponse } from "./history-shared";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
-export function EraLeaderboard() {
-  const [leaderSeason, setLeaderSeason] = useState("1996-97");
+export function EraLeaderboard({ player, playerId, tieSeason }: {
+  player: string;
+  playerId?: number | null;
+  tieSeason?: string | null;
+}) {
+  const [manualSeason, setManualSeason] = useState<string | null>(null);
   const [category, setCategory] = useState<string>("pts");
+  const leaderSeason = manualSeason ?? tieSeason ?? SEASONS[0];
+  const tied = manualSeason == null && tieSeason != null && leaderSeason === tieSeason;
   const { data: leaders, error: leadersError, loading: leadersLoading } = useHistoryResource<LeadersResponse>(
     historyApiUrl(`/history/leaders?season=${encodeURIComponent(leaderSeason)}&category=${encodeURIComponent(category)}`),
     "Leaderboard unavailable",
@@ -23,7 +30,7 @@ export function EraLeaderboard() {
         <div className="ml-auto flex items-center gap-1.5 text-meta">
           <select
             value={leaderSeason}
-            onChange={(e) => setLeaderSeason(e.target.value)}
+            onChange={(e) => setManualSeason(e.target.value)}
             aria-label="season"
             className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
           >
@@ -40,26 +47,40 @@ export function EraLeaderboard() {
         </div>
       </div>
 
-      {leadersLoading && <p className="mt-2 text-ui text-ink-3">Ranking the pool…</p>}
+      {tied && (
+        <p className="mt-1 text-meta text-ink-3">League-wide context for {player}&rsquo;s {leaderSeason} season</p>
+      )}
+
+      {leadersLoading && (
+        <div role="status" aria-label="Loading leaderboard" className="mt-2 grid grid-cols-1 gap-x-10 gap-y-2 border-t border-line/60 pt-2 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-5" />)}
+        </div>
+      )}
       {leadersError && !leadersLoading && (
         <DataState tone="error" label={leadersError} className="mt-2" />
       )}
-      {!leadersLoading && !leadersError && leaders?.rows && (
+      {!leadersLoading && !leadersError && leaders?.rows && leaders.rows.length === 0 && (
+        <DataState tone="absent" label="No qualified players for this season and category" className="mt-2" />
+      )}
+      {!leadersLoading && !leadersError && leaders?.rows && leaders.rows.length > 0 && (
         <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
-          {leaders.rows.map((row) => (
-            <div key={row.rank} className="relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui">
-              <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
-              <Headshot id={row.player_id} size={22} />
-              <span className="relative min-w-0 flex-1 truncate font-medium text-ink">{row.player}</span>
-              <span className="relative w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
-              <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{formatSignedNumber(row.z, 2)} z</span>
-            </div>
-          ))}
+          {leaders.rows.map((row) => {
+            const isSubject = playerId != null && row.player_id === playerId;
+            return (
+              <div key={row.rank} className={`relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui ${isSubject ? "bg-accent-tint -mx-1.5 rounded px-1.5" : ""}`}>
+                <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
+                <Headshot id={row.player_id} size={22} />
+                <span className={`relative min-w-0 flex-1 truncate text-ink ${isSubject ? "font-semibold" : "font-medium"}`}>{row.player}</span>
+                <span className="relative w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
+                <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{formatSignedNumber(row.z, 2)} z</span>
+              </div>
+            );
+          })}
         </div>
       )}
-      {leaders?.meta && (
+      {leaders?.meta?.source && (
         <div className="mt-2 text-meta leading-[1.6] text-ink-3">
-          {humanizeSourceName(leaders.meta.source)} · {leaders.meta.pool} qualified rows
+          {humanizeSourceName(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} qualified rows` : ""}
           <QuietDetails label={<>Exact leaderboard method</>}>
             <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
               <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>

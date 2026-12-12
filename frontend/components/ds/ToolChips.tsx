@@ -98,7 +98,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   const summary = active
     ? `Querying ${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
     : busy
-      ? "Thinking"
+      ? "Working"
       : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
   return (
     <section className="tool-chips" aria-label="Data lookup activity">

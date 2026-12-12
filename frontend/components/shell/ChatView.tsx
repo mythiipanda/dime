@@ -7,6 +7,7 @@ import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
+import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, StoppedNote, TurnFailure, TurnIssue } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
@@ -135,6 +136,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   const followUps = contentlessRecovery ? [] : suggestedFollowUps;
   return <Message from="assistant" className="assistant-turn">
     <MessageContent className="gap-0">
+      <ReasoningTrace text={message.reasoning ?? ""} streaming={false} durationMs={message.reasoningMs} />
       <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
       {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} />}
@@ -155,10 +157,11 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   </Message>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
   return (
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
+        <ReasoningTrace text={live.reasoning ?? ""} streaming />
         <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
           <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
@@ -418,7 +421,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
           </div>
-          <div className="composer-dock border-t border-line" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
+          <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
             {!chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
             {composer}
           </div>

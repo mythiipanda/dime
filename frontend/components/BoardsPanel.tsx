@@ -145,7 +145,7 @@ function withValueIndex(rows: TemplatePreviewRow[], seedMetricId: string, costMe
 
 function previewCaption(template: BoardTemplate, rowsShown: number): string {
   const seed = template.seed;
-  const parts = [`Top ${rowsShown} of ${seed?.n ?? rowsShown}`];
+  const parts = [`Showing ${rowsShown} of ${seed?.n ?? rowsShown}`];
   if (seed?.min_mpg) parts.push(`${seed.min_mpg}+ MPG`);
   if (seed?.min_gp) parts.push(`${seed.min_gp}+ games`);
   parts.push(statsSeasonLabel);
@@ -154,11 +154,11 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
-  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="w-full min-w-[25rem] table-fixed border-collapse">
       <colgroup>
-        <col style={{ width: "32%" }} />
-        {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${68 / columns.length}%` }} />)}
+        <col style={{ width: "45%" }} />
+        {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${55 / columns.length}%` }} />)}
       </colgroup>
       <thead>
         <tr>
@@ -203,13 +203,13 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full min-w-0 flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <div className="min-w-0">
-      <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
-      <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
+      <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
+      <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
     {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
-    <div className="mt-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line-soft pt-3">
-      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-56 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
-      <div className="flex flex-wrap items-center justify-end gap-1">
+    <div className="mt-auto border-t border-line-soft pt-3">
+      {previewRows && previewRows.length > 0 ? <p className="text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
+      <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
         {columnsReady ? <Popover>
           <PopoverTrigger asChild><Button size="sm" variant="quiet" className="text-ink-3 [&[data-state=open]_svg]:rotate-180" aria-label={`Metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} className="transition-transform duration-150" /></Button></PopoverTrigger>
           <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
@@ -343,7 +343,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       const result = await seedTemplateRows(current.season, template, template.seed.n, ctrl.signal);
       if (ctrl.signal.aborted || latest.current?.id !== current.id || latest.current.season !== current.season) return;
       const active = latest.current;
-      const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || `Player ${id}`, team: result.players[id]?.team || "" }));
+      const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || "Player not recorded", team: result.players[id]?.team || "" }));
       commit({ ...active, rows: [...active.rows, ...seeded].slice(0, 50), cells: {} });
       if (!result.player_ids.length) setError("No players matched this template in the selected season. Try another season or add players manually.");
     } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(e instanceof Error ? e.message : "Could not populate this template."); setStaleValues(true); } }

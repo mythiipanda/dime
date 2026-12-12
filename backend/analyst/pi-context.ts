@@ -47,8 +47,8 @@ const uvarcLimiter = (() => {
 })();
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const UVARC_STALL_MS = (() => {
-    const n = Number(process.env.UVARC_STALL_MS ?? 75000);
-    return Number.isFinite(n) && n >= 5000 ? n : 75000;
+    const n = Number(process.env.UVARC_STALL_MS ?? 20000);
+    return Number.isFinite(n) && n >= 5000 ? n : 20000;
 })();
 
 export function uvarcStallCbThreshold() {
@@ -89,17 +89,34 @@ function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8
     });
 }
 
-async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc"): Promise<Response> {
+async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc", onSettled?: (reason: "complete" | "error" | "cancel") => void, onChunk?: (chunk: Uint8Array) => void): Promise<Response> {
     const reader = res.body!.getReader();
-    const first = await readWithStallTimeout(() => reader.read(), stallMs, lane);
+    let first: ReadableStreamReadResult<Uint8Array>;
+    try {
+        first = await readWithStallTimeout(() => reader.read(), stallMs, lane);
+    }
+    catch (error) {
+        reader.cancel().catch(() => {});
+        throw error;
+    }
+    let settled = false;
+    const settle = (reason: "complete" | "error" | "cancel") => {
+        if (settled)
+            return;
+        settled = true;
+        onSettled?.(reason);
+    };
     const stream = new ReadableStream<Uint8Array>({
         start(controller) {
             if (first.done) {
                 controller.close();
+                settle("complete");
                 return;
             }
-            if (first.value && first.value.byteLength > 0)
+            if (first.value && first.value.byteLength > 0) {
+                onChunk?.(first.value);
                 controller.enqueue(first.value);
+            }
         },
         async pull(controller) {
             if (first.done)
@@ -109,9 +126,11 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
                     const result = await readWithStallTimeout(() => reader.read(), stallMs, lane);
                     if (result.done) {
                         controller.close();
+                        settle("complete");
                         return;
                     }
                     if (result.value && result.value.byteLength > 0) {
+                        onChunk?.(result.value);
                         controller.enqueue(result.value);
                         return;
                     }
@@ -121,11 +140,13 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc")
                 console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
                 if (lane === "uvarc")
                     recordUvarcStall(Date.now());
+                settle("error");
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
             }
         },
         cancel(reason) {
+            settle("cancel");
             reader.cancel(reason).catch(() => {});
         }
     });
@@ -211,24 +232,35 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                 { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
         }
         await uvarcLimiter.acquire();
+        let released = false;
+        const releaseLimiter = () => {
+            if (!released) {
+                released = true;
+                uvarcLimiter.release();
+            }
+        };
         try {
             const retryWindowMs = uvarcRetryWindowMs();
             const retryDeadline = Date.now() + retryWindowMs;
             const infraExhausted = (detail: string) => new Response(JSON.stringify({ error: { message: `uvarc relay saturated lane: infra retries exhausted over ${Math.round(retryWindowMs / 1000)}s, 429 rate_limit window (uvarc relay: ${detail.slice(0, 300)})` } }),
                 { status: 429, statusText: "Too Many Requests", headers: { "content-type": "application/json" } });
+            const releaseWith = (response: Response) => {
+                releaseLimiter();
+                return response;
+            };
             for (let attempt = 0; ; attempt++) {
                 const res = await realFetch(input, init);
                 if (res.status === 400) {
                     const body = await res.clone().text().catch(() => "");
                     if (/input tokens|context length|context window/i.test(body) && !body.includes("'messages'"))
-                        return new Response(JSON.stringify({ error: { message: `prompt is too long: input exceeds the context window of this model (uvarc relay: ${body.slice(0, 300)})` } }),
-                            { status: res.status, statusText: res.statusText, headers: { "content-type": "application/json" } });
+                        return releaseWith(new Response(JSON.stringify({ error: { message: `prompt is too long: input exceeds the context window of this model (uvarc relay: ${body.slice(0, 300)})` } }),
+                            { status: res.status, statusText: res.statusText, headers: { "content-type": "application/json" } }));
                     if (body.includes("'messages'")) {
                         if (Date.now() < retryDeadline) {
                             await sleep(retryBackoffMs(attempt));
                             continue;
                         }
-                        return infraExhausted(body);
+                        return releaseWith(infraExhausted(body));
                     }
                 }
                 if ((res.status === 429 || res.status === 503) && Date.now() < retryDeadline) {
@@ -236,32 +268,49 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                     continue;
                 }
                 if (res.status === 429 || res.status === 503)
-                    return infraExhausted(await res.clone().text().catch(() => ""));
+                    return releaseWith(infraExhausted(await res.clone().text().catch(() => "")));
                 if (!res.ok || !res.body)
-                    return res;
+                    return releaseWith(res);
                 try {
-                    const watched = await openWatchedStream(res, UVARC_STALL_MS);
-                    recordUvarcSuccess();
-                    return watched;
+                    const decoder = new TextDecoder();
+                    let sseTail = "";
+                    let sawTerminalEvent = false;
+                    const watchTerminalEvent = (chunk: Uint8Array) => {
+                        if (sawTerminalEvent)
+                            return;
+                        sseTail = (sseTail + decoder.decode(chunk, { stream: true })).slice(-8192);
+                        sawTerminalEvent = sseTail.includes("data: [DONE]");
+                        if (sawTerminalEvent) {
+                            recordUvarcSuccess();
+                            releaseLimiter();
+                        }
+                    };
+                    return await openWatchedStream(res, UVARC_STALL_MS, "uvarc", () => {
+                        if (sawTerminalEvent)
+                            recordUvarcSuccess();
+                        releaseLimiter();
+                    }, watchTerminalEvent);
                 }
                 catch (error) {
                     recordUvarcStall(Date.now());
                     if (uvarcCircuitOpen(Date.now())) {
                         console.error(`[uvarc-stall-watchdog] lane circuit opened after ${uvarcLaneCircuitState().consecutiveStalls} consecutive stalls — remaining retries fail fast`);
-                        return new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: stream stalled ${uvarcLaneCircuitState().consecutiveStalls} consecutive times — generation aborted fast instead of burning retry budget` } }),
-                            { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } });
+                        return releaseWith(new Response(JSON.stringify({ error: { message: `uvarc relay lane circuit open: stream stalled ${uvarcLaneCircuitState().consecutiveStalls} consecutive times — generation aborted fast instead of burning retry budget` } }),
+                            { status: 503, statusText: "Service Unavailable", headers: { "content-type": "application/json" } }));
                     }
                     if (attempt < UVARC_RETRY_ATTEMPTS - 1) {
                         console.error(`[uvarc-stall-watchdog] first-byte stall: zero bytes for ${UVARC_STALL_MS}ms — aborting generation and retrying (attempt ${attempt + 2}/${UVARC_RETRY_ATTEMPTS})`);
                         await sleep(retryBackoffMs(attempt));
                         continue;
                     }
+                    releaseLimiter();
                     throw error;
                 }
             }
         }
-        finally {
-            uvarcLimiter.release();
+        catch (error) {
+            releaseLimiter();
+            throw error;
         }
     };
 }
