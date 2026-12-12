@@ -117,15 +117,26 @@ function CapTerm({ operator = "", label, value, final = false }: { operator?: st
   );
 }
 
+function capHoldsOf(cap: FitCap) {
+  return cap.fa_holds != null && cap.fa_holds !== 0 ? cap.fa_holds : null;
+}
+
+function fitCapConstraint(cap: FitCap | null | undefined): { label: string; value: number } | null {
+  if (!cap || cap.projected_room == null) return null;
+  const holds = capHoldsOf(cap);
+  if (holds != null) return { label: "Room after holds", value: cap.projected_room - holds };
+  return { label: "Projected room", value: cap.projected_room };
+}
+
 function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; capSeason: string | null }) {
   if (!cap) return null;
   const ceiling = impliedCapCeiling(cap);
-  const holds = cap.fa_holds != null && cap.fa_holds !== 0 ? cap.fa_holds : null;
+  const holds = capHoldsOf(cap);
   const retainedRoom = cap.projected_room != null && holds != null ? cap.projected_room - holds : null;
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div className="min-w-0">
-      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
+      <h3 className="text-meta font-medium leading-4 text-ink-3">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
       {cap.option_salary != null && cap.option_salary > 0 ? (
         <p className="mt-1 text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
       ) : null}
@@ -169,7 +180,7 @@ function FitGapLedger({ gaps }: { gaps: Gap[] }) {
   const uniformOf = orderedGaps.every(gap => gap.of === orderedGaps[0].of) ? orderedGaps[0].of : null;
   return (
     <div>
-      <h3 className="text-ui font-semibold leading-5 text-ink">Measured roster gaps</h3>
+      <h3 className="text-meta font-medium leading-4 text-ink-3">Measured roster gaps</h3>
       {uniformOf ? <p className="mt-1 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
       <div className="mt-3 border-b border-line-soft">
         {orderedGaps.map(gap => (
@@ -460,11 +471,12 @@ const draftWorkspaceCss = `
   container-type: inline-size;
 }
 .draft-fit-table {
-  width: 100%;
-  table-layout: fixed;
+  width: auto;
+  max-width: 100%;
+  align-self: flex-start;
   border-collapse: collapse;
 }
-.draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); max-width: 21rem; }
 .draft-fit-table th.draft-fit-ctx { width: 4.5rem; }
 .draft-fit-table th.draft-fit-key { width: 5rem; }
 .draft-fit-table th.draft-fit-hold { width: 6.25rem; }
@@ -713,6 +725,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
   const fitLead = fitLeadText(fit?.gaps ?? [], fitGrouping);
+  const fitConstraint = fitCapConstraint(fitCap);
   const fitPanel = fitGrouping ? fitPanelHeading(fitGrouping) : null;
   return (
     <div className="workspace-page workspace-page-compact draft-workspace">
@@ -769,16 +782,19 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <section aria-labelledby="draft-fit-headline" className="draft-section grid items-start gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
-              <h2 id="draft-fit-headline" className="font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
-              {fitLead ? (
-                <p className="mt-1 max-w-[34rem] text-ui leading-5 text-ink-2">
-                  {fitLead}
+              <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead ?? "Team fit"}</h2>
+              {fitConstraint ? (
+                <p className="mt-1.5 text-ui leading-5 text-ink-2">
+                  {fitConstraint.label}{" "}
+                  <span className={`font-semibold tabular-nums ${fitConstraint.value < 0 ? "text-red" : "text-ink"}`}>{money(fitConstraint.value)}</span>
+                  {fitCapSeason ? <span className="whitespace-nowrap">{" · "}{fitCapSeason}</span> : null}
                 </p>
               ) : null}
+              {!fitLead && !fitCap && fit ? <BlockError block={fit} empty="No fit coverage is available." /> : null}
               <div className="mt-5">
                 <FitGapLedger gaps={fit?.gaps ?? []} />
               </div>
-              {fitCap ? <div className="mt-6 border-t border-line-soft pt-5"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
+              {fitCap ? <div className="mt-6"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
             </div>
             <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
               <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
