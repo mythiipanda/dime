@@ -1,4 +1,11 @@
-export type RosterPlayer = { name: string; salary: number };
+export type RosterPlayer = {
+  name: string;
+  salary: number;
+  contract?: {
+    years: number;
+    remainingSalary: number;
+  };
+};
 
 export type Pick = {
   year: number;

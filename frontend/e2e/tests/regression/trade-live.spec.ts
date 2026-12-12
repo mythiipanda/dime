@@ -4,10 +4,6 @@ type AssetPlayer = { name: string; salary: number };
 type AssetsResponse = { players?: AssetPlayer[] };
 type CheckResponse = { ok?: boolean; error?: string };
 
-function esc(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 async function roster(abbr: string): Promise<AssetPlayer[]> {
   const body = await apiJson<AssetsResponse>(`${backendUrl}/api/trade/assets?team=${abbr}&season=2026-27`);
   return body.players ?? [];
@@ -56,8 +52,8 @@ test("live trade builder constructs a warehouse-backed two-team trade", async ({
   }
   await chooseTeam(0, "Dallas Mavericks");
   await chooseTeam(1, "New York Knicks");
-  const outgoingButton = page.getByRole("button", { name: new RegExp(`^${esc(outgoing.name)} \\$`) });
-  const incomingButton = page.getByRole("button", { name: new RegExp(`^${esc(incoming.name)} \\$`) });
+  const outgoingButton = page.locator(`[data-roster-row][data-player-name=${JSON.stringify(outgoing.name)}]`);
+  const incomingButton = page.locator(`[data-roster-row][data-player-name=${JSON.stringify(incoming.name)}]`);
   await expect(outgoingButton).toBeVisible({ timeout: 30_000 });
   await outgoingButton.click();
   await expect(incomingButton).toBeVisible({ timeout: 30_000 });
