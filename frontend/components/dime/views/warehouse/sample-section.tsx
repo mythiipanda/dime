@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Select } from "@/components/ds/Select";
@@ -85,8 +85,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Season</span>
       </div> : null}
       <div className="relative w-52 min-w-40">
-        <TextField type="search" aria-label="Filter columns in this table" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-12 font-medium" />
-        <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Filter</span>
+        <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+        <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
       </div>
       <Popover>
         <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2.5 px-2.5 text-left text-ui">
