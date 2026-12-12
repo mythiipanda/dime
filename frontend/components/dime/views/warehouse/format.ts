@@ -229,10 +229,10 @@ export function columnScaleHint(column: WarehouseColumn): string | null {
   if (isPercentColumn(column)) return "%";
   const unit = (column.unit ?? "").trim().toLowerCase();
   if (PER_GAME_UNITS.has(unit)) return "per game";
-  if (PER_100_UNITS.has(unit)) return "per 100 poss";
+  if (PER_100_UNITS.has(unit)) return "per 100";
   if (unit) return null;
-  if (isRatingName(base)) return "per 100 poss";
-  if (base === "pie") return "0\u20131 share";
+  if (isRatingName(base)) return "per 100";
+  if (base === "pie") return "0\u20131";
   return null;
 }
 
