@@ -96,15 +96,34 @@ function mixTowardWhite(hexColor: string, amount: number): string {
   return `#${lift(parseInt(hexColor.slice(1, 3), 16))}${lift(parseInt(hexColor.slice(3, 5), 16))}${lift(parseInt(hexColor.slice(5, 7), 16))}`;
 }
 
+function hslToHex(h: number, s: number, l: number): string {
+  const a = s * Math.min(l, 1 - l);
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(value * 255).toString(16).padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
 const TEAM_DARK_LUMINANCE_FLOOR = 0.12;
 
 export function liftTeamColor(color: string, floor: number = TEAM_DARK_LUMINANCE_FLOOR): string {
   if (relativeLuminance(color) >= floor) return color;
-  let lifted = color;
-  for (let amount = 0.15; amount <= 1 && relativeLuminance(lifted) < floor; amount += 0.05) {
-    lifted = mixTowardWhite(color, amount);
+  const hsl = hexToHsl(color);
+  if (!hsl || hsl[1] < 0.08) {
+    let lifted = color;
+    for (let amount = 0.15; amount <= 1 && relativeLuminance(lifted) < floor; amount += 0.05) {
+      lifted = mixTowardWhite(color, amount);
+    }
+    return lifted;
   }
-  return lifted;
+  const [h, s] = hsl;
+  for (let lightness = hsl[2]; lightness <= 0.92; lightness += 0.02) {
+    const candidate = hslToHex(h, s, lightness);
+    if (relativeLuminance(candidate) >= floor) return candidate;
+  }
+  return hslToHex(h, s, 0.92);
 }
 export function playerHeadshotUrl(playerId: unknown): string | null {
   const id = typeof playerId === "number" ? playerId : typeof playerId === "string" && /^\d+$/.test(playerId) ? Number(playerId) : null;

@@ -1,8 +1,9 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { formatMoneyCompact } from "@/lib/money";
-import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickLabels, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { liftTeamColor, teamColor } from "@/lib/team-colors";
+import { thresholdTicks, ThresholdTickLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -42,29 +43,29 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   if (!ticks.length || !Number.isFinite(payroll) || payroll <= 0) return null;
   const { lo, hi } = landmarkDomain(payroll, ticks);
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
-  const fill = teamColor(team) ?? "var(--ink)";
+  const fill = teamColor(team);
   const pos = (value: number) => clamp(((value - lo) / (hi - lo)) * 100, 0, 100);
   const payrollPos = pos(payroll);
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
   const nearest = nearestThreshold(payroll, ordered);
-  const nearestPos = nearest ? pos(nearest.tick.value) : payrollPos;
-  const marginStart = Math.min(payrollPos, nearestPos);
-  const marginWidth = Math.abs(payrollPos - nearestPos);
   const nearestText = nearest ? thresholdMarginText(nearest.margin, nearest.tick) : "";
   const ariaLabel = payrollAriaLabel(nearest);
-  const marginCenter = (marginStart + marginWidth / 2);
-  const marginAnchor = marginCenter < 18 ? "start" : marginCenter > 82 ? "end" : "center";
-  const marginStyle = marginAnchor === "start" ? { left: "0%" } : marginAnchor === "end" ? { right: "0%" } : { left: `${marginCenter}%`, transform: "translateX(-50%)" };
+  const marginAnchor = payrollPos < 16 ? "start" : payrollPos > 84 ? "end" : "center";
+  const marginStyle = marginAnchor === "start" ? { left: "0%" } : marginAnchor === "end" ? { right: "0%" } : { left: `${payrollPos}%`, transform: "translateX(-50%)" };
+  const needleStyle = {
+    left: `${payrollPos}%`,
+    "--payroll-needle": fill ?? "var(--ink)",
+    "--payroll-needle-dark": fill ? liftTeamColor(fill) : "var(--ink)",
+    boxShadow: "0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent)",
+  } as CSSProperties;
   const labelTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   return <div className="mt-2.5">
     <div className="relative pt-[22px]">
       {nearest ? <span aria-hidden="true" data-payroll-margin className="absolute top-0 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink-2" style={marginStyle}>{nearestText}</span> : null}
       <div className="relative h-[15px] select-none" role="img" aria-label={ariaLabel}>
-        <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
-          {nearest ? <span aria-hidden="true" className="absolute top-0 h-full rounded-full opacity-35" style={{ left: `${marginStart}%`, width: `${marginWidth}%`, backgroundColor: nearest.tick.color }} /> : null}
-          {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
-        </div>
-        <span aria-hidden="true" className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.18)" }} />
+        <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-line" />
+        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-[calc(50%+2px)] h-[5px] w-[2px] -translate-x-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
+        <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-[1px] bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
       </div>
     </div>
     <ThresholdTickLabels className="mt-2.5" ticks={labelTicks} format={formatMoneyCompact} />
