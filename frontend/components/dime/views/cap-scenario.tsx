@@ -16,7 +16,7 @@ import {
 } from "@/lib/capsheet-fixture";
 import type { ViewContext } from "@/lib/view-context";
 import type { YearTotals } from "./cap-payroll";
-import { CapStatusPanel, type ApronState } from "./cap-panels";
+import { CapStatusPanel, PayrollTaxBySeason, type ApronState } from "./cap-panels";
 import { CapProvenance } from "./cap-grid";
 import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
 
@@ -314,6 +314,11 @@ export function ScenarioAside({
             scenario={scenario}
           />
         </div>
+        <PayrollTaxBySeason
+          sheet={sheet}
+          seasons={seasons}
+          yearTotals={yearTotals}
+        />
       </section>
 
       <CapProvenance

@@ -204,7 +204,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
                 projected
               </span>
             ) : season === sheet.season ? (
-              <span className="mt-0.5 block min-h-3 text-meta font-semibold leading-3 text-accent-ink">
+              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
                 current
               </span>
             ) : (
