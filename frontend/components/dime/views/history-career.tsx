@@ -150,14 +150,25 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   );
 }
 
-function peakIndex(rows: ArcSeason[], key: "pts" | "raptor"): number {
-  let best = -1;
-  rows.forEach((row, index) => {
+function peakStats(rows: ArcSeason[], key: "pts" | "raptor"): { index: number; ties: number } {
+  let bestValue = -Infinity;
+  rows.forEach((row) => {
     const value = row[key];
-    if (value == null) return;
-    if (best < 0 || (rows[best][key] ?? -Infinity) < value) best = index;
+    if (value != null && value > bestValue) bestValue = value;
   });
-  return best;
+  if (!Number.isFinite(bestValue)) return { index: -1, ties: 0 };
+  const displayedPeak = Math.round(bestValue * 10) / 10;
+  const tiedIndexes = rows.flatMap((row, index) => (
+    row[key] != null && Math.round((row[key] as number) * 10) / 10 === displayedPeak ? [index] : []
+  ));
+  return { index: tiedIndexes[0] ?? -1, ties: tiedIndexes.length };
+}
+
+function peakLabel(prefix: string, value: number | null | undefined, ties: number): string {
+  const base = `${prefix} ${fmt(value)}`;
+  if (ties === 2) return `${base} · twice`;
+  if (ties > 2) return `${base} · ×${ties}`;
+  return base;
 }
 
 const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange", "--accent-ink"];
@@ -232,13 +243,13 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const avgPts = careerAvg(arc, "pts");
   const ptsSeasons = ptsRows.map((s) => s.season);
   const raptorSeasons = raptorRows.map((s) => s.season);
-  const ptsPeakIdx = peakIndex(ptsRows, "pts");
-  const raptorPeakIdx = peakIndex(raptorRows, "raptor");
-  const ptsAnnotations = ptsPeakIdx >= 0
-    ? [{ index: ptsPeakIdx, text: `Career-high ${fmt(ptsRows[ptsPeakIdx]?.pts)}` }]
+  const ptsPeak = peakStats(ptsRows, "pts");
+  const raptorPeak = peakStats(raptorRows, "raptor");
+  const ptsAnnotations = ptsPeak.index >= 0
+    ? [{ index: ptsPeak.index, text: peakLabel("Career-high", ptsRows[ptsPeak.index]?.pts, ptsPeak.ties) }]
     : [];
-  const raptorAnnotations = raptorPeakIdx >= 0
-    ? [{ index: raptorPeakIdx, text: `Peak ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
+  const raptorAnnotations = raptorPeak.index >= 0
+    ? [{ index: raptorPeak.index, text: peakLabel("Peak", raptorRows[raptorPeak.index]?.raptor, raptorPeak.ties) }]
     : [];
   const exportTrajectory = () => {
     const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";

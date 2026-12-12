@@ -319,13 +319,13 @@ test("reduced motion disables animation while preserving essential color and opa
 });
 
 
-test("chart threshold marks keep the collision-safe legend by default and opt into gutter labels explicitly", () => {
+test("chart threshold marks keep the collision-safe legend by default and opt into line-end labels explicitly", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
   assert.ok(source.includes("mark-legend"), "mark labels ride in the legend strip by default");
   assert.ok(source.includes("!marksLabeledInChart && (marks ?? []).length > 0"), "the legend path remains the default");
   assert.ok(source.includes("lineInlineMarkLabels ? renderInlineReferenceLabel"), "direct reference labels are an explicit per-chart opt-in");
-  assert.ok(source.includes("viewBox.x + viewBox.width + 8"), "direct reference labels sit in the right-margin gutter, clear of the plotted line");
-  assert.ok(source.includes("longestMarkLabelChars"), "the gutter sizes to its label content rather than a dead fixed rail");
+  assert.ok(source.includes("viewBox.x + viewBox.width - 4"), "direct reference labels hug the end of their line inside the plot — never a detached gutter");
+  assert.ok(!source.includes("longestMarkLabelChars"), "no margin rail is reserved for mark labels — the plot reclaims the full width");
 });
 
 test("valid line observations use filled markers with a ringed active selection", () => {
