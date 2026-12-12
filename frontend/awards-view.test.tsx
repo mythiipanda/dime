@@ -178,8 +178,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "the leader row drops the case fragment that duplicates a visible evidence column");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Relative weakness/, "the leader row drops the templated weakness fragment that read as generated slop");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
-    assert.ok(meter?.parentElement?.className.includes("w-full"), "evidence meters fill their compact unit so the fill sits directly under its value");
+    assert.ok(meter?.parentElement?.className.includes("w-14"), "evidence meters carry one fixed width across chips so z magnitudes stay comparable");
     assert.ok(meter?.className.includes("bg-line"), "the meter track carries visible contrast instead of a near-invisible wash");
+    assert.ok(meter?.className.includes("h-1.5"), "the meter track is tall enough to read signed direction at a glance");
+    const meterFill = meter?.querySelector("span:nth-of-type(2)");
+    assert.equal(meterFill?.className.includes("opacity-70"), false, "the z-score fill renders at full contrast rather than a faded smudge");
+    const centerTick = meter?.querySelector("span:first-child");
+    assert.ok(centerTick?.className.includes("w-[2px]") && centerTick.className.includes("bg-ink-2"), "the center tick marking the pool average is visually discernible in the track");
     assert.ok(chasePack?.textContent?.includes("+1.1σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
     assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 0, "compressed driver units reserve no grid real estate for absent stats, so nothing reads as missing");
@@ -222,7 +227,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(popoverText, /Candidates level at that precision share a rank/, "the methodology discloses the display-precision tie threshold");
     assert.equal(leaderRow.className.split(/\s+/).some((token) => token === "border-l-accent" || token === "border-l-2"), false, "the leader row drops the accent rail that read as tab-selection language");
     assert.equal(leaderRow.className.split(/\s+/).includes("bg-surface"), false, "the leader row drops the persistent selected-looking fill");
-    assert.match(leaderRow.textContent ?? "", /Leader/, "rank one is distinguished by an explicit neutral label");
+    assert.doesNotMatch(leaderRow.textContent ?? "", /\sLeader/, "rank one reads through scale and weight, not a redundant label restating the numeral");
+    const leaderScore = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "+1.4\u03c3");
+    assert.ok(leaderScore?.className.includes("font-head") && leaderScore.className.includes("text-[1.25rem]"), "the leader index carries display scale the chase rows do not");
+    const chaseScore = [...(chasePack?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.1\u03c3");
+    assert.ok(chaseScore && !chaseScore.className.includes("font-head"), "chase index values keep quiet row scale so the leader reads first");
+    assert.ok(leaderRow.className.includes("border-line-strong"), "a stronger rule separates the leader from the chase pack");
     const leaderAvatar = leaderRow.querySelector("img, [aria-hidden='true']");
     assert.ok(!leaderAvatar || !leaderAvatar.getAttribute("style")?.includes("56px"), "the leader avatar no longer inflates beyond the shared row geometry");
     const chaseRowText = chasePack?.textContent ?? "";
