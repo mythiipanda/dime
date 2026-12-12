@@ -400,30 +400,16 @@ const draftWorkspaceCss = `
 }
 .draft-fit-table {
   width: 100%;
-  max-width: 26rem;
   table-layout: fixed;
   border-collapse: collapse;
 }
 .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 44%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 19%; }
-.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 19%; }
-.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 18%; }
+.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 20%; }
+.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 25%; }
+.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 11%; }
 @media (max-width: 520px) {
   .draft-fit-table { min-width: 26rem; }
-  .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
 }
-.draft-fit-panel-single {
-  width: min(100%, 29rem);
-  justify-self: start;
-}
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 42%; }
-.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 18%; }
-.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 25%; }
-.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 15%; }
-.draft-fit-panel-single .draft-fit-table th:nth-child(1), .draft-fit-panel-single .draft-fit-table td:nth-child(1) { width: 34%; }
-.draft-fit-panel-single .draft-fit-table th:nth-child(2), .draft-fit-panel-single .draft-fit-table td:nth-child(2) { width: 17%; }
-.draft-fit-panel-single .draft-fit-table th:nth-child(3), .draft-fit-panel-single .draft-fit-table td:nth-child(3) { width: 34%; }
-.draft-fit-panel-single .draft-fit-table th:nth-child(4), .draft-fit-panel-single .draft-fit-table td:nth-child(4) { width: 15%; }
 .draft-pin-action {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out-strong);
@@ -661,7 +647,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
   const leadGap = fitGrouping?.groups.find(group => group.rows.length && group.gap)?.gap ?? fit?.gaps?.[0] ?? null;
-  const fitVisibleGroupCount = fitGrouping?.groups.filter(group => group.rows.length).length ?? 0;
   return (
     <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
@@ -720,7 +705,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               <h2 id="draft-fit-headline" className="font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
               {leadGap ? (
                 <p className="mt-1 text-ui leading-5 text-ink-2">
-                  {leadGap.label} is the lead gap{formatGapValue(leadGap) ? `: ${formatGapValue(leadGap)}` : ""}, bottom {gapBottomShare(leadGap)}%
+                  {leadGap.label} is the lead gap.
                 </p>
               ) : null}
               <div className="mt-5">
@@ -728,7 +713,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               </div>
               {fitCap ? <div className="mt-6 border-t border-line-soft pt-5"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
             </div>
-            <div className={`flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel${fitVisibleGroupCount === 1 ? " draft-fit-panel-single" : ""}`}>
+            <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
               <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
                 <div className="min-w-0">
                   <h3 className="font-head text-lg font-semibold tracking-tight text-ink">Target evidence</h3>
