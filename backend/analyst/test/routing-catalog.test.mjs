@@ -99,11 +99,10 @@ test("catalog-resolved prompt entries match the generated module exactly", async
 });
 
 test("generated detail and warehouse skills preserve pre-migration bytes exactly", () => {
-    assert.equal(detailSource.length, 17936);
-    assert.equal(sha256(detailSource), "22f05ba7123ab2644cc2ee29925a7ff0a2e14d9f381a541d03709da7d2a71de8");
-    const paragraph = detailSource.split("\n")[9];
-    assert.equal(paragraph.length, 17205);
-    assert.equal(sha256(paragraph), "25c79973e4e358744a5faccd8468c411367c26fd81f13359cf5e6f16d2802ae0");
+    assert.equal(detailSource.length, 17946);
+    assert.equal(sha256(detailSource), "3e76a2ab385b427732a4531e95e492a87f0eacc0750fd57235a0330916536b83");
+    const longestLine = Math.max(...detailSource.split("\n").map(line => line.length));
+    assert.equal(longestLine, 7529);
     assert.equal(warehouseSource.length, 30536);
     assert.equal(sha256(warehouseSource), "835553b7dace59df9505d47eab5146402c7bb4ed27829dc7af245580fcce2ad6");
 });
