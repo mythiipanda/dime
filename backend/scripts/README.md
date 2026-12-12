@@ -53,9 +53,10 @@ These artifacts are immutable historical derivations (possession-level RAPM fits
 and play-by-play feature parses over completed seasons) produced by the fully
 scripted lane pipeline — possession extraction and ridge fits, box/hustle/PBP
 feature derivations, mean-regression and the SPM fit — whose validation results
-are recorded in the metric spec and lane reports. They are staged on refresh
-hosts beside the warehouse rather than committed, the same distribution channel
-as other large data inputs; they regenerate only when a season completes. For the
+are recorded in the metric spec and lane reports. They distribute through the
+`mythiix/dime-warehouse` HuggingFace dataset under `floorprint/`: when any is
+absent locally the seeder downloads it automatically, so refresh hosts need no
+manual staging. They regenerate only when a season completes. For the
 in-progress season the seeder uses `silver_on_off_derived` as the lineup proxy
 (`lineup_component_source='onoff_proxy'`); as soon as `silver_hist_possessions`
 gains current-season rows it fits single-season RAPM inline and the source flips

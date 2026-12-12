@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 import unicodedata
 from pathlib import Path
@@ -90,10 +91,21 @@ def load_artifacts(base):
     base = Path(base)
     missing = [name for name in REQUIRED_ARTIFACTS if not (base / name).is_file()]
     if missing:
-        raise FileNotFoundError(
-            f"floorprint artifacts missing under {base}: {', '.join(missing)}; "
-            "generate them with the scripted lane pipeline "
-            "(floorprint laneA laneB laneC scripts) or stage the versioned artifacts")
+        base.mkdir(parents=True, exist_ok=True)
+        try:
+            from huggingface_hub import hf_hub_download
+            for name in missing:
+                got = hf_hub_download(repo_id="mythiix/dime-warehouse",
+                                      filename=f"floorprint/{name}",
+                                      repo_type="dataset",
+                                      token=os.environ.get("HF_TOKEN"))
+                shutil.copy2(got, base / name)
+        except Exception as exc:
+            raise FileNotFoundError(
+                f"floorprint artifacts missing under {base}: {', '.join(missing)}; "
+                f"dataset fallback failed ({exc!r}); generate them with the scripted "
+                "lane pipeline (floorprint laneA laneB laneC scripts) or stage the "
+                "versioned artifacts") from exc
     box = pd.read_parquet(base / "impact_box_inputs_raw.parquet")
     window = pd.read_parquet(base / "impact_rapm_window.parquet")
     single = pd.read_parquet(base / "impact_rapm_single_season.parquet")
