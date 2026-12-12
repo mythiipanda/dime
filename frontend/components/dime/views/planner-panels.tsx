@@ -6,7 +6,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { exactnessNote } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -28,25 +28,24 @@ export function exceptionLabel(exception: string): string {
 }
 
 function hardCapLabel(hardCap: string): string {
-  const normalized = hardCap.replace(/_/g, " ");
-  if (normalized === "first apron" || normalized === "apron 1") return "first apron";
-  if (normalized === "second apron" || normalized === "apron 2") return "second apron";
+  const normalized = hardCap.replace(/_/g, " ").trim().replace(/\bmle\b/gi, "MLE");
+  const lower = normalized.toLowerCase();
+  if (lower === "first apron" || lower === "apron 1") return "first apron";
+  if (lower === "second apron" || lower === "apron 2") return "second apron";
   return normalized;
 }
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
+
+function formatMillionsCompact(value: number): string {
+  return `$${(value / 1_000_000).toFixed(1)}M`;
+}
 const SCALE_GRID_STEP = 50_000_000;
 
 function formatPayrollScale(value: number): string {
   if (value === 0) return "$0";
   return `$${Math.round(value / 1_000_000)}M`;
 }
-
-function formatThresholdValue(value: number): string {
-  return `$${(value / 1_000_000).toFixed(1)}M`;
-}
-
-const TICK_MARK_COLOR = "color-mix(in srgb, var(--ink) 55%, transparent)";
 
 function numberLineTicks(lines: ProjectionSeason["lines"]) {
   return thresholdTicks(lines ?? {});
@@ -67,7 +66,7 @@ function PayrollMagnitudeTrack({ leftPercent, color }: { leftPercent: number; co
   return (
     <span
       aria-hidden="true"
-      className="absolute left-0 top-[7px] h-[2px] rounded-full"
+      className="absolute left-0 top-[6px] h-[3px] rounded-full"
       style={{ width: `${leftPercent}%`, backgroundColor: `color-mix(in srgb, ${color} 55%, transparent)` }}
     />
   );
@@ -83,7 +82,7 @@ function NumberLineBaseline() {
   );
 }
 
-const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_14rem] md:items-center";
+const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_14rem] md:items-start";
 
 function scaleGridValues(domain: DataBarDomain): number[] {
   const span = domain[1] - domain[0];
@@ -138,9 +137,9 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   const endpointColor = violation ? "var(--red)" : overCap ? "var(--orange)" : "var(--ink)";
   const ticks = numberLineTicks(lines);
   return (
-    <div className={`col-span-2 row-start-2 min-w-0 self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
+    <div className={`col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative block h-3"
+        className="relative mt-[5px] block h-3"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} against the ${formatMoneyCompact(lines.cap)} salary cap, ${formatMoneyCompact(lines.tax)} tax line, ${formatMoneyCompact(lines.apron1)} first apron and ${formatMoneyCompact(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyCompact(domain[1])}`}
         aria-valuemin={domain[0]}
@@ -150,25 +149,12 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
         <NumberLineBaseline />
         <PayrollMagnitudeTrack leftPercent={payPos} color={endpointColor} />
         {ticks.map((tick) => (
-          <ThresholdTickMark key={tick.key} color={TICK_MARK_COLOR} leftPercent={pos(tick.value)} hairline />
+          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline />
         ))}
         <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
       </span>
+      <ThresholdPositionedLabels className="mt-0.5" ticks={ticks} positionOf={pos} format={formatMillionsCompact} quiet />
     </div>
-  );
-}
-
-function ThresholdValueLines({ lines }: { lines: NonNullable<ProjectionSeason["lines"]> }) {
-  const ticks = numberLineTicks(lines);
-  if (ticks.length === 0) return null;
-  return (
-    <span className="mt-0.5 flex flex-wrap items-baseline justify-end gap-x-3 gap-y-0.5 text-right text-meta leading-4 text-ink-3 md:mt-1">
-      {ticks.map((tick) => (
-        <span key={tick.key} className="whitespace-nowrap tabular-nums">
-          {tick.name} {formatThresholdValue(tick.value)}
-        </span>
-      ))}
-    </span>
   );
 }
 
@@ -177,9 +163,9 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   if (!Number.isFinite(span) || span <= 0) return null;
   const payPos = clampPercent(((block.pay_after - domain[0]) / span) * 100);
   return (
-    <div className={`col-span-2 row-start-2 flex min-w-0 flex-col self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
+    <div className={`col-span-2 row-start-2 flex min-w-0 flex-col md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative block h-3"
+        className="relative mt-[5px] block h-3"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}. Salary cap, luxury tax and apron amounts are unavailable for this season`}
         aria-valuemin={domain[0]}
@@ -205,12 +191,30 @@ function SeasonIdentityLine({ season }: { season: string }) {
 
 function PayrollHeroLine({ value, status, tone = "text-ink-3", children }: { value: number; status?: string | null; tone?: string; children?: React.ReactNode }) {
   return (
-    <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:justify-self-auto md:text-right">
+    <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end justify-self-end leading-5 md:col-start-auto md:row-auto md:justify-self-auto md:text-right">
       <div className="flex min-w-0 flex-col items-end md:grid md:w-full md:grid-cols-[minmax(0,1fr)_4.9rem] md:items-center md:gap-x-3">
         <span className={`order-2 whitespace-nowrap text-meta font-semibold md:order-1 md:min-w-0 md:self-center ${status ? tone : "hidden md:block"}`}>{status ?? ""}</span>
         <span className="ds-data-lg order-1 whitespace-nowrap text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
       </div>
       {children}
+    </div>
+  );
+}
+
+function SeasonConstraintChips({ block }: { block: ProjectionSeason }) {
+  return (
+    <div className="mt-1 flex max-w-full flex-wrap justify-end gap-1">
+      {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
+      {(block.exception_usage ?? []).map((ex) => (
+        <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
+          {exceptionLabel(ex)}
+        </span>
+      ))}
+      {(block.trade_exceptions ?? []).map((tpe, i) => (
+        <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
+          TPE {formatMoneyCompact(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
+        </span>
+      ))}
     </div>
   );
 }
@@ -239,24 +243,9 @@ function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; 
         <SeasonIdentityLine season={block.season} />
         {block.lines ? <PayrollThresholdBar block={block} domain={domain} /> : <span />}
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone}>
-          {block.lines ? <ThresholdValueLines lines={block.lines} /> : null}
+          {hasConstraintDetails ? <SeasonConstraintChips block={block} /> : null}
         </PayrollHeroLine>
       </div>
-      {hasConstraintDetails && (
-        <div className="flex flex-wrap gap-1 pb-1.5 md:pl-[7.5rem]">
-          {block.hard_cap && <span className="rounded bg-orange-tint px-1.5 py-0.5 text-meta font-bold text-orange">hard-capped at the {hardCapLabel(block.hard_cap)}</span>}
-          {(block.exception_usage ?? []).map((ex) => (
-            <span key={ex} className="rounded bg-surface-2 px-1.5 py-0.5 text-meta font-bold text-ink-2">
-              {exceptionLabel(ex)}
-            </span>
-          ))}
-          {(block.trade_exceptions ?? []).map((tpe, i) => (
-            <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-              TPE {formatMoneyCompact(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
-            </span>
-          ))}
-        </div>
-      )}
       {block.hard_cap_violation && <p className="pb-1.5 text-meta leading-[1.5] text-red md:pl-[7.5rem]">{block.hard_cap_violation}</p>}
       {(block.ordering_notes ?? []).map((note, i) => (
         <p key={i} className="pb-1.5 text-meta leading-[1.5] text-orange md:pl-[7.5rem]">

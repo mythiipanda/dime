@@ -406,54 +406,60 @@ function exceptionRowLabel(name: string): string {
   return "Room";
 }
 
+function formatExceptionMillions(value: number): string {
+  return `$${(Math.abs(value) / 1_000_000).toFixed(1)}M`;
+}
+
+function exceptionCellStatus(row: { hard_caps: boolean; exceeds: unknown; unavailable: boolean }): { color: string; label: string } | null {
+  if (row.exceeds != null) return { color: "var(--red)", label: "exceeds the exception" };
+  if (row.unavailable) return { color: "var(--red)", label: "unavailable over the apron" };
+  if (row.hard_caps) return { color: "var(--orange)", label: "hard-caps the team" };
+  return null;
+}
+
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const visible = seasons.filter((block) => (block.exceptions ?? []).length > 0);
   if (visible.length === 0) return null;
-  const rows = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
-  if (rows.length === 0) return null;
+  const groups = visible
+    .map((block) => ({
+      block,
+      entries: EXCEPTION_ORDER.map((name) => (block.exceptions ?? []).find((entry) => entry.exception === name)).filter((entry) => entry != null),
+    }))
+    .filter((group) => group.entries.length > 0);
+  if (groups.length === 0) return null;
   return (
     <section aria-labelledby="planner-exceptions-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
       <h3 id="planner-exceptions-title" className="text-ui font-semibold text-ink">Exceptions</h3>
-      <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table className="border-collapse text-ui">
-          <thead>
-            <tr className="text-left">
-              <th scope="col" className="py-2 pr-3 text-ui font-medium text-ink-3"><span className="sr-only">Exception</span></th>
-              {visible.map((block) => (
-                <th key={block.season} scope="col" className="ds-table-header whitespace-nowrap px-2 py-1.5 text-right">
-                  {block.season}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((name) => (
-              <tr key={name} className="border-t border-line/70 first:border-t-0">
-                <th scope="row" className="whitespace-nowrap py-2.5 pr-3 text-left text-ui font-medium text-ink">{exceptionRowLabel(name)}</th>
-                {visible.map((block) => {
-                  const row = (block.exceptions ?? []).find((e) => e.exception === name);
-                  if (!row)
-                    return (
-                      <td key={block.season} className="px-2 py-2.5 text-right text-ink-3/50">
-                        –
-                      </td>
-                    );
-                  return (
-                    <td key={block.season} className="px-2 py-2.5 text-right">
-                      <span className="flex flex-col items-end gap-0.5">
-                        <span className={`ds-data-sm whitespace-nowrap ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyCompact(row.remaining)} left` : formatMoneyCompact(row.amount)}</span>
-                        {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoneyCompact(row.amount)}</span>}
-                        {row.hard_caps && <span className="whitespace-nowrap rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
-                        {row.exceeds != null && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
-                        {row.unavailable && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">over-apron</span>}
-                      </span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt-2 flex flex-col gap-3">
+        {groups.map(({ block, entries }) => (
+          <div key={block.season} role="group" aria-label={`Exceptions in ${block.season}`}>
+            <div className="text-meta font-semibold leading-4 text-ink-2">{block.season}</div>
+            <ul className="mt-0.5">
+              {entries.map((row) => {
+                const status = exceptionCellStatus(row);
+                return (
+                  <li key={row.exception} title={status?.label} className="relative flex items-baseline justify-between gap-3 py-1 pl-3">
+                    {status && <span aria-hidden="true" className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full" style={{ backgroundColor: status.color }} />}
+                    <span className="min-w-0 text-ui font-medium text-ink">{exceptionRowLabel(row.exception)}</span>
+                    <span className={`ds-data-sm whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>
+                      {row.used > 0 ? (
+                        <>
+                          {formatExceptionMillions(row.remaining)}
+                          <span className="sr-only"> remaining of </span>
+                          <span aria-hidden="true" className="text-ink-3"> / </span>
+                          {formatExceptionMillions(row.amount)}
+                        </>
+                      ) : (
+                        formatExceptionMillions(row.amount)
+                      )}
+                      {status && <span className="sr-only">, {status.label}</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </div>
     </section>
   );

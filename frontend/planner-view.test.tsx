@@ -135,28 +135,26 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(host.querySelector('[aria-label="About missing cap, tax and apron figures"]'), null, "the coverage explanation does not hide inside a detached popover");
     assert.doesNotMatch(text, /projected lines/, "season identity stays free of data-model jargon");
     assert.doesNotMatch(text, /Line math|projection coverage|Cap lines aren’t projected yet/, "backend construction vocabulary stays out of the coverage copy");
-    assert.match(text, /hard-capped/);
+    assert.match(text, /hard-capped at the MLE apron/, "the hard-cap chip normalizes raw enum casing");
+    assert.doesNotMatch(text, /mle apron|mle_apron/, "raw lowercase enum strings never leak into display copy");
     assert.match(text, /approximate/);
     assert.match(text, /per-year guarantee allocations unavailable/);
     assert.match(text, /one-year deals/);
-    for (const label of ["Cap planner payroll projection", "Exception usage by season"]) {
-      const region = host.querySelector(`[role="region"][aria-label="${label}"]`);
-      assert.ok(region, `${label} exposes a named scroll region`);
-      assert.equal(region.getAttribute("tabindex"), "0", `${label} is keyboard focusable`);
-    }
-    const exceptionsRegion = host.querySelector('[role="region"][aria-label="Exception usage by season"]')!;
-    const exceptionsText = exceptionsRegion.textContent ?? "";
+    const payrollScrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]');
+    assert.ok(payrollScrollRegion, "the payroll ledger exposes a named scroll region");
+    assert.equal(payrollScrollRegion.getAttribute("tabindex"), "0", "the payroll ledger is keyboard focusable");
+    assert.equal(host.querySelector('[role="region"][aria-label="Exception usage by season"]'), null, "exceptions no longer squeeze into a horizontally scrolling matrix inside the narrow rail");
+    const exceptionsSection = host.querySelector("#planner-exceptions-title")?.closest("section")!;
+    const exceptionsText = exceptionsSection.textContent ?? "";
     assert.match(exceptionsText, /\$12\.9M/, "exception amounts use the surface's fixed-tenth money precision");
-    assert.match(exceptionsText, /\$900K left/, "sub-million exception remainders degrade to compact thousands");
+    assert.match(exceptionsText, /\$0\.9M/, "sub-million exception remainders use the same millions unit as their totals");
+    assert.match(exceptionsText, /\$0\.9M remaining of\s+\/ \$12\.9M/, "used exceptions render remaining against total as one consistent fraction");
+    assert.doesNotMatch(exceptionsText, /left\b|of \$12\.9M\s*\n/, "the ragged multi-line left/of stack is removed");
     assert.doesNotMatch(exceptionsText, /\$13M|\$5M(?! left)/, "exception amounts never strip trailing zeros");
-    const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
-    assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");
-    assert.ok(exceptionsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the redundant visible entity header is accessibly preserved but visually removed");
-    const exceptionsTable = exceptionsRegion.querySelector("table")!;
-    assert.equal(exceptionsTable.style.width, "", "the exceptions table sizes to its content so values pair with labels");
-    assert.equal(exceptionsTable.style.minWidth, "", "the exceptions table carries no stretch floor that opens a dead middle gap");
-    assert.ok(!exceptionsTable.className.includes("table-fixed"), "season columns sit adjacent to their labels instead of distributing slack");
-    assert.equal(exceptionsTable.querySelector("colgroup"), null, "no fixed column geometry severs label-to-value pairing");
+    assert.equal(exceptionsSection.querySelector("table"), null, "the exceptions matrix is restacked per season so every row fits the rail without horizontal scrolling");
+    const exceptionGroups = [...exceptionsSection.querySelectorAll('[role="group"]')].map((group) => group.getAttribute("aria-label"));
+    assert.deepEqual(exceptionGroups, ["Exceptions in 2026-27", "Exceptions in 2027-28"], "seasons without exception data drop out of the stacked exceptions groups");
+    assert.match(exceptionsSection.querySelector('[aria-label="Exceptions in 2027-28"]')?.textContent ?? "", /hard-caps the team/, "the hard-cap consequence stays accessibly attached to its exception row");
     const capHoldsGroup = host.querySelector('[role="group"][aria-label="Cap holds by season"]')!;
     assert.ok(capHoldsGroup, "cap holds keep an accessible group label");
     assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
@@ -265,7 +263,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     for (const [name, value] of [["cap", "\\$165\\.0M"], ["tax", "\\$200\\.4M"], ["apron 1", "\\$209\\.0M"], ["apron 2", "\\$221\\.7M"]]) {
       assert.match(firstSeasonRow?.textContent ?? "", new RegExp(`${name}\\s*${value}(?!\\d)`), `the first season carries its ${name} threshold value beside the payroll figure so the row is self-reading`);
     }
-    assert.equal(barColumn?.textContent?.trim() ?? "", "", "the number line stays a clean position encoding without floating label text");
+    assert.match(barColumn?.textContent ?? "", /cap\s*\$165\.0M[\s\S]*apron 2 \$221\.7M/, "threshold values label the track directly at their positions");
     const meterLabel = meter.getAttribute("aria-label") ?? "";
     for (const pattern of [/\$165\.0M salary cap/, /\$200\.4M tax line/, /\$209\.0M first apron/, /\$221\.7M second apron/]) {
       assert.match(meterLabel, pattern, `the first season keeps ${pattern} in its accessible meter description`);
@@ -274,9 +272,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(meter.querySelectorAll('[class*="size-2"]').length, 1, "one confident payroll endpoint dot carries the season position");
     assert.equal(meter.querySelectorAll('[class*="w-px"]').length, 4, "threshold ticks read as quiet number-line hairlines");
     const tickColors = new Set([...meter.querySelectorAll<HTMLElement>('[class*="w-px"]')].map((tick) => tick.style.backgroundColor));
-    assert.equal(tickColors.size, 1, "threshold ticks share one restrained color instead of a multicolored pin series");
+    assert.equal(tickColors.size, 4, "threshold ticks differentiate cap, tax and apron semantics by color");
     const heroColumn = firstSeasonRow?.querySelector(".md\\:text-right");
-    assert.match(heroColumn?.textContent ?? "", /apron 2 \$221\.7M/, "the hero column answers the payroll-versus-thresholds judgment in one scan column");
+    assert.doesNotMatch(heroColumn?.textContent ?? "", /apron 2|cap \$165/, "the hero column no longer duplicates the dense threshold microtext the track now labels directly");
     assert.equal([...host.querySelectorAll("button")].some((button) => (button.getAttribute("aria-label") ?? "").includes("details for 20")), false, "threshold values stay out of floating popover triggers");
     assert.match(text, /\$198\.0M/, "the payroll figure uses the planner's standardized precision");
     assert.equal((text.match(/\$0(?![\d.])/g) ?? []).length, 1, "the shared payroll scale exposes its minimum once");
