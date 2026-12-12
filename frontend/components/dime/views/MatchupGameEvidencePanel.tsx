@@ -275,6 +275,15 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
   return rows;
 }
 
+function CompactEdgeFact({ fact }: { fact: DecidingFact }) {
+  return (
+    <p className="text-ui leading-snug text-ink-3">
+      {fact.label} <span className="font-semibold tabular-nums text-ink">{fact.value}</span>
+      {fact.detail ? <span> · {fact.detail}</span> : null}
+    </p>
+  );
+}
+
 function VerdictBand({ facts }: { facts: DecidingFact[] }) {
   if (!facts.length) return null;
   const columns = facts.length === 1 ? "grid-cols-1" : facts.length === 2 ? "grid-cols-2" : facts.length === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4";
@@ -403,7 +412,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
       ) : null}
       {!loading ? (
         <>
-          <VerdictBand facts={facts} />
+          {facts.length === 1 && facts[0] ? <CompactEdgeFact fact={facts[0]} /> : <VerdictBand facts={facts} />}
           {comparisons.length ? (
             <>
               <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />

@@ -200,7 +200,7 @@ type FactorLane = {
   defense: string;
 };
 
-const factorLaneGridClasses = "grid min-h-5 grid-cols-[92px_minmax(0,1fr)] items-center gap-x-3 py-0.5 lg:grid-cols-[104px_minmax(160px,320px)_168px] lg:gap-x-4";
+const factorLaneGridClasses = "grid min-h-5 grid-cols-[92px_minmax(0,1fr)] items-center gap-x-3 py-0.5 lg:grid-cols-[104px_minmax(160px,1fr)_168px] lg:gap-x-4";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
