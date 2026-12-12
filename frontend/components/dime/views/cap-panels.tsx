@@ -4,7 +4,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { restrictionStatusLabel } from "@/lib/contract-labels";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
-import { type YearTotals } from "./cap-payroll";
+import { payrollPartial, type YearTotals } from "./cap-payroll";
 import {
   ThresholdPositionedLabels,
   ThresholdTickMark,
@@ -292,6 +292,7 @@ export function CapOrientation({
   const verdict = apronVerdict(state);
   const anyOver =
     !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
+  const partial = payrollPartial(totals);
   return (
     <div
       role="group"
@@ -307,8 +308,16 @@ export function CapOrientation({
               <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
                 {formatMoneyCompact(totals.payroll)}
               </span>
-              <span className="text-meta leading-4 text-ink-3">
-                Payroll estimate · {cur}
+              <span
+                className="text-meta leading-4 text-ink-3"
+                title={
+                  partial
+                    ? "Incomplete or unknown salary components make this total a floor, not exact apron team salary"
+                    : undefined
+                }
+              >
+                Payroll estimate
+                {partial ? " (partial)" : ""} · {cur}
               </span>
             </div>
             {verdict && (

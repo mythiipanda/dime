@@ -53,7 +53,14 @@ function MoneyWithOption({
   interactive?: boolean;
 }) {
   if (salary == null) {
-    return <span className="sr-only">not under contract</span>;
+    return (
+      <span className="relative z-10 block w-full text-center leading-4">
+        <span aria-hidden="true" className="text-ink-3/45">
+          &ndash;
+        </span>
+        <span className="sr-only">not under contract</span>
+      </span>
+    );
   }
   const code = optionCode(option);
   const marker = [
@@ -71,7 +78,7 @@ function MoneyWithOption({
           active
             ? "text-accent-ink"
             : interactive
-              ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
+              ? "text-ink-3 underline decoration-dotted decoration-ink-3/60 underline-offset-[3px] group-hover/cell:text-accent-ink group-hover/cell:decoration-accent-ink/70 group-focus-visible/cell:text-accent-ink group-focus-visible/cell:decoration-accent-ink/70"
               : "text-ink-3"
         }`}
       >
@@ -283,7 +290,7 @@ function PlayerRow({
             {contractType}
           </span>
           {underContract && (
-            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-inset group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page opacity-45 transition-opacity duration-150 group-hover:bg-inset group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 any-pointer-coarse:opacity-100 motion-reduce:transition-none">
               <OverflowMenu label={`Actions for ${player.player}`} align="start">
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -636,6 +643,7 @@ const ANNOTATION_KEY_ITEMS: ReadonlyArray<[string, string]> = [
   ["PO", "player option"],
   ["TO", "team option"],
   ["EX", "excluded"],
+  ["\u2013", "not under contract"],
 ];
 
 function AnnotationKey() {
