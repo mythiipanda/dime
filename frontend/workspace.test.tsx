@@ -897,10 +897,12 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 3);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić27\.7$/, "the left player's PTS travels inside the left player's half");
-    assert.equal(firstExample?.children[1]?.textContent, "vs", "the two values are separated by an explicit versus position");
-    assert.match(firstExample?.children[2]?.textContent ?? "", /^26\.9Embiid/, "the right player's PTS travels inside the right player's half");
+    assert.equal(firstExample?.children.length, 5);
+    assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić$/, "the left identity column holds only the short athlete form");
+    assert.equal(firstExample?.children[1]?.textContent, "27.7", "the left PTS sits in its own fixed numeric column");
+    assert.equal(firstExample?.children[2]?.textContent, "vs", "the two values are separated by an explicit versus position");
+    assert.equal(firstExample?.children[3]?.textContent, "26.9", "the right PTS sits in its own fixed numeric column");
+    assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
     const leaderValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "27.7");
     const trailingValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "26.9");
     assert.match(leaderValue?.className ?? "", /font-bold text-ink/, "the leading teaser value carries the stronger emphasis");

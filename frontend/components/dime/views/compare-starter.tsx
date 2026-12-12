@@ -8,7 +8,7 @@ import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
 import { DEFAULT_SEASON, type CompareData, type ExampleMatchup, type Pick, type ResolvePlayer, type SeasonLine } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
-import { PlayerSlotDot, shortPlayerName } from "./compare-slots";
+import { playerSlotColor, shortPlayerName } from "./compare-slots";
 import { METRICS, metricComparison } from "./compare-metrics";
 
 const EXAMPLES: ExampleMatchup[] = [
@@ -115,10 +115,10 @@ function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["p
   );
 }
 
-function ExampleStat({ value, leader, reverse }: { value: string | null; leader: boolean; reverse: boolean }) {
+function ExampleStat({ value, leader }: { value: string | null; leader: boolean }) {
   const missing = value == null || value === "—";
   return (
-    <span className={`hidden shrink-0 text-data-sm tabular-nums sm:inline ${reverse ? "text-left" : "text-right"} ${missing ? "font-medium text-ink-3" : leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+    <span className={`hidden text-center text-data-sm tabular-nums sm:block ${missing ? "font-medium text-ink-3" : leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
       {value ?? ""}
     </span>
   );
@@ -138,19 +138,15 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid min-h-12 w-full min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70"
+      className="group grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)]"
     >
-      <span className="flex min-w-0 items-center justify-start gap-2">
-        <ExampleIdentity player={example.players[0]} index={0} reverse={false} />
-        {!loading && <ExampleStat value={stats[0]} leader={leaderIndex === 0} reverse={false} />}
-      </span>
+      <ExampleIdentity player={example.players[0]} index={0} reverse={false} />
+      <ExampleStat value={loading ? null : stats[0]} leader={leaderIndex === 0} />
       <span className="flex items-center justify-center text-meta font-medium uppercase leading-none tracking-[0.06em] text-ink-3">
         {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : "vs"}
       </span>
-      <span className="flex min-w-0 items-center justify-end gap-2">
-        {!loading && <ExampleStat value={stats[1]} leader={leaderIndex === 1} reverse />}
-        <ExampleIdentity player={example.players[1]} index={1} reverse />
-      </span>
+      <ExampleStat value={loading ? null : stats[1]} leader={leaderIndex === 1} />
+      <ExampleIdentity player={example.players[1]} index={1} reverse />
     </button>
   );
 }
@@ -198,9 +194,8 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
-          leading={<PlayerSlotDot index={index} />}
-          triggerClassName="h-16 min-w-0! rounded-control border-line-strong bg-field px-4 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink lg:h-24"
-          inputClassName="h-16 text-ui focus-visible:outline-none! lg:h-24 lg:text-body"
+          triggerClassName="h-14 min-w-0! rounded-control border-line-strong bg-field px-4 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
+          inputClassName="h-14 text-ui focus-visible:outline-none!"
         />
       </div>
     );
@@ -210,14 +205,13 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex h-16 items-center rounded-control border border-line-strong bg-surface px-3 shadow-btn lg:h-24"
+      className="relative flex h-16 items-center rounded-control border border-line-strong bg-surface px-3 shadow-btn lg:h-20"
     >
-      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-10 rounded-full lg:size-14" />
+      <span className="shrink-0 rounded-full" style={{ boxShadow: `0 0 0 2px color-mix(in srgb, ${playerSlotColor(index)} 65%, transparent)` }}>
+        <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-10 rounded-full lg:size-12" />
+      </span>
       <span className="ml-2.5 min-w-0 pr-6">
-        <span className="flex items-center gap-1.5">
-          <PlayerSlotDot index={index} />
-          <span className="truncate text-ui font-semibold leading-tight text-ink lg:text-body">{pick.name}</span>
-        </span>
+        <span className="block truncate text-ui font-semibold leading-tight text-ink lg:text-body">{pick.name}</span>
         <span className="mt-1 block text-meta leading-none text-ink-2">{pick.season}</span>
       </span>
       <button
@@ -236,7 +230,7 @@ function pickHelperLabel(count: number): string {
 
 function VersusDivider() {
   return (
-    <span aria-hidden="true" className="flex h-7 items-center justify-center lg:h-11">
+    <span aria-hidden="true" className="flex h-6 items-center justify-center lg:h-8">
       <span className="relative h-px w-full bg-line-strong/60">
         <span className="absolute left-1/2 top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/60 bg-material-panel text-meta font-semibold uppercase leading-none tracking-[0.08em] text-ink-3">vs</span>
       </span>
@@ -291,17 +285,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <div className="mx-auto w-full max-w-6xl lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+      <div className="mx-auto w-full max-w-6xl">
         <header className="w-full max-w-2xl">
           <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
           <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
         </header>
         <section
           aria-labelledby="compare-composer-title"
-          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,55%)_minmax(0,45%)]"
+          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,55%)_minmax(0,45%)]"
         >
-          <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-7 lg:py-6">
-            <div className="lg:my-auto">
+          <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:px-7 lg:py-6">
+            <div>
               <div className="grid gap-3">
                 <div>
                   {renderSlot(0)}
