@@ -1778,3 +1778,39 @@ test("parseCarry keeps submission even when sources hydration is absent", () => 
   assert.equal(carry.sources, undefined);
   assert.equal(carry.submission.blocks[0].text, "Claim with unhydrated sources.");
 });
+
+test("reasoning events accumulate into the snapshot reasoning trace in order", () => {
+  const stream = streamed([
+    ["reasoning", { text: "First I check the season evidence" }],
+    ["reasoning", { text: " and compare it against the league." }],
+    ["tool_call", { name: "sql_exec", event_id: "r:1" }],
+    ["reasoning", { text: "The rows are back, now composing." }],
+  ]);
+  const snap = stream.snapshot();
+  assert.equal(snap.reasoning, "First I check the season evidence and compare it against the league.The rows are back, now composing.");
+  assert.ok(snap.reasoningMs !== undefined && snap.reasoningMs >= 0);
+  assert.equal(snap.thinking.length, 0);
+});
+
+test("turns without reasoning events carry an empty trace and no timing", () => {
+  const stream = streamed([
+    ["token", { text: "answer" }],
+  ]);
+  const snap = stream.snapshot();
+  assert.equal(snap.reasoning, "");
+  assert.equal(snap.reasoningMs, undefined);
+});
+
+test("empty reasoning deltas do not open a trace", () => {
+  const stream = streamed([
+    ["reasoning", { text: "" }],
+    ["reasoning", {}],
+  ]);
+  assert.equal(stream.snapshot().reasoning, "");
+  assert.equal(stream.snapshot().reasoningMs, undefined);
+});
+
+test("reasoning frames reduce independently from token text", () => {
+  const events = reduceBackendEvent("reasoning", { text: "thinking it through" });
+  assert.deepEqual(events, [{ type: "reasoning_delta", text: "thinking it through" }]);
+});
