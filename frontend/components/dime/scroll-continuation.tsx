@@ -51,11 +51,12 @@ export function useScrollContinuation(): {
   return { ref: setNode, edges };
 }
 
-export type ContinuationTone = "surface" | "page";
+export type ContinuationTone = "surface" | "page" | "inset";
 
 const toneGradient: Record<ContinuationTone, string> = {
   surface: "from-surface/75 via-surface/35",
   page: "from-page/75 via-page/35",
+  inset: "from-material-inset/85 via-material-inset/40",
 };
 
 const edgePlacement: Record<keyof ContinuationEdges, string> = {

@@ -12,6 +12,7 @@ import { payrollReadout } from "./check-utils";
 import { TeamColumnHeader } from "./TradeTeamColumn";
 import { TradePackage } from "./TradePackage";
 import { TeamDraftCapital, TeamPlayerControls, TeamPlayerRows, defaultRosterView, rosterHasContract, visibleRosterPlayers, type RosterViewState } from "./RosterAssets";
+import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
 import { TradeColumnFooter } from "./TradeColumnFooter";
 import { PayrollCard } from "./PayrollCard";
 import { LegMatchingCard } from "./LegMatchingCard";
@@ -126,41 +127,46 @@ function PlayerLedgerRegion({
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPlayer: (side: number, name: string) => void;
 }) {
+  const continuation = useScrollContinuation();
   return (
-    <div
-      role="region"
-      aria-label="Available players comparison"
-      tabIndex={0}
-      className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-      data-player-ledger-scroll
-    >
-      <div className="flex min-w-full items-start">
-        {teams.map((abbr, index) => {
-          const view = rosterViews[index] ?? defaultRosterView;
-          return (
-            <Fragment key={`${index}-${abbr}`}>
-              {index > 0 && (
-                <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
-              )}
-              <div className="min-w-[20rem] flex-1" {...dropHandlers(index)}>
-                <TeamPlayerRows
-                  side={index}
-                  abbr={abbr}
-                  pkg={pkgs[index] ?? emptyPackage()}
-                  roster={assets[abbr]}
-                  playerIds={playerIds}
-                  query={view.query}
-                  sort={view.sort}
-                  loadAssets={loadAssets}
-                  onAssetDrag={onAssetDrag}
-                  removeItem={removeItem}
-                  addPlayer={addPlayer}
-                />
-              </div>
-            </Fragment>
-          );
-        })}
+    <div className="relative flex min-h-0 min-w-full flex-1 flex-col">
+      <div
+        ref={continuation.ref}
+        role="region"
+        aria-label="Available players comparison"
+        tabIndex={0}
+        className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        data-player-ledger-scroll
+      >
+        <div className="flex min-w-full items-start">
+          {teams.map((abbr, index) => {
+            const view = rosterViews[index] ?? defaultRosterView;
+            return (
+              <Fragment key={`${index}-${abbr}`}>
+                {index > 0 && (
+                  <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
+                )}
+                <div className="min-w-[20rem] flex-1" {...dropHandlers(index)}>
+                  <TeamPlayerRows
+                    side={index}
+                    abbr={abbr}
+                    pkg={pkgs[index] ?? emptyPackage()}
+                    roster={assets[abbr]}
+                    playerIds={playerIds}
+                    query={view.query}
+                    sort={view.sort}
+                    loadAssets={loadAssets}
+                    onAssetDrag={onAssetDrag}
+                    removeItem={removeItem}
+                    addPlayer={addPlayer}
+                  />
+                </div>
+              </Fragment>
+            );
+          })}
+        </div>
       </div>
+      <ContinuationFade edge="down" visible={continuation.edges.down} tone="inset" />
     </div>
   );
 }
