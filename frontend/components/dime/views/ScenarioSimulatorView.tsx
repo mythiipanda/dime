@@ -36,8 +36,6 @@ const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive
 const scenarioQuietFieldClass = "ds-field h-10 w-full border-line bg-inset px-3.5 text-ui font-medium text-ink shadow-none";
 const scenarioSearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:min-w-0 [&_.bg-field]:border-line [&_.bg-field]:bg-inset [&_.bg-field]:shadow-none [&_.bg-field]:px-4 [&_input]:h-10 [&_input]:min-w-0 [&_input]:w-full [&_input]:text-ui [&_input]:font-medium";
 const scenarioSearchInputClass = "focus-visible:outline-none!";
-const scenarioWellSearchClass = "[&_.bg-field]:h-9 [&_.bg-field]:min-w-0 [&_.bg-field]:border-transparent [&_.bg-field]:bg-transparent [&_.bg-field]:shadow-none [&_.bg-field]:px-2 [&_input]:h-9 [&_input]:min-w-0 [&_input]:w-full [&_input]:text-ui [&_input]:font-medium";
-const scenarioWellEmptySearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:min-w-0 [&_.bg-field]:border-transparent [&_.bg-field]:bg-transparent [&_.bg-field]:shadow-none [&_.bg-field]:px-2.5 [&_input]:h-10 [&_input]:min-w-0 [&_input]:w-full [&_input]:text-ui [&_input]:font-medium";
 
 type MoveType = "trade" | "signing" | "extension" | "waive";
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -138,19 +136,15 @@ function TradeLane({ direction, teamSelect, laneLabel, names, playerIds, onRemov
   errorId: string;
 }) {
   const populated = names.length > 0;
-  const searchControl = <PlayerSearch key={searchKey} id={searchId} wide placeholder={placeholder} triggerClassName="border-transparent! bg-transparent! shadow-none!" inputClassName={scenarioSearchInputClass} onPick={onPick} />;
+  const searchControl = <PlayerSearch key={searchKey} id={searchId} wide placeholder={placeholder} triggerClassName={invalid ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={onPick} />;
   return <div role="group" aria-label={laneLabel} className="min-w-0">
-    <div className={`overflow-hidden rounded-xl border bg-surface shadow-hairline ${invalid ? "border-red" : "border-line"}`}>
-      <div className="flex min-w-0 items-center gap-2 border-b border-line-soft px-2.5 py-1.5">
-        <span className="shrink-0 text-meta font-semibold leading-none text-ink-3">{direction}</span>
-        <div className="min-w-0 flex-1">{teamSelect}</div>
-      </div>
-      <div className="relative flex flex-col bg-material-inset">
-        {populated ? <>
-          <div className="flex flex-col gap-0.5 p-1.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div>
-          <div className={`${scenarioWellSearchClass} border-t border-line`}>{searchControl}</div>
-        </> : <div className={scenarioWellEmptySearchClass}>{searchControl}</div>}
-      </div>
+    <div className="flex min-w-0 items-center gap-2 border-b border-line-soft pb-2">
+      <span className="shrink-0 text-meta font-semibold leading-none text-ink-3">{direction}</span>
+      <div className="min-w-0 flex-1">{teamSelect}</div>
+    </div>
+    <div className="pt-2.5">
+      {populated ? <div className="mb-2 flex flex-col gap-0.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
+      {searchControl}
     </div>
     <FieldError id={errorId} message={error} />
   </div>;
@@ -168,7 +162,7 @@ function LaneTeamSelect({ value, label, onValueChange, excluded, id, invalid = f
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
   return <div className="min-w-0">
-    <dt className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</dt>
+    <dt className="text-meta font-semibold text-ink-3">{label}</dt>
     <dd className="mt-2">
       <span className={`block ds-data-hero ${tone}`}>{value}</span>
       {detail ? <span className="mt-1.5 block text-meta font-medium leading-tight text-ink-3">{detail}</span> : null}
@@ -211,7 +205,7 @@ type ScenarioCapLines = { cap: number; tax: number; apron1: number; apron2: numb
 function trajectoryMargin(payroll: number, line: number | null | undefined): { amount: string; direction: string } | null {
   if (line == null || !Number.isFinite(line)) return null;
   const margin = line - payroll;
-  return { amount: formatMoneyCompact(Math.abs(margin)), direction: margin < 0 ? "over" : "below" };
+  return { amount: formatMoneyCompact(Math.abs(margin)), direction: margin < 0 ? "over" : margin > 0 ? "below" : "even" };
 }
 
 function trajectorySeasonStatus(season: ProjectionSeason): string {
@@ -229,14 +223,14 @@ function TrajectoryMarginCell({ payroll, line }: { payroll: number; line: number
 
 function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   return <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
-    <table className="w-full min-w-[21rem] table-fixed border-collapse">
+    <table className="w-full min-w-[19rem] table-fixed border-collapse">
       <thead>
         <tr>
-          <th scope="col" className="w-24 border-b border-line-strong pb-2 pr-2 text-left text-meta font-semibold text-ink-3">Season</th>
-          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
-          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">vs. tax</th>
-          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">vs. apron 1</th>
-          <th scope="col" className="w-14 border-b border-line-strong pb-2 pl-2 text-right text-meta font-semibold text-ink-3">Roster</th>
+          <th scope="col" className="w-20 border-b border-line-strong pb-2 pr-2 text-left text-meta font-semibold text-ink-3 sm:w-24">Season</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-1 text-right text-meta font-semibold text-ink-3 sm:px-2">Payroll</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-1 text-right text-meta font-semibold text-ink-3 sm:px-2">vs. tax</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-1 text-right text-meta font-semibold text-ink-3 sm:px-2">vs. <span className="whitespace-nowrap">apron 1</span></th>
+          <th scope="col" className="w-11 border-b border-line-strong pb-2 pl-1 text-right text-meta font-semibold text-ink-3 sm:w-14 sm:pl-2">Roster</th>
         </tr>
       </thead>
       <tbody>
@@ -245,10 +239,10 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
             <span className="block whitespace-nowrap text-ui font-semibold tabular-nums text-ink">{season.season}</span>
             {trajectorySeasonStatus(season) ? <span className="mt-1 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span> : null}
           </th>
-          <td className="border-t border-line px-2 py-2.5 text-right align-top ds-data-cell font-semibold text-ink whitespace-nowrap">{formatMoneyCompact(season.pay_after)}</td>
-          <td className="border-t border-line px-2 py-2.5 text-right align-top"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
-          <td className="border-t border-line px-2 py-2.5 text-right align-top"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.apron1} /></td>
-          <td className="border-t border-line py-2.5 pl-2 text-right align-top text-ui tabular-nums text-ink-2 whitespace-nowrap">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
+          <td className="border-t border-line px-1 py-2.5 text-right align-top ds-data-cell font-semibold text-ink whitespace-nowrap sm:px-2">{formatMoneyCompact(season.pay_after)}</td>
+          <td className="border-t border-line px-1 py-2.5 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
+          <td className="border-t border-line px-1 py-2.5 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.apron1} /></td>
+          <td className="border-t border-line py-2.5 pl-1 text-right align-top text-ui tabular-nums text-ink-2 whitespace-nowrap sm:pl-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
         </tr>)}
       </tbody>
     </table>
@@ -257,9 +251,8 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
 
 function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, seasons, baselineStatus, distribution, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; baselineStatus: "loading" | "ready" | "unavailable"; distribution?: ReactNode; rosterLedger: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
-  const trajectory = seasons.slice(0, 4);
-  const hasDetail = distribution != null || rosterLedger != null;
-  return <aside className="bg-material-inset px-5 py-5 sm:px-8 sm:py-6 xl:px-10" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
+  const trajectory = seasons.filter(season => season.season !== BASE_SEASON).slice(0, 3);
+  return <aside className="bg-material-inset px-5 py-5 sm:px-8 xl:px-10" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
     {baselineStatus === "loading" ? <p role="status" className="mb-4 text-meta font-medium text-ink-3">Loading baseline payroll…</p> : null}
     {baselineStatus === "unavailable" ? <p role="status" className="mb-4 text-ui leading-relaxed text-ink-2">Baseline payroll data is unavailable for {teamDisplayName(team)} right now. Moves can still be drafted.</p> : null}
     <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
@@ -269,26 +262,28 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
           <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
           <span className="shrink-0 text-meta leading-none text-ink-3">{BASE_SEASON}{baseRoster != null ? ` · ${baseRoster} player${baseRoster === 1 ? "" : "s"}` : ""}</span>
         </div>
-        <div className={`mt-2 ds-data-hero ${basePayroll != null ? "text-ink" : "text-ink-2"}`}>{payrollText}</div>
+        <div className={`mt-2 font-head text-title font-bold tabular-nums tracking-tight ${basePayroll != null ? "text-ink" : "text-ink-2"}`}>{payrollText}</div>
         <div className="mt-1 text-meta font-medium leading-none text-ink-3">starting payroll</div>
       </section>
       {basePayroll != null && baseLines ? <div className="min-w-[16rem] flex-1 pb-1"><PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /></div> : null}
     </div>
-    {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="mt-6 min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
-        <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
-      </div>
-      <TrajectoryPreview seasons={trajectory} />
-    </section> : null}
-    {hasDetail ? <QuietDetails subtle label="Baseline detail">
-      {distribution ? <div className="min-w-0 pt-2">{distribution}</div> : null}
-      {rosterLedger ? <div className="mt-6 min-w-0">
-        <h3 className="text-ui font-semibold text-ink">Roster ledger</h3>
-        <p className="mt-0.5 text-meta text-ink-3">every roster row, cap hold and dead-money charge</p>
+    {trajectory.length || rosterLedger ? <div className="mt-7 grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {trajectory.length ? <section aria-label="Payroll trajectory before moves" className={`min-w-0 ${rosterLedger ? "" : "lg:col-span-2"}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="text-ui font-semibold text-ink">Following seasons</h3>
+          <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
+        </div>
+        <TrajectoryPreview seasons={trajectory} />
+      </section> : null}
+      {rosterLedger ? <section aria-label="Roster ledger before moves" className={`min-w-0 ${trajectory.length ? "lg:border-l lg:border-line-soft lg:pl-10" : "lg:col-span-2"}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="text-ui font-semibold text-ink">Roster ledger</h3>
+          <p className="text-meta text-ink-3">{BASE_SEASON} before moves</p>
+        </div>
         <div className="mt-2">{rosterLedger}</div>
-      </div> : null}
-    </QuietDetails> : null}
+      </section> : null}
+    </div> : null}
+    {distribution ? <QuietDetails subtle label={<>Payroll concentration{" "}<span className="ml-1 text-ink-3">{BASE_SEASON}</span></>}><div className="min-w-0 pt-2">{distribution}</div></QuietDetails> : null}
   </aside>;
 }
 
@@ -543,18 +538,23 @@ export default function ScenarioSimulatorView() {
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
   const deadMoneyPlayers = baseline && Array.isArray(baseline.dead_money_players) ? baseline.dead_money_players.filter(entry => entry && typeof entry === "object") : [];
   const rosterNames = new Set(rosterPlayers.map(entry => entry.player));
-  const payrollRows = (rosterPlayers.length || capHolds.length || deadMoneyPlayers.length) ? <>
+  const rosterLedgerRows = rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} cap={capLine} note={optionNote(entry.option)} />);
+  const capHoldLedgerRows = capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} cap={capLine} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />);
+  const deadMoneyLedgerRows = deadMoneyPlayers.map(entry => {
+    const known = Number.isFinite(entry.salary);
+    const notes = [
+      !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
+      rosterNames.has(entry.player) ? "also on active roster" : null,
+    ].filter(Boolean).join(" · ");
+    return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
+  });
+  const capHoldLedger = capHoldLedgerRows.length ? <><PayrollSection label="Cap holds" />{capHoldLedgerRows}</> : null;
+  const deadMoneyLedger = deadMoneyLedgerRows.length ? <><PayrollSection label="Dead money" />{deadMoneyLedgerRows}</> : null;
+  const payrollRows = (rosterLedgerRows.length || capHoldLedgerRows.length || deadMoneyLedgerRows.length) ? <>
     <PayrollHeader />
-    {rosterPlayers.map(entry => <PayrollRow key={entry.player} name={entry.player} amount={entry.salary} cap={capLine} note={optionNote(entry.option)} />)}
-    {capHolds.length ? <><PayrollSection label="Cap holds" />{capHolds.map(hold => <PayrollRow key={`hold-${hold.player}`} name={hold.player} amount={hold.amount} cap={capLine} note={hold.fa_type ? faTypeLabel(String(hold.fa_type)) : undefined} />)}</> : null}
-    {deadMoneyPlayers.length ? <><PayrollSection label="Dead money" />{deadMoneyPlayers.map(entry => {
-      const known = Number.isFinite(entry.salary);
-      const notes = [
-        !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
-        rosterNames.has(entry.player) ? "also on active roster" : null,
-      ].filter(Boolean).join(" · ");
-      return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
-    })}</> : null}
+    {rosterLedgerRows}
+    {capHoldLedger}
+    {deadMoneyLedger}
   </> : null;
   const payrollBreakdown = payrollRows ? <>
     <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
@@ -562,8 +562,20 @@ export default function ScenarioSimulatorView() {
       {payrollRows}
     </QuietDetails>
   </> : null;
-  const restingDistribution = payrollRows ? <PayrollDistribution players={rosterPlayers} payroll={basePayroll} /> : null;
-  const restingLedger = payrollRows;
+  const restingDistribution = payrollRows ? <PayrollDistribution players={rosterPlayers} payroll={basePayroll} showHeading={false} /> : null;
+  const restingVisibleLedgerRows = rosterLedgerRows.slice(0, 5);
+  const restingRemainingCount = Math.max(0, rosterLedgerRows.length - restingVisibleLedgerRows.length) + capHoldLedgerRows.length + deadMoneyLedgerRows.length;
+  const restingLedger = payrollRows ? <>
+    <PayrollHeader />
+    {restingVisibleLedgerRows}
+    {restingRemainingCount ? <QuietDetails subtle label={`Show ${restingRemainingCount} more rows`}>
+      <div className="pt-1">
+        {rosterLedgerRows.slice(restingVisibleLedgerRows.length)}
+        {capHoldLedger}
+        {deadMoneyLedger}
+      </div>
+    </QuietDetails> : null}
+  </> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
   const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
   const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
@@ -598,7 +610,7 @@ export default function ScenarioSimulatorView() {
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-3.5 [&_button]:text-ui" />
             </div>
             {moveType === "trade" ? <>
-              <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-1">
+              <div data-trade-lanes className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-4">
                 <TradeLane direction="Send" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} laneLabel="Team trade lane" names={outgoing} playerIds={playerIds} onRemove={name => setOutgoing(current => current.filter(item => item !== name))} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
                 <ExchangeControl onSwap={swapTradeSides} />
                 <TradeLane direction="Receive" teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} laneLabel="Partner trade lane" names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to receive…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
@@ -624,10 +636,12 @@ export default function ScenarioSimulatorView() {
             </>}
             <div className="border-t border-line-soft pt-3.5">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              {canAdd ? <Button variant="accent" className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
-              <QuietDetails subtle label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
-                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
-              </QuietDetails>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {canAdd ? <Button variant="accent" className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+                <QuietDetails subtle className="ml-auto mt-0" label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
+                  <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
+                </QuietDetails>
+              </div>
             </div>
           </div>
   );
@@ -636,10 +650,10 @@ export default function ScenarioSimulatorView() {
     return <div className="workspace-page flex min-h-full flex-col">
       <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <section aria-labelledby="scenario-resting-title" className="mx-auto w-full max-w-[54rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel">
-        <div className="px-5 py-6 sm:px-8 xl:px-10">
+      <section aria-labelledby="scenario-resting-title" className="mx-auto my-auto w-full max-w-[72rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel">
+        <div className="px-5 py-5 sm:px-8 xl:px-10">
           <div className="mb-5">
-            <h2 id="scenario-resting-title" className="text-ui font-semibold text-ink">Move 1</h2>
+            <h2 id="scenario-resting-title" className="text-meta font-semibold text-ink-3">Move 1</h2>
             <p className="mt-1 text-meta leading-relaxed text-ink-3">Up to three moves in order. Legality, roster, and payroll update after each.</p>
           </div>
           {builderFields}

@@ -69,10 +69,10 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
       <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
         {sides ? <>
           <PlayerSide names={sides.outgoing} playerIds={playerIds} />
-          <span className="shrink-0 text-meta font-semibold uppercase tracking-wide text-ink-3">for</span>
+          <span className="shrink-0 text-meta font-semibold text-ink-3">for</span>
           <PlayerSide names={sides.incoming} playerIds={playerIds} />
         </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
-        <span className="ml-auto shrink-0 self-center text-meta font-semibold uppercase tracking-wide text-ink-3">Move {moveNumber} · {stepKind}</span>
+        <span className="ml-auto shrink-0 self-center text-meta font-semibold text-ink-3">Move {moveNumber} · {stepKind}</span>
       </h3>
     </div>
     <section aria-label="Validation" className="mt-4 border-y border-line-soft py-3">

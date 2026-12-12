@@ -8,7 +8,8 @@ import { rosterIssues } from "@/lib/scenario-step-results";
 function thresholdWords(payroll: number, threshold: number | null | undefined, format: (value: number) => string = formatMoney): { text: string; over: boolean } | null {
   const delta = thresholdDelta(payroll, threshold);
   if (delta == null || !Number.isFinite(delta)) return null;
-  return { text: delta >= 0 ? `${format(delta)} below` : `${format(Math.abs(delta))} over`, over: delta < 0 };
+  if (delta === 0) return { text: `${format(0)} even`, over: false };
+  return { text: delta > 0 ? `${format(delta)} below` : `${format(Math.abs(delta))} over`, over: delta < 0 };
 }
 
 function moneyText(value: unknown): string {
@@ -47,11 +48,11 @@ type ProjectionMetric = {
 function QualifiedAmount({ text }: { text: string }) {
   const splitAt = text.lastIndexOf(" ");
   const qualifier = splitAt >= 0 ? text.slice(splitAt + 1) : "";
-  if (qualifier !== "over" && qualifier !== "below") return <>{text}</>;
+  if (qualifier !== "over" && qualifier !== "below" && qualifier !== "even") return <>{text}</>;
   const amount = text.slice(0, splitAt);
-  return <span className="inline-flex items-baseline justify-end gap-1.5">
+  return <span className="grid justify-items-end whitespace-nowrap leading-none">
     <span className="font-semibold">{amount}</span>
-    <span className="w-9 shrink-0 text-left lowercase font-normal text-ink-3">{qualifier}</span>
+    <span className="mt-0.5 lowercase font-normal leading-none text-ink-3">{qualifier}</span>
   </span>;
 }
 
@@ -96,19 +97,19 @@ export function consolidateSeasonNotices(notices: SeasonNotice[]): SeasonNotice[
 export function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeason[] }) {
   const metrics: ProjectionMetric[] = [
     { label: "Cap room", value: season => capRoomText(season.cap_room), tone: season => !Number.isFinite(season.cap_room) ? "text-ink-3" : "text-ink"},
-    { label: "Luxury tax line", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax)},
-    { label: "First apron", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange")},
-    { label: "Second apron", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange")},
+    { label: "Tax", value: season => seasonThresholdText(season, season.lines?.tax), tone: season => seasonThresholdTone(season, season.lines?.tax)},
+    { label: "Apron 1", value: season => seasonThresholdText(season, season.lines?.apron1), tone: season => seasonThresholdTone(season, season.lines?.apron1, "text-orange")},
+    { label: "Apron 2", value: season => seasonThresholdText(season, season.lines?.apron2), tone: season => seasonThresholdTone(season, season.lines?.apron2, "text-orange")},
   ];
   return <div className="mt-3">
     <div className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Multi-year projection" tabIndex={0}>
-      <table className="w-full min-w-[640px] table-fixed border-collapse text-meta">
+      <table className="w-full min-w-[32rem] table-fixed border-collapse text-meta">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-20 w-28 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
+            <th scope="col" className="sticky left-0 z-20 w-24 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
             <th scope="col" className="w-20 border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
             {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
-            <th scope="col" className="w-16 border-b border-line-strong px-1.5 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster slots</th>
+            <th scope="col" className="w-14 border-b border-line-strong px-1.5 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster</th>
           </tr>
         </thead>
         <tbody>
