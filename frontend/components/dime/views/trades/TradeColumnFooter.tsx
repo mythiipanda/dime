@@ -16,6 +16,108 @@ type TradeColumnFooterProps = {
   sendToCapSheet: (side: number) => void;
 };
 
+function ExceptionEntryForm({
+  side,
+  abbr,
+  entry,
+  setInventory,
+  setManualEntry,
+}: {
+  side: number;
+  abbr: string;
+  entry: ManualEntry;
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+  setManualEntry: Dispatch<SetStateAction<ManualEntry | null>>;
+}) {
+  return (
+    <form
+      className="flex flex-wrap items-center gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const millions = Number(entry.amount);
+        if (!Number.isFinite(millions) || millions <= 0) {
+          setManualEntry({ side, amount: entry.amount, error: "Enter a positive exception amount in millions." });
+          return;
+        }
+        setInventory((rows) => [
+          ...rows,
+          {
+            team: abbr,
+            amount: Math.round(millions * 1_000_000),
+            kind: "ordinary",
+            exactness: "user_declared",
+          },
+        ]);
+        setManualEntry(null);
+      }}
+    >
+      <input
+        autoFocus
+        className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink max-md:min-h-11 max-md:text-base"
+        placeholder="0.0"
+        value={entry.amount}
+        onChange={(event) =>
+          setManualEntry({ side, amount: event.target.value })
+        }
+        aria-label={`${abbr} exception amount in millions`}
+        aria-invalid={entry.error ? true : undefined}
+        aria-describedby={entry.error ? `trade-exception-error-${side}` : undefined}
+      />
+      <span className="text-meta text-ink-3">$M</span>
+      <Button type="submit" size="xs" variant="quiet" className="text-accent-ink">
+        Add
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="quiet"
+        className="text-ink-3"
+        onClick={() => setManualEntry(null)}
+      >
+        Cancel
+      </Button>
+      {entry.error && (
+        <div id={`trade-exception-error-${side}`} role="alert" className="w-full text-meta leading-[1.35] text-red">
+          {entry.error}
+        </div>
+      )}
+    </form>
+  );
+}
+
+function ExceptionInventoryRow({
+  row,
+  index,
+  setInventory,
+}: {
+  row: TpeRow;
+  index: number;
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-meta text-ink-2">
+      <span>
+        {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
+        exception
+        <span className="ml-1 text-ink-3">
+          {exactnessLabel(row.exactness ?? "user_declared")}
+        </span>
+      </span>
+      <button
+        className=" text-meta text-ink-3 hover:text-red"
+        onClick={() =>
+          setInventory((rows) =>
+            rows.filter((_, at) => at !== index),
+          )
+        }
+        title="Remove exception"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 export function TradeColumnFooter({
   side,
   abbr,
@@ -31,8 +133,37 @@ export function TradeColumnFooter({
   const hasExceptionWorkspace = inventory.some((row) => row.team === abbr) || entry;
   const hasIdleExceptionAction = tradeActive && !inventory.some((row) => row.team === abbr) && !entry;
   if (!hasExceptionWorkspace && !hasIdleExceptionAction && !showCapHandoff) return null;
+  if (!hasExceptionWorkspace) {
+    return (
+      <div className="shrink-0 border-t border-material-line px-4 py-1.5">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {hasIdleExceptionAction ? (
+            <Button
+              size="xs"
+              variant="quiet"
+              className="px-1 text-ink-3"
+              onClick={() => setManualEntry({ side, amount: "" })}
+              title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
+            >
+              Add exception
+            </Button>
+          ) : <span />}
+          {showCapHandoff && (
+            <Button
+              size="xs"
+              variant="quiet"
+              className="px-1 text-accent-ink"
+              onClick={() => sendToCapSheet(side)}
+            >
+              Send {abbr} to the cap sheet
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="mt-auto shrink-0 space-y-2 border-t border-material-line px-4 py-3">
+    <div className="shrink-0 space-y-2 border-t border-material-line px-4 py-2">
       {(inventory.some((row) => row.team === abbr) || entry) && (
         <div className="px-1 py-1 text-meta">
           <div className="text-meta font-medium text-ink-2">Trade exceptions</div>
@@ -40,84 +171,17 @@ export function TradeColumnFooter({
             {inventory.map(
               (row, index) =>
                 row.team === abbr && (
-                  <div
-                    key={index}
-                    className="flex items-center justify-between gap-2 text-meta text-ink-2"
-                  >
-                    <span>
-                      {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
-                      exception
-                      <span className="ml-1 text-ink-3">
-                        {exactnessLabel(row.exactness ?? "user_declared")}
-                      </span>
-                    </span>
-                    <button
-                      className=" text-meta text-ink-3 hover:text-red"
-                      onClick={() =>
-                        setInventory((rows) =>
-                          rows.filter((_, at) => at !== index),
-                        )
-                      }
-                      title="Remove exception"
-                    >
-                      ×
-                    </button>
-                  </div>
+                  <ExceptionInventoryRow key={index} row={row} index={index} setInventory={setInventory} />
                 ),
             )}
             {entry ? (
-              <form
-                className="flex flex-wrap items-center gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const millions = Number(entry.amount);
-                  if (!Number.isFinite(millions) || millions <= 0) {
-                    setManualEntry({ side, amount: entry.amount, error: "Enter a positive exception amount in millions." });
-                    return;
-                  }
-                  setInventory((rows) => [
-                    ...rows,
-                    {
-                      team: abbr,
-                      amount: Math.round(millions * 1_000_000),
-                      kind: "ordinary",
-                      exactness: "user_declared",
-                    },
-                  ]);
-                  setManualEntry(null);
-                }}
-              >
-                <input
-                  autoFocus
-                  className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink max-md:min-h-11 max-md:text-base"
-                  placeholder="0.0"
-                  value={entry.amount}
-                  onChange={(event) =>
-                    setManualEntry({ side, amount: event.target.value })
-                  }
-                  aria-label={`${abbr} exception amount in millions`}
-                  aria-invalid={entry.error ? true : undefined}
-                  aria-describedby={entry.error ? `trade-exception-error-${side}` : undefined}
-                />
-                <span className="text-meta text-ink-3">$M</span>
-                <Button type="submit" size="xs" variant="quiet" className="text-accent-ink">
-                  Add
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  className="text-ink-3"
-                  onClick={() => setManualEntry(null)}
-                >
-                  Cancel
-                </Button>
-                {entry.error && (
-                  <div id={`trade-exception-error-${side}`} role="alert" className="w-full text-meta leading-[1.35] text-red">
-                    {entry.error}
-                  </div>
-                )}
-              </form>
+              <ExceptionEntryForm
+                side={side}
+                abbr={abbr}
+                entry={entry}
+                setInventory={setInventory}
+                setManualEntry={setManualEntry}
+              />
             ) : (
               <Button
                 size="xs"
@@ -131,26 +195,17 @@ export function TradeColumnFooter({
           </div>
         </div>
       )}
-      {tradeActive && !inventory.some((row) => row.team === abbr) && !entry && (
-        <div className="flex flex-wrap items-center gap-2 px-1">
+      {showCapHandoff && (
+        <div className="flex justify-end">
           <Button
             size="xs"
             variant="quiet"
-            className="text-ink-3"
-            onClick={() => setManualEntry({ side, amount: "" })}
-            title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
+            className="px-1 text-accent-ink"
+            onClick={() => sendToCapSheet(side)}
           >
-            Add exception
+            Send {abbr} to the cap sheet
           </Button>
         </div>
-      )}
-      {showCapHandoff && (
-        <button
-          className="w-full rounded-full border border-material-line bg-material-raised px-3.5 py-2 text-left text-meta font-medium text-ink-2 shadow-hairline transition-colors duration-150 hover:bg-material-panel"
-          onClick={() => sendToCapSheet(side)}
-        >
-          Send {abbr} to the cap sheet with the trade applied
-        </button>
       )}
     </div>
   );
