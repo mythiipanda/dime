@@ -49,8 +49,8 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
     <div className="relative">
       <div
         ref={ref}
-        style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ink-3) var(--inset)", maxHeight: fillHeight ? `${fillHeight}px` : undefined }}
-        className={`${fillHeight ? "" : maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-scrollbar]:h-2! [&::-webkit-scrollbar]:w-2! [&::-webkit-scrollbar-track]:bg-inset! [&::-webkit-scrollbar-thumb]:rounded-full! [&::-webkit-scrollbar-thumb]:bg-ink-3!`}
+        style={{ scrollbarWidth: "thin", maxHeight: fillHeight ? `${fillHeight}px` : undefined }}
+        className={`${fillHeight ? "" : maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
         role="region"
         aria-label={label}
         tabIndex={0}

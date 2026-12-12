@@ -66,7 +66,7 @@
 .ds-records-heading { display: flex; align-items: center; gap: 0.5rem; min-height: var(--control-touch); padding: 0.75rem 1rem; font-size: var(--type-meta); font-weight: 700; }
 .ds-records-heading > svg { flex-shrink: 0; color: var(--ink-3); }
 .ds-records-count { flex-shrink: 0; margin-left: auto; color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
-.ds-records-scroll { max-height: 28rem; overflow: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: var(--control-edge) transparent; }
+.ds-records-scroll { max-height: 28rem; overflow: auto; overscroll-behavior-inline: contain; }
 .ds-records-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: var(--type-meta); }
 .ds-records-table th, .ds-records-table td { padding: 0.75rem 1rem; white-space: nowrap; border-top: 1px solid var(--line); }
 .ds-records-table th { position: sticky; top: 0; background: var(--inset); color: var(--ink-2); font-weight: 700; }
