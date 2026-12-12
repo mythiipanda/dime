@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { ScrollContinuation } from "@/components/dime/scroll-continuation";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
+import { nbaTeams } from "@/lib/dime-data-trades";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
@@ -28,88 +28,54 @@ type RosterAssetsProps = {
   addPick: (side: number, id: string) => void;
 };
 
-const MORE_CUE_HEIGHT = 24;
-const BELOW_ROSTER_ALLOWANCE = 120;
-
 const SORT_OPTIONS = [
   { value: "salary-desc", label: "Salary high–low" },
   { value: "salary-asc", label: "Salary low–high" },
   { value: "name", label: "Name A–Z" },
 ] as const;
 
-function rosterScrollEl(wrap: HTMLDivElement | null) {
-  return wrap?.querySelector<HTMLElement>('[role="region"]') ?? null;
-}
-
-function snapRosterPeek(wrap: HTMLDivElement | null) {
-  if (!wrap) return;
-  const scrollEl = rosterScrollEl(wrap);
-  if (!scrollEl) return;
-  const rows = scrollEl.querySelectorAll<HTMLElement>("[data-roster-row]");
-  const row = rows[0];
-  if (!row) return;
-  const rowH = row.getBoundingClientRect().height;
-  if (!rowH) return;
-  const top = scrollEl.getBoundingClientRect().top;
-  const budget = Math.max(224, window.innerHeight - top - BELOW_ROSTER_ALLOWANCE);
-  const overflows = rows.length * rowH > budget;
-  const cueH = overflows ? MORE_CUE_HEIGHT : 0;
-  const visible = budget - cueH;
-  const fullRows = Math.max(2, Math.floor((visible - 2) / rowH));
-  const snapped = fullRows * rowH;
-  scrollEl.style.maxHeight = `${Math.min(snapped, budget)}px`;
-  scrollEl.style.scrollbarColor = "var(--ink-3) transparent";
-}
-
-function countHiddenPlayers(scrollEl: HTMLElement) {
-  const bottom = scrollEl.getBoundingClientRect().bottom;
-  let players = 0;
-  scrollEl.querySelectorAll<HTMLElement>("[data-roster-row]").forEach((row) => {
-    if (row.getBoundingClientRect().bottom > bottom + 1) players += 1;
-  });
-  return players;
-}
-
-function useRosterContinuationCounts(
-  scrollWrapRef: RefObject<HTMLDivElement | null>,
-  abbr: string,
-  playerCount: number,
-  pickCount: number,
-) {
-  const [moreCount, setMoreCount] = useState(0);
-  useEffect(() => {
-  const wrap = scrollWrapRef.current;
-  if (!wrap || playerCount === 0) return;
-  const apply = () => {
-    snapRosterPeek(wrap);
-    const scrollEl = rosterScrollEl(wrap);
-    if (scrollEl) setMoreCount(countHiddenPlayers(scrollEl));
-  };
-  let frame = 0;
-  const schedule = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(apply);
-  };
-  schedule();
-  window.addEventListener("resize", schedule);
-  const onScroll = (event: Event) => {
-    const target = event.target as HTMLElement;
-    if (target.getAttribute("aria-label")?.includes("salaries")) {
-      setMoreCount(countHiddenPlayers(target));
-    }
-  };
-  wrap.addEventListener("scroll", onScroll, true);
-  const mutations = new MutationObserver(schedule);
-  mutations.observe(wrap, { childList: true, subtree: true });
-  return () => {
-    cancelAnimationFrame(frame);
-    window.removeEventListener("resize", schedule);
-    wrap.removeEventListener("scroll", onScroll, true);
-    mutations.disconnect();
-  };
-
-  }, [abbr, playerCount, pickCount]);
-  return { moreCount };
+function TeamAssetHeader({
+  abbr,
+  color,
+  payrollTotal,
+  pickCount,
+  ready,
+}: {
+  abbr: string;
+  color: string | null;
+  payrollTotal: number | null;
+  pickCount: number;
+  ready: boolean;
+}) {
+  const teamName = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
+  return (
+    <div className="rounded-t-[var(--radius-card)] border-b border-line-soft bg-surface px-3 py-2 md:sticky md:top-0 md:z-20">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="size-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: color ?? "var(--line-strong)" }}
+            aria-hidden="true"
+          />
+          <h2 className="truncate text-ui font-semibold text-ink">{teamName}</h2>
+        </div>
+        {ready ? (
+          <dl className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-meta">
+            {payrollTotal != null ? (
+              <div className="flex items-baseline gap-1">
+                <dt className="text-ink-3">Payroll</dt>
+                <dd className="font-semibold tabular-nums text-ink-2">{money(payrollTotal)}</dd>
+              </div>
+            ) : null}
+            <div className="flex items-baseline gap-1">
+              <dt className="text-ink-3">Picks</dt>
+              <dd className="font-semibold tabular-nums text-ink-2">{pickCount}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export function RosterAssets({
@@ -124,10 +90,7 @@ export function RosterAssets({
   addPlayer,
   addPick,
 }: RosterAssetsProps) {
-  const scrollWrapRef = useRef<HTMLDivElement | null>(null);
-  const playerCount = roster?.state === "ready" ? roster.players.length : 0;
   const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
-  const { moreCount } = useRosterContinuationCounts(scrollWrapRef, abbr, playerCount, pickCount);
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -154,9 +117,6 @@ export function RosterAssets({
       addPick={addPick}
     />
   ) : null;
-  const continuationLabel = moreCount > 0
-    ? `${moreCount} more ${moreCount === 1 ? "player" : "players"}`
-    : "";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("salary-desc");
   const visiblePlayers = useMemo(() => {
@@ -173,18 +133,16 @@ export function RosterAssets({
   const payrollTotal = roster?.state === "ready" && roster.players.length > 0
     ? roster.players.reduce((sum, player) => sum + player.salary, 0)
     : null;
-  const totals = [
-    payrollTotal != null ? money(payrollTotal) : null,
-    pickCount > 0 ? `${pickCount} ${pickCount === 1 ? "pick" : "picks"}` : null,
-  ].filter(Boolean).join(" · ");
   return (
     <div className="rounded-card bg-surface shadow-card">
       <div role="region" aria-label={`${abbr} roster`}>
-        {totals ? (
-          <div className="flex justify-end px-3 pt-2 text-meta tabular-nums text-ink-3">
-            {totals}
-          </div>
-        ) : null}
+        <TeamAssetHeader
+          abbr={abbr}
+          color={color}
+          payrollTotal={payrollTotal}
+          pickCount={pickCount}
+          ready={roster?.state === "ready"}
+        />
         <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
         {pickChips}
         {roster?.state === "ready" && roster.players.length > 0 && (
@@ -199,9 +157,6 @@ export function RosterAssets({
             setQuery={setQuery}
             sort={sort}
             setSort={setSort}
-            moreCount={moreCount}
-            continuationLabel={continuationLabel}
-            scrollWrapRef={scrollWrapRef}
             pickedRowStyle={pickedRowStyle}
             pickedIconStyle={pickedIconStyle}
             onAssetDrag={onAssetDrag}
@@ -225,9 +180,6 @@ function AvailablePlayersSection({
   setQuery,
   sort,
   setSort,
-  moreCount,
-  continuationLabel,
-  scrollWrapRef,
   pickedRowStyle,
   pickedIconStyle,
   onAssetDrag,
@@ -244,9 +196,6 @@ function AvailablePlayersSection({
   setQuery: (value: string) => void;
   sort: string;
   setSort: (value: string) => void;
-  moreCount: number;
-  continuationLabel: string;
-  scrollWrapRef: RefObject<HTMLDivElement | null>;
   pickedRowStyle: { backgroundColor: string } | undefined;
   pickedIconStyle: { color: string } | undefined;
   onAssetDrag: RosterAssetsProps["onAssetDrag"];
@@ -254,7 +203,7 @@ function AvailablePlayersSection({
   addPlayer: RosterAssetsProps["addPlayer"];
 }) {
   return (
-    <div ref={scrollWrapRef}>
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
         <span className="shrink-0 text-meta font-medium text-ink-2">
           Available players
@@ -281,43 +230,25 @@ function AvailablePlayersSection({
           />
         </span>
       </div>
-      <ScrollContinuation
-        label={`${abbr} player salaries`}
-        className="max-h-[max(14rem,calc(100dvh-31rem))] overflow-y-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-      >
-        <div className="relative">
-          {visiblePlayers.length === 0 ? (
-            <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
-          ) : visiblePlayers.map((player) => (
-            <RosterPlayerRow
-              key={player.name}
-              player={player}
-              side={side}
-              pkg={pkg}
-              playerIds={playerIds}
-              color={color}
-              pickedRowStyle={pickedRowStyle}
-              pickedIconStyle={pickedIconStyle}
-              onAssetDrag={onAssetDrag}
-              removeItem={removeItem}
-              addPlayer={addPlayer}
-            />
-          ))}
-        </div>
-      </ScrollContinuation>
-      {moreCount > 0 && (
-        <button
-          type="button"
-          className="flex h-6 w-full items-center justify-center gap-1 border-t border-line-soft bg-surface text-meta font-medium text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-          onClick={() => {
-            const scrollEl = rosterScrollEl(scrollWrapRef.current);
-            if (scrollEl) scrollEl.scrollBy({ top: scrollEl.clientHeight - 24, behavior: "smooth" });
-          }}
-        >
-          <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
-          {continuationLabel}
-        </button>
-      )}
+      <div>
+        {visiblePlayers.length === 0 ? (
+          <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
+        ) : visiblePlayers.map((player) => (
+          <RosterPlayerRow
+            key={player.name}
+            player={player}
+            side={side}
+            pkg={pkg}
+            playerIds={playerIds}
+            color={color}
+            pickedRowStyle={pickedRowStyle}
+            pickedIconStyle={pickedIconStyle}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPlayer={addPlayer}
+          />
+        ))}
+      </div>
     </div>
   );
 }

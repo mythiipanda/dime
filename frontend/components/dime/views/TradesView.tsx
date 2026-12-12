@@ -169,34 +169,6 @@ export default function TradesView({
 
   const [dragOver, setDragOver] = useState<number | null>(null);
 
-  const allEmpty = pkgs.every(
-    (pkg) => pkg.players.length === 0 && pkg.picks.length === 0,
-  );
-  const exampleReady =
-    !multi &&
-    allEmpty &&
-    assets[teams[0]]?.state === "ready" &&
-    assets[teams[1]]?.state === "ready";
-
-  const loadExample = () => {
-    const rosterA = assets[teams[0]];
-    const rosterB = assets[teams[1]];
-    if (rosterA?.state !== "ready" || rosterB?.state !== "ready") return;
-    const poolA = rosterA.players.slice(1, 9);
-    const poolB = rosterB.players.slice(1, 9);
-    let best: { a: string; b: string; diff: number } | null = null;
-    for (const playerA of poolA) {
-      for (const playerB of poolB) {
-        const diff = Math.abs(playerA.salary - playerB.salary);
-        if (!best || diff < best.diff)
-          best = { a: playerA.name, b: playerB.name, diff };
-      }
-    }
-    if (!best) return;
-    addPlayer(0, best.a);
-    addPlayer(1, best.b);
-  };
-
   const hasWork = pkgs.some(
     (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
   );
@@ -292,9 +264,6 @@ export default function TradesView({
         setTeamAt={setTeamAt}
         removeTeam={removeTeam}
         onSwapSides={teams.length === 2 ? swapSides : undefined}
-        onExampleTrade={exampleReady ? loadExample : undefined}
-        onAddTeam={teams.length < 4 ? addTeam : undefined}
-        onLoadSaved={loadScenario}
       />
 
       <div className="flex flex-col gap-3 md:flex-row">
