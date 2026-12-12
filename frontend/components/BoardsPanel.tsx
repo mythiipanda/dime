@@ -158,27 +158,27 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
   const renderPlayerCell = (row: TemplatePreviewRow) => <td className="max-w-0 py-2 pr-3 align-middle">
     <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-      <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
+      <PlayerHeadshot id={row.id} name={row.name} team={row.team} className="flex size-8 shrink-0" />
       <span className="min-w-0">
-        <span className="block truncate text-ui font-medium leading-snug text-ink" title={row.name}>{row.name}</span>
+        <span className="block truncate text-ui font-semibold leading-snug text-ink" title={row.name}>{row.name}</span>
         <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
       </span>
     </span>
   </td>;
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-auto table-fixed border-collapse">
+    <table className="w-full min-w-[25rem] table-fixed border-collapse">
       <colgroup>
-        <col style={{ width: "11rem" }} />
-        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.25rem" : "4.5rem" }} />)}
+        <col />
+        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.75rem" : "5rem" }} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="h-8 pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}{metric.unit === "per_game" ? <> <span className="block font-normal">per game</span></> : null}</th>)}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="h-8 pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-balance text-ink-3">{metric.label}{metric.unit === "per_game" ? <> <span className="block font-normal">per game</span></> : null}</th>)}
         </tr>
       </thead>
       <tbody>
-        {fullRows.map(row => <tr key={row.id} className="border-t border-line-soft">
+        {fullRows.map(row => <tr key={row.id} className="border-t border-line-soft transition-colors duration-150 hover:bg-hover/50 motion-reduce:transition-none">
           {renderPlayerCell(row)}
           {renderCells(row)}
         </tr>)}
@@ -213,7 +213,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
       {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
       {columnsReady ? <Popover>
-        <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="sm" variant="quiet" className="text-ink-2" aria-label={`Metric definitions for the ${template.title} board`}><Info size={13} />Definitions</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
           {indexMetric ? <div className="mb-3 border-b border-line-soft pb-2.5 min-w-0">
             <p className="text-ui font-medium text-ink">{indexMetric.label}</p>
@@ -225,7 +225,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="quiet" className="shrink-0 font-semibold text-accent-ink hover:bg-accent-tint" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="accent" className="shrink-0 font-semibold" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
