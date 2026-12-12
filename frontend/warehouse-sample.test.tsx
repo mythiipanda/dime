@@ -17,7 +17,10 @@ function detailFixture(): TableDetail {
     column("gp", "BIGINT"),
     column("min", "DOUBLE", "minutes_per_game"),
     column("net_rating", "DOUBLE", "per_100_possessions"),
+    column("off_rating", "DOUBLE", "per_100_possessions"),
     column("ts_pct", "DOUBLE", "pct_0_100"),
+    column("efg_pct", "DOUBLE"),
+    column("usg", "DOUBLE"),
   ];
   return {
     ok: true,
@@ -26,9 +29,9 @@ function detailFixture(): TableDetail {
     count: 3,
     columns,
     rows: [
-      { player: "Aiden Anderson", team: "BOS", gp: 66, min: 31.2, net_rating: 8.4, ts_pct: 61.2 },
-      { player: "Bryce Barnes", team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, ts_pct: 49.4 },
-      { player: "Caleb Carter", team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, ts_pct: 57.6 },
+      { player: "Aiden Anderson", team: "BOS", gp: 66, min: 31.2, net_rating: 8.4, off_rating: 118.4, ts_pct: 61.2, efg_pct: 55.1, usg: 24.2 },
+      { player: "Bryce Barnes", team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, off_rating: 108.3, ts_pct: 49.4, efg_pct: 47.8, usg: 18.5 },
+      { player: "Caleb Carter", team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, off_rating: 114.8, ts_pct: 57.6, efg_pct: 53.4, usg: 21.7 },
     ],
     seasons: ["2025-26"],
     last_fetch: "2026-11-28T12:00:00Z",
@@ -92,10 +95,12 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
     assert.equal(host.querySelectorAll("thead tr").length, 1);
     const headerText = host.querySelector("thead")?.textContent ?? "";
-    assert.match(headerText, /MIN\s*\/game/);
-    assert.match(headerText, /Net Rating\s*\/100/);
+    assert.match(headerText, /MIN\s*per game/);
+    assert.match(headerText, /Net Rating\s*per 100/);
     assert.match(headerText, /TS\s*%/);
-    assert.equal(host.querySelector("thead span.block"), null);
+    assert.match(headerText, /EFG\s*%/);
+    assert.match(headerText, /USG\s*%/);
+    assert.equal((headerText.match(/per 100/g) ?? []).length, 2, "adjacent ratings each state the shared unit");
   } finally {
     await act(async () => root.unmount());
     host.remove();

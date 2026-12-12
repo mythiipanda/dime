@@ -214,8 +214,10 @@ function isRatingName(base: string): boolean {
   return /^(off|def|net)_rating$/.test(base) || /^(off|def|net)?rtg$/.test(base);
 }
 
+const PERCENT_METRIC_NAMES = new Set(["usg"]);
+
 function isPercentColumn(column: WarehouseColumn): boolean {
-  return isPercentUnit(column.unit) || /(^|_)(pct|percent)(_|$)/i.test(column.name);
+  return isPercentUnit(column.unit) || /(^|_)(pct|percent)(_|$)/i.test(column.name) || PERCENT_METRIC_NAMES.has(metricBaseName(column.name));
 }
 
 export function columnScaleHint(column: WarehouseColumn): string | null {

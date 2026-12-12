@@ -48,9 +48,9 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
         tabIndex={0}
         onKeyDown={scrollHorizontal}
       >{children}</div>
-      <span aria-hidden="true" style={{ left: `${fadeStart}px` }} className={`pointer-events-none absolute inset-y-0 z-40 w-8 bg-gradient-to-r from-page via-page/80 to-transparent transition-opacity duration-150 ${edges.left ? "opacity-100" : "opacity-0"}`} />
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-40 w-8 bg-gradient-to-l from-page via-page/80 to-transparent transition-opacity duration-150 ${edges.right ? "opacity-100" : "opacity-0"}`} />
-      <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 h-2 bg-gradient-to-t from-page to-transparent transition-opacity duration-150 ${edges.bottom ? "opacity-100" : "opacity-0"}`} />
+      <span aria-hidden="true" style={{ left: `${fadeStart}px` }} className={`pointer-events-none absolute inset-y-0 z-40 w-8 bg-gradient-to-r from-page via-page/80 to-transparent transition-opacity duration-150 motion-reduce:transition-none ${edges.left ? "opacity-100" : "opacity-0"}`} />
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 right-0 z-40 w-3 bg-gradient-to-l from-page/85 via-page/40 to-transparent transition-opacity duration-150 motion-reduce:transition-none ${edges.right ? "opacity-100" : "opacity-0"}`} />
+      <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 h-2 bg-gradient-to-t from-page to-transparent transition-opacity duration-150 motion-reduce:transition-none ${edges.bottom ? "opacity-100" : "opacity-0"}`} />
     </div>
   </div>;
 }
