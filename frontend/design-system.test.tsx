@@ -329,8 +329,8 @@ test("chart threshold marks keep the collision-safe legend by default and opt in
 
 test("valid line observations use filled markers with a ringed active selection", () => {
   const source = readFileSync(new URL("./components/dime/ArtifactChart.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes('const fill = isActive ? "var(--surface)" : color;'), "unselected observations render as filled evidence points");
-  assert.ok(source.includes('stroke={isActive ? "var(--accent-ink)" : "var(--surface)"}'), "the active selection carries the accent ring");
+  assert.ok(source.includes('const fill = isActive ? "var(--accent-ink)" : color;'), "unselected observations render as filled evidence points and the active selection is a solid accent point");
+  assert.ok(source.includes('stroke="var(--surface)"'), "every observation knot carries surface separation from its line");
   assert.ok(source.includes('if (typeof rows[index]?.[seriesKey] !== "number") return <g />;'), "missing observations never borrow the hollow active-marker reading");
 });
 
