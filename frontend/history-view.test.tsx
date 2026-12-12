@@ -418,12 +418,12 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
     assert.match(text, /Career FG%/, "the hero names what is being shot, exactly where the number displays");
     assert.doesNotMatch(text, /Games played/, "the counting aggregate no longer wears monumental KPI emphasis");
-    assert.match(text, /per 100 possessions vs league average/, "the hero glosses RAPTOR's unit and baseline at the point of display");
+    assert.doesNotMatch(text, /per 100 possessions vs league average/, "the methodology no longer wraps into a ragged second line under the hero value");
     assert.match(text, /One-season mean \(1996-97\)/, "the career RAPTOR mean scopes itself to the seasons it actually covers");
     const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career RAPTOR");
     const raptorCell = raptorLabel?.parentElement;
     assert.ok(raptorCell, "career RAPTOR renders as its own compact stat");
-    assert.match(raptorCell.textContent ?? "", /per 100 possessions vs league average/, "the methodology note is bound inside the RAPTOR stat rather than centered beneath the strip");
+    assert.ok(raptorCell.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
     assert.match(raptorCell.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
     const fgLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
     assert.match(fgLabel?.parentElement?.querySelector("dd")?.className ?? "", /text-lg/, "career shooting is secondary to impact");
@@ -449,7 +449,7 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     await flush();
     const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
     assert.ok(picker, "a persistent season picker anchors the compare-eras workflow");
-    assert.match(picker.textContent ?? "", /Compare a season/, "the picker invites season selection before anything is chosen");
+    assert.match(picker.textContent ?? "", /Compare season/, "the picker invites season selection before anything is chosen");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const point = scoring.querySelector("g[role='button'][aria-label^='96-97']");
@@ -474,19 +474,24 @@ test("season selection is explicit in the trajectory panel and mirrored across c
   }
 });
 
-test("repeated teams group into one deliberate rowspan cell instead of a suppressed hole", async () => {
+test("repeated teams repeat as muted values in every row instead of a suppressed hole", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
     const region = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
     assert.ok(region, "career table exposes a named scroll region");
-    const teamCells = Array.from(region.querySelectorAll("tbody td")).filter((node) => (node.textContent ?? "").includes("CHI"));
-    assert.equal(teamCells.length, 1, "an invariant team renders once for its whole run");
-    assert.equal(teamCells[0].getAttribute("rowspan"), "2", "the team cell spans its run deliberately");
-    const secondRow = region.querySelectorAll("tbody tr")[1];
-    assert.ok(secondRow, "the second season row renders");
-    assert.equal(secondRow.querySelectorAll("td").length, 9, "the spanned row carries only its own cells — no blank hole");
+    const rows = Array.from(region.querySelectorAll("tbody tr"));
+    assert.equal(rows.length, 2, "both season rows render");
+    for (const row of rows) {
+      assert.equal(row.querySelectorAll("td").length, 10, "every row carries its own team cell — no compressed hole");
+    }
+    assert.ok(!region.querySelector("td[rowspan]"), "no rowspan compression hides team values");
+    const teamText = (row: Element) => Array.from(row.querySelectorAll("td span.tabular-nums")).find((node) => node.textContent === "CHI");
+    assert.ok(teamText(rows[0]), "the first row states its team");
+    const continuation = teamText(rows[1]) as HTMLElement | undefined;
+    assert.ok(continuation, "the continuation row repeats its team value");
+    assert.match(continuation?.className ?? "", /text-ink-3/, "the repeated team is muted so the run reads as one deliberate group");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -503,7 +508,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const exportButton = host.querySelector("button[aria-label='Download career trajectory as PNG']");
     assert.ok(exportButton, "the chart stack export keeps an explicit accessible name");
     assert.equal((exportButton as HTMLElement).dataset.variant, "quiet", "export is demoted to a quiet utility action");
-    assert.equal(exportButton.textContent ?? "", "", "the low-frequency export no longer competes as a labeled secondary button");
+    assert.equal((exportButton.textContent ?? "").trim(), "PNG", "the export button names its format instead of floating as an ambiguous icon");
     const scoringFigure = host.querySelector('figure[aria-label="Scoring trajectory"]');
     const scoringHeader = scoringFigure?.parentElement;
     assert.ok(!Array.from(scoringHeader?.querySelectorAll("button") ?? []).some((button) => (button.getAttribute("aria-label") ?? "").includes("Download")), "the scoring subsection no longer carries the mis-scoped download icon");
@@ -543,11 +548,12 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(raptor.parentElement?.parentElement, chartGrid, "both trajectories live in the same compact chart grid");
     const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
     assert.equal(picker?.parentElement?.nextElementSibling, chartGrid, "comparison controls sit immediately before the visualization they affect");
-    const exportInToolbar = picker?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
-    assert.ok(exportInToolbar, "export travels with the same chart-adjacent control row");
+    const heading = Array.from(host.querySelectorAll("h3")).find((node) => node.textContent === "Career trajectory");
+    const exportInHeader = heading?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
+    assert.ok(exportInHeader, "export is grouped beside the panel heading that scopes what it exports");
     const chartPanel = scoring.parentElement?.parentElement?.parentElement;
     const dataSummaries = Array.from(chartPanel?.querySelectorAll("summary") ?? []).filter((node) => node.textContent === "Chart data");
-    assert.equal(dataSummaries.length, 1, "the chart panel consolidates exact values into one quiet disclosure");
+    assert.equal(dataSummaries.length, 0, "the redundant chart-data disclosure is gone — the season log below carries exact values");
   } finally {
     await act(async () => root.unmount());
     restore();
