@@ -29,7 +29,7 @@
     "compare": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Head-to-head normalized bar comparison between exactly two entities.",
+      "summary": "Mandatory for exactly-two entity head-to-head or X-vs-Y comparisons; normalized bars compare the two entities metric by metric. A table may supplement it but never satisfies the compare demand.",
       "fields": {
         "required": [
           "kind",
@@ -52,7 +52,7 @@
     "chart": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Line/bar/percentile series over ordered x labels with unit, tone, marks and annotations.",
+      "summary": "Mandatory when a chart, plot, trajectory, ranked bar, or percentile-profile deliverable is requested; line/bar/percentile series over ordered x labels with unit, tone, marks and annotations. A table never satisfies the chart demand.",
       "fields": {
         "required": [
           "kind",
@@ -89,7 +89,7 @@
     "shot_chart": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Court zones with attempt counts and shooting percentages versus league average.",
+      "summary": "Mandatory for shot-location, shot-diet, zone-profile, or explicit shot_chart deliverables; court zones carry attempt counts and shooting percentages versus league average. A zone table may supplement it but never satisfies the shot_chart demand.",
       "fields": {
         "required": [
           "kind",
@@ -118,7 +118,7 @@
     "scatter": {
       "emission": "payload",
       "typeboxSchema": true,
-      "summary": "Two continuous variables with quadrant midlines and focal point highlighting.",
+      "summary": "Mandatory when two continuous variables are plotted or an explicit scatter deliverable is requested; quadrant midlines and focal highlighting show the relationship across entities. A table never satisfies the scatter demand.",
       "fields": {
         "required": [
           "kind",
