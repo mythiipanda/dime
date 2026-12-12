@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
@@ -16,6 +17,7 @@ type TradePackageProps = {
   active: boolean;
   playerIds: Record<string, number>;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+  accessory?: ReactNode;
 };
 
 function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
@@ -44,6 +46,7 @@ export function TradePackage({
   active,
   playerIds,
   removeItem,
+  accessory,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
   const salary = outgoingSalary(pkg, roster);
@@ -52,7 +55,7 @@ export function TradePackage({
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className="flex min-h-10 min-w-0 flex-1 items-stretch px-2 py-1"
+      className="flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-1"
     >
       <div
         data-package-well
@@ -63,9 +66,7 @@ export function TradePackage({
         }`}
       >
         <DirectionLabel abbr={abbr} side={side} />
-        {isEmpty ? (
-          <span className="ds-data-sm ml-auto shrink-0 text-ink-3">{money(0)}</span>
-        ) : (
+        {isEmpty ? null : (
           <>
             <div
               role="group"
@@ -107,11 +108,12 @@ export function TradePackage({
               </div>
             </div>
             {salary > 0 ? (
-              <span className="ds-data-sm shrink-0 text-ink-2">{money(salary)}</span>
+              <span className="ds-data-sm shrink-0 text-ink-2"><span className="sr-only">Outgoing salary </span>{money(salary)}</span>
             ) : null}
           </>
         )}
       </div>
+      {accessory}
     </div>
   );
 }
