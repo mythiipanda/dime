@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import type { ScoutModel } from "./scout-data";
+import { signedDataBar, signedDataTone } from "./scout-tones";
 
 function formatSigned(value: number) {
   return formatSignedNumber(value, 1);
@@ -87,6 +88,7 @@ export function FactorsComparison({ factors, team }: { factors: NonNullable<Scou
                 tone="ink"
                 size="dense"
                 trackClassName="h-1.5 bg-line"
+                barClassName={signedDataBar(row.delta)}
                 baselineClassName="w-[2px] -translate-x-1/2"
                 labelPosition="hidden"
                 className="w-full"
@@ -94,7 +96,7 @@ export function FactorsComparison({ factors, team }: { factors: NonNullable<Scou
               />
             </span>
             <span className="text-right text-ui tabular-nums text-ink-2">{formatFactorValue(row.offense)}</span>
-            <span className="text-right text-ui tabular-nums text-ink">{factorGapLabel(row.delta)}</span>
+            <span className={cn("text-right text-ui tabular-nums", signedDataTone(row.delta))}>{factorGapLabel(row.delta)}</span>
           </div>
         ))}
       </div>
