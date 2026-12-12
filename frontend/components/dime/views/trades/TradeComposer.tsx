@@ -99,6 +99,130 @@ function footerVisible(
   return Boolean(hasExceptionWorkspace || hasIdleExceptionAction || showCapHandoff);
 }
 
+function PlayerLedgerRegion({
+  teams,
+  pkgs,
+  assets,
+  playerIds,
+  rosterViews,
+  dropHandlers,
+  loadAssets,
+  onAssetDrag,
+  removeItem,
+  addPlayer,
+}: {
+  teams: string[];
+  pkgs: Package[];
+  assets: Record<string, Assets | undefined>;
+  playerIds: Record<string, number>;
+  rosterViews: Record<number, RosterViewState>;
+  dropHandlers: (side: number) => {
+    onDragOver: (event: DragEvent) => void;
+    onDragLeave: (event: DragEvent) => void;
+    onDrop: (event: DragEvent) => void;
+  };
+  loadAssets: (abbr: string) => void;
+  onAssetDrag: (event: DragEvent, name: string) => void;
+  removeItem: (side: number, kind: "player" | "pick", value: string) => void;
+  addPlayer: (side: number, name: string) => void;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label="Available players comparison"
+      tabIndex={0}
+      className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      data-player-ledger-scroll
+    >
+      <div className="flex min-w-full items-start">
+        {teams.map((abbr, index) => {
+          const view = rosterViews[index] ?? defaultRosterView;
+          return (
+            <Fragment key={`${index}-${abbr}`}>
+              {index > 0 && (
+                <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
+              )}
+              <div className="min-w-[20rem] flex-1" {...dropHandlers(index)}>
+                <TeamPlayerRows
+                  side={index}
+                  abbr={abbr}
+                  pkg={pkgs[index] ?? emptyPackage()}
+                  roster={assets[abbr]}
+                  playerIds={playerIds}
+                  query={view.query}
+                  sort={view.sort}
+                  loadAssets={loadAssets}
+                  onAssetDrag={onAssetDrag}
+                  removeItem={removeItem}
+                  addPlayer={addPlayer}
+                />
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ComposerFooterCell({
+  index,
+  abbr,
+  pkg,
+  check,
+  inventory,
+  manualEntry,
+  setInventory,
+  setManualEntry,
+  sendToCapSheet,
+}: {
+  index: number;
+  abbr: string;
+  pkg: Package;
+  check: CheckState;
+  inventory: TpeRow[];
+  manualEntry: ManualEntry | null;
+  setInventory: Dispatch<SetStateAction<TpeRow[]>>;
+  setManualEntry: Dispatch<SetStateAction<ManualEntry | null>>;
+  sendToCapSheet: (side: number) => void;
+}) {
+  const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
+  return (
+    <TradeColumnFooter
+      side={index}
+      abbr={abbr}
+      inventory={inventory}
+      manualEntry={manualEntry}
+      tradeActive={tradeActive}
+      showCapHandoff={tradeActive || check.state === "ok" || check.state === "ok-legs"}
+      setInventory={setInventory}
+      setManualEntry={setManualEntry}
+      sendToCapSheet={sendToCapSheet}
+    />
+  );
+}
+
+function makeDropHandlers(
+  dragOver: number | null,
+  setDragOver: Dispatch<SetStateAction<number | null>>,
+  onPackageDrop: (side: number, event: DragEvent) => void,
+) {
+  return (side: number) => ({
+    onDragOver: (event: DragEvent) => {
+      event.preventDefault();
+      if (dragOver !== side) setDragOver(side);
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+        setDragOver(null);
+    },
+    onDrop: (event: DragEvent) => {
+      setDragOver(null);
+      onPackageDrop(side, event);
+    },
+  });
+}
+
 export function TradeComposer({
   teams,
   pkgs,
@@ -121,6 +245,7 @@ export function TradeComposer({
   addPick,
   sendToCapSheet,
 }: TradeComposerProps) {
+  const dropHandlers = makeDropHandlers(dragOver, setDragOver, onPackageDrop);
   const [rosterViews, setRosterViews] = useState<Record<number, RosterViewState>>({});
   const updateRosterView = (side: number, patch: Partial<RosterViewState>) => {
     setRosterViews((current) => ({
@@ -128,20 +253,6 @@ export function TradeComposer({
       [side]: { ...(current[side] ?? defaultRosterView), ...patch },
     }));
   };
-  const dropHandlers = (side: number) => ({
-    onDragOver: (event: DragEvent) => {
-      event.preventDefault();
-      if (dragOver !== side) setDragOver(side);
-    },
-    onDragLeave: (event: DragEvent) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-        setDragOver(null);
-    },
-    onDrop: (event: DragEvent) => {
-      setDragOver(null);
-      onPackageDrop(side, event);
-    },
-  });
   const validationCells = teams.map((abbr, index) =>
     validationCell(check, index, abbr, setInventory),
   );
@@ -166,23 +277,19 @@ export function TradeComposer({
           </MatrixRow>
 
           <MatrixRow teamCount={teams.length} className="shrink-0 border-b border-material-line bg-material-panel">
-            {(index) => {
-              const abbr = teams[index]!;
-              const pkg = pkgs[index] ?? emptyPackage();
-              return (
-                <div className="flex min-w-0" {...dropHandlers(index)}>
-                  <TradePackage
-                    side={index}
-                    pkg={pkg}
-                    abbr={abbr}
-                    roster={assets[abbr]}
-                    active={dragOver === index}
-                    playerIds={playerIds}
-                    removeItem={removeItem}
-                  />
-                </div>
-              );
-            }}
+            {(index) => (
+              <div className="flex min-w-0" {...dropHandlers(index)}>
+                <TradePackage
+                  side={index}
+                  pkg={pkgs[index] ?? emptyPackage()}
+                  abbr={teams[index]!}
+                  roster={assets[teams[index]!]}
+                  active={dragOver === index}
+                  playerIds={playerIds}
+                  removeItem={removeItem}
+                />
+              </div>
+            )}
           </MatrixRow>
 
           {showValidation && (
@@ -192,97 +299,64 @@ export function TradeComposer({
           )}
 
           <MatrixRow teamCount={teams.length} className="shrink-0 bg-material-inset">
-            {(index) => {
-              const abbr = teams[index]!;
-              return (
-                <TeamDraftCapital
-                  side={index}
-                  abbr={abbr}
-                  pkg={pkgs[index] ?? emptyPackage()}
-                  roster={assets[abbr]}
-                  onAssetDrag={onAssetDrag}
-                  removeItem={removeItem}
-                  addPick={addPick}
-                />
-              );
-            }}
+            {(index) => (
+              <TeamDraftCapital
+                side={index}
+                abbr={teams[index]!}
+                pkg={pkgs[index] ?? emptyPackage()}
+                roster={assets[teams[index]!]}
+                onAssetDrag={onAssetDrag}
+                removeItem={removeItem}
+                addPick={addPick}
+              />
+            )}
           </MatrixRow>
 
           <MatrixRow teamCount={teams.length} className="shrink-0 bg-material-inset">
             {(index) => {
-              const abbr = teams[index]!;
-              const roster = assets[abbr];
               const view = rosterViews[index] ?? defaultRosterView;
               return (
                 <TeamPlayerControls
-                  abbr={abbr}
-                  count={visibleRosterPlayers(roster, view.query, view.sort).length}
+                  abbr={teams[index]!}
+                  count={visibleRosterPlayers(assets[teams[index]!], view.query, view.sort).length}
                   query={view.query}
                   setQuery={(query) => updateRosterView(index, { query })}
                   sort={view.sort}
                   setSort={(sort) => updateRosterView(index, { sort })}
-                  showContract={rosterHasContract(roster)}
+                  showContract={rosterHasContract(assets[teams[index]!])}
                 />
               );
             }}
           </MatrixRow>
 
-          <div
-            role="region"
-            aria-label="Available players comparison"
-            tabIndex={0}
-            className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-            data-player-ledger-scroll
-          >
-            <div className="flex min-w-full items-start">
-              {teams.map((abbr, index) => {
-                const view = rosterViews[index] ?? defaultRosterView;
-                return (
-                  <Fragment key={`${index}-${abbr}`}>
-                    {index > 0 && (
-                      <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
-                    )}
-                    <div className="min-w-[20rem] flex-1" {...dropHandlers(index)}>
-                      <TeamPlayerRows
-                        side={index}
-                        abbr={abbr}
-                        pkg={pkgs[index] ?? emptyPackage()}
-                        roster={assets[abbr]}
-                        playerIds={playerIds}
-                        query={view.query}
-                        sort={view.sort}
-                        loadAssets={loadAssets}
-                        onAssetDrag={onAssetDrag}
-                        removeItem={removeItem}
-                        addPlayer={addPlayer}
-                      />
-                    </div>
-                  </Fragment>
-                );
-              })}
-            </div>
-          </div>
+          <PlayerLedgerRegion
+            teams={teams}
+            pkgs={pkgs}
+            assets={assets}
+            playerIds={playerIds}
+            rosterViews={rosterViews}
+            dropHandlers={dropHandlers}
+            loadAssets={loadAssets}
+            onAssetDrag={onAssetDrag}
+            removeItem={removeItem}
+            addPlayer={addPlayer}
+          />
 
           {showFooters && (
             <MatrixRow teamCount={teams.length} className="shrink-0 bg-material-inset">
-              {(index) => {
-                const abbr = teams[index]!;
-                const pkg = pkgs[index] ?? emptyPackage();
-                const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
-                return (
-                  <TradeColumnFooter
-                    side={index}
-                    abbr={abbr}
-                    inventory={inventory}
-                    manualEntry={manualEntry}
-                    tradeActive={tradeActive}
-                    showCapHandoff={tradeActive || check.state === "ok" || check.state === "ok-legs"}
-                    setInventory={setInventory}
-                    setManualEntry={setManualEntry}
-                    sendToCapSheet={sendToCapSheet}
-                  />
-                );
-              }}
+              {(index) => (
+                <ComposerFooterCell
+                  index={index}
+                  abbr={teams[index]!}
+                  pkg={pkgs[index] ?? emptyPackage()}
+                  check={check}
+                  inventory={inventory}
+                  manualEntry={manualEntry}
+                  setInventory={setInventory}
+                  setManualEntry={setManualEntry}
+                  sendToCapSheet={sendToCapSheet}
+                />
+              )}
             </MatrixRow>
           )}
         </div>
