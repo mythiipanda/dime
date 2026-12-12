@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
@@ -109,7 +109,7 @@ function ExampleIdentity({ player, index, stat, reverse }: { player: ExampleMatc
         <span className="block truncate text-ui font-semibold leading-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">
           {player.name}
         </span>
-        <span className="mt-1 block truncate text-meta leading-none tabular-nums text-ink-3">{player.team}{stat ? ` · ${stat} ${TEASER_METRICS[0].label}` : ""}</span>
+        <span className="mt-1 block truncate text-meta leading-none tabular-nums text-ink-3">{player.team}{stat ? ` · ${stat}` : ""}</span>
       </span>
     </span>
   );
@@ -126,14 +126,14 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid min-h-[3.5rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 @xl:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_3.5rem] @xl:gap-x-3 @xl:px-5"
+      className="group grid min-h-[3.5rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_1.25rem] items-center gap-x-2 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 @xl:gap-x-3 @xl:px-5"
     >
       <span className="min-w-0"><ExampleIdentity player={example.players[0]} index={0} stat={stats[0] === "—" ? null : stats[0]} reverse={false} /></span>
       <span className="flex items-center justify-center text-meta font-semibold uppercase tracking-[0.08em] leading-none text-ink-3">
         {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : "vs"}
       </span>
       <span className="min-w-0"><ExampleIdentity player={example.players[1]} index={1} stat={stats[1] === "—" ? null : stats[1]} reverse /></span>
-      <span aria-hidden="true" className="hidden items-center justify-end text-meta font-semibold text-accent-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 @xl:flex">Compare</span>
+      <span aria-hidden="true" className="flex items-center justify-end text-ink-3 transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-accent-ink group-focus-visible:translate-x-0.5 group-focus-visible:text-accent-ink motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-focus-visible:translate-x-0"><ChevronRight size={15} /></span>
     </button>
   );
 }
@@ -180,7 +180,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
-          triggerClassName="h-12 min-w-0! rounded-control border-line px-4 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
+          triggerClassName="h-12 min-w-0! rounded-control border-line-strong bg-transparent px-4 transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 hover:bg-field focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
           inputClassName="h-12 text-ui placeholder:text-ink-3 focus-visible:outline-none!"
         />
       </div>
@@ -251,17 +251,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const status = compareStatus(picks.length);
   return (
-    <div className="flex w-full flex-1 flex-col py-6 sm:py-10">
+    <div className="flex w-full flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
+      <header className="w-full max-w-5xl">
+        <h1 id="compare-composer-title" className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>Compare players</h1>
+        <p className="mt-1.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
+      </header>
       <section
         aria-labelledby="compare-composer-title"
-        className="mx-auto my-auto grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
+        className="mt-5 grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
       >
         <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
-          <div className="max-w-xl">
-            <h1 id="compare-composer-title" className="font-head text-title font-bold leading-none tracking-tight text-ink">Compare players</h1>
-            <p className="mt-2.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
-          </div>
-          <div className="mt-5 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
+          <div className="grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
             {renderSlot(0)}
             <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3 sm:h-12">vs</span>
             {renderSlot(1)}
@@ -272,6 +272,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             )}
           </div>
           {status && <p id="compare-composer-status" role="status" className="mt-3 max-w-xl text-meta text-ink-3">{status}</p>}
+          <div className="flex-1" aria-hidden="true" />
           <div className="mt-5 flex max-w-xl items-center justify-end border-t border-line-soft pt-4">
             <Button
               id="compare-composer-submit"
@@ -280,7 +281,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               onClick={onCompare}
               disabled={!canCompare}
               aria-describedby={status ? "compare-composer-status" : undefined}
-              className="h-12 shrink-0 border border-transparent transition-[background-color,color,box-shadow,border-color,opacity] duration-200 disabled:border-line disabled:bg-inset disabled:text-ink-3 disabled:opacity-100! max-sm:w-full sm:min-w-36 sm:px-6"
+              className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
             >Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-4 max-w-xl rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}

@@ -782,13 +782,14 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
-    assert.equal(firstExample?.querySelector("svg"), null, "no persistent trailing chevron; the compare affordance is hover/focus-only");
-    assert.match(firstExample?.children[3]?.className ?? "", /opacity-0/, "the row-level compare affordance rests hidden until hover or focus");
-    assert.equal(firstExample?.children[3]?.textContent, "Compare");
+    assert.ok(firstExample?.querySelector("svg"), "each row carries a persistent chevron affordance at rest");
+    assert.doesNotMatch(firstExample?.children[3]?.className ?? "", /opacity-0/, "the row-level affordance is visible without hover or focus");
+    assert.doesNotMatch(firstExample?.children[3]?.textContent ?? "", /Compare/, "the trailing affordance is a quiet glyph, not a repeated action label");
+    assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /PTS/, "the stat unit is declared once in the rail header, not repeated per player");
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "First player…");
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
-    assert.ok(searchInput?.closest("section")?.textContent?.includes("Compare players"), "the search input is part of the composer");
+    assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
