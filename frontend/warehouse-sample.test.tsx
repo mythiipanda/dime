@@ -77,9 +77,11 @@ test("sample controls keep provenance quiet and units inside the column headers"
   document.body.append(host);
   const root = await renderSampleSection(host);
   try {
-    const provenanceButton = host.querySelector('button[aria-label="Show source and freshness details"]');
+    const provenanceButton = host.querySelector('button[aria-label*="Show source and freshness details"]');
     assert.ok(provenanceButton);
     assert.equal(provenanceButton.className.includes("ds-field"), false);
+    assert.match(provenanceButton.textContent ?? "", /3 rows · NBA API · through Nov 28, 2026/);
+    assert.ok(provenanceButton.querySelector("svg"));
     assert.match(host.textContent ?? "", /3 rows/);
     assert.match(host.textContent ?? "", /NBA API/);
     assert.match(host.textContent ?? "", /through Nov 28, 2026/);
@@ -90,9 +92,10 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
     assert.equal(host.querySelectorAll("thead tr").length, 1);
     const headerText = host.querySelector("thead")?.textContent ?? "";
-    assert.match(headerText, /MIN\s*per game/);
-    assert.match(headerText, /Net Rating\s*per 100/);
+    assert.match(headerText, /MIN\s*\/game/);
+    assert.match(headerText, /Net Rating\s*\/100/);
     assert.match(headerText, /TS\s*%/);
+    assert.equal(host.querySelector("thead span.block"), null);
   } finally {
     await act(async () => root.unmount());
     host.remove();

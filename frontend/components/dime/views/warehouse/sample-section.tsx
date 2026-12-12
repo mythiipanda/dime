@@ -74,19 +74,19 @@ function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: 
   const age = fmtRelativeAge(fetched);
   const stale = fetched ? Date.now() - Date.parse(fetched) > 30 * 86400000 : false;
   const freshnessText = dataThrough ? `through ${dataThrough}` : fetched ? `fetched ${fmtDate(fetched)}` : null;
+  const accessibleSummary = [rows.text, sourceSummary, freshnessText].filter(Boolean).join(", ");
   return <>
     {rows.loading ? <span role="status" className="sr-only">{rows.detailText}</span> : null}
-    <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta leading-4 text-ink-3">
-        <span className="shrink-0 tabular-nums">{rows.text}</span>
-        {sourceSummary ? <span className="min-w-0">{sourceSummary}</span> : null}
-        {freshnessText ? <span className={`shrink-0 ${stale ? "text-orange" : ""}`}>{freshnessText}</span> : null}
-      </div>
-      <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="xs" aria-label="Show source and freshness details" className="group size-7 shrink-0 px-0 text-ink-3">
-          <ChevronDown aria-hidden="true" width={13} height={13} className="transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-        </Button></PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
+    <Popover>
+      <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`${accessibleSummary}. Show source and freshness details`} className="group ml-auto h-8 min-w-0 max-w-full shrink gap-1.5 px-2 font-normal text-ink-3 hover:text-ink [&>span]:min-w-0">
+        <span className="block min-w-0 truncate text-meta leading-4">
+          <span className="tabular-nums">{rows.text}</span>
+          {sourceSummary ? <span>{` · ${sourceSummary}`}</span> : null}
+          {freshnessText ? <span className={stale ? "text-orange" : undefined}>{` · ${freshnessText}`}</span> : null}
+        </span>
+        <ChevronDown aria-hidden="true" width={13} height={13} className="shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+      </Button></PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
         <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
           <ProvenanceRow label="Scope">{tableDomainLabel({ name: detail.table, layer: detail.layer })}</ProvenanceRow>
           <ProvenanceRow label="Rows">{rows.detailText}</ProvenanceRow>
@@ -95,9 +95,8 @@ function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: 
           {dataThrough ? <ProvenanceRow label="Data through">{dataThrough}</ProvenanceRow> : null}
           {fetched ? <ProvenanceRow label="Updated" stale={stale}><span className="block">{fmtDateTime(fetched)}</span>{age && age !== "today" ? <span className="block">{age}</span> : null}</ProvenanceRow> : null}
         </dl>
-        </PopoverContent>
-      </Popover>
-    </div>
+      </PopoverContent>
+    </Popover>
   </>;
 }
 
