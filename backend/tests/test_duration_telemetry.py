@@ -296,11 +296,11 @@ def test_workflow_frontend_test_uploads_duration_artifact_even_on_failure():
         "frontend",
         "Run the frontend test suite",
         "Upload frontend test duration telemetry",
-        ".telemetry/frontend-test.json",
+        ".telemetry/frontend-test-shard-${{ matrix.shard }}.json",
     )
-    assert "set +e\nnpm test\ncode=$?" in test_step["run"]
-    assert "--suite frontend-unit --subject npm-test" in test_step["run"]
-    assert upload["with"]["name"] == "frontend-test-duration-telemetry-${{ github.sha }}"
+    assert "set +e\nnpx tsx --test $files\ncode=$?" in test_step["run"]
+    assert "--suite frontend-unit --subject shard-${{ matrix.shard }}" in test_step["run"]
+    assert upload["with"]["name"] == "frontend-test-duration-telemetry-${{ matrix.shard }}-${{ github.sha }}"
 
 
 def test_workflow_analyst_uploads_verify_and_suite_duration_artifact_even_on_failure():
