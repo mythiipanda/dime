@@ -390,14 +390,47 @@ function renderInlineReferenceLabel(text: string, dy: number, metadata = false) 
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
     const x = viewBox.x + viewBox.width - 4;
-    return <text x={x} y={viewBox.y + dy - 8} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    return <text x={x} y={viewBox.y + dy} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {text}
     </text>;
   };
 }
 
-function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number): number[] {
-  const offsets = marks.map(() => 0);
+function seriesBandsNearEnd(seriesValues: (number | null)[][], count: number, xStartFrac: number, valueY: (value: number) => number): [number, number][] {
+  const bands: [number, number][] = [];
+  if (count < 2) return bands;
+  for (const values of seriesValues) {
+    for (let i = 0; i < count - 1; i += 1) {
+      const v0 = values[i];
+      const v1 = values[i + 1];
+      if (typeof v0 !== "number" || typeof v1 !== "number") continue;
+      const x0 = i / (count - 1);
+      const x1 = (i + 1) / (count - 1);
+      const lo = Math.max(x0, xStartFrac);
+      const hi = Math.min(x1, 1);
+      if (hi < lo || x1 <= x0) continue;
+      const ya = valueY(v0 + ((v1 - v0) * (lo - x0)) / (x1 - x0));
+      const yb = valueY(v0 + ((v1 - v0) * (hi - x0)) / (x1 - x0));
+      bands.push([Math.min(ya, yb) - 2, Math.max(ya, yb) + 2]);
+    }
+  }
+  return bands;
+}
+
+function labelBandClearance(center: number, halfHeight: number, bands: [number, number][]): number {
+  let best = Infinity;
+  const bandLo = center - halfHeight;
+  const bandHi = center + halfHeight;
+  for (const [lo, hi] of bands) {
+    const overlap = Math.min(bandHi, hi) - Math.max(bandLo, lo);
+    if (overlap > 0) return -overlap;
+    best = Math.min(best, Math.max(lo - bandHi, bandLo - hi, 0));
+  }
+  return best;
+}
+
+function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number] | null, plotTop: number, plotHeight: number, plotWidth: number, seriesValues: (number | null)[][] = [], count = 0): number[] {
+  const offsets = marks.map(() => -12);
   if (!lineYDomain || !marks.length) return offsets;
   const [domainMin, domainMax] = lineYDomain;
   const span = Math.max(domainMax - domainMin, 1e-9);
@@ -406,7 +439,31 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   const top = plotTop + 8;
   const bottom = Math.max(top, plotTop + plotHeight - 8);
   const clampCenter = (y: number) => Math.min(bottom, Math.max(top, y));
-  const centers = lineYs.map(clampCenter);
+  const widthPx = Math.max(plotWidth, 1);
+  const halfLabel = 7;
+  const baseGap = 12;
+  const centers = marks.map((mark, index) => {
+    const lineY = lineYs[index];
+    const labelWidth = (mark.label?.length ?? 0) * 5.9 + 10;
+    const xStartFrac = Math.min(1, Math.max(0, (widthPx - 4 - labelWidth) / widthPx) - 10 / widthPx);
+    const bands = seriesBandsNearEnd(seriesValues, count, xStartFrac, valueY);
+    if (!bands.length) return clampCenter(lineY - baseGap);
+    let bestCenter = clampCenter(lineY - baseGap);
+    let bestScore = -Infinity;
+    for (const gap of [baseGap, baseGap + 6, baseGap + 12, baseGap + 20]) {
+      for (const side of [-1, 1]) {
+        const center = clampCenter(lineY + side * gap);
+        const clampPenalty = Math.abs(center - (lineY + side * gap)) * 2;
+        const clearance = labelBandClearance(center, halfLabel, bands);
+        const score = (clearance < 0 ? clearance : Math.min(clearance, 8)) - clampPenalty - gap * 0.05 - (side === 1 ? 0.5 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestCenter = center;
+        }
+      }
+    }
+    return bestCenter;
+  });
   const order = centers.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
   const minGap = 18;
   for (let k = 1; k < order.length; k += 1) {
@@ -522,7 +579,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const lineMarginBottom = xLabel ? 16 : 8;
   const lineXAxisHeight = 30;
   const markLabelOffsets = lineInlineMarkLabels
-    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1))
+    ? spreadMarkLabelOffsets(marks ?? [], lineYDomain, lineMarginTop, Math.max(chartHeight - lineMarginTop - lineMarginBottom - lineXAxisHeight, 1), Math.max(linePlotWidth, 1), series.map(s => s.values), count)
     : (marks ?? []).map(() => 0);
   const marksLabeledInChart = (variant === "line" && lineInlineMarkLabels) || (variant !== "line" && inlineMarkLabels);
   const lastLineDataIndex = rows.reduce((last, row, index) => (series.some((_, j) => typeof row[`series${j}`] === "number") ? index : last), -1);

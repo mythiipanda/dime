@@ -535,9 +535,8 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     const selectedMarker = pointRings[pointRings.length - 1];
     assert.equal(selectedMarker?.getAttribute("r"), "5", "the selected season point carries a stronger marker");
     assert.equal(selectedMarker?.getAttribute("fill"), "var(--accent-ink)", "the selected marker is a solid accent point");
-    const anchor = host.querySelector("a[href='#era-comps']");
-    assert.ok(anchor, "the trajectory panel anchors the selection to the era-comps section it spawns");
-    assert.match(anchor?.textContent ?? "", /1996-97 era comparisons/, "the anchor names both the season and its consequence");
+    assert.ok(!host.querySelector("a[href='#era-comps']"), "the trajectory panel carries no jump link — the era-comps section below already owns the season picker");
+    assert.doesNotMatch(host.textContent ?? "", /Select a season for era comparisons/, "no helper copy narrates the selection interaction in the panel header");
     const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
     assert.ok(picker, "the picker renders inside the era-comps section once a season is chosen");
     assert.match(picker?.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
@@ -646,6 +645,13 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(Number.isFinite(scoringReferenceX2) && Number.isFinite(averageLabelX), "reference-line geometry renders for measurement");
     assert.ok(averageLabelX <= scoringReferenceX2, "the career-average label hugs the end of its reference line instead of floating in a detached gutter");
     assert.equal(averageLabel?.getAttribute("text-anchor"), "end", "the reference label ends at the line end — no dead margin gutter reserved for labels");
+    const scoringReferenceY = Number(scoringReference?.getAttribute("y1"));
+    const averageLabelY = Number(averageLabel?.getAttribute("y"));
+    assert.ok(Number.isFinite(scoringReferenceY) && Number.isFinite(averageLabelY), "reference label geometry renders for measurement");
+    assert.ok(Math.abs(averageLabelY - scoringReferenceY) >= 10, "the career-average label clears its own reference line instead of sitting on it");
+    const leagueReferenceY = Number(raptorReference.getAttribute("y1"));
+    const leagueLabelY = Number(leagueLabel?.getAttribute("y"));
+    assert.ok(Math.abs(leagueLabelY - leagueReferenceY) >= 10, "the league-average label clears the zero line instead of resting on it");
     for (const chart of [scoring, raptor]) {
       for (const dotGroup of chart.querySelectorAll(".recharts-reference-dot")) {
         const labelled = (dotGroup.textContent ?? "").trim().length > 0;
@@ -676,7 +682,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero keeps actions at one quiet weight beside the identity", async () => {
+test("career hero composes one primary action with quiet utilities beside the identity", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
@@ -697,15 +703,18 @@ test("career hero keeps actions at one quiet weight beside the identity", async 
     assert.match(actionGroup?.className ?? "", /ml-auto/, "the action group anchors to the header's trailing edge — the whitespace beside the identity block is deliberate tension, not a dead void");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc is demoted from saturated primary emphasis");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc — the surface's generative action — carries the cluster's one primary emphasis");
     const primaries = Array.from(host.querySelectorAll("header button[data-variant='primary']"));
-    assert.equal(primaries.length, 0, "the reading-surface header spends no saturated primary color budget");
+    assert.equal(primaries.length, 1, "exactly one primary action anchors the header cluster");
     assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "shot chart shares the cluster's one consistent secondary treatment");
-    assert.equal((switcher as HTMLElement).dataset.variant, "secondary", "the switcher shares the same secondary treatment — no unrelated third weight");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "shot chart is a quiet utility beside the primary");
+    assert.equal((switcher as HTMLElement).dataset.variant, "secondary", "the switcher shares the same quiet utility treatment");
     assert.match((shotChart as HTMLElement).className, /h-8/, "shot chart shares the cluster height");
+    for (const control of [analyzeArc, shotChart, switcher]) {
+      assert.ok(!(control as HTMLElement).querySelector("svg"), "the action cluster is consistently text-only — no orphan icon on one control");
+    }
   } finally {
     await act(async () => root.unmount());
     restore();
