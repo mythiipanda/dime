@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 export type CompositionSegment = {
   key: string;
   label: string;
+  shortLabel?: string;
   value: number;
 };
 
@@ -27,6 +28,7 @@ export function CompositionBar({
   caption,
   showScale = true,
   showLegend = true,
+  inlineLabelClassName,
   className,
 }: {
   segments: readonly CompositionSegment[];
@@ -35,6 +37,7 @@ export function CompositionBar({
   caption?: ReactNode;
   showScale?: boolean;
   showLegend?: boolean;
+  inlineLabelClassName?: string;
   className?: string;
 }) {
   const usable = segments
@@ -63,7 +66,7 @@ export function CompositionBar({
           };
           return (
             <span key={segment.key} className="absolute inset-y-0" style={style}>
-              {segment.width >= 11 ? <span className="flex h-full items-center overflow-hidden px-1.5 text-ui font-bold leading-none text-ink"><span className="truncate">{segment.label}</span></span> : null}
+              {segment.width >= 11 ? <span className={cn("flex h-full items-center overflow-hidden px-1.5 text-ui font-bold leading-none text-ink", inlineLabelClassName)}><span className="truncate">{segment.shortLabel ?? segment.label}</span></span> : null}
             </span>
           );
         })}
