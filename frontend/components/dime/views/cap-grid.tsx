@@ -290,7 +290,7 @@ function PlayerRow({
             {contractType}
           </span>
           {underContract && (
-            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page opacity-45 transition-opacity duration-150 group-hover:bg-inset group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page opacity-0 transition-opacity duration-150 group-hover:bg-inset group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 any-pointer-coarse:opacity-100 motion-reduce:transition-none">
               <OverflowMenu label={`Actions for ${player.player}`} align="start">
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>

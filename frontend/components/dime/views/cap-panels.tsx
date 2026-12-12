@@ -94,27 +94,6 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   );
 }
 
-function PayrollNeedleLabel({
-  leftPercent,
-  payroll,
-}: {
-  leftPercent: number;
-  payroll: number;
-}) {
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute -top-0.5 z-10 -translate-x-1/2 whitespace-nowrap text-meta font-bold leading-3 text-accent-ink"
-      style={{
-        left: `min(max(${leftPercent}%, 2.5rem), calc(100% - 2.5rem))`,
-        fontVariantNumeric: "tabular-nums lining-nums",
-      }}
-    >
-      {formatMoneyCompact(payroll)}
-    </span>
-  );
-}
-
 function ZoneBands({
   ticks,
   positionOf,
@@ -211,11 +190,13 @@ function ThresholdScale({
   payroll,
   lines,
   state,
+  headlineKey,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
+  headlineKey?: string | null;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
@@ -227,8 +208,7 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative mt-3 pt-4">
-        <PayrollNeedleLabel leftPercent={payrollPosition} payroll={payroll} />
+      <div className="relative mt-3">
         <span
           aria-hidden="true"
           className="relative z-0 block h-4 border-b-2 border-line-strong"
@@ -250,19 +230,53 @@ function ThresholdScale({
         ticks={ticks}
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
-        detailOf={(tick) => scaleRoomDetail(tick, payroll)}
+        detailOf={(tick) =>
+          tick.key === headlineKey ? null : scaleRoomDetail(tick, payroll)
+        }
         spacious
       />
     </div>
   );
 }
 
-function apronVerdict(state: ApronState | null | undefined): string | null {
+type OrientationLead = {
+  verdict: string;
+  margin: string | null;
+  bindingKey: string | null;
+  over: boolean;
+};
+
+function orientationLead(
+  state: ApronState | null | undefined,
+  lines: CapSheetResponse["lines"][string] | undefined,
+  payroll: number,
+): OrientationLead | null {
   if (!state) return null;
-  if (state.over_apron2) return "Over the second apron";
-  if (state.over_apron1) return "Over the first apron";
-  if (state.over_tax) return "Over the tax";
-  return "Under tax and both aprons";
+  let verdict: string;
+  let bindingKey: string;
+  if (state.over_apron2) {
+    verdict = "Over the second apron";
+    bindingKey = "apron2";
+  } else if (state.over_apron1) {
+    verdict = "Over the first apron";
+    bindingKey = "apron1";
+  } else if (state.over_tax) {
+    verdict = "Over the tax";
+    bindingKey = "tax";
+  } else {
+    verdict = "Under tax";
+    bindingKey = "tax";
+  }
+  const over = bindingKey !== "tax" || state.over_tax;
+  const line = lines?.[bindingKey as keyof CapSheetResponse["lines"][string]];
+  let margin: string | null = null;
+  if (typeof line === "number" && Number.isFinite(line - payroll)) {
+    const delta = line - payroll;
+    const amount = formatMoneyCompact(Math.abs(delta));
+    if (over && delta < 0) margin = `by ${amount}`;
+    if (!over && delta > 0) margin = `${amount} of room`;
+  }
+  return { verdict, margin, bindingKey: margin ? bindingKey : null, over };
 }
 
 export function CapOrientation({
@@ -289,10 +303,11 @@ export function CapOrientation({
     totals && payrollDiverges
       ? payrollAdditionParts(totals, includePending)
       : [];
-  const verdict = apronVerdict(state);
-  const anyOver =
-    !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
+  const lead = totals ? orientationLead(state, lines, totals.payroll) : null;
   const partial = payrollPartial(totals);
+  const partialTitle = partial
+    ? "Incomplete or unknown salary components make this total a floor, not exact apron team salary"
+    : undefined;
   return (
     <div
       role="group"
@@ -303,36 +318,39 @@ export function CapOrientation({
     >
       {totals && (
         <div>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1.5">
+          {lead ? (
+            <div>
+              <div
+                className={`font-head text-title font-bold leading-[1.15] tracking-tight ${lead.over ? "text-red" : "text-ink"}`}
+              >
+                {lead.verdict}
+                {lead.margin ? (lead.over ? ` ${lead.margin}` : ` — ${lead.margin}`) : ""}
+              </div>
+              <p
+                className="mt-1 text-meta leading-4 text-ink-3"
+                title={partialTitle}
+              >
+                Payroll estimate {formatMoneyCompact(totals.payroll)}
+                {partial ? " (partial)" : ""} · {cur}
+              </p>
+            </div>
+          ) : (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
               <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
                 {formatMoneyCompact(totals.payroll)}
               </span>
-              <span
-                className="text-meta leading-4 text-ink-3"
-                title={
-                  partial
-                    ? "Incomplete or unknown salary components make this total a floor, not exact apron team salary"
-                    : undefined
-                }
-              >
+              <span className="text-meta leading-4 text-ink-3" title={partialTitle}>
                 Payroll estimate
                 {partial ? " (partial)" : ""} · {cur}
               </span>
             </div>
-            {verdict && (
-              <span
-                className={`text-ui font-bold leading-5 ${anyOver ? "text-red" : "text-ink-2"}`}
-              >
-                {verdict}
-              </span>
-            )}
-          </div>
+          )}
           {lines ? (
             <ThresholdScale
               payroll={totals.payroll}
               lines={lines}
               state={state}
+              headlineKey={lead?.bindingKey}
               className="min-w-0"
             />
           ) : (
