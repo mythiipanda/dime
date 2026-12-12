@@ -248,7 +248,7 @@ export default function PlannerView() {
 
             <aside aria-label="Scenario and cap availability" className="mt-7 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
               <div className="xl:sticky xl:top-5">
-                <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
+                <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} seasons={projection.seasons} onChange={applyMoves} share={share} setShare={setShare} />
 
                 <ExceptionsTable seasons={projection.seasons} />
 
