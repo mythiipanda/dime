@@ -61,7 +61,10 @@ test("scout rotation renders per-game points rather than season totals", async (
             ok: true,
             rows: {
               tiers: {
-                core: [{ PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7 }],
+                core: [
+                  { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7 },
+                  { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0 },
+                ],
                 bench: [],
                 fringe: [],
               },
@@ -89,9 +92,14 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(cells[2], "-");
     const minuteMeter = row.querySelector('[role="meter"][aria-label="Jaylen Brown minutes per game"]');
     assert.ok(minuteMeter, "the minutes mark exposes its meter scale");
-    assert.equal(minuteMeter?.getAttribute("aria-valuemin"), "30", "the minutes scale zooms around the observed rotation instead of starting at zero");
-    assert.equal(minuteMeter?.getAttribute("aria-valuemax"), "39", "the minutes scale keeps a compact basketball range");
+    assert.equal(minuteMeter?.getAttribute("aria-valuemin"), "28", "the minutes scale zooms around the observed rotation instead of starting at zero");
+    assert.equal(minuteMeter?.getAttribute("aria-valuemax"), "37", "the minutes scale keeps a compact basketball range");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
+    const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
+    assert.ok(longNameRow, "long player names render in rotation rows");
+    const longNameCell = longNameRow.querySelector("th");
+    assert.equal(longNameCell?.textContent, "Karl-Anthony Towns", "long player names keep their full text");
+    assert.ok(!longNameCell?.className.includes("text-ellipsis"), "player identity no longer depends on ellipsized truncation");
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
@@ -99,6 +107,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
     assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
     assert.match(host.textContent!, /NetOffenseDefense/, "the comparison keeps net, offense, and defense on one fixed grid");
+    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the exact net rating appears only in the comparison table");
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
@@ -210,9 +219,13 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     assert.match(host.textContent!, /\+12\.3/, "top unit plus-minus is normalized to a per-48 rate before comparison");
-    assert.match(host.textContent!, /in 312 min/, "the minutes base stays visible beside the normalized rate");
+    const topUnitLabel = Array.from(host.querySelectorAll("dt")).find((label) => label.textContent === "Top unit");
+    const topUnitText = topUnitLabel?.parentElement?.textContent ?? "";
+    assert.match(topUnitText, /312/, "the minutes base stays visible in its own aligned field");
+    assert.match(topUnitText, /284/, "the opponent minutes base stays visible in its own aligned field");
     assert.doesNotMatch(host.textContent!, /\+80\.0/, "raw season plus-minus no longer renders as a head-to-head verdict");
     assert.match(host.textContent!, /per 48/, "the column header declares the normalized units");
+    assert.doesNotMatch(topUnitText, /BOS \+12\.3 per 48 in 312 min/, "top-unit stats no longer concatenate into a prose run-on");
     assert.match(host.textContent!, /35\.8%/, "free-throw rate renders as a percentage");
     assert.doesNotMatch(host.textContent!, /0\.358/, "free-throw rate no longer renders as a bare decimal");
     const ftrDelta = host.querySelector('[role="meter"][aria-label*="FTr"]')?.getAttribute("aria-label") ?? "";
