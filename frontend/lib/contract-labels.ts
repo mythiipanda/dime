@@ -16,6 +16,49 @@ export function contractLabel(tag: string | null | undefined): string {
   return "type unavailable";
 }
 
+const CONTRACT_NOUN_LABELS: Record<string, string> = {
+  "DVET-EXT": "Designated veteran extension",
+  "DRK-EXT": "Rookie-scale extension",
+  "RK-2ND": "Second-round rookie deal",
+  MAX: "Maximum deal",
+  "MAX-EXT": "Maximum extension",
+  Veteran: "Veteran deal",
+  "Veteran Minimum": "Minimum deal",
+};
+
+export function contractNounLabel(
+  tag: string | null | undefined,
+  { underContract }: { underContract: boolean },
+): string | null {
+  if (!tag || contractLabel(tag) === "type unavailable") return null;
+  const exact = CONTRACT_NOUN_LABELS[tag];
+  if (exact) return exact;
+  const source = tag.trim().replace(/\s+/g, " ");
+  const lower = source.toLowerCase();
+  if (/^free[- ]agent(?: contract)?$/.test(lower))
+    return underContract ? null : "Free agent";
+  if (lower.includes("supermax") || lower.includes("designated veteran"))
+    return "Designated veteran extension";
+  if (
+    lower.includes("designated rookie") ||
+    (lower.includes("rookie") && lower.includes("extension"))
+  )
+    return "Rookie-scale extension";
+  if (lower.includes("second-round rookie") || lower.includes("second round rookie"))
+    return "Second-round rookie deal";
+  if (lower.includes("rookie-scale") || lower.includes("rookie scale"))
+    return "Rookie-scale deal";
+  if (lower.includes("exhibit 10")) return "Exhibit 10 deal";
+  if (lower.includes("two-way") || lower.includes("two way")) return "Two-way deal";
+  if (lower.includes("sign and trade")) return "Sign-and-trade deal";
+  if (lower.includes("maximum") && lower.includes("extension")) return "Maximum extension";
+  if (lower.includes("maximum")) return "Maximum deal";
+  if (lower.includes("minimum")) return "Minimum deal";
+  if (lower.includes("veteran") && lower.includes("extension")) return "Veteran extension";
+  if (lower.includes("veteran")) return "Veteran deal";
+  return null;
+}
+
 const FA_TYPE_LABELS: Record<string, string> = {
   ufa: "unrestricted",
   rfa: "restricted",

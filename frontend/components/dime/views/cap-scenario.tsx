@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Plus } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
@@ -22,20 +22,27 @@ import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenari
 
 function SigningForm({
   vm,
-  bordered,
-  onEngage,
+  nameInputRef,
+  onClose,
 }: {
   vm: CapScenarioView;
-  bordered: boolean;
-  onEngage: () => void;
+  nameInputRef: RefObject<HTMLInputElement | null>;
+  onClose: () => void;
 }) {
   return (
     <form
-      className={bordered ? "mt-4 border-t border-line pt-3" : "mt-3"}
+      id="cap-signing-composer"
+      className="mt-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onEngage();
+        if (!vm.canAddSigning) return;
         vm.addSigning();
+        onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        onClose();
       }}
     >
       <div className="grid gap-2.5">
@@ -44,37 +51,28 @@ function SigningForm({
             Player
           </span>
           <TextField
+            ref={nameInputRef}
             value={vm.signingLabel}
-            onChange={(e) => {
-              onEngage();
-              vm.setSigningLabel(e.target.value);
-            }}
-            placeholder="Free agent name"
-            aria-label="Signing name"
+            onChange={(e) => vm.setSigningLabel(e.target.value)}
             className="w-full"
           />
         </label>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-          <label className="block">
-            <span className="mb-1 block text-meta font-semibold text-ink-2">
-              Salary
-            </span>
-            <TextField
-              value={vm.signingAmount}
-              onChange={(e) => {
-                onEngage();
-                vm.setSigningAmount(e.target.value);
-              }}
-              placeholder="$M/yr"
-              aria-label="Signing amount in millions of dollars per year"
-              inputMode="decimal"
-              className="w-full tabular-nums"
-            />
-          </label>
+        <label className="block">
+          <span className="mb-1 block text-meta font-semibold text-ink-2">
+            Salary (millions of dollars per year)
+          </span>
+          <TextField
+            value={vm.signingAmount}
+            onChange={(e) => vm.setSigningAmount(e.target.value)}
+            inputMode="decimal"
+            className="w-full tabular-nums"
+          />
+        </label>
+        <div className="flex justify-end pt-1">
           <Button
             type="submit"
+            size="sm"
             variant={vm.canAddSigning ? "accent" : "secondary"}
-            aria-label="Add signing"
             disabled={!vm.canAddSigning}
             className="justify-center whitespace-nowrap"
           >
@@ -275,7 +273,16 @@ export function ScenarioAside({
 }) {
   const { moves, scenario } = vm;
   const [signingOpen, setSigningOpen] = useState(false);
-  const composerOpen = moves.length === 0 || signingOpen;
+  const signingTriggerRef = useRef<HTMLButtonElement>(null);
+  const signingNameInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (signingOpen) signingNameInputRef.current?.focus();
+  }, [signingOpen]);
+
+  function closeSigningComposer() {
+    setSigningOpen(false);
+    signingTriggerRef.current?.focus();
+  }
   return (
     <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:w-[300px]">
       <CapStatusPanel
@@ -316,22 +323,24 @@ export function ScenarioAside({
             Waive, trade, and option decisions start in the grid.
           </p>
         )}
-        {composerOpen ? (
+        <Button
+          ref={signingTriggerRef}
+          size="sm"
+          variant="secondary"
+          className="mt-2 gap-1.5"
+          aria-expanded={signingOpen}
+          aria-controls={signingOpen ? "cap-signing-composer" : undefined}
+          onClick={() => setSigningOpen((open) => !open)}
+        >
+          <Plus aria-hidden="true" className="size-3.5" />
+          Sign a free agent
+        </Button>
+        {signingOpen && (
           <SigningForm
             vm={vm}
-            bordered={moves.length > 0}
-            onEngage={() => setSigningOpen(true)}
+            nameInputRef={signingNameInputRef}
+            onClose={closeSigningComposer}
           />
-        ) : (
-          <Button
-            size="sm"
-            variant="quiet"
-            className="mt-2 gap-1.5 text-ink-2"
-            onClick={() => setSigningOpen(true)}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            Sign a free agent
-          </Button>
         )}
       </section>
 
