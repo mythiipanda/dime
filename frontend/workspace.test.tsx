@@ -1600,6 +1600,8 @@ test("Warehouse sample grid dims low-minute noise below qualified rows on stabil
     assert.equal(smallSamples.small.length, 2, "low-minute rows are separable from qualified rows");
     assert.equal(smallSamples.standard.length, 1, "qualified rows remain when small samples are hidden");
     assert.doesNotMatch(host.textContent!, /Dimmed rows/, "the grid no longer pins explanatory copy at the viewport edge");
+    const sortedHeader = [...host.querySelectorAll<HTMLElement>("thead tr:last-child th")].find(th => th.textContent?.includes("Net Rating"));
+    assert.match(sortedHeader?.className ?? "", /border-accent-ink/, "the active sort reads as a header underline");
     const koaRow = [...host.querySelectorAll("tbody tr")].find(tr => tr.textContent?.includes("Koa Peat"));
     assert.ok(koaRow?.querySelector("td span span")?.className.includes("text-ink-2"), "low-minute player names render in the dimmed treatment");
   });
