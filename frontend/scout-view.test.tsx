@@ -62,8 +62,8 @@ test("scout rotation renders per-game points rather than season totals", async (
             rows: {
               tiers: {
                 core: [
-                  { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7 },
-                  { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0 },
+                  { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7, DIFF: 6.2 },
+                  { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0, DIFF: -1.4 },
                 ],
                 bench: [
                   { PLAYER: "Payton Pritchard", PLAYER_ID: 1630202, MPG: 24.2, PPG: 12.4 },
@@ -95,7 +95,8 @@ test("scout rotation renders per-game points rather than season totals", async (
     const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent ?? "");
     assert.equal(cells[0], "34.4");
     assert.match(cells[1], /28\.7$/);
-    assert.equal(cells[2], "-");
+    assert.equal(cells[2], "+6.2");
+    assert.ok(row.querySelector("td:last-child span")?.className.includes("text-accent-ink"), "positive on/off impact carries the positive data hue");
     assert.equal(row.querySelector('[role="meter"]'), null, "minutes per game renders as a plain number without a redundant micro-meter");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
@@ -113,10 +114,10 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.ok(netEdgeSection, "the net edge band renders");
     assert.match(netEdgeSection?.textContent ?? "", /119\.4 off · 113\.6 def/, "each endpoint carries its offense and defense context");
     assert.match(netEdgeSection?.textContent ?? "", /117\.8 off · 113\.9 def/, "the opponent endpoint carries its offense and defense context");
-    const scale = netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating per 100 possessions on a shared scale"]');
-    assert.ok(scale, "endpoints and delta share one comparative scale");
-    assert.match(scale?.getAttribute("aria-label") ?? "", /BOS \+5\.8/, "the scale locates the team endpoint");
-    assert.match(scale?.getAttribute("aria-label") ?? "", /NYK \+3\.9/, "the scale locates the opponent endpoint");
+    assert.equal(netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating per 100 possessions on a shared scale"]'), null, "the sparse absolute scale is gone");
+    assert.equal(netEdgeSection?.textContent?.match(/Record/g)?.length ?? 0, 2, "each team carries its record as a first-class stat");
+    assert.match(netEdgeSection?.textContent ?? "", /46-24/, "the team record renders inside the structured edge row");
+    assert.match(netEdgeSection?.textContent ?? "", /43-27/, "the opponent record renders inside the structured edge row");
     assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once at its endpoint instead of repeating in a competing table");
     assert.equal(host.querySelector('[role="group"][aria-label*="Net rating comparison"]'), null, "the edge leads with the delta figure rather than a paired-bar group");
     assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "absolute net ratings no longer render as same-shaped magnitude bars");
@@ -131,9 +132,8 @@ test("scout rotation renders per-game points rather than season totals", async (
       assert.ok(headerRow?.querySelector("[style*='background-color']"), `${title} carries the opponent color tick`);
     }
     const rotationSection = Array.from(host.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Rotation shape");
-    const minuteShape = rotationSection?.querySelector('[role="img"][aria-label*="share of rotation minutes by player"]');
-    assert.ok(minuteShape, "rotation leads with a minute-distribution shape rather than a bare table");
-    assert.match(minuteShape?.getAttribute("aria-label") ?? "", /Jaylen Brown/, "the minute distribution names real rotation players");
+    assert.equal(rotationSection?.querySelector('[role="img"][aria-label*="share of rotation minutes by player"]'), null, "the unlabeled minute mosaic is gone");
+    assert.ok(rotationSection?.querySelector("table"), "the sorted rotation table carries minutes directly");
     assert.equal(host.querySelector("tfoot"), null, "provenance no longer shares a table footer with the decision readout");
     assert.match(host.textContent!, /Last 10: 7-3/, "recent form owns the last-ten record");
     assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
@@ -176,8 +176,8 @@ test("scout rotation renders per-game points rather than season totals", async (
     const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
     assert.match(factorLabel, /offense 55\.0%, defense 52\.0%/, "the factor meter exposes both values to assistive tech");
     assert.match(factorLabel, /offense stronger by 3\.0 percentage points/, "the factor meter declares the directional gap");
-    assert.match(factorMeter?.innerHTML ?? "", /bg-ink/, "factor gaps use a neutral diverging fill rather than team or accent color");
-    assert.doesNotMatch(factorMeter?.innerHTML ?? "", /var\(--accent\)|background-color/, "factor direction is encoded spatially rather than by action or team color");
+    assert.match(factorMeter?.innerHTML ?? "", /bg-accent/, "positive factor gaps carry the positive data hue");
+    assert.doesNotMatch(factorMeter?.innerHTML ?? "", /background-color/, "factor direction uses the shared sign palette rather than team color");
     assert.doesNotMatch(host.textContent!, /right of zero always favors the offense/, "the defense-offense column pairing encodes the gap direction spatially, not in prose");
     assert.doesNotMatch(host.textContent!, /Offense \+3\.0 pp/, "rows no longer repeat verdict fragments beside every bar");
     assert.doesNotMatch(host.textContent!, /Arrows point in the better direction/, "the factor chart needs no instruction line");
@@ -245,7 +245,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     assert.match(host.textContent!, /\+12\.3/, "top unit plus-minus is normalized to a per-48 rate before comparison");
-    const topUnitLabel = Array.from(host.querySelectorAll("dt")).find((label) => label.textContent === "Top unit");
+    const topUnitLabel = Array.from(host.querySelectorAll("h3")).find((label) => label.textContent === "Top unit per 48");
     const topUnitText = topUnitLabel?.parentElement?.textContent ?? "";
     assert.match(topUnitText, /312/, "the minutes base stays visible in its own aligned field");
     assert.match(topUnitText, /284/, "the opponent minutes base stays visible in its own aligned field");
@@ -291,7 +291,7 @@ test("scout compacts an empty injury report below the shot and factor evidence",
         },
         sections: {
           four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
-          shot_profile: { source: "silver_shots", rows: [{ zone: "Restricted area", fga: 120, share: 0.4, fg_pct: 0.62 }, { zone: "Above the break 3" }] },
+          shot_profile: { source: "silver_shots", rows: [{ zone: "Restricted area", fga: 120, share: 0.4, fg_pct: 0.62 }, { zone: "Above the break 3" }, { zone: "Mid-Range", fga: 80, share: 0.25, fg_pct: 0.34 }] },
           injuries: { source: "silver_injury_entries", rows: [{ player: "Stale Guard", status: "Day-to-day", date: stale }] },
         },
       });
@@ -320,7 +320,11 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     const shareMeter = shotSection?.querySelector('[role="meter"][aria-label="Restricted area share of attempts"]');
     assert.ok(shareMeter, "each zone row carries its own share meter with an accessible label");
     assert.ok(shareMeter?.className.includes("h-2"), "share bars carry enough height to read as data");
-    assert.doesNotMatch(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency stays on a neutral fill rather than opponent team color");
+    assert.match(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency uses the opponent team hue as its data fill");
+    const restrictedRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Restricted area"));
+    const midrangeRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Mid-Range"));
+    assert.ok(restrictedRow?.querySelector("td:last-child span")?.className.includes("text-accent-ink"), "efficient zones carry the positive data hue");
+    assert.ok(midrangeRow?.querySelector("td:last-child span")?.className.includes("text-orange"), "inefficient zones carry the contrasting data hue");
     assert.ok(shotSection?.textContent?.includes("120 FGA"), "attempt volume stays attached to efficiency as secondary metadata");
     assert.doesNotMatch(shotSection?.textContent ?? "", /NaN|undefined/, "incomplete zone rows degrade to missing-value marks");
     assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");

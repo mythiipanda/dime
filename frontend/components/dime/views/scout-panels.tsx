@@ -1,6 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { CompositionBar } from "@/components/ds/CompositionBar";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
@@ -10,9 +9,10 @@ import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { extendTailwindMerge } from "tailwind-merge";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
-import { teamColor } from "@/lib/team-colors";
+import { surfaceTeamColor, teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 import { FactorsComparison } from "./scout-factors";
+import { signedDataBar, signedDataTone } from "./scout-tones";
 
 const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
 
@@ -210,20 +210,24 @@ function edgeLeader(a: PackTeam, b: PackTeam) {
   return { tied: false, delta: Math.abs(signedDelta), leader };
 }
 
-function EdgeEndpoint({ side, align }: { side: PackTeam; align: "left" | "right" }) {
+function EdgeEndpoint({ side }: { side: PackTeam }) {
   const offDef = [
     typeof side.off_rating === "number" ? `${side.off_rating.toFixed(1)} off` : null,
     typeof side.def_rating === "number" ? `${side.def_rating.toFixed(1)} def` : null,
   ].filter((part): part is string => Boolean(part));
   return (
-    <div className={cx("min-w-0", align === "right" && "text-right")}>
-      <span className={cx("flex items-center gap-1.5 text-ui font-bold text-ink", align === "right" && "flex-row-reverse")}>
+    <div className="min-w-0">
+      <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
         <TeamColorDot abbrev={side.abbrev} />
         {side.abbrev}
       </span>
-      <div className="mt-1.5 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+      <div className={cx("mt-1.5 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums", signedDataTone(side.net_rating))}>
         {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
         {side.net_rank != null ? <span className="ml-1.5 align-baseline text-meta font-normal tracking-normal text-ink-3">#{side.net_rank}</span> : null}
+      </div>
+      <div className="mt-2.5">
+        <span className="block text-meta font-bold leading-none text-ink-3">Record</span>
+        <span className="mt-1 block text-ui font-bold leading-5 tabular-nums text-ink">{side.record ?? "-"}</span>
       </div>
       {offDef.length > 0 ? (
         <p className="mt-2 text-meta tabular-nums leading-4 text-ink-3">
@@ -239,74 +243,18 @@ function EdgeEndpoint({ side, align }: { side: PackTeam; align: "left" | "right"
   );
 }
 
-function EdgeDeltaFigure({ a, b }: { a: PackTeam; b: PackTeam }) {
+function EdgeDeltaFigure({ a, b, className }: { a: PackTeam; b: PackTeam; className?: string }) {
   const edge = edgeLeader(a, b);
   if (!edge) return null;
   const leader = edge.tied ? null : edge.leader;
   const label = leader?.abbrev ? `${leader.abbrev} ${formatSigned(edge.delta)}` : leader ? formatSigned(edge.delta) : "Even";
   return (
-    <div className="min-w-0 px-2 text-center sm:px-6">
-      <div className="flex items-center justify-center gap-2">
+    <div className={cx("min-w-0", className)}>
+      <div className="flex items-center gap-2">
         {leader?.abbrev ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
         <span className="whitespace-nowrap font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink sm:text-title">{label}</span>
       </div>
-      <p className="mt-2 text-meta leading-4 text-ink-3">per 100 possessions</p>
-    </div>
-  );
-}
-
-function clampPercent(value: number) {
-  return Math.min(100, Math.max(0, value));
-}
-
-function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
-  if (typeof a.net_rating !== "number" || typeof b.net_rating !== "number") return null;
-  if (!Number.isFinite(a.net_rating) || !Number.isFinite(b.net_rating)) return null;
-  const limit = Math.max(10, Math.ceil(Math.max(Math.abs(a.net_rating), Math.abs(b.net_rating)) + 1));
-  const span = limit * 2;
-  const positionOf = (value: number) => clampPercent(((value + limit) / span) * 100);
-  const posA = positionOf(a.net_rating);
-  const posB = positionOf(b.net_rating);
-  const edge = edgeLeader(a, b);
-  const leaderColor = edge?.leader ? teamColor(edge.leader.abbrev) : null;
-  const left = Math.min(posA, posB);
-  const width = Math.abs(posA - posB);
-  const endpoints = [
-    { side: a, position: posA },
-    { side: b, position: posB },
-  ];
-  const described = endpoints
-    .map(({ side }) => `${side.abbrev} ${formatSigned(side.net_rating as number)}`)
-    .join(", ");
-  return (
-    <div className="mt-6">
-      <div
-        role="img"
-        aria-label={`Net rating per 100 possessions on a shared scale from ${formatSignedNumber(-limit, 0)} to ${formatSignedNumber(limit, 0)}: ${described}`}
-        className="relative h-2 bg-line"
-      >
-        {width > 0.5 ? (
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-0 opacity-55"
-            style={{ left: `${left}%`, width: `${width}%`, backgroundColor: leaderColor ?? "var(--ink-3)" }}
-          />
-        ) : null}
-        <span aria-hidden="true" className="absolute inset-y-[-3px] w-[2px] -translate-x-1/2 bg-line-strong" style={{ left: "50%" }} />
-        {endpoints.map(({ side, position }) => (
-          <span
-            key={side.abbrev}
-            aria-hidden="true"
-            className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ left: `${position}%`, backgroundColor: teamColor(side.abbrev) ?? "var(--ink)", boxShadow: "0 0 0 2px var(--surface)" }}
-          />
-        ))}
-      </div>
-      <div aria-hidden="true" className="relative mt-1.5 flex items-start justify-between text-meta tabular-nums leading-none text-ink-3">
-        <span className="shrink-0">{formatSignedNumber(-limit, 0)}</span>
-        <span className="absolute left-1/2 -translate-x-1/2">0</span>
-        <span className="shrink-0">{formatSignedNumber(limit, 0)}</span>
-      </div>
+      <p className="mt-2 text-meta leading-4 text-ink-3">net-rating edge per 100 possessions</p>
     </div>
   );
 }
@@ -321,40 +269,27 @@ function topUnitStats(side: PackTeam): TopUnitStats | null {
   return { abbrev: side.abbrev, per48: (plusMinus / minutes) * 48, minutes };
 }
 
-function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const hasRecord = [a, b].some((side) => side.record);
+function EdgeTopUnits({ a, b, className }: { a: PackTeam; b: PackTeam; className?: string }) {
   const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
-  if (!hasRecord && topUnits.length === 0) return null;
+  if (topUnits.length === 0) return null;
   return (
-    <dl className="max-w-[24rem] space-y-1.5 text-meta leading-5 tabular-nums">
-      {hasRecord ? (
-        <div className="flex gap-3">
-          <dt className="w-14 shrink-0 text-ink-3">Record</dt>
-          <dd className="min-w-0 text-ink-2">{[a, b].map((side) => `${side.abbrev} ${side.record ?? "-"}`).join(" · ")}</dd>
-        </div>
-      ) : null}
-      {topUnits.length > 0 ? (
-        <div className="flex gap-3">
-          <dt className="w-14 shrink-0 text-ink-3">Top unit</dt>
-          <dd className="min-w-0 flex-1 text-ink-2">
-            <div className="grid w-fit grid-cols-[auto_3.5rem_2.75rem] gap-x-3 gap-y-1">
-              <span className="col-start-2 text-right text-ink-3">per 48</span>
-              <span className="col-start-3 text-right text-ink-3">min</span>
-              {topUnits.map((unit) => (
-                <div key={unit.abbrev} className="contents">
-                  <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-ink">
-                    <TeamColorDot abbrev={unit.abbrev} />
-                    {unit.abbrev}
-                  </span>
-                  <span className="text-right text-ink">{formatSigned(unit.per48)}</span>
-                  <span className="text-right text-ink-3">{unit.minutes}</span>
-                </div>
-              ))}
-            </div>
-          </dd>
-        </div>
-      ) : null}
-    </dl>
+    <div className={cx("min-w-0", className)}>
+      <h3 className="text-meta font-bold leading-none text-ink-3">Top unit per 48</h3>
+      <div className="mt-2.5 space-y-2">
+        {topUnits.map((unit) => (
+          <div key={unit.abbrev} className="flex min-w-0 items-baseline justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-ui font-bold text-ink">
+              <TeamColorDot abbrev={unit.abbrev} />
+              {unit.abbrev}
+            </span>
+            <span className="flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
+              <span className={cx("text-ui font-bold", signedDataTone(unit.per48))}>{formatSigned(unit.per48)}</span>
+              <span className="text-meta text-ink-3">{unit.minutes} min</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -370,7 +305,7 @@ function RotationRow({ player }: { player: RotationPlayer }) {
       <th scope="row" className={cx(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
       <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
-      <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
+      <td className={tableNumeric}><span className={signedDataTone(diff)}>{diff == null ? "-" : formatSigned(diff)}</span></td>
     </tr>
   );
 }
@@ -385,33 +320,7 @@ function TierLabelRow({ label }: { label: string }) {
   );
 }
 
-function minuteSegments(players: RotationPlayer[]) {
-  return players
-    .map((player, index) => ({ name: String(player.PLAYER ?? "?"), mpg: rotationNumber(player.MPG), index }))
-    .filter((entry): entry is { name: string; mpg: number; index: number } => entry.mpg != null && entry.mpg > 0)
-    .sort((left, right) => right.mpg - left.mpg)
-    .map((entry) => {
-      const parts = entry.name.split(" ");
-      return { key: `${entry.name}-${entry.index}`, label: entry.name, shortLabel: parts[parts.length - 1], value: entry.mpg };
-    });
-}
-
-function MinuteShape({ players, team }: { players: RotationPlayer[]; team?: string }) {
-  const segments = minuteSegments(players);
-  if (segments.length < 3) return null;
-  return (
-    <CompositionBar
-      className="mb-5"
-      segments={segments}
-      color={teamColor(team)}
-      label={`${team ? `${team} ` : ""}share of rotation minutes by player`}
-      showLegend={false}
-      inlineLabelClassName="hidden sm:flex"
-    />
-  );
-}
-
-function RotationTable({ tiers, team }: { tiers: ScoutModel["rotationTiers"]; team?: string }) {
+function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   const [expanded, setExpanded] = useState(false);
   const core = tiers.core;
   const bench = tiers.bench;
@@ -437,7 +346,6 @@ function RotationTable({ tiers, team }: { tiers: ScoutModel["rotationTiers"]; te
 
   return (
     <div className="min-w-0">
-      <MinuteShape players={all} team={team} />
       <DataTable label={`${all.length} player rotation rows`} className="min-w-[19rem] table-fixed">
         <colgroup>
           <col />
@@ -540,13 +448,13 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
                   signed
                   tone="ink"
                   trackClassName="h-2 bg-line"
-                  barClassName="opacity-50"
                   baselineClassName="w-[2px] -translate-x-1/2"
                   labelPosition="hidden"
                   className="w-full"
+                  barClassName={cx("opacity-65", signedDataBar(lineup.plus_minus))}
                   ariaLabel={`Lineup plus-minus, ${formatSigned(lineup.plus_minus)} over ${Math.round(lineup.min)} minutes`}
                 />
-                <span className="text-right text-ink">{formatSigned(lineup.plus_minus)}</span>
+                <span className={cx("text-right", signedDataTone(lineup.plus_minus))}>{formatSigned(lineup.plus_minus)}</span>
               </span>
             </td>
             <td className={cx(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
@@ -572,9 +480,45 @@ function shareDomainFor(zones: ShotZone[]): DataBarDomain {
   return [0, Math.max(0.1, Math.ceil(maxShare * 20) / 20)];
 }
 
-function ShotProfile({ zones }: { zones: ShotZone[] }) {
+function zoneShotValue(zone: string) {
+  const lower = zone.toLowerCase();
+  return lower.includes("3") || lower.includes("corner") || lower.includes("break") || lower.includes("backcourt") ? 3 : 2;
+}
+
+function zoneEfficiencyBenchmark(zones: ShotZone[]) {
+  let attempts = 0;
+  let points = 0;
+  for (const zone of zones) {
+    if (!Number.isFinite(zone.fga) || zone.fga <= 0 || !Number.isFinite(zone.fg_pct)) continue;
+    attempts += zone.fga;
+    points += zone.fg_pct * zoneShotValue(zone.zone) * zone.fga;
+  }
+  return attempts > 0 ? points / attempts : null;
+}
+
+function zoneEfficiencyDelta(zone: ShotZone, benchmark: number | null) {
+  if (benchmark == null || !Number.isFinite(zone.fg_pct)) return null;
+  return zone.fg_pct * zoneShotValue(zone.zone) - benchmark;
+}
+
+function zoneEfficiencyTone(delta: number | null) {
+  if (delta == null) return "text-ink";
+  if (delta >= 0.04) return "text-accent-ink";
+  if (delta <= -0.04) return "text-orange";
+  return "text-ink";
+}
+
+function zoneEfficiencyDetail(delta: number | null) {
+  if (delta == null) return null;
+  if (delta >= 0.04) return "Efficient relative to this team's shot mix";
+  if (delta <= -0.04) return "Inefficient relative to this team's shot mix";
+  return null;
+}
+
+function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
   const shareScale = (value: number) => `${Math.round(value * 100)}%`;
   const shareDomain = shareDomainFor(zones);
+  const efficiencyBenchmark = zoneEfficiencyBenchmark(zones);
   return (
     <DataTable label="Shot zones by frequency and accuracy" className="min-w-[22rem] table-fixed">
       <colgroup>
@@ -595,30 +539,35 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
         </tr>
       </thead>
       <tbody>
-        {zones.map((zone) => (
-          <tr key={zone.zone}>
-            <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
-            <td className={tableNumeric}>
-              <span className="grid grid-cols-[minmax(2.5rem,1fr)_5.5ch] items-center gap-2 sm:gap-3">
-                <DataBar
-                  value={Number.isFinite(zone.share) ? zone.share : null}
-                  domain={shareDomain}
-                  tone="ink"
-                  trackClassName="h-2 bg-line"
-                  barClassName="opacity-50"
-                  labelPosition="hidden"
-                  className="w-full"
-                  ariaLabel={`${zone.zone} share of attempts`}
-                />
-                <span className="text-right text-ink-2">{pct1(zone.share)}</span>
-              </span>
-            </td>
-            <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>
-              <span className="block font-bold leading-5 text-ink">{pct1(zone.fg_pct)}</span>
-              <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
-            </td>
-          </tr>
-        ))}
+        {zones.map((zone) => {
+          const efficiencyDelta = zoneEfficiencyDelta(zone, efficiencyBenchmark);
+          return (
+            <tr key={zone.zone}>
+              <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
+              <td className={tableNumeric}>
+                <span className="grid grid-cols-[minmax(2.5rem,1fr)_5.5ch] items-center gap-2 sm:gap-3">
+                  <DataBar
+                    value={Number.isFinite(zone.share) ? zone.share : null}
+                    domain={shareDomain}
+                    tone="team"
+                    team={team}
+                    color={surfaceTeamColor(team)}
+                    trackClassName="h-2 bg-line"
+                    barClassName="opacity-80"
+                    labelPosition="hidden"
+                    className="w-full"
+                    ariaLabel={`${zone.zone} share of attempts`}
+                  />
+                  <span className="text-right text-ink-2">{pct1(zone.share)}</span>
+                </span>
+              </td>
+              <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>
+                <span className={cx("block font-bold leading-5", zoneEfficiencyTone(efficiencyDelta))} title={zoneEfficiencyDetail(efficiencyDelta) ?? undefined}>{pct1(zone.fg_pct)}</span>
+                <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </DataTable>
   );
@@ -869,20 +818,18 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 }
 
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
+  const hasTopUnits = Boolean(topUnitStats(a) || topUnitStats(b));
   return (
     <div className="w-full min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 sm:gap-x-6">
-        <EdgeEndpoint side={a} align="left" />
-        <EdgeDeltaFigure a={a} b={b} />
-        <EdgeEndpoint side={b} align="right" />
-      </div>
-      <EdgeScale a={a} b={b} />
-      <div className="mt-5">
-        <EdgeMetadata a={a} b={b} />
+      <div className={cx("mt-4 grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-x-6", hasTopUnits ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+        <EdgeDeltaFigure a={a} b={b} className={hasTopUnits ? "col-span-2 sm:col-span-1" : "col-span-2 xl:col-span-1"} />
+        <EdgeEndpoint side={a} />
+        <EdgeEndpoint side={b} />
+        <EdgeTopUnits a={a} b={b} className="col-span-2 sm:col-span-1" />
       </div>
     </div>
   );
@@ -940,7 +887,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
         <SectionShell title="Rotation shape" entity={shownOpponent} {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
-          <RotationTable key={shownOpponent} tiers={model.rotationTiers} team={shownOpponent} />
+          <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
         </SectionShell>
 
         <SectionShell title="Top lineups" entity={shownOpponent} {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
@@ -956,7 +903,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         ) : null}
 
         <SectionShell title="Shot profile" entity={shownOpponent} {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
-          <ShotProfile zones={model.zones} />
+          <ShotProfile zones={model.zones} team={shownOpponent} />
         </SectionShell>
 
         <SectionShell title="Four factors" entity={shownOpponent} {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
