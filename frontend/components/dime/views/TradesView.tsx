@@ -3,7 +3,7 @@ import { mintGroupId } from "@/lib/move-groups";
 import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, Plus } from "lucide-react";
+import { ArrowLeftRight, FolderOpen, Plus } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
@@ -14,10 +14,7 @@ import type {
   ScenarioSnapshot,
   TpeRow,
 } from "./trades/trade-types";
-import {
-  emptyPackage,
-  TRADE_SEASON,
-} from "./trades/trade-utils";
+import { TRADE_SEASON } from "./trades/trade-utils";
 import { parsePickId, pickIdLabel, pickKey } from "./trades/pick-utils";
 import { legalVerdict } from "./trades/check-utils";
 import {
@@ -37,7 +34,6 @@ import {
   buildTradeContext,
   findSavedScenario,
 } from "./trades/trade-artifacts";
-import { TradeTeamColumn } from "./trades/TradeTeamColumn";
 import { TradeComposer } from "./trades/TradeComposer";
 import { TradeFillers } from "./trades/TradeFillers";
 import { VerdictBanner } from "./trades/VerdictBanner";
@@ -172,28 +168,15 @@ export default function TradesView({
   const hasWork = pkgs.some(
     (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
   );
-  const rosterColumns = teams.length === 2
-    ? "lg:grid-cols-2"
-    : teams.length === 3
-      ? "lg:grid-cols-3"
-      : "lg:grid-cols-4";
-
   return (
     <div className="flex min-h-full w-full flex-col bg-material-canvas px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-5 sm:py-5 lg:h-full lg:min-h-0">
       <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-0" aria-labelledby="trade-builder-title">
-        <header className={`relative flex shrink-0 flex-wrap justify-between gap-x-8 gap-y-4 border-b border-material-line px-5 sm:px-7 lg:px-8 ${hasWork ? "items-center py-3" : "items-end py-5"}`}>
-          {hasWork ? (
-            <div className="flex min-w-0 items-baseline gap-3">
-              <h1 id="trade-builder-title" className="font-head text-title font-bold leading-none tracking-tight text-ink">Trade builder</h1>
-              <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
-            </div>
-          ) : (
-            <div className="min-w-0 max-w-2xl">
-              <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
-              <h1 id="trade-builder-title" className="mt-2 max-w-[15ch] font-head text-[clamp(1.9rem,3.4vw,3.35rem)] font-bold leading-[0.98] tracking-tight text-ink">Build a trade with its consequences in view</h1>
-              <p className="mt-3 max-w-[36rem] text-body leading-relaxed text-ink-2">Legality, salary matching, payroll change, and roster impact resolve as assets move.</p>
-            </div>
-          )}
+        <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-material-line px-5 py-3 sm:px-7 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 id="trade-builder-title" className="font-head text-title font-bold leading-none tracking-tight text-ink">Trade builder</h1>
+            <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
+            <p className="text-meta leading-none text-ink-3 max-sm:hidden">2–4 teams</p>
+          </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:absolute max-sm:right-4 max-sm:top-4">
             {hasWork && <SyncStatus state={draftSyncState} className="px-1" />}
             {hasWork && (
@@ -207,6 +190,12 @@ export default function TradesView({
               </div>
             )}
             <OverflowMenu label="Trade builder actions">
+              {teams.length === 2 && (
+                <OverflowMenuItem onSelect={swapSides}>
+                  <ArrowLeftRight size={13} aria-hidden="true" />
+                  Swap teams
+                </OverflowMenuItem>
+              )}
               {teams.length < 4 && (
                 <OverflowMenuItem onSelect={addTeam}>
                   <Plus size={13} aria-hidden="true" />
@@ -276,35 +265,18 @@ export default function TradesView({
           setDragOver={setDragOver}
           onPackageDrop={onPackageDrop}
           removeItem={removeItem}
+          inventory={inventory}
+          manualEntry={manualEntry}
           setInventory={setInventory}
+          setManualEntry={setManualEntry}
           setTeamAt={setTeamAt}
           removeTeam={removeTeam}
-          onSwapSides={teams.length === 2 ? swapSides : undefined}
+          loadAssets={loadAssets}
+          onAssetDrag={onAssetDrag}
+          addPlayer={addPlayer}
+          addPick={addPick}
+          sendToCapSheet={sendToCapSheet}
         />
-
-        <div className={`grid min-h-0 flex-1 grid-cols-1 divide-y divide-material-line border-t border-material-line lg:divide-x lg:divide-y-0 ${rosterColumns}`}>
-          {teams.map((abbr, index) => (
-            <TradeTeamColumn
-              key={`${index}-${abbr}`}
-              side={index}
-              abbr={abbr}
-              pkg={pkgs[index] ?? emptyPackage()}
-              roster={assets[abbr]}
-              inventory={inventory}
-              manualEntry={manualEntry}
-              checkState={check.state}
-              playerIds={playerIds}
-              setInventory={setInventory}
-              setManualEntry={setManualEntry}
-              loadAssets={loadAssets}
-              onAssetDrag={onAssetDrag}
-              removeItem={removeItem}
-              addPlayer={addPlayer}
-              addPick={addPick}
-              sendToCapSheet={sendToCapSheet}
-            />
-          ))}
-        </div>
       </section>
     </div>
   );

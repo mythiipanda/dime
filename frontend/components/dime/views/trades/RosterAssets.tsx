@@ -3,7 +3,6 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { teamColor } from "@/lib/team-colors";
-import { nbaTeams } from "@/lib/dime-data-trades";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
@@ -34,42 +33,6 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name A–Z" },
 ] as const;
 
-function TeamAssetHeader({
-  abbr,
-  color,
-  pickCount,
-  ready,
-}: {
-  abbr: string;
-  color: string | null;
-  pickCount: number;
-  ready: boolean;
-}) {
-  const teamName = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
-  return (
-    <div className="shrink-0 border-b border-material-line bg-material-inset px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className="size-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: color ?? "var(--line-strong)" }}
-            aria-hidden="true"
-          />
-          <h2 className="truncate font-head text-body font-bold text-ink">{teamName}</h2>
-        </div>
-        {ready ? (
-          <dl className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-meta">
-            <div className="flex items-baseline gap-1">
-              <dt className="text-ink-3">Picks</dt>
-              <dd className="font-head text-ui font-bold tabular-nums text-ink">{pickCount}</dd>
-            </div>
-          </dl>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 export function RosterAssets({
   side,
   abbr,
@@ -82,7 +45,6 @@ export function RosterAssets({
   addPlayer,
   addPick,
 }: RosterAssetsProps) {
-  const pickCount = roster?.state === "ready" ? roster.picks.length : 0;
   const color = teamColor(abbr);
   const pickedRowStyle = color
     ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` }
@@ -123,14 +85,8 @@ export function RosterAssets({
     return filtered;
   }, [roster, query, sort]);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col border-t border-material-line">
       <div role="region" aria-label={`${abbr} roster`} className="flex min-h-0 flex-1 flex-col">
-        <TeamAssetHeader
-          abbr={abbr}
-          color={color}
-          pickCount={pickCount}
-          ready={roster?.state === "ready"}
-        />
         <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
           <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
           {pickChips}
