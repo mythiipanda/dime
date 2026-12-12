@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier } from "./scout-data";
-import { DossierSections, EdgeSection, TeamColorDot, TeamSelect } from "./scout-panels";
+import { DossierSections, EdgeSection, FreshnessNote, TeamColorDot, TeamSelect, dossierFreshness } from "./scout-panels";
 import { AskAction } from "../AskAction";
 
 export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
@@ -22,6 +22,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
     retry,
   } = useScoutDossier();
   const model = data ? readScoutModel(data) : null;
+  const canonicalAsOf = model ? dossierFreshness(model.data.sections).canonicalAsOf : null;
   const statusMessage = loading && data && team !== opponent
     ? <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>
     : !loading && error && data && team !== opponent
@@ -34,9 +35,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
         <div className="min-w-0 flex-1 basis-72">
           <h1 className="font-head text-title font-bold leading-none tracking-tight text-ink">{shownTeam} vs {shownOpponent}</h1>
           {team !== opponent && (
-            <p className="mt-2 flex min-w-0 items-center gap-2 text-ui text-ink-3">
+            <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-3">
               <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
+              {canonicalAsOf ? <FreshnessNote asOf={canonicalAsOf} /> : null}
             </p>
           )}
         </div>
