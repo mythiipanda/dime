@@ -762,7 +762,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     );
     assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value is called out at the needle");
     const needle = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.className.includes("top-9") && span.className.includes("w-[3px]"),
+      (span) => span.className.includes("top-[43px]") && span.className.includes("w-[3px]"),
     );
     assert.equal(needle.length, 1, "payroll carries one direct needle through the scale");
     assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
@@ -1188,7 +1188,7 @@ test("the scenario rail keeps signing behind one action until valid terms exist"
     const ledger = [...(rail?.querySelectorAll("details") ?? [])].find((entry) => entry.textContent?.includes("Payroll vs tax"));
     assert.equal(ledger, undefined, "the season ledger renders persistently rather than collapsing behind a disclosure");
     assert.match(railText, /Payroll vs tax/, "the payroll-versus-tax ledger is part of the resting rail");
-    assert.match(railText, /Waive, trade, and option decisions start in the grid/, "one concise cue points at the grid editing model");
+    assert.match(railText, /No moves yet\. Option decisions, waives, and trades start in the grid/, "one concise cue points at the grid editing model");
     await click(trigger);
     const form = mounted.host.querySelector("#cap-signing-composer");
     assert.ok(form, "the action reveals the signing composer");
