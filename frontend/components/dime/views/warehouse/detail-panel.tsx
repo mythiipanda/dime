@@ -46,7 +46,7 @@ function CopyTableName({ name }: { name: string }) {
       setCopied(false);
     }
   };
-  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 transition-colors duration-150 hover:text-ink motion-reduce:transition-none">
+  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="ds-row-action pointer-events-none h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 transition-colors duration-150 hover:text-ink group-hover:pointer-events-auto group-focus-within:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none">
     {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
   </Button>;
 }
@@ -60,10 +60,12 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
   }
   const domain = tableDomainLabel(summary);
   return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-    <div className="flex min-w-0 shrink-0 flex-col">
-      <h1 className="ds-page-title min-w-0 truncate font-head text-ink">{domain}</h1>
-      <div className="-ml-1 flex min-w-0 items-center gap-1 text-meta leading-5 text-ink-3">
-        <WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} />
+    <div className="group flex min-w-0 shrink-0 flex-col">
+      <span className="text-meta leading-4 text-ink-3">{domain}</span>
+      <div className="flex min-w-0 items-center gap-1">
+        <h1 className="ds-page-title min-w-0 truncate font-head text-ink">
+          <WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} />
+        </h1>
         <CopyTableName name={summary.name} />
       </div>
     </div>

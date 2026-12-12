@@ -146,9 +146,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /0\.78\s*team win%/);
     assert.match(text, /2025-26[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}93\.9%/, "winner history renders as structured season entries");
     assert.match(text, /2024-25[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}91\.3%/, "each winning season keeps its own entry");
-    const winnersStrip = host.querySelector('[aria-label="Recent award winners"] .grid');
-    assert.ok(winnersStrip?.className.includes("repeat(auto-fit"), "the winners strip stretches across the full surface width instead of a pinned-left narrow table");
+    const winnersStrip = host.querySelector('[aria-label="Recent award winners"] .flex.flex-wrap');
+    assert.ok(winnersStrip, "the winners strip packs entries at natural width so each share reads beside its winner");
+    assert.equal(host.querySelector('[aria-label="Recent award winners"] .ml-auto'), null, "no share is pinned to a cell's far edge away from the player it describes");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .max-w-md'), null, "the winners block no longer pins a narrow table against a dead void");
+    const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "93.9%");
+    assert.ok(shareNode?.className.includes("text-ink-3"), "the share is demoted to quiet meta weight beside the semibold winner name");
+    assert.equal(shareNode?.previousElementSibling?.textContent, "Shai Gilgeous-Alexander", "the share sits immediately adjacent to the winner it belongs to");
     assert.match(text, /Award history from Basketball Reference/, "the provenance credit names what it covers");
     assert.match(text, /Recent winners/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
@@ -406,6 +410,81 @@ test("awards suppresses the no-clear-weakness fallback instead of repeating fill
     assert.doesNotMatch(ladder?.textContent ?? "", /No clear weakness/, "the absent-weakness fallback is suppressed entirely");
     assert.doesNotMatch(ladder?.textContent ?? "", /nearest pool average/i, "the raw backend non-weakness phrasing never leaks");
     assert.doesNotMatch(ladder?.textContent ?? "", /8\.1.*pool average/i, "a stat that is not a real weakness is not dressed up as one");
+    const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
+    assert.equal(ladderHead?.textContent?.includes("Case"), false, "a board whose case fragments are sparse drops the labeled case column rather than heading a void");
+    const ladderRow = ladder?.querySelector('[aria-label$="projection leader"]');
+    assert.equal(ladderRow?.className.includes("minmax(10rem,1fr)"), false, "the dropped case column reserves no flexible track in the row grid");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
+  }
+});
+
+test("awards renders an explicit dash for a missing case when the case column is active", async () => {
+  const payload = {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: [
+          {
+            rank: 1,
+            player: "Case Alpha",
+            team: "MIL",
+            score: 1.9,
+            drivers: [
+              { stat: "ppg", value: 30.0, z: 2.2 },
+              { stat: "rpg", value: 8.1, z: 0.4 },
+              { stat: "apg", value: 6.0, z: 1.1 },
+            ],
+            case_for: "leads the pool in ppg at 30.0",
+            case_against: "weakest edge is rpg (8.1 vs pool avg 9.0)",
+          },
+          {
+            rank: 2,
+            player: "Case Beta",
+            team: "NYK",
+            score: 1.2,
+            drivers: [
+              { stat: "ppg", value: 27.0, z: 1.4 },
+              { stat: "rpg", value: 7.5, z: 0.1 },
+              { stat: "apg", value: 5.0, z: 0.6 },
+            ],
+            case_for: "stays close on ppg at 27.0",
+            case_against: "trails the leader on playmaking",
+          },
+          {
+            rank: 3,
+            player: "Caseless Gamma",
+            team: "BOS",
+            score: 0.8,
+            drivers: [
+              { stat: "ppg", value: 24.0, z: 0.7 },
+              { stat: "rpg", value: 7.0, z: -0.2 },
+              { stat: "apg", value: 4.0, z: 0.2 },
+            ],
+            case_for: "leads the pool in ppg at 24.0",
+            case_against: "no clear weakness - closest to the pool average in rpg (7.0)",
+          },
+        ],
+      },
+    ],
+  };
+  const session = await renderAwards(payload);
+  try {
+    const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(ladder, "the ladder renders");
+    const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
+    assert.ok(ladderHead?.textContent?.includes("Case"), "a board with mostly-present cases keeps the labeled case column");
+    const absentNote = [...ladder?.querySelectorAll(".sr-only") ?? []].find((node) => node.textContent === "No case beyond the visible drivers");
+    assert.ok(absentNote, "a row whose case is already fully visible renders an explicit absence instead of a blank cell");
+    const dashCell = absentNote?.parentElement;
+    assert.ok(dashCell?.textContent?.includes("—"), "the absence reads as an honest em-dash in the case track");
+    assert.ok(dashCell?.className.includes("hidden") && dashCell.className.includes("xl:block"), "the dash appears only where the labeled case column exists");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
