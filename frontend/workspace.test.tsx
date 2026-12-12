@@ -23,7 +23,6 @@ import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
 import type { MatchupDossierData, TeamMatchupSource } from "./lib/matchup-dossier";
-import { surfaceTeamColorPair } from "./lib/team-colors";
 
 const snapshot: HomeSnapshot = { date: "2026-11-19", schedule: { available: false, table: "silver_scoreboard", games: [], next_date: null, seasons: [], last_fetch: null }, snapshot: { table: "silver_team_ratings", season: "2025-26", rows: [{ TEAM_NAME: "Boston", GP: 82, NET_RATING: 10.3 }], last_fetch: "2026-04-13" } };
 const warehouseFreshness = { state: "recorded" as const, last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], metadata_columns: { fetched_at: true, source: true, season: true } };
@@ -507,6 +506,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.match(secondRowCells[4] ?? "", /BOS−1\.2/, "turnover edges invert because lower is better for the attack");
   assert.equal(first.querySelectorAll("tbody tr").length, 4, "each factor renders exactly once");
   assert.match(first.className, /w-full/);
+  assert.doesNotMatch(first.className, /max-w-/, "the comparison uses the dossier grid instead of abandoning the right side");
   assert.doesNotMatch(first.className, /table-fixed/, "numeric columns cluster instead of stretching across fixed percentage tracks");
   assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
   assert.match(document.querySelector("tbody td")!.className, /text-body/, "primary factor evidence uses body-size type");
@@ -517,13 +517,13 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const firstCell = document.querySelector("tbody tr:nth-child(1) td:last-child")!;
   const lanes = [...firstCell.querySelectorAll('div[class*="h-[6px]"]')];
   assert.equal(lanes.length, 2, "both directions share the cell as stacked lanes");
-  const colors = surfaceTeamColorPair("BOS", "DET");
-  const fillFor = (lane: Element) => [...lane.querySelectorAll("span")].map(bar => bar.getAttribute("style") ?? "").find(style => style.includes("background-color")) ?? "";
-  const efgFills = lanes.map(fillFor);
-  assert.ok(efgFills[0].includes(`background-color:${colors.away}`), "the first team's lane keeps the first team's color");
-  assert.ok(efgFills[1].includes(`background-color:${colors.home}`), "the reverse lane keeps the second team's color");
+  const barFor = (lane: Element) => [...lane.querySelectorAll("span")].find(bar => bar.classList.contains("bg-ink"));
+  assert.ok(barFor(lanes[0]), "the first lane uses one neutral ink mark");
+  assert.ok(barFor(lanes[1]), "the reverse lane uses the same neutral ink mark");
+  assert.equal(barFor(lanes[0])?.getAttribute("style")?.includes("background-color"), false, "team hue stays out of the signed edge encoding");
+  assert.equal(barFor(lanes[1])?.getAttribute("style")?.includes("background-color"), false);
   const turnoverLanes = [...document.querySelector("tbody tr:nth-child(2) td:last-child")!.querySelectorAll('div[class*="h-[6px]"]')];
-  assert.ok(fillFor(turnoverLanes[0]).includes(`background-color:${colors.away}`), "a negative edge still keeps the attacking team's color rather than switching to the winner");
+  assert.ok(barFor(turnoverLanes[0]), "a negative edge keeps the same neutral encoding; direction comes from position and sign");
   assert.equal(document.querySelectorAll('tbody td div[class*="bg-material-inset"]').length, 0, "lanes carry no decorative dark track behind the bars");
   assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /Upper bar|lower bar|right of center favors/, "the instruction-manual legend is gone");
   dom.window.close();
@@ -621,10 +621,11 @@ test("Final matchup leads with verified game evidence and a structurally framed 
   }, async host => {
     const text = host.textContent!;
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
-    assert.match(text, /BOS won by 14\. The season profile was even where it could be tested\. The final created the separation\./);
+    assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
+    assert.match(text, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
     const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
     const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
-    assert.deepEqual(comparisonCells("Game result"), ["Game result", "Even", "BOS by 14", "New edge"]);
+    assert.equal(comparisonRow("Game result"), undefined, "the game result appears once in the strip rather than repeating as a table row");
     assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8", "New edge"]);
     assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9", "New edge"]);
     assert.match(text, /Final-game detail/);
@@ -634,7 +635,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.match(text, /Quarter flow/);
     assert.match(text, /Jaylen Brown/);
     assert.match(text, /Season matchup evidence/);
-    assert.ok(text.indexOf("BOS won by 14.") < text.indexOf("Final-game detail"), "the explicit final-versus-season verdict leads the deciding evidence");
+    assert.ok(text.indexOf("Season net edge") < text.indexOf("Final-game detail"), "the final-versus-season facts lead the deciding evidence");
     assert.ok(text.indexOf("Final-game detail") < text.indexOf("Season matchup evidence"), "final-game evidence leads the neutral season dossier");
     assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
     assert.doesNotMatch(text, /Game breakdown|Final-game evidence is primary/);
@@ -666,9 +667,10 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
     assert.match(host.textContent!, /Detailed final-game statistics are unavailable, so the comparison uses the verified final score only\./);
-    assert.match(host.textContent!, /BOS won by 14\./);
+    assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
+    assert.match(host.textContent!, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/);
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
-    assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the verdict statement rather than a one-row table");
+    assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the fact strip rather than a one-row table");
     assert.match(host.textContent!, /Season ratings before tip-off/);
     assert.doesNotMatch(host.textContent!, /What was expected\?/);
     assert.ok(host.textContent!.indexOf("Detailed final-game statistics are unavailable") < host.textContent!.indexOf("Season ratings before tip-off"), "the evidence gap is disclosed before the subordinated season table");
