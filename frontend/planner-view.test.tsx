@@ -180,13 +180,29 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(expiringRow?.textContent ?? "", /FA 2028/, "rows ending inside the horizon carry contract context in the player column");
     const guardRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Guard"));
     assert.doesNotMatch(guardRow?.textContent ?? "", /FA 2027/, "a final-year option suppresses the free-agent annotation");
+    const guardOptionCell = guardRow?.querySelector("td");
+    assert.ok(guardOptionCell?.className.includes("pl-[var(--table-numeric-inset)]"), "option-bearing cells reserve the system's fixed marker inset");
+    assert.ok(guardOptionCell?.className.includes("pr-[var(--table-cell-x)]"), "the numeric amount keeps the system's flush cell edge");
+    const guardMarker = guardOptionCell?.querySelector("span.absolute");
+    assert.ok(guardMarker?.className.includes("left-[var(--table-cell-x)]"), "the option marker sits at the cell's fixed left marker position");
+    assert.ok(guardMarker?.className.includes("w-[var(--table-marker-width)]"), "the option marker lane uses the system's constant width");
+    assert.match(guardMarker?.textContent ?? "", /^TO$/, "the team-option marker stays out of the amount's scan column");
     const wingRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Wing"));
     assert.doesNotMatch(wingRow?.textContent ?? "", /FA 202\d/, "contracts running to the horizon end carry no annotation");
-    const scenarioHeading = [...host.querySelectorAll("h2")].find((heading) => heading.textContent === "Scenario");
+    const scenarioHeading = [...host.querySelectorAll("h3")].find((heading) => heading.textContent === "Scenario");
     const scenarioPanel = scenarioHeading?.parentElement?.parentElement;
-    assert.ok(scenarioPanel, "the scenario tray renders with zero moves");
-    assert.match(scenarioPanel.textContent ?? "", /No moves yet\. The projection reflects the current roster\./, "the zero state states the baseline plainly");
-    assert.doesNotMatch(scenarioPanel.textContent ?? "", /Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
+    assert.ok(scenarioPanel, "the scenario rail renders with zero moves");
+    assert.equal(scenarioPanel.tagName, "SECTION", "the scenario rail is one compact section rather than a peer card");
+    assert.match(scenarioPanel.textContent ?? "", /Current roster/, "the zero state names the projected baseline");
+    assert.match(scenarioPanel.textContent ?? "", /baseline projection/, "the zero state states what the ledger represents");
+    assert.doesNotMatch(scenarioPanel.textContent ?? "", /No moves yet|Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
+    assert.deepEqual([...host.querySelectorAll("h2")].map((heading) => heading.textContent), ["Multi-season payroll", "Payroll ledger"], "display type is reserved for the two principal ledger sections");
+    const rail = scenarioPanel.closest("aside");
+    assert.equal(rail?.getAttribute("aria-label"), "Scenario and cap availability", "scenario, exceptions, holds and effects compose one subordinate rail");
+    for (const heading of [...(rail?.querySelectorAll("h3") ?? [])]) {
+      assert.ok(heading.className.includes("text-ui"), `${heading.textContent} uses the rail's compact heading scale`);
+      assert.ok(!heading.className.includes("font-head"), `${heading.textContent} does not compete with the display sections`);
+    }
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(initialSigningTrigger, "the zero state offers one signing action");
     assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing composer starts closed");
@@ -203,10 +219,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(addSigning.disabled, true, "the composer submit stays unavailable until the required terms exist");
     const rowActions = [...payrollRegion.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')];
     assert.equal(rowActions.length, 4, "each payroll row exposes its action menu");
-    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("ds-row-action")), "row actions rest as quiet persistent affordances instead of tiling a permanent ellipsis column");
-    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-hover:opacity-100")), "row actions reveal on row hover");
-    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-focus-within:opacity-100")), "row actions reveal when keyboard focus enters the row");
-    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("any-pointer-coarse:opacity-100")), "row actions stay visible on touch pointers without hover");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("ds-row-action")), "row actions use the system's hover-revealed affordance instead of tiling a permanent ellipsis column");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-hover:pointer-events-auto")), "row actions become interactive on row hover");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-focus-within:pointer-events-auto")), "row actions become interactive when keyboard focus enters the row");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("any-pointer-coarse:pointer-events-auto")), "row actions stay interactive on touch pointers without hover");
+    assert.ok(rowActions.every((button) => !button.parentElement?.className.includes("group-hover:opacity-100")), "row-action visibility is owned by the design system rather than duplicated locally");
     assert.ok(rowActions.every((button) => button.getAttribute("aria-haspopup") === "dialog"), "row actions expose a keyboard-operable menu button");
     await act(async () => {
       playerInput.focus();

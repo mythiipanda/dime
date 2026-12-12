@@ -163,19 +163,27 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
   return overflowing;
 }
 
-function LedgerAmount({ value, option }: { value: number | null; option?: string | null }) {
+function LedgerAmount({ value, option, fixedMarker = false, amountClassName = "" }: { value: number | null; option?: string | null; fixedMarker?: boolean; amountClassName?: string }) {
+  const amount = <span className={`ds-data-cell min-w-0 text-right ${amountClassName}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>;
+  if (!fixedMarker) return <span className="flex items-center justify-end whitespace-nowrap">{amount}</span>;
   return (
-    <span className="flex items-center justify-end whitespace-nowrap">
-      {option ? <span className="mr-1 shrink-0 rounded bg-surface-2 px-1 py-px text-meta font-medium leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
-      <span className="min-w-0 text-right">{value == null ? "-" : formatLedgerAmount(value)}</span>
-    </span>
+    <>
+      {option ? (
+        <span className="absolute left-[var(--table-cell-x)] top-1/2 flex w-[var(--table-marker-width)] -translate-y-1/2 items-center justify-start">
+          <span className="flex h-4 w-full items-center justify-center rounded-full border border-line bg-surface text-meta font-semibold leading-none text-ink-3">
+            {option === "team" ? "TO" : "PO"}
+          </span>
+        </span>
+      ) : null}
+      {amount}
+    </>
   );
 }
 
 function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
   return (
-    <td className={`px-2 py-1.5 text-right tabular-nums ${cell ? "text-ink" : "text-ink-3"}`}>
-      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} />
+    <td className={`relative py-1.5 pl-[var(--table-numeric-inset)] pr-[var(--table-cell-x)] text-right ${cell ? "text-ink" : "text-ink-3"}`}>
+      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} fixedMarker />
     </td>
   );
 }
@@ -209,35 +217,35 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
   const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
   const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
   return (
-    <div className="mt-2 w-full max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
+    <div className="mt-3 w-full max-w-full overflow-hidden border-y border-line">
       <div
         ref={scrollRef}
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto overscroll-x-contain rounded-control focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={`sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-meta font-medium text-ink-3`}>Player</th>
+              <th scope="col" className={`ds-table-header sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-page px-3 py-2 text-left`}>Player</th>
               {seasons.map((block) => (
-                <th key={block.season} scope="col" className="sticky top-0 z-20 border-b border-line/70 bg-surface px-2 py-2 text-right text-meta font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="ds-table-header sticky top-0 z-20 border-b border-line/70 bg-page px-[var(--table-cell-x)] py-2 text-right">
                   {block.season}
                 </th>
               ))}
-              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-medium text-ink-3`}>Total</th>
+              <th scope="col" className={`ds-table-header sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-page px-2.5 py-2 text-right`}>Total</th>
             </tr>
           </thead>
         <tbody>
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
-              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-surface px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
+              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-page px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
                 <span className="relative flex min-w-0 items-baseline pr-8">
                   <span className="min-w-0 truncate">{row.player}</span>
-                  {row.context && <span className="ml-auto shrink-0 pl-2 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
+                  {row.context && <span className="ml-2 shrink-0 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
-                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-surface-2 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none [&_button]:text-ink-3">
+                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-surface-2 group-focus-within:pointer-events-auto has-[[data-state=open]]:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none [&_button]:text-ink-3">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -255,7 +263,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
               {row.cells.map((cell, i) => (
                 <PayrollCell key={i} cell={cell} />
               ))}
-              <td className={`border-l ${edgeLine} bg-surface px-2.5 py-1.5 text-right font-semibold tabular-nums text-ink-2 transition-colors group-hover:bg-surface-2`}>
+              <td className={`ds-data-cell border-l ${edgeLine} bg-page px-2.5 py-1.5 text-right font-semibold text-ink-2 transition-colors group-hover:bg-surface-2`}>
                 {formatLedgerAmount(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
               </td>
             </tr>
@@ -272,11 +280,11 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
           <tr className="bg-surface-2/50">
             <th scope="row" style={{ borderTopColor: "var(--line-strong)" }} className={`sticky left-0 z-10 border-r border-t ${edgeLine} bg-surface-2 px-3 py-2 text-left text-ui font-semibold text-ink-2`}>Payroll</th>
             {displaySeasons.map((block) => (
-              <td key={block.season} className="border-t border-line-strong px-2 py-2 text-right font-bold tabular-nums text-ink">
-                <LedgerAmount value={block.pay_after} />
+              <td key={block.season} className="border-t border-line-strong px-[var(--table-cell-x)] py-2 text-right font-bold text-ink">
+                <LedgerAmount value={block.pay_after} amountClassName="font-bold" />
               </td>
             ))}
-            <td style={{ borderTopColor: "var(--line-strong)" }} className={`border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold tabular-nums text-ink`}>
+            <td style={{ borderTopColor: "var(--line-strong)" }} className={`ds-data-cell border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold text-ink`}>
               {formatLedgerAmount(displaySeasons.reduce((sum, block) => sum + block.pay_after, 0))}
             </td>
           </tr>
@@ -329,19 +337,22 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
 
   return (
-    <div className="mt-4 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
+    <section aria-labelledby="planner-scenario-title" className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Scenario</h2>
+        <h3 id="planner-scenario-title" className="text-ui font-semibold text-ink">Scenario</h3>
         {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
       {moves.length === 0 && (
-        <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">No moves yet. The projection reflects the current roster.</p>
-      )}
-      {editing && moves.length === 0 && !signingOpen && (
-        <div className="mt-3">
-          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
-            Sign a free agent
-          </Button>
+        <div className="mt-2 grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-control bg-material-inset px-3 py-1.5">
+          <div className="min-w-0">
+            <span className="block truncate text-ui font-medium text-ink">Current roster</span>
+            <span className="block text-meta leading-4 text-ink-3">baseline projection</span>
+          </div>
+          {editing && !signingOpen && (
+            <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
+              Sign a free agent
+            </Button>
+          )}
         </div>
       )}
       {moves.length > 0 && (
@@ -381,7 +392,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
         </div>
       )}
       {moves.length > 0 && share.phase === "error" && <p className="mt-2 text-meta leading-[1.45] text-red">The scenario couldn&apos;t be shared. Your moves are untouched; try again.</p>}
-    </div>
+    </section>
   );
 }
 
@@ -400,15 +411,15 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const rows = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
   if (rows.length === 0) return null;
   return (
-    <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
-      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Exceptions</h2>
-      <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <section aria-labelledby="planner-exceptions-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
+      <h3 id="planner-exceptions-title" className="text-ui font-semibold text-ink">Exceptions</h3>
+      <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table className="border-collapse text-ui">
           <thead>
             <tr className="text-left">
               <th scope="col" className="py-2 pr-3 text-ui font-medium text-ink-3"><span className="sr-only">Exception</span></th>
               {visible.map((block) => (
-                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right text-meta font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="ds-table-header whitespace-nowrap px-2 py-1.5 text-right">
                   {block.season}
                 </th>
               ))}
@@ -429,7 +440,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
                   return (
                     <td key={block.season} className="px-2 py-2.5 text-right">
                       <span className="flex flex-col items-end gap-0.5">
-                        <span className={`whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyCompact(row.remaining)} left` : formatMoneyCompact(row.amount)}</span>
+                        <span className={`ds-data-sm whitespace-nowrap ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>{row.used > 0 ? `${formatMoneyCompact(row.remaining)} left` : formatMoneyCompact(row.amount)}</span>
                         {row.used > 0 && <span className="whitespace-nowrap text-meta text-ink-3">of {formatMoneyCompact(row.amount)}</span>}
                         {row.hard_caps && <span className="whitespace-nowrap rounded bg-orange-tint px-1 py-0.5 text-meta font-bold text-orange">hard-caps</span>}
                         {row.exceeds != null && <span className="whitespace-nowrap rounded bg-red/10 px-1 py-0.5 text-meta font-bold text-red">exceeds exception</span>}
@@ -443,7 +454,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -536,8 +547,8 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
   if (withHolds.length === 0) return null;
   const rows = capHoldRows(withHolds);
   return (
-    <div role="group" aria-label="Cap holds by season" className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
-      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Cap holds</h2>
+    <div role="group" aria-label="Cap holds by season" className="mt-6 max-w-full border-t border-line-soft pt-4">
+      <h3 className="text-ui font-semibold text-ink">Cap holds</h3>
       <div className="mt-1">
         {rows.map((row) => {
           const entries = row.cells
@@ -553,7 +564,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   {row.faTypes.length > 0 && <p className="mt-0.5 break-words text-meta text-ink-3">{row.faTypes.join(" · ")}</p>}
                 </div>
                 {renounceable.length > 0 && (
-                  <span className="shrink-0 pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+                  <span className="shrink-0 pointer-events-none ds-row-action group-hover:pointer-events-auto group-focus-within:pointer-events-auto has-[[data-state=open]]:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none">
                     <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
                       {renounceable.map((entry) => (
                         <OverflowMenuItem
@@ -570,7 +581,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                 {runs.map((run) => (
                   <span key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta">
-                    <span className="font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
+                    <span className="ds-data-sm font-semibold text-ink">{capHoldAmountLabel(run)}</span>
                     <span className="text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
                   </span>
                 ))}
@@ -583,7 +594,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         {withHolds.map((block) => (
           <div key={block.season} className="min-w-0">
             <p className="text-meta text-ink-3">{block.season} total</p>
-            <p className="mt-0.5 text-ui font-semibold tabular-nums text-ink">
+            <p className="ds-data-sm mt-0.5 font-semibold text-ink">
               {block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}
               {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
                 <span className="ml-1 text-meta font-normal text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
@@ -600,9 +611,9 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
   const withEffects = seasons.filter((block) => (block.effects ?? []).length > 0);
   if (withEffects.length === 0) return null;
   return (
-    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Scenario effects by season</h2>
-      <div className="mt-3 space-y-3">
+    <section aria-labelledby="planner-effects-title" className="mt-6 border-t border-line-soft pt-4">
+      <h3 id="planner-effects-title" className="text-ui font-semibold text-ink">Scenario effects</h3>
+      <div className="mt-2 space-y-3">
         {withEffects.map((block) => (
           <div key={block.season}>
             <p className="text-meta text-ink-3">{block.season}</p>
@@ -610,7 +621,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
               {(block.effects ?? []).map((effect, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-ui">
                   <span className="text-ink-2">{effect.detail}</span>
-                  <span className={`tabular-nums ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
+                  <span className={`ds-data-sm ${effect.delta >= 0 ? "text-ink" : "text-ink-2"}`}>
                     {effect.delta >= 0 ? "+" : "−"}
                     {formatMoneyCompact(Math.abs(effect.delta))}
                   </span>
@@ -622,6 +633,6 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
