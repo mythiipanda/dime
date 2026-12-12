@@ -251,15 +251,15 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const status = compareStatus(picks.length);
   return (
-    <div className="flex w-full flex-1 flex-col pb-10 pt-2 lg:pt-6">
+    <div className="flex w-full flex-1 flex-col py-6 sm:py-10">
       <section
         aria-labelledby="compare-composer-title"
-        className="mx-auto grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
+        className="mx-auto my-auto grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
       >
         <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
           <div className="max-w-xl">
-            <h1 id="compare-composer-title" className="font-head text-lg font-semibold leading-tight tracking-tight text-ink">Compare players</h1>
-            <p className="mt-1.5 max-w-[31rem] text-body leading-relaxed text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
+            <h1 id="compare-composer-title" className="font-head text-title font-bold leading-none tracking-tight text-ink">Compare players</h1>
+            <p className="mt-2.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
           </div>
           <div className="mt-5 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
             {renderSlot(0)}
@@ -280,7 +280,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               onClick={onCompare}
               disabled={!canCompare}
               aria-describedby={status ? "compare-composer-status" : undefined}
-              className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
+              className="h-12 shrink-0 border border-transparent transition-[background-color,color,box-shadow,border-color,opacity] duration-200 disabled:border-line disabled:bg-inset disabled:text-ink-3 disabled:opacity-100! max-sm:w-full sm:min-w-36 sm:px-6"
             >Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-4 max-w-xl rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
