@@ -33,7 +33,7 @@ const awardsPayload = {
           score: 1.11,
           drivers: [
             { stat: "team win%", value: 0.7, z: 1.0 },
-            { stat: "TS%", value: 0.6, z: 0.9 },
+            { stat: "TS%", value: 0.6, z: -0.4 },
             { stat: "BLK", value: 11.5, z: 0.6 },
           ],
           case_for: "stays close on team win% at 70.0",
@@ -131,13 +131,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
     assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
     assert.doesNotMatch(text, /−3[\s\S]{0,40}\+3/, "no geometrically false shared axis labels signed endpoints above independent lanes");
-    assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
+    assert.equal(host.querySelectorAll('[role="meter"]').length, 5, "each visible driver in the board's shared columns carries a visual pool-distance meter");
     const leaderUnits = host.querySelector('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderUnits, "the leader row is present before unit assertions");
     const leaderText = leaderUnits?.textContent ?? "";
     assert.ok(
       leaderText.indexOf("WIN%") < leaderText.indexOf("TS%") && leaderText.indexOf("TS%") < leaderText.indexOf("PPG"),
-      "driver units render strongest first in payload order",
+      "driver units render in the board's fixed column order so values align down the ladder",
     );
     assert.equal((leaderText.match(/PPG/g) ?? []).length, 1, "each driver stat labels its own compact unit exactly once");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
@@ -174,6 +174,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(evidenceGrid?.className.includes("repeat(auto-fit"), "narrow driver evidence keeps the same columnar grid instead of width-dependent packing");
     const firstDriverLabel = evidenceGrid?.querySelector("span span");
     assert.ok(firstDriverLabel?.className.includes("w-[3.25rem]"), "driver labels share one fixed measure across rows");
+    assert.ok(firstDriverLabel?.className.includes("lg:hidden"), "per-row stat labels yield to the shared column header on desktop");
+    const ladderHead = host.querySelector('[aria-label="Award race ladder"]')?.querySelector(".border-b.border-line-strong");
+    assert.ok(ladderHead?.textContent?.includes("WIN%") && ladderHead?.textContent?.includes("TS%") && ladderHead?.textContent?.includes("PPG"), "the ladder header keys each fixed driver column once instead of repeating labels down every row");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
     const runnerUpRow = playerLine.parentElement?.parentElement;
@@ -188,21 +191,27 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
     assert.ok(meter?.parentElement?.className.includes("flex-1"), "evidence meters share their fixed column geometry while filling the composed evidence band");
     assert.ok(meter?.className.includes("bg-line"), "the meter track carries visible contrast instead of a near-invisible wash");
-    assert.ok(meter?.className.includes("h-1.5"), "the meter track is tall enough to read signed direction at a glance");
+    assert.ok(meter?.className.includes("h-2"), "the meter track is tall enough to read signed direction at a glance");
     const meterSpans = [...(meter?.querySelectorAll("span") ?? [])];
-    const centerTick = meterSpans.find((node) => node.className.includes("w-[2px]") && node.className.includes("bg-ink-2"));
+    const centerTick = meterSpans.find((node) => node.className.includes("w-[2px]") && node.className.includes("bg-ink"));
     const meterFill = meterSpans.find((node) => node !== centerTick && !node.className.includes("w-[2px]"));
     assert.ok(meterFill, "the z-score fill is present in the track");
     assert.ok(centerTick, "the center tick marking the pool average is visually discernible in the track");
+    assert.ok(centerTick?.className.includes("bg-ink") && !centerTick.className.includes("bg-ink-2"), "the pool-average baseline carries full ink contrast instead of a washed gray");
     assert.ok(meterFill && centerTick && meterSpans.indexOf(centerTick) > meterSpans.indexOf(meterFill), "the center tick paints above the fill so the pool-average baseline stays visible");
-    assert.ok(meterFill?.className.includes("opacity-55"), "the fill stays quiet so the numeric evidence remains primary");
+    assert.equal(meterFill?.className.includes("opacity-55"), false, "the fill no longer washes out into a gray-on-gray progress-bar read");
+    assert.ok(meterFill?.className.includes("bg-accent"), "a positive z-score fill reads as accent so magnitude comparisons survive the five-foot test");
+    const allFills = [...host.querySelectorAll('[role="meter"]')].flatMap((node) => [...node.querySelectorAll("span")]).filter((node) => node.className.includes("inset-y-0") && !node.className.includes("w-[2px]"));
+    assert.ok(allFills.some((node) => node.className.includes("bg-orange")), "a negative z-score fill diverges to orange so direction reads instantly");
     assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 0, "compressed driver units reserve no grid real estate for absent stats, so nothing reads as missing");
+    assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 0, "non-driver column slots stay honestly empty rather than rendering placeholder dashes");
     assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
     assert.equal(host.querySelectorAll('[role="img"]').length, 0, "no absence glyphs remain anywhere in the ladder");
-    assert.ok(chasePack?.textContent?.includes("11.5"), "every chase driver renders as its own labeled unit regardless of which stats other rows show");
+    assert.equal(chasePack?.textContent?.includes("11.5"), false, "a driver outside the board's shared columns does not break the fixed columnar scanning grid");
+    const runnerUpUnits = runnerUpRow?.querySelectorAll("[class*='w-11']") ?? [];
+    assert.equal(runnerUpUnits.length, 2, "the runner-up fills only the shared columns its drivers belong to");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
