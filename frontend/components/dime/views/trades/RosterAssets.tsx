@@ -37,19 +37,17 @@ const SORT_OPTIONS = [
 function TeamAssetHeader({
   abbr,
   color,
-  payrollTotal,
   pickCount,
   ready,
 }: {
   abbr: string;
   color: string | null;
-  payrollTotal: number | null;
   pickCount: number;
   ready: boolean;
 }) {
   const teamName = nbaTeams.find((team) => team.abbr === abbr)?.name ?? abbr;
   return (
-    <div className="rounded-t-[var(--radius-card)] border-b border-line-soft bg-surface px-3 py-2 md:sticky md:top-0 md:z-20">
+    <div className="shrink-0 border-b border-material-line bg-material-inset px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <span
@@ -57,19 +55,13 @@ function TeamAssetHeader({
             style={{ backgroundColor: color ?? "var(--line-strong)" }}
             aria-hidden="true"
           />
-          <h2 className="truncate text-ui font-semibold text-ink">{teamName}</h2>
+          <h2 className="truncate font-head text-body font-bold text-ink">{teamName}</h2>
         </div>
         {ready ? (
           <dl className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-meta">
-            {payrollTotal != null ? (
-              <div className="flex items-baseline gap-1">
-                <dt className="text-ink-3">Payroll</dt>
-                <dd className="font-semibold tabular-nums text-ink-2">{money(payrollTotal)}</dd>
-              </div>
-            ) : null}
             <div className="flex items-baseline gap-1">
               <dt className="text-ink-3">Picks</dt>
-              <dd className="font-semibold tabular-nums text-ink-2">{pickCount}</dd>
+              <dd className="font-head text-ui font-bold tabular-nums text-ink">{pickCount}</dd>
             </div>
           </dl>
         ) : null}
@@ -130,40 +122,38 @@ export function RosterAssets({
     else filtered.sort((a, b) => b.salary - a.salary || a.name.localeCompare(b.name));
     return filtered;
   }, [roster, query, sort]);
-  const payrollTotal = roster?.state === "ready" && roster.players.length > 0
-    ? roster.players.reduce((sum, player) => sum + player.salary, 0)
-    : null;
   return (
-    <div className="rounded-card bg-surface shadow-card">
-      <div role="region" aria-label={`${abbr} roster`}>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div role="region" aria-label={`${abbr} roster`} className="flex min-h-0 flex-1 flex-col">
         <TeamAssetHeader
           abbr={abbr}
           color={color}
-          payrollTotal={payrollTotal}
           pickCount={pickCount}
           ready={roster?.state === "ready"}
         />
-        <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
-        {pickChips}
-        {roster?.state === "ready" && roster.players.length > 0 && (
-          <AvailablePlayersSection
-            side={side}
-            abbr={abbr}
-            pkg={pkg}
-            playerIds={playerIds}
-            color={color}
-            visiblePlayers={visiblePlayers}
-            query={query}
-            setQuery={setQuery}
-            sort={sort}
-            setSort={setSort}
-            pickedRowStyle={pickedRowStyle}
-            pickedIconStyle={pickedIconStyle}
-            onAssetDrag={onAssetDrag}
-            removeItem={removeItem}
-            addPlayer={addPlayer}
-          />
-        )}
+        <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+          <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
+          {pickChips}
+          {roster?.state === "ready" && roster.players.length > 0 && (
+            <AvailablePlayersSection
+              side={side}
+              abbr={abbr}
+              pkg={pkg}
+              playerIds={playerIds}
+              color={color}
+              visiblePlayers={visiblePlayers}
+              query={query}
+              setQuery={setQuery}
+              sort={sort}
+              setSort={setSort}
+              pickedRowStyle={pickedRowStyle}
+              pickedIconStyle={pickedIconStyle}
+              onAssetDrag={onAssetDrag}
+              removeItem={removeItem}
+              addPlayer={addPlayer}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -204,7 +194,7 @@ function AvailablePlayersSection({
 }) {
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-soft px-3 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-material-line px-4 py-2">
         <span className="shrink-0 text-meta font-medium text-ink-2">
           Available players
           <span className="tabular-nums text-ink-3"> · {visiblePlayers.length}</span>
@@ -232,7 +222,7 @@ function AvailablePlayersSection({
       </div>
       <div>
         {visiblePlayers.length === 0 ? (
-          <div className="px-3 py-2 text-meta text-ink-3">No players match this filter</div>
+          <div className="px-4 py-3 text-meta text-ink-3">No players match this filter</div>
         ) : visiblePlayers.map((player) => (
           <RosterPlayerRow
             key={player.name}
@@ -322,10 +312,10 @@ function RosterPlayerRow({
           name={player.name}
           shape="row"
         />
-        <span className="truncate font-medium">{player.name}</span>
+        <span className="truncate text-body font-medium">{player.name}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <span className="w-14 text-right text-meta tabular-nums text-ink-2">
+        <span className="w-16 text-right text-ui font-semibold tabular-nums text-ink">
           {money(player.salary)}
         </span>
         {picked ? (
@@ -415,10 +405,10 @@ function PickGroupChip({
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-control border px-1.5 text-meta leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2 text-meta leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
         first.round === 1
-          ? "border-line-strong bg-field font-medium text-ink hover:border-ink-3 hover:bg-hover"
-          : "border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-field"
+          ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
+          : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
       }`}
       style={picked ? pickedChipStyle : undefined}
       aria-pressed={picked}
@@ -430,7 +420,7 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className={`tabular-nums ${first.round === 1 ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{first.year}</span>
+      <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
       {foreign ? <span className="font-medium text-ink-2">{first.orig}</span> : null}
       {protection ? (
         <span className="rounded-sm bg-line-soft px-1 leading-4 text-ink-2">{protection}</span>
@@ -489,7 +479,7 @@ function PickRoundRow({
   const noun = roundName(row.round);
   return (
     <div data-pick-round={row.round} className="flex items-start gap-2">
-      <span className="flex h-7 w-14 shrink-0 items-center whitespace-nowrap text-meta text-ink-3">
+      <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
         {roundName(row.round)}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
@@ -501,7 +491,7 @@ function PickRoundRow({
             aria-label={open
               ? `Hide ${row.count} ${noun}-round picks`
               : `Show ${row.count} ${noun}-round picks`}
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => onToggle(row.round)}
           >
             <ChevronDown
@@ -566,7 +556,7 @@ function PickChips({
   return (
     <div
       data-draft-picks
-      className={`px-3 py-1.5 ${separated ? "border-b border-line-soft" : ""}`}
+      className={`px-4 py-2.5 ${separated ? "border-b border-material-line" : ""}`}
     >
       <div className="pb-1 text-meta font-medium text-ink-2">Draft capital</div>
       {sorted.length === 0 ? (
@@ -576,7 +566,7 @@ function PickChips({
       ) : (
         <div
           role="group"
-          aria-label={`Draft pick inventory: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
+          aria-label={`Draft capital: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
           className="space-y-1"
         >
           {roundRows.map((row) => (

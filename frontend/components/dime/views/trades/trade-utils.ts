@@ -11,8 +11,8 @@ export const normalizePlayerName = (name: string) =>
 export const emptyPackage = (): Package => ({ players: [], picks: [] });
 
 const tapFeedback =
-  "touch-manipulation transition-colors active:bg-field [-webkit-tap-highlight-color:transparent]";
+  "touch-manipulation active:bg-material-panel [-webkit-tap-highlight-color:transparent]";
 export const packageChip =
-  `h-6 shrink-0 rounded-full border border-line bg-surface px-2 text-meta text-ink-2 hover:bg-hover disabled:opacity-40 ${tapFeedback}`;
+  `h-8 shrink-0 rounded-full border border-material-line bg-material-raised px-2.5 text-ui font-medium text-ink hover:bg-material-panel disabled:opacity-40 ${tapFeedback}`;
 export const playerButton =
-  `group w-full flex cursor-pointer items-center justify-between gap-2 border-b border-line-soft px-3 py-[3px] text-left text-ui hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${tapFeedback}`;
+  `group flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 border-b border-material-line px-4 py-1.5 text-left text-ui transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${tapFeedback}`;

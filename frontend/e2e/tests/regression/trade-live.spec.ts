@@ -47,9 +47,15 @@ test("live trade builder constructs a warehouse-backed two-team trade", async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await page.goto("/?tab=trades");
-  await expect(page.getByText(/Trade builder/)).toBeVisible({ timeout: 30_000 });
-  await page.locator("select#trade-team-0").selectOption("DAL");
-  await page.locator("select#trade-team-1").selectOption("NYK");
+  await expect(page.getByRole("heading", { name: "Build a trade with its consequences in view" })).toBeVisible({ timeout: 30_000 });
+  async function chooseTeam(index: number, teamName: string) {
+    const trigger = page.locator(`button#trade-team-${index}`);
+    if ((await trigger.textContent())?.includes(teamName)) return;
+    await trigger.click();
+    await page.getByRole("option", { name: teamName, exact: true }).click();
+  }
+  await chooseTeam(0, "Dallas Mavericks");
+  await chooseTeam(1, "New York Knicks");
   const outgoingButton = page.getByRole("button", { name: new RegExp(`^${esc(outgoing.name)} \\$`) });
   const incomingButton = page.getByRole("button", { name: new RegExp(`^${esc(incoming.name)} \\$`) });
   await expect(outgoingButton).toBeVisible({ timeout: 30_000 });
