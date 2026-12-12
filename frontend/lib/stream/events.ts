@@ -366,7 +366,16 @@ export function streamDimeChat(
 ): void {
   const stream = new DimeStream();
   let settled = false;
-  const emit = () => callbacks.onUpdate(stream.snapshot());
+  let emitScheduled = false;
+  const emit = () => {
+    if (emitScheduled) return;
+    emitScheduled = true;
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16);
+    raf(() => {
+      emitScheduled = false;
+      if (!settled) callbacks.onUpdate(stream.snapshot());
+    });
+  };
   const handlers: Parameters<typeof postChatStream>[2] =
     {
       onEvent: (type, data) => {
