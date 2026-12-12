@@ -123,8 +123,8 @@ function ZoneBands({
   positionOf: (value: number) => number;
 }) {
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const alphas = [7, 10, 14, 18];
-  const bands: { key: string; left: number; width: number; color: string; alpha: number }[] = [];
+  const alphas = [14, 22, 30, 38];
+  const bands: { key: string; left: number; width: number; alpha: number }[] = [];
   for (let index = 0; index < ordered.length - 1; index += 1) {
     const from = positionOf(ordered[index].value);
     const to = positionOf(ordered[index + 1].value);
@@ -132,7 +132,6 @@ function ZoneBands({
       key: `${ordered[index].key}-${ordered[index + 1].key}`,
       left: from,
       width: to - from,
-      color: ordered[index + 1].color,
       alpha: alphas[Math.min(index, alphas.length - 1)],
     });
   }
@@ -144,7 +143,6 @@ function ZoneBands({
         key: `beyond-${last.key}`,
         left: from,
         width: 100 - from,
-        color: last.color,
         alpha: alphas[alphas.length - 1],
       });
     }
@@ -155,11 +153,11 @@ function ZoneBands({
         <span
           key={band.key}
           aria-hidden="true"
-          className="absolute inset-y-0"
+          className="absolute bottom-0 h-[5px]"
           style={{
             left: `${band.left}%`,
             width: `${band.width}%`,
-            backgroundColor: `color-mix(in srgb, ${band.color} ${band.alpha}%, transparent)`,
+            backgroundColor: `color-mix(in srgb, var(--ink-3) ${band.alpha}%, transparent)`,
           }}
         />
       ))}
@@ -202,7 +200,11 @@ function scaleRoomDetail(
     risk === "breached" || risk === "threatened"
       ? thresholdStateColor(risk)
       : undefined;
-  return { text: deltaCopy(margin), color };
+  const text = deltaCopy(margin);
+  return {
+    text: risk === "threatened" ? `only ${text}` : text,
+    color,
+  };
 }
 
 function ThresholdScale({
@@ -293,10 +295,12 @@ export function CapOrientation({
   return (
     <div
       role="group"
-      aria-label={`${sheet.team} payroll compared with cap thresholds for ${cur}`}
+      aria-label={lines
+        ? `${sheet.team} payroll compared with cap thresholds for ${cur}`
+        : `${sheet.team} payroll estimate for ${cur}`}
       className="text-meta"
     >
-      {totals && lines && (
+      {totals && (
         <div>
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1.5">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
@@ -315,12 +319,22 @@ export function CapOrientation({
               </span>
             )}
           </div>
-          <ThresholdScale
-            payroll={totals.payroll}
-            lines={lines}
-            state={state}
-            className="min-w-0"
-          />
+          {lines ? (
+            <ThresholdScale
+              payroll={totals.payroll}
+              lines={lines}
+              state={state}
+              className="min-w-0"
+            />
+          ) : (
+            <DataState
+              tone="absent"
+              label={showStatus && !state
+                ? "Cap thresholds and apron state unavailable."
+                : "Cap thresholds unavailable."}
+              className="mt-3"
+            />
+          )}
           {payrollDiverges && (
             <p className="mt-2 max-w-prose text-pretty text-meta leading-4 text-ink-3">
               Committed salary {formatMoneyCompact(totals.committed)}
@@ -334,7 +348,7 @@ export function CapOrientation({
           )}
         </div>
       )}
-      {showStatus && !state && (
+      {showStatus && !state && lines && (
         <DataState
           tone="absent"
           label="Apron state unavailable."

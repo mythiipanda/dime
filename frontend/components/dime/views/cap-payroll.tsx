@@ -11,8 +11,12 @@ import {
 import { exactMoney } from "@/lib/money";
 import { deadMoneyBasisWords, type CapSheetResponse } from "@/lib/capsheet-fixture";
 
+function unknownDeadMoneyCount(base: CapTotals | undefined): number {
+  return (base?.dead_money_detail ?? []).filter((row) => row.amount_unknown).length;
+}
+
 function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
-  return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
+  return unknownDeadMoneyCount(base) > 0;
 }
 
 type CapTotals = CapSheetResponse["totals"][string];
@@ -120,16 +124,19 @@ function BreakdownRows({
             <span
               className={`shrink-0 tabular-nums ${muted ? "text-ink-3" : "text-ink"}`}
             >
-              {exactMoney(row.amount)}
-              {row.status === "partial" && (
-                <span className="ml-1 font-sans text-meta normal-case text-ink-3">
-                  partial
-                </span>
-              )}
-              {row.status === "undeclared" && (
-                <span className="ml-1 font-sans text-meta normal-case text-ink-3">
+              {row.status === "undeclared" ? (
+                <span className="font-sans text-meta normal-case text-ink-3">
                   not declared
                 </span>
+              ) : (
+                <>
+                  {exactMoney(row.amount)}
+                  {row.status === "partial" && (
+                    <span className="ml-1 font-sans text-meta normal-case text-ink-3">
+                      partial
+                    </span>
+                  )}
+                </>
               )}
             </span>
           </div>
@@ -190,6 +197,7 @@ function PayrollMathContent({
   includePending: boolean;
 }) {
   const rows = payrollBreakdownRows(totals, includePending);
+  const unknownDeadMoney = unknownDeadMoneyCount(totals.base);
   const counted = rows.filter(
     (row) =>
       (row.status === "counted" || row.status === "partial") &&
@@ -256,18 +264,12 @@ function PayrollMathContent({
                   )}
                 </div>
               ))}
-                  {(totals.base.dead_money_detail ?? []).some(
-                    (row) => row.amount_unknown,
-                  ) && (
+                  {unknownDeadMoney > 0 && (
                 <p className="pt-1 text-meta leading-snug text-ink-3">
-                      dead money excludes{" "}
-                      {
-                        (totals.base.dead_money_detail ?? []).filter(
-                          (row) => row.amount_unknown,
-                        ).length
-                      }{" "}
-                      obligations of unknown amount; totals are a floor, not an
-                      exact figure
+                      Dead money excludes {unknownDeadMoney}{" "}
+                      {unknownDeadMoney === 1 ? "obligation" : "obligations"}{" "}
+                      of unknown amount. Totals are a floor, not an exact
+                      figure.
                 </p>
               )}
             </div>
