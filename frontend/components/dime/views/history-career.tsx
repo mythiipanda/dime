@@ -113,13 +113,31 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
     });
   };
   const team = arc[arc.length - 1]?.team_abbreviation;
+  const countingRowsComplete = arc.length > 0 && arc.every((row) => row.pts != null && row.gp != null);
+  const careerPoints = countingRowsComplete ? arc.reduce((sum, row) => sum + (row.pts ?? 0) * (row.gp ?? 0), 0) : 0;
+  let peakSeason: string | null = null;
+  let peakValue = -Infinity;
+  for (const key of ["raptor", "pts"] as const) {
+    for (const row of arc) {
+      const value = row[key];
+      if (value != null && value > peakValue) {
+        peakValue = value;
+        peakSeason = row.season;
+      }
+    }
+    if (peakSeason) break;
+  }
+  const heroStats: { value: string; label: string }[] = [];
+  if (careerPoints >= 1) heroStats.push({ value: Math.round(careerPoints).toLocaleString("en-US"), label: "career points" });
+  if (peakSeason) heroStats.push({ value: peakSeason, label: "peak season" });
+  const displayName = career?.meta?.player ?? player;
   return (
     <header>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
-        <Headshot id={headshotId} size={72} crop="square" />
+        <Headshot id={headshotId} name={displayName} size={72} crop="square" />
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
-            <span className="min-w-0 truncate">{career?.meta?.player ?? player}</span>
+            <span className="min-w-0 truncate">{displayName}</span>
             {team && <TeamPill team={team} />}
           </p>
           {careerFacts.length > 0 && (
@@ -131,6 +149,16 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
                 </span>
               ))}
             </p>
+          )}
+          {heroStats.length > 0 && (
+            <div className="mt-3.5 flex flex-wrap gap-x-8 gap-y-2.5">
+              {heroStats.map((stat) => (
+                <div key={stat.label}>
+                  <p className="font-head text-lg font-bold leading-none tabular-nums tracking-tight text-ink">{stat.value}</p>
+                  <p className="mt-1 whitespace-nowrap text-meta text-ink-3">{stat.label}</p>
+                </div>
+              ))}
+            </div>
           )}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
@@ -256,6 +284,8 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   };
   const ptsActiveIndex = selectedSeason ? ptsRows.findIndex((row) => row.season === selectedSeason) : -1;
   const raptorActiveIndex = selectedSeason ? raptorRows.findIndex((row) => row.season === selectedSeason) : -1;
+  const lastRaptorRow = raptorRows.length ? raptorRows[raptorRows.length - 1] : null;
+  const raptorEndsEarly = lastRaptorRow != null && arc.some((row) => row.raptor == null && row.end_year > lastRaptorRow.end_year);
   const selectPtsPoint = (index: number) => {
     const season = ptsRows[index]?.season;
     if (season) onSelectSeason(season);
@@ -327,6 +357,11 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
           </div>
         )}
       </div>
+      {raptorEndsEarly && lastRaptorRow && (
+        <p className="mt-3 text-meta text-ink-3">
+          RAPTOR discontinued after {lastRaptorRow.season}. Later seasons have no impact data.
+        </p>
+      )}
     </>
   );
 }
@@ -372,7 +407,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
   }, [arc]);
   return (
     <>
-      <h3 className="font-head text-lg font-bold tracking-tight text-ink">Season log</h3>
+      <h3 className="text-ui font-semibold tracking-tight text-ink">Season log</h3>
       <div className="relative mt-3">
         <div
           ref={setSeasonLogEl}
@@ -386,6 +421,14 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           <colgroup>
             <col style={{ width: "4.75rem" }} />
             <col style={{ width: "3rem" }} />
+            <col style={{ width: "2.5rem" }} />
+            <col style={{ width: "2.9rem" }} />
+            <col style={{ width: "2.9rem" }} />
+            <col style={{ width: "2.9rem" }} />
+            <col style={{ width: "2.9rem" }} />
+            <col style={{ width: "3.1rem" }} />
+            <col style={{ width: "3.1rem" }} />
+            <col style={{ width: "4rem" }} />
           </colgroup>
           <thead>
             <tr>
@@ -426,7 +469,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.ast)}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink" title={row.raptor == null ? "Impact data unavailable for this season" : undefined}>{fmt(row.raptor)}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.raptor)}</EvidenceTd>
               </tr>
             ))}
           </tbody>

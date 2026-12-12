@@ -83,7 +83,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
             return (
               <div key={row.rank} className={`relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui ${isSubject ? "bg-accent-tint -mx-1.5 rounded px-1.5" : ""}`}>
                 <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
-                <Headshot id={row.player_id} size={22} />
+                <Headshot id={row.player_id} name={row.player} size={22} />
                 <span className={`relative min-w-0 flex-1 truncate text-ink ${isSubject ? "font-semibold" : "font-medium"}`}>{row.player}</span>
                 <span className="relative w-12 shrink-0 text-right tabular-nums font-medium text-ink">{leaderboardValue(category, row.value)}</span>
                 <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{formatSignedNumber(row.z, 2)} z</span>

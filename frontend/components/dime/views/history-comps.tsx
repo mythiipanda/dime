@@ -182,7 +182,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
           onClick={() => onSelectComp(i)}
           aria-pressed={i === selectedComp}
         >
-          <Headshot id={comp.PLAYER_ID} size={26} />
+          <Headshot id={comp.PLAYER_ID} name={comp.PLAYER} size={26} />
           <span className="min-w-0 truncate">
             {comp.PLAYER}
             <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
