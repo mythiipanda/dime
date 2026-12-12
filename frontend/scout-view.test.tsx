@@ -68,8 +68,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
-    assert.match(host.textContent!, /Net edge/);
-    assert.match(host.textContent!, /BOS \+1\.9/);
+    assert.doesNotMatch(host.textContent!, /Net edge/, "the derivable subtraction hero no longer owns a third of the comparison panel");
+    assert.doesNotMatch(host.textContent!, /BOS \+1\.9/, "the edge delta is not restated beside the columns it derives from");
+    assert.match(host.textContent!, /Net rating/, "the comparison table carries the net-rating columns directly");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
     assert.match(host.textContent!, /Recent form/);
@@ -103,7 +104,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.ok(caption, "the scouting context reads as secondary metadata");
     assert.ok(!caption?.closest("div")?.contains(action ?? null), "the game-plan action is separated from the caption line");
     assert.equal(host.querySelector('[role="meter"][aria-label*="net points per 100 possessions"]'), null, "the net-rating gap no longer owns a decorative meter");
-    assert.match(host.textContent!, /ahead of NYK per 100 possessions/, "the compressed edge readout names both endpoints and the unit");
+    assert.doesNotMatch(host.textContent!, /ahead of NYK per 100 possessions/, "no narrated restatement of the subtraction sits beside the comparison table");
     await act(async () => action?.click());
     assert.equal(asked[0], "Create a game plan for BOS against NYK. Cover where NYK is dangerous, where they are vulnerable, and what BOS should attack.");
     assert.doesNotMatch(host.textContent!, /Ask Dime for a game plan/);

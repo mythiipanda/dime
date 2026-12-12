@@ -12,7 +12,7 @@ import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 
-const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left text-meta font-bold text-ink-3 last:pr-0";
+const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left align-bottom text-meta font-bold text-ink-3 last:pr-0";
 const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");
 const tableCell = "border-b border-line py-2 pr-3 text-left align-middle text-ui text-ink-2 last:pr-0";
 const tableNumeric = cn(tableCell, "text-right tabular-nums text-ink");
@@ -245,14 +245,6 @@ function RatingHeadCell({ label, unit, className }: { label: string; unit?: stri
   );
 }
 
-function edgeLeader(a: PackTeam, b: PackTeam) {
-  const tied = a.net_rating === b.net_rating;
-  const leader = tied ? null : Number(a.net_rating) >= Number(b.net_rating) ? a : b;
-  const trailing = leader === a ? b : a;
-  const delta = Math.abs(Number(a.net_rating) - Number(b.net_rating));
-  return { tied, leader, trailing, delta };
-}
-
 const edgeGroupDivider = "border-l border-line pl-3 sm:pl-5";
 
 function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
@@ -388,15 +380,15 @@ function RotationTable({ tiers, teamAbbrev }: { tiers: ScoutModel["rotationTiers
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
             <th scope="col" className={tableHeadNumeric}>
-              <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
+              <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-end gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
                 <DataBarScale domain={mpgDomain} format={(value) => value.toFixed(0)} showMidpoint={false} className="w-full" />
-                <span className="text-right">MPG</span>
+                <span className="text-right leading-none">MPG</span>
               </span>
             </th>
             <th scope="col" className={tableHeadNumeric}>PPG</th>
             <th scope="col" className={tableHeadNumeric}>
-              <span className="block">On/off</span>
-              <span className="block font-normal">net per 100</span>
+              <span className="block whitespace-nowrap">On/off</span>
+              <span className="block whitespace-nowrap font-normal">per 100</span>
             </th>
           </tr>
         </thead>
@@ -475,8 +467,6 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
   );
 }
 
-const SHARE_DOMAIN: DataBarDomain = [0, 1];
-
 const COMPACT_ZONE_LABELS: Record<string, string> = {
   "In The Paint (Non-RA)": "Paint (non-RA)",
   "In the Paint (Non-RA)": "Paint (non-RA)",
@@ -486,8 +476,14 @@ function zoneLabel(zone: string) {
   return COMPACT_ZONE_LABELS[zone] ?? zone;
 }
 
+function shareDomainFor(zones: ShotZone[]): DataBarDomain {
+  const maxShare = Math.max(...zones.map((zone) => (Number.isFinite(zone.share) ? zone.share : 0)), 0);
+  return [0, Math.max(0.1, Math.ceil(maxShare * 20) / 20)];
+}
+
 function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string }) {
   const shareScale = (value: number) => `${Math.round(value * 100)}%`;
+  const shareDomain = shareDomainFor(zones);
   return (
     <DataTable label="Shot zones by frequency and accuracy" className="min-w-[22rem] table-fixed">
       <colgroup>
@@ -500,9 +496,9 @@ function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string
         <tr>
           <th scope="col" className={tableHeadCell}>Zone</th>
           <th scope="col" className={tableHeadNumeric}>
-            <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:gap-3">
-              <DataBarScale domain={SHARE_DOMAIN} format={shareScale} showMidpoint={false} className="w-full" />
-              <span className="text-right">Share</span>
+            <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-end gap-2 sm:gap-3">
+              <DataBarScale domain={shareDomain} format={shareScale} showMidpoint={false} className="w-full" />
+              <span className="text-right leading-none">Share</span>
             </span>
           </th>
           <th scope="col" className={tableHeadNumeric}>FG%</th>
@@ -517,7 +513,7 @@ function ShotProfile({ zones, opponent }: { zones: ShotZone[]; opponent?: string
               <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:gap-3">
                 <DataBar
                   value={Number.isFinite(zone.share) ? zone.share : null}
-                  domain={SHARE_DOMAIN}
+                  domain={shareDomain}
                   tone="team"
                   team={opponent}
                   trackClassName="h-2 bg-line-strong"
@@ -746,26 +742,9 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
     .filter((side) => (side.top_lineups ?? [])[0]?.SAMPLE_TIER === "medium")
     .map((side) => side.abbrev ?? "");
   const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
-  const { tied, leader, trailing, delta } = edgeLeader(a, b);
   return (
     <div className="w-full min-w-0">
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-        <div className="shrink-0">
-          <h2 className="text-ui font-bold text-ink">Net edge</h2>
-          <div className="mt-1.5 flex items-center gap-2">
-            {leader ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
-            <span className="font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
-              {tied ? "Even" : `${leader?.abbrev ?? ""} ${formatSigned(delta)}`.trim()}
-            </span>
-          </div>
-          <p className="mt-1.5 max-w-56 text-meta leading-5 text-ink-3">
-            {tied ? "in net rating per 100 possessions" : `ahead of ${trailing.abbrev} per 100 possessions`}
-          </p>
-        </div>
-        <div className="min-w-0 flex-auto">
-          <EdgeComparisonTable a={a} b={b} />
-        </div>
-      </div>
+      <EdgeComparisonTable a={a} b={b} />
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta leading-5 tabular-nums text-ink-3">
         {thin.length > 0 ? <span className="whitespace-nowrap">Lineup sample: {thin.join(" and ")} 50–100 min</span> : null}
         {canonicalDate ? <span className="whitespace-nowrap">as of {canonicalDate}</span> : null}
