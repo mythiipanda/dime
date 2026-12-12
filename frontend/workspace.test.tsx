@@ -711,9 +711,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /Player 1/);
     assert.doesNotMatch(host.textContent!, /Player 4/);
     assert.doesNotMatch(host.textContent!, /0 of 4/);
-    assert.match(host.textContent!, /Choose two players to see season lines, impact, contracts, shooting zones, and age curves\./);
+    assert.match(host.textContent!, /Choose two players\./);
     const title = host.querySelector("#compare-composer-title");
-    assert.equal(title?.textContent, "Compare players");
+    assert.equal(title?.textContent, "Compare players on the same evidence");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
@@ -724,13 +724,13 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 3);
-    assert.equal(firstExample?.children[1]?.textContent, "vs");
+    assert.equal(firstExample?.children.length, 5);
+    assert.equal(firstExample?.children[2]?.textContent, "vs");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /PHI/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /26\.9/);
+    assert.match(firstExample?.children[1]?.textContent ?? "", /27\.7/);
+    assert.match(firstExample?.children[4]?.textContent ?? "", /PHI/);
+    assert.match(firstExample?.children[3]?.textContent ?? "", /26\.9/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
     assert.equal(firstExample?.querySelector("svg"), null);
@@ -741,7 +741,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "primary");
+    assert.equal(compareButton?.getAttribute("data-variant"), "secondary");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 3);
     for (const call of compareCalls) {
