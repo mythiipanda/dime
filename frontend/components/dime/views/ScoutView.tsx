@@ -26,7 +26,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   const statusMessage = loading && data && team !== opponent
     ? <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>
     : !loading && error && data && team !== opponent
-      ? <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={retry}>Try again</button></span>
+      ? <span role="alert" className="text-red">{error}. Showing the last completed dossier; no sample data is substituted. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>
       : null;
 
   return (
@@ -38,6 +38,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-3">
               <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
+              {canonicalAsOf ? <span aria-hidden="true" className="text-line-strong">·</span> : null}
               {canonicalAsOf ? <FreshnessNote asOf={canonicalAsOf} /> : null}
             </p>
           )}
