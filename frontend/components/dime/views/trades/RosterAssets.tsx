@@ -317,7 +317,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
             strokeWidth={2.5}
           />
         )}
@@ -383,7 +383,7 @@ function PickGroupChip({
     return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
   }))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
-  const terms = [first.protection ?? "", first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
+  const terms = [first.protection?.toLowerCase() ?? "", first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
   const foreign = Boolean(first.orig) && first.orig !== abbr;
   return (
     <button
@@ -408,6 +408,7 @@ function PickGroupChip({
       <span className="flex min-w-0 items-baseline justify-between gap-1.5">
         <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
         <span className="flex min-w-0 items-center justify-end gap-1">
+          {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
           {foreign ? <span className="shrink-0 text-meta font-medium text-ink-2">{first.orig}</span> : null}
           {members.length > 1 ? (
             <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
@@ -442,6 +443,11 @@ function roundName(round: number) {
   return round === 1 ? "first" : round === 2 ? "second" : round === 3 ? "third" : `${round}th`;
 }
 
+function roundLabel(round: number) {
+  const ordinal = round === 1 ? "1st" : round === 2 ? "2nd" : round === 3 ? "3rd" : `${round}th`;
+  return `${ordinal} round`;
+}
+
 function rowPickedCount(groups: DraftPick[][], pkg: Package) {
   let count = 0;
   for (const group of groups)
@@ -468,7 +474,7 @@ function PickRoundRow({
   return (
     <div data-pick-round={row.round} className="flex items-start gap-2">
       <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
-        {roundName(row.round)}
+        {roundLabel(row.round)}
       </span>
       <div className="min-w-0 flex-1">
         {collapsible ? (
@@ -499,7 +505,7 @@ function PickRoundRow({
             ) : null}
           </button>
         ) : null}
-        <div className={`flex min-w-0 flex-wrap items-center gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
+        <div className={`flex min-w-0 flex-wrap items-start gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
           {collapsed
             ? null
             : row.groups.map((members) => (

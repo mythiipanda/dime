@@ -27,7 +27,7 @@ test("pick identity preserves protection through evaluation serialization", () =
     round: 1,
     protection: "Top-16 protected",
   });
-  assert.match(pickIdLabel(id), /2028 R1 \(via LAC\) · Top-16 protected/);
+  assert.match(pickIdLabel(id), /2028 R1 \(via LAC\) · top-16 protected/, "the display label normalizes protection casing while the identity keeps the raw string");
 });
 
 test("legacy saved pick identities still evaluate without inventing protection", () => {
