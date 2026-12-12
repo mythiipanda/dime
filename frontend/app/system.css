@@ -144,14 +144,23 @@
 
 .ds-button[data-unavailable] { cursor: not-allowed; }
 .ds-button[data-variant=primary][data-unavailable],
-.ds-button[data-variant=accent][data-unavailable],
-.ds-button[data-variant=success][data-unavailable],
+.ds-button[data-variant=accent][data-unavailable] {
+  border: 0;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  opacity: 0.72;
+}
+.ds-button[data-variant=success][data-unavailable] {
+  border: 0;
+  background: var(--green-tint);
+  color: var(--green);
+  opacity: 0.72;
+}
 .ds-button[data-variant=destructive][data-unavailable] {
-  border: 1px solid var(--line);
-  background: var(--inset);
-  color: var(--ink-3);
-  box-shadow: none;
-  opacity: 1;
+  border: 0;
+  background: var(--red-tint);
+  color: var(--red);
+  opacity: 0.72;
 }
 .ds-button[data-variant=secondary][data-unavailable] {
   border: 1px solid var(--line);

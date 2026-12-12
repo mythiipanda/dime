@@ -1226,7 +1226,8 @@ test("the cap workspace keeps signing behind one action until valid terms exist"
     const button = [...form.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
     assert.ok(button, "the composer exposes its submit action");
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
-    assert.equal(button.getAttribute("data-variant"), "secondary", "the unavailable submit is subdued instead of the loudest accent in the workspace");
+    assert.equal(button.getAttribute("data-variant"), "accent", "the unavailable submit keeps its accent identity at reduced emphasis instead of collapsing to dead grey");
+    assert.ok(button.hasAttribute("data-unavailable"), "the unavailable submit carries the dimmed-accent treatment");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
     assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");

@@ -11,7 +11,7 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-ink text-canvas hover:opacity-90",
+        primary: "bg-accent-ink text-page hover:opacity-90",
         secondary: "bg-surface text-ink shadow-btn hover:bg-inset aria-expanded:bg-hover",
         ghost: "bg-hover-2 text-ink hover:bg-line-strong",
         accent: "bg-accent-ink text-page hover:opacity-90",

@@ -77,10 +77,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
     assert.equal(button(m.host, "Create custom board").dataset.variant, "primary");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "primary");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "primary"));
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"));
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));

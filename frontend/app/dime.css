@@ -19,7 +19,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 36px; width: 100%; border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--type-ui); white-space: nowrap; text-align: left; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .sidebar-row:not([aria-current=page]):hover { background: var(--hover); color: var(--ink); }
 .sidebar-row:active { transform: scale(0.98); }
-.sidebar-row[aria-current=page] { background: var(--accent-tint); color: var(--accent-ink); font-weight: 650; }
+.sidebar-row[aria-current=page] { background: var(--hover-2); color: var(--ink); font-weight: 650; }
+.sidebar-row[aria-current=page]::before { position: absolute; left: 3px; top: 50%; width: 3px; height: 1.125rem; border-radius: 999rem; background: var(--accent-ink); transform: translateY(-50%); content: ""; }
 .sidebar-tools-toggle[data-active] { color: var(--ink); font-weight: 650; }
 .sidebar-create-row { margin-block: 4px 12px; color: var(--ink-2); font-weight: 500; }
 .sidebar-nav-scroll { margin-top: 2px; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
@@ -98,9 +99,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .model-tier { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; padding: 0 2px; }
 .model-tier-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--line); }
 .model-tier-dot-on { background: var(--ink-3); }
-.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
+.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--accent-ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-send-cluster:active { transform: scale(0.98); }
-.composer-send-cluster:has(.composer-send:disabled) { background: var(--hover-2); color: var(--ink-3); }
+.composer-send-cluster:has(.composer-send:disabled) { background: var(--accent-tint); color: var(--accent-ink); }
 .composer-send { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; color: inherit; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), opacity 120ms var(--ease-out-strong); }
 .composer-send { width: 38px; border-radius: 999px; }
 .composer-send:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
