@@ -203,11 +203,6 @@ export function columnLabel(column: WarehouseColumn): string {
   return ranked ? `${label} Rank` : label;
 }
 
-export function columnFullLabel(column: WarehouseColumn): string {
-  const base = column.unit ? `${column.name} (${column.unit})` : column.name;
-  return column.note ? `${base} — ${column.note}` : base;
-}
-
 const PER_GAME_UNITS = new Set(["minutes_per_game", "points_per_game", "rebounds_per_game", "assists_per_game", "steals_per_game", "blocks_per_game", "possessions_per_game"]);
 const PER_100_UNITS = new Set(["per_100_possessions", "points_per_100_possessions"]);
 
