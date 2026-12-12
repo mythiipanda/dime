@@ -469,7 +469,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   const hintLayout = useMemo(() => scaleHintLayout(columns), [columns]);
   const hasSoloHints = hintLayout.solo.some(Boolean);
-  const hasHintRuns = hintLayout.runs.length > 0;
+  const hasScaleTier = hasSoloHints || hintLayout.runs.length > 0;
   const groupStarts = useMemo(() => metricGroupStarts(columns), [columns]);
   const keyColumn = sorting[0]?.id ?? defaultSortColumn(columns);
   return <>
@@ -477,7 +477,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
-      {hasHintRuns ? <tr aria-hidden="true">
+      {hasScaleTier ? <tr aria-hidden="true">
         <th style={widthStyle(ORDINAL_WIDTH)} className="px-1 pb-0.5 pt-1" />
         {columns.map((column, columnIndex) => {
           const run = hintLayout.runs.find(entry => entry.start === columnIndex);
@@ -485,12 +485,14 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           if (insideRun) return null;
           const pinned = columnIndex === 0 && !useFitted;
           const pinnedChrome = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-          if (!run) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
-          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
+          const soloHint = hintLayout.solo[columnIndex];
+          if (!run && !soloHint) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
+          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{soloHint}</th>;
+          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
         })}
       </tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
-        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className={`border-b border-line-strong px-1 py-1 text-center align-bottom font-head text-meta font-semibold text-ink-3`}><span aria-hidden="true">#</span></th>
+        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className={`border-b border-line-strong px-1 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} text-center align-bottom font-head text-meta font-semibold text-ink-3`}><span aria-hidden="true">#</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -499,14 +501,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const hint = hintLayout.solo[columnIndex];
-        const labelContent = hasSoloHints ? <span className={`flex w-full min-w-0 flex-col whitespace-nowrap leading-4 ${numeric ? "items-end text-right" : "items-start text-left"}`}>
-          <span className="flex min-w-0 max-w-full items-center gap-1">
-            <span className="min-w-0 truncate">{columnLabel(column)}</span>
-            {sortable && sorted ? <SortCaret direction={sorted} /> : null}
-          </span>
-          <span className="block min-h-3 max-w-full truncate text-meta font-normal leading-3 text-ink-3">{hint ?? ""}</span>
-        </span> : <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
+        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
           <span className="min-w-0 truncate">{columnLabel(column)}</span>
           {sortable && sorted ? <SortCaret direction={sorted} /> : null}
         </span>;
@@ -520,9 +515,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
         const priority = keyColumn === column.name;
-        const groupStart = groupStarts[columnIndex] && !priority;
-        const priorityChrome = priority ? "border-x border-accent/25 bg-surface" : groupStart ? "border-l border-line-strong" : "";
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : priority ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${priorityChrome} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        const groupStart = groupStarts[columnIndex];
+        const priorityChrome = `${priority ? "bg-surface" : ""}${groupStart ? " border-l border-line-strong" : ""}`;
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : priority ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${priorityChrome} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
@@ -540,8 +535,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
         const priority = keyColumn === column.name;
-        const groupStart = groupStarts[columnIndex] && !priority;
-        const priorityChrome = priority ? "border-x border-accent/20 bg-surface group-hover:bg-hover-2" : groupStart ? "border-l border-line-strong" : "";
+        const groupStart = groupStarts[columnIndex];
+        const priorityChrome = `${priority ? "bg-surface group-hover:bg-hover-2" : ""}${groupStart ? " border-l border-line-strong" : ""}`;
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${priorityChrome} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample)}</span>
         </td>;

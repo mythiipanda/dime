@@ -72,7 +72,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
   const showDomainControls = groups.length > 1;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-1.5 inline-flex max-w-full touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-inherit transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-1.5 inline-flex max-w-[min(44rem,calc(100vw-7rem))] touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-inherit transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span className="min-w-0 truncate">{title}</span>
         <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button> : <button type="button" aria-label={`Warehouse table: ${title}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">

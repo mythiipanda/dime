@@ -63,7 +63,7 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
     <div className="group flex min-w-0 shrink-0 flex-col">
       <span className="text-meta leading-4 text-ink-3">{domain}</span>
       <div className="flex min-w-0 items-center gap-1">
-        <h1 className="ds-page-title min-w-0 truncate font-head text-ink">
+        <h1 className="ds-page-title min-w-0 font-head text-ink">
           <WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} />
         </h1>
         <CopyTableName name={summary.name} />
