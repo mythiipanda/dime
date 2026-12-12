@@ -7,7 +7,7 @@ import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
-import { MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
+import { FinalEvidenceAvailability, MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { apiPath, rerunSql } from "@/lib/api";
 import { surfaceTeamColor, surfaceTeamColorPair } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -77,13 +77,13 @@ function statRows(away: TeamPayload, home: TeamPayload): StatRow[] {
   return rows;
 }
 
-function TeamDot({ abbr, color: givenColor }: { abbr: string; color?: string | null }) {
+function TeamDot({ abbr, color: givenColor, sizeClass = "size-[7px]" }: { abbr: string; color?: string | null; sizeClass?: string }) {
   const color = givenColor ?? surfaceTeamColor(abbr);
   if (!color) return null;
   return (
     <span
       aria-hidden
-      className="inline-block size-[7px] shrink-0 rounded-full bg-[var(--team-dot)] dark:bg-[var(--team-dot-dark)]"
+      className={`inline-block ${sizeClass} shrink-0 rounded-full bg-[var(--team-dot)] dark:bg-[var(--team-dot-dark)]`}
       style={{ "--team-dot": color, "--team-dot-dark": `color-mix(in srgb, ${color} 58%, white)` } as CSSProperties}
     />
   );
@@ -306,27 +306,17 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   return "upcoming";
 }
 
-function pointDeltaText(value: number): string {
-  return Math.abs(value).toFixed(1).replace(/\.0$/, "");
-}
-
-function finalEdgeVerdict(game: MatchupGame): string | null {
+function finalExpectationFacts(game: MatchupGame): { season: string; result: string } | null {
   if (game.away_score == null || game.home_score == null || game.away.net_rating == null || game.home.net_rating == null) return null;
   const seasonDiff = game.away.net_rating - game.home.net_rating;
-  if (Math.abs(seasonDiff) < 0.05) return null;
   const finalDiff = game.away_score - game.home_score;
-  const seasonSide = seasonDiff > 0 ? 1 : -1;
-  const finalSide = Math.abs(finalDiff) < 0.05 ? 0 : finalDiff > 0 ? 1 : -1;
-  const edgeTeam = seasonSide > 0 ? game.away.abbr : game.home.abbr;
-  const edge = `+${Math.abs(seasonDiff).toFixed(1)}`;
-  if (!finalSide) return `${edgeTeam}'s ${edge} season edge was erased`;
-  const winner = finalSide > 0 ? game.away.abbr : game.home.abbr;
-  if (seasonSide !== finalSide) return `${winner} overturned ${edgeTeam}'s ${edge} season edge`;
-  const delta = Math.abs(finalDiff) - Math.abs(seasonDiff);
-  if (Math.abs(delta) < 0.05) return `${winner} matched its ${edge} season edge`;
-  return delta > 0
-    ? `${winner} beat its ${edge} season edge by ${pointDeltaText(delta)}`
-    : `${winner} fell ${pointDeltaText(delta)} short of its ${edge} season edge`;
+  if (Math.abs(seasonDiff) < 0.05 || Math.abs(finalDiff) < 0.05) return null;
+  const favored = seasonDiff > 0 ? game.away.abbr : game.home.abbr;
+  const winner = finalDiff > 0 ? game.away.abbr : game.home.abbr;
+  return {
+    season: `Season net-rating edge: ${favored} +${Math.abs(seasonDiff).toFixed(1)} per 100`,
+    result: `Final margin: ${winner} by ${Math.abs(finalDiff).toFixed(0)}`,
+  };
 }
 
 function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; activeId: string; onSelect: (id: string) => void }) {
@@ -366,18 +356,20 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
   );
 }
 
+function teamDisplayName(team: TeamPayload): string {
+  return (team.name ?? "").trim() || team.abbr;
+}
+
 function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" | "home"; color: string | null }) {
   const away = side === "away";
   return (
     <div className={`flex min-w-0 flex-col ${away ? "items-start" : "items-end text-right"}`}>
-      <span
-        className="shrink-0 border-b-[3px] border-transparent pb-0.5 font-head text-lg font-bold leading-tight tracking-tight text-ink [border-bottom-color:var(--team-accent,transparent)] dark:[border-bottom-color:var(--team-accent-dark,transparent)]"
-        style={color ? { "--team-accent": color, "--team-accent-dark": `color-mix(in srgb, ${color} 58%, white)` } as CSSProperties : undefined}
-      >
-        {team.abbr}
-      </span>
-      <span className="mt-0.5 hidden max-w-44 truncate text-meta leading-snug text-ink-3 sm:block">{team.name}</span>
-      <div className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "" : "justify-end"}`}>
+      <div className={`flex min-w-0 max-w-full items-center gap-2 ${away ? "" : "flex-row-reverse"}`}>
+        <TeamDot abbr={team.abbr} color={color} sizeClass="size-2.5" />
+        <span className="hidden min-w-0 truncate font-head text-data-hero font-bold leading-tight tracking-tight text-ink sm:block">{teamDisplayName(team)}</span>
+        <span className="whitespace-nowrap font-head text-data-hero font-bold leading-tight tracking-tight text-ink sm:hidden">{team.abbr}</span>
+      </div>
+      <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "" : "justify-end"}`}>
         <span className="whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</span>
         {team.form.length ? <FormResults form={team.form} abbr={team.abbr} /> : null}
       </div>
@@ -388,9 +380,10 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
 function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
   const hasScore = game.away_score != null && game.home_score != null;
-  const edgeVerdict = slateState(game) === "final" ? finalEdgeVerdict(game) : null;
+  const isFinal = slateState(game) === "final";
+  const expectation = isFinal ? finalExpectationFacts(game) : null;
   return (
-    <div className="w-full" role="group" aria-label={`${game.away.name} at ${game.home.name}`}>
+    <div className="w-full" role="group" aria-label={`${teamDisplayName(game.away)} at ${teamDisplayName(game.home)}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
         <MastheadTeam team={game.away} side="away" color={colors.away} />
         <div className="flex min-w-0 flex-col items-center px-1 text-center">
@@ -401,17 +394,28 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
                 <span className="mx-1 font-normal text-ink-3">–</span>
                 <span className={game.home_score! > game.away_score! ? "text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
-              <span className="mt-1 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">
-                {game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"> · {game.network}</span> : null}
+              <span className="mt-1.5 flex max-w-64 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
+                <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
+                {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
               </span>
-              {edgeVerdict ? <span className="mt-1 max-w-44 text-balance text-meta leading-tight text-ink-2 sm:max-w-64">{edgeVerdict}</span> : null}
+              {expectation ? (
+                <span className="mt-1.5 max-w-48 text-balance text-meta leading-tight text-ink-3 sm:max-w-64">
+                  <span className="block">{expectation.season}</span>
+                  <span className="mt-0.5 block font-medium text-ink-2">{expectation.result}</span>
+                </span>
+              ) : null}
             </>
           ) : (
             <>
               <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
                 {game.time}
               </span>
-              {game.network ? <span className="mt-1 hidden max-w-28 truncate text-meta tabular-nums leading-snug text-ink-3 sm:inline">{game.network}</span> : null}
+              {game.network || isFinal ? (
+                <span className="mt-1 flex max-w-64 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
+                  {game.network ? <span className="hidden max-w-28 truncate sm:inline">{game.network}</span> : null}
+                  {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
+                </span>
+              ) : null}
             </>
           )}
         </div>

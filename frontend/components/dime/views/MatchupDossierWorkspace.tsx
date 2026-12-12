@@ -484,7 +484,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     return (
       <section aria-labelledby="matchup-dossier-heading">
         <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
-          <div className="border-b border-material-line px-4 py-3 sm:px-5">
+          <div className="border-b border-material-line px-4 py-4 sm:px-5">
             {masthead}
           </div>
           <div className="px-4 pb-4 pt-3 sm:px-5">

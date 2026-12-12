@@ -576,7 +576,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["BOS+1.3", "DET+1.7"], "each team gets its own lane, dot-prefixed with the matching edge value");
+  assert.deepEqual(laneText(rows[0]), ["BOS+1.356.5%55.2%", "DET+1.754.8%53.1%"], "each lane carries its edge beside the paired season rates");
   assert.ok(rows[0].querySelectorAll('span[style*="--lane-color"]').length >= 2, "each lane carries its team dot beside the value");
   assert.equal(rows[0].textContent?.includes("56.5% off vs 55.2% def"), false, "the redundant off-versus-def caption is removed from the visual row");
   assert.match(rows[0].textContent ?? "", /BOS attack 56\.5%, DET defense 55\.2%, edge \+1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
@@ -598,8 +598,27 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const sectionText = document.querySelector("section")!.textContent ?? "";
   assert.equal((sectionText.match(/−7\.5/g) ?? []).length, 1, "the lower end tick labels the shared domain exactly once");
   assert.equal((sectionText.match(/\+7\.5/g) ?? []).length, 1, "the upper end tick labels the shared domain exactly once");
-  assert.match(rows[0].className, /minmax\(240px,400px\)/, "lanes are capped into a compact instrument rather than stretching across the card");
+  assert.match(rows[0].className, /minmax\(0,1fr\)/, "lanes compose across the evidence width instead of leaving ruled empty space");
+  assert.match(sectionText, /AttackDefense/, "the season-rate rail declares its paired columns");
   dom.window.close();
+  const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
+  assert.match(partialHtml, /Matchup evidence is unavailable\./, "a one-sided factor snapshot never renders hollow comparison lanes");
+});
+
+test("Rotation lineups translate source sample tiers into plain language", () => {
+  const source = (team: string): TeamMatchupSource => ({
+    team,
+    scout: { ok: true, sections: { top_lineups: { rows: [{ group: "First unit", min: 42, plus_minus: 4.5, sample: "thin" }] } } },
+    scoutError: null,
+    shots: null,
+    shotError: null,
+  });
+  const html = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ season: "2026-27", teamA: source("BOS"), teamB: source("DET") }} />);
+  assert.match(html, /Small sample/, "the rendering layer translates the backend's thin-sample tier");
+  assert.doesNotMatch(html, />thin</, "raw sample-tier identifiers stay out of the interface");
+  assert.match(html, /No key-player information is available/, "missing player evidence names the user-facing information rather than database rows");
+  assert.match(html, /No injury information is available/, "missing availability evidence names the user-facing information rather than database rows");
+  assert.doesNotMatch(html, /rotation rows|injury rows/, "database row language stays out of the interface");
 });
 
 test("Matchup dossier follows the selected game until compare is customized", async () => {
@@ -696,8 +715,10 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const text = host.textContent!;
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
-    assert.match(text, /BOS beat its \+3\.0 season edge by 11/, "the scoreline subline carries the single expectation verdict");
-    assert.doesNotMatch(text, /Season net edge|Final margin|Margin vs season edge/, "derived expectation arithmetic no longer occupies the evidence band");
+    assert.doesNotMatch(text, /beat its \+3\.0 season edge by 11/, "per-100 season ratings are never subtracted from a single-game margin");
+    assert.match(text, /Season net-rating edge: BOS \+3\.0 per 100/, "the season expectation keeps its per-100 unit explicit");
+    assert.match(text, /Final margin: BOS by 14/, "the game result sits beside the expectation without derived arithmetic");
+    assert.doesNotMatch(text, /Season net edge|Margin vs season edge/, "derived expectation arithmetic no longer occupies the evidence band");
     assert.doesNotMatch(text, /Same direction|Opposite direction/, "no vacuous direction verdict occupies the summary band");
     const verdictBand = [...host.querySelectorAll("dl")].find(node => node.textContent?.includes("Largest quarter edge"));
     assert.ok(verdictBand);
@@ -755,19 +776,20 @@ test("Final matchup without detailed evidence demotes the gap to inline provenan
     return Response.json({ ok: true });
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
-    assert.match(host.textContent!, /Detailed final-game statistics are unavailable\. The comparison uses the verified final score only\./);
-    const absenceNote = [...host.querySelectorAll("p")].find(node => node.textContent?.includes("Detailed final-game statistics are unavailable"));
+    assert.doesNotMatch(host.textContent!, /Detailed final-game statistics are unavailable\. The comparison uses the verified final score only\./);
+    const absenceNote = [...host.querySelectorAll("span")].find(node => node.textContent === "Box score unavailable");
     assert.ok(absenceNote);
-    assert.match(absenceNote.className, /text-meta/, "the absence is a single quiet inline notice line");
-    assert.equal(absenceNote.textContent?.includes("verified final score only"), true, "the consequence rides on the same inline notice");
+    assert.match(absenceNote.className, /text-meta/, "the absence compresses to a quiet provenance chip");
+    assert.match(absenceNote.parentElement?.textContent ?? "", /Final/, "the chip rides beside the final status rather than owning the evidence band");
     assert.equal(absenceNote.parentElement?.className.includes("border-t") ?? false, false, "the notice carries no framing hairlines or section band");
+    assert.equal(host.querySelector('section[aria-label="Final result against season expectation"]'), null, "the absent evidence band leaves no empty landmark behind");
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
-    assert.doesNotMatch(host.textContent!, /Season net edge|Final margin|Margin vs season edge/, "no derived arithmetic strip survives without detailed evidence");
+    assert.doesNotMatch(host.textContent!, /Season net edge|Margin vs season edge/, "no derived arithmetic strip survives without detailed evidence");
     assert.doesNotMatch(host.textContent!, /ExpectationNew edge/, "a matchup with no season edge spends no summary slot on a vacuous verdict");
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
     assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the verdict band rather than a one-row table");
     assert.doesNotMatch(host.textContent!, /Season ratings before tip-off|What was expected\?/);
-    assert.ok(host.textContent!.indexOf("Detailed final-game statistics are unavailable") < host.textContent!.indexOf("Season matchup evidence"), "the evidence gap is disclosed before the dossier");
+    assert.ok(host.textContent!.indexOf("Box score unavailable") < host.textContent!.indexOf("Season matchup evidence"), "the evidence gap is disclosed before the dossier");
     assert.equal([...host.querySelectorAll('th[scope="row"]')].some(node => node.textContent === "Net rating"), false, "the redundant season table is absent");
   });
 });
