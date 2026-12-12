@@ -69,12 +69,12 @@ function finiteEdgePoints(edge: number | null): number | null {
   return edge == null || !Number.isFinite(edge) ? null : edge * 100;
 }
 
-function edgeDomain(directions: readonly { attack: FactorSnapshot | null; defense: FactorSnapshot | null }[]): readonly [number, number] {
-  const largest = directions.reduce((extent, direction) => FACTORS.reduce((current, [key]) => {
-    const edge = finiteEdgePoints(factorEdge(direction.attack, direction.defense, key));
-    return edge == null ? current : Math.max(current, Math.abs(edge));
-  }, extent), 0);
-  const limit = Math.max(2, Math.ceil(largest * 1.25 * 2) / 2);
+function edgeDomain(edges: readonly (number | null)[]): readonly [number, number] {
+  const largest = edges.reduce<number>((extent, edge) => {
+    const points = finiteEdgePoints(edge);
+    return points == null ? extent : Math.max(extent, Math.abs(points));
+  }, 0);
+  const limit = Math.max(1.5, Math.ceil(largest * 1.8 * 2) / 2);
   return [-limit, limit] as const;
 }
 
@@ -111,7 +111,7 @@ function SectionShell({ title, subtitle, children, unavailable, detail }: { titl
     <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
       <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
       <p className="mt-0.5 text-meta text-ink-3">{subtitle}</p>
-      {unavailable ? <DataState tone="absent" label="Matchup evidence is unavailable." detail={meaningfulErrorDetail(detail) ?? "The season scout did not return usable evidence."} /> : <div className="mt-3">{children}</div>}
+      {unavailable ? <DataState tone="absent" label="Matchup evidence is unavailable." detail={meaningfulErrorDetail(detail)} /> : <div className="mt-3">{children}</div>}
     </section>
   );
 }
@@ -157,7 +157,7 @@ function laneBar(edge: number | null, domain: readonly [number, number]) {
   const zero = ((0 - min) / span) * 100;
   const clamped = Math.min(max, Math.max(min, points));
   const end = ((clamped - min) / span) * 100;
-  return { left: Math.min(zero, end), width: Math.abs(end - zero) };
+  return { left: Math.min(zero, end), width: Math.abs(end - zero), end, positive: points > 0 };
 }
 
 function edgeLabel(edge: number | null): { text: string; neutral: boolean } {
@@ -200,30 +200,42 @@ type FactorLane = {
   defense: string;
 };
 
-const factorLaneGridClasses = "grid min-h-5 grid-cols-[92px_minmax(0,1fr)] items-center gap-x-3 py-0.5 lg:grid-cols-[104px_minmax(160px,1fr)_168px] lg:gap-x-4";
+const factorLaneGridClasses = "grid min-h-6 w-full grid-cols-[34px_minmax(88px,1fr)_88px] items-center gap-x-1 py-1 sm:gap-x-2";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
   const label = edgeLabel(lane.edge);
+  const zero = zeroPercent(domain);
+  const labelAt = bar?.end ?? zero;
+  const positive = bar?.positive ?? true;
   return (
     <div className={factorLaneGridClasses}>
-      <span className="flex shrink-0 items-center justify-end gap-1.5">
+      <span className="flex shrink-0 items-center gap-1.5">
         <LegendDot color={lane.color} />
         <span className="text-meta font-medium leading-none text-ink-3">{lane.abbr}</span>
-        <span className={`text-body font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>{label.text}</span>
       </span>
       <span className="relative h-5 min-w-0">
-        <span className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zeroPercent(domain)}%` }} />
+        <span className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zero}%` }} />
         {bar ? (
           <span
             className="absolute top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
             style={laneColorStyle(lane.color, bar.left, bar.width)}
           />
         ) : null}
+        <span
+          className={`absolute top-1/2 whitespace-nowrap text-meta font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}
+          style={{
+            left: positive ? `calc(${labelAt}% + 4px)` : `calc(${labelAt}% - 4px)`,
+            transform: positive ? "translateY(-50%)" : "translate(-100%, -50%)",
+          }}
+        >
+          {label.text}
+        </span>
       </span>
-      <span className="hidden grid-cols-2 gap-x-2 text-right text-meta leading-none tabular-nums lg:grid">
-        <span className="inline-flex items-center justify-end gap-1.5 text-ink-2"><LegendDot color={lane.color} />{lane.attack}</span>
-        <span className="text-ink-3">{lane.defense}</span>
+      <span className="flex items-baseline justify-end whitespace-nowrap text-meta leading-none tabular-nums">
+        <span className="inline-block min-w-9 text-right font-medium text-ink">{lane.attack}</span>
+        <span aria-hidden className="px-0.5 text-ink-3">/</span>
+        <span className="inline-block min-w-9 text-right text-ink-3">{lane.defense}</span>
       </span>
     </div>
   );
@@ -231,48 +243,8 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
 
 function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: readonly [number, number] }) {
   return (
-    <div aria-hidden>
+    <div aria-hidden className="w-full max-w-[380px]">
       {lanes.map(lane => <TeamFactorLane key={lane.abbr} lane={lane} domain={domain} />)}
-    </div>
-  );
-}
-
-const factorGridClasses = "grid grid-cols-1 gap-y-2 lg:grid-cols-[150px_minmax(0,1fr)] lg:items-center lg:gap-x-5";
-
-function tickText(value: number): string {
-  const rounded = Math.round(value * 2) / 2;
-  if (rounded === 0) return "0";
-  const magnitude = Math.abs(rounded).toFixed(1).replace(/\.0$/, "");
-  return rounded > 0 ? `+${magnitude}` : `−${magnitude}`;
-}
-
-function FactorRateHeadings() {
-  return (
-    <div aria-hidden className={`${factorGridClasses} hidden lg:grid`}>
-      <span />
-      <div className={factorLaneGridClasses}>
-        <span />
-        <span />
-        <span className="grid grid-cols-2 gap-x-2 text-right text-meta font-medium leading-none text-ink-3">
-          <span>Attack</span>
-          <span>Opp defense</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function FactorScale({ domain }: { domain: readonly [number, number] }) {
-  const [min, max] = domain;
-  return (
-    <div aria-hidden className={factorLaneGridClasses}>
-      <span />
-      <span className="relative block h-3.5 min-w-0 text-meta leading-none tabular-nums text-ink-3">
-        <span className="absolute left-0">{tickText(min)}</span>
-        <span className="absolute -translate-x-1/2" style={{ left: `${zeroPercent(domain)}%` }}>0</span>
-        <span className="absolute right-0">{tickText(max)}</span>
-      </span>
-      <span className="hidden lg:block" />
     </div>
   );
 }
@@ -281,46 +253,34 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
   const unavailable = !a || !b;
-  const directions = [
-    { attack: a, defense: b },
-    { attack: b, defense: a },
-  ];
-  const domain = edgeDomain(directions);
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
   return (
-    <SectionShell title="Four factors" subtitle="Season rates. Each bar measures how far the attack beats the opposing defense, in percentage points." unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season attack / defense rates. Bars compare each pair in percentage points. Each factor scales to its largest edge." unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
-        <>
-          <FactorRateHeadings />
-          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="divide-y divide-line">
-            {FACTORS.map(([key, label]) => {
-              const edgeA = factorEdge(a, b, key);
-              const edgeB = factorEdge(b, a, key);
-              const attackA = factorValue(a, "offense", key);
-              const defenseA = factorValue(b, "defense", key);
-              const attackB = factorValue(b, "offense", key);
-              const defenseB = factorValue(a, "defense", key);
-              const lanes = [
-                { edge: edgeA, color: colors.away, abbr: payload.team_a, attack: attackA, defense: defenseA },
-                { edge: edgeB, color: colors.home, abbr: payload.team_b, attack: attackB, defense: defenseB },
-              ];
-              return (
-                <div key={key} role="listitem" className={`${factorGridClasses} py-3`}>
-                  <h3 className="self-center text-body font-medium leading-snug text-ink-2">{label}</h3>
-                  <FactorEdgeLanes lanes={lanes} domain={domain} />
-                  <span className="sr-only">
-                    {payload.team_a} attack {attackA}, {payload.team_b} defense {defenseA}, edge {accessibleEdge(edgeA)}. {payload.team_b} attack {attackB}, {payload.team_a} defense {defenseB}, edge {accessibleEdge(edgeB)}.
-                  </span>
+        <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+          {FACTORS.map(([key, label]) => {
+            const edgeA = factorEdge(a, b, key);
+            const edgeB = factorEdge(b, a, key);
+            const attackA = factorValue(a, "offense", key);
+            const defenseA = factorValue(b, "defense", key);
+            const attackB = factorValue(b, "offense", key);
+            const defenseB = factorValue(a, "defense", key);
+            const lanes = [
+              { edge: edgeA, color: colors.away, abbr: payload.team_a, attack: attackA, defense: defenseA },
+              { edge: edgeB, color: colors.home, abbr: payload.team_b, attack: attackB, defense: defenseB },
+            ];
+            return (
+              <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
+                <h3 className="text-body font-medium leading-snug text-ink-2">{label}</h3>
+                <div className="mt-1.5">
+                  <FactorEdgeLanes lanes={lanes} domain={edgeDomain([edgeA, edgeB])} />
                 </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {!unavailable && (
-        <div className={`${factorGridClasses} hidden lg:grid`}>
-          <span />
-          <FactorScale domain={domain} />
+                <span className="sr-only">
+                  {payload.team_a} attack {attackA}, {payload.team_b} defense {defenseA}, edge {accessibleEdge(edgeA)}. {payload.team_b} attack {attackB}, {payload.team_a} defense {defenseB}, edge {accessibleEdge(edgeB)}.
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </SectionShell>
@@ -369,7 +329,7 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
           {players.map((player, index) => <KeyPlayer key={`${playerName(player)}-${index}`} player={player} />)}
         </ul>
       ) : (
-        <DataState tone="absent" label={`No key-player information is available for ${source.team}.`} detail={meaningfulErrorDetail(source.scoutError) ?? "The season scout did not return key-player information."} />
+        <DataState tone="absent" label={`No key-player information is available for ${source.team}.`} detail={meaningfulErrorDetail(source.scoutError)} />
       )}
       <div className="mt-3 border-t border-line pt-3">
         <h4 className="text-meta font-medium text-ink-2">Availability</h4>
@@ -438,7 +398,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
           <RotationShapeRow label="Net on/off per 100 poss">starters {signed(summary.starter_bench_split?.starter_avg_diff)} · bench {signed(summary.starter_bench_split?.bench_avg_diff)}</RotationShapeRow>
         </dl>
       ) : (
-        <DataState tone="absent" label={`Rotation shape is unavailable for ${source.team}.`} detail={meaningfulErrorDetail(source.scoutError) ?? "The season scout did not return a starter/bench split."} />
+        <DataState tone="absent" label={`Rotation shape is unavailable for ${source.team}.`} detail={meaningfulErrorDetail(source.scoutError)} />
       )}
       {summary?.thin_flags?.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Thin rotation: {summary.thin_flags.join(" · ")}</p> : null}
     </article>
@@ -479,7 +439,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
                     <h3 className="inline-flex items-center gap-1.5 font-head text-body font-bold text-ink"><TeamDot team={entry.team} />{entry.team} shot composition</h3>
                     <span className="text-meta text-ink-3">share of attempts</span>
                   </div>
-                  <CompositionBar segments={entry.segments} color={entry.color} label={`${entry.team} season shot-zone composition`} />
+                  <CompositionBar segments={entry.segments} color={entry.color} label={`${entry.team} season shot-zone composition`} inlineLabelClassName="hidden sm:flex" />
                 </article>
               ) : null)}
             </div>
