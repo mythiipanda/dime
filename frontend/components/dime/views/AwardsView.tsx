@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -265,21 +265,21 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   );
 }
 
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(19rem,22rem)_minmax(10rem,1fr)_6.5rem]";
-const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_6.5rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,20rem)_minmax(10rem,1fr)_5.5rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
   return (
     <DataBar
-      value={Math.abs(z)}
-      domain={[0, 3]}
-      anchor={z < 0 ? "right" : "left"}
+      value={z}
+      domain={[-3, 3]}
+      signed
       tone="ink"
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
       className="w-full"
-      trackless
-      trackClassName="h-1.5 min-w-0 overflow-hidden"
+      trackClassName="h-1.5 min-w-0 overflow-hidden rounded-full"
+      baselineClassName="bg-ink-3"
       barClassName={z >= 0 ? "bg-accent" : "bg-orange"}
     />
   );
@@ -291,9 +291,9 @@ function DriverUnit({ driver }: { driver: Driver }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
       <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span className="flex w-[5rem] shrink-0 items-center">
-        <span className={`${z !== null && z < 0 ? "order-2 ml-1 text-left" : "text-right"} w-[2.75rem] shrink-0 tabular-nums text-ui font-semibold leading-none text-ink`}>{formatMetricValue(driver.stat, driver.value)}</span>
-        <span className={`${z !== null && z < 0 ? "order-1 justify-end" : "ml-1"} flex w-8 shrink-0`}>{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
+      <span className="flex w-[5.75rem] shrink-0 items-center">
+        <span className="w-12 shrink-0 text-right tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
+        <span className="ml-1 flex w-10 shrink-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
       </span>
     </span>
   );
@@ -335,12 +335,12 @@ function CaseFragmentView({ fragment, suppressValue = false }: { fragment: CaseF
   if (!value && !detail) return null;
   if (fragment.qualifier === "nearest pool average") return null;
   return (
-    <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-      <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}</span>
-      <span className="min-w-0 whitespace-normal xl:block xl:truncate xl:whitespace-nowrap" style={{ wordSpacing: "0.14em" }}>
-        <span className="font-bold tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
-        {detail ? <span className="text-ink-3">{" · "}pool average {detail}</span> : null}
+    <span className="flex min-w-0 flex-col whitespace-normal" style={{ wordSpacing: "0.14em" }}>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+        <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}</span>
+        <span className="min-w-0 font-bold tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
       </span>
+      {detail ? <span className="min-w-0 truncate text-ink-3">pool average {detail}</span> : null}
     </span>
   );
 }
@@ -386,7 +386,7 @@ function CaseLine({ candidate, columns, caseColumn }: { candidate: Candidate; co
   if (!edge) {
     if (!caseColumn) return null;
     return (
-      <div className={`hidden xl:block ${placement}`}>
+      <div className={`max-xl:hidden ${placement}`}>
         <span aria-hidden="true" className="text-meta leading-4 text-ink-3">—</span>
         <span className="sr-only">No case beyond the visible drivers</span>
       </div>
@@ -394,8 +394,8 @@ function CaseLine({ candidate, columns, caseColumn }: { candidate: Candidate; co
   }
   const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
   return (
-    <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 xl:overflow-hidden ${placement}`}>
-      {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} suppressValue={visibleStats.has(edge.fragment.stat.trim().toLowerCase())} /> : <span className="min-w-0 xl:truncate">{edge.text}</span>}
+    <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${placement}`}>
+      {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} suppressValue={visibleStats.has(edge.fragment.stat.trim().toLowerCase())} /> : <span className="min-w-0 line-clamp-2">{edge.text}</span>}
     </div>
   );
 }
@@ -427,7 +427,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -442,7 +442,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
         : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
         <ScoreValue score={candidate.score} leader={leader} />
       </div>
-      <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] items-center gap-x-4 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-x-3 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0">
         {columns.map((stat) => {
           const driver = driverByStat.get(stat);
           return driver
@@ -463,16 +463,13 @@ function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate
   const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
-    <div className={`grid grid-cols-[1.75rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
+    <div className={`grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
       <span className={`row-span-2 self-center whitespace-nowrap text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{tied ? `T-${displayRank ?? candidate.rank}` : displayRank ?? candidate.rank}</span>
-      <div className="col-start-2 row-start-1 row-span-2 self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={32} />
-      </div>
-      <div className="col-start-3 row-start-1 min-w-0 self-center">
+      <div className="col-start-2 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-accent-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
-      <span className="col-start-3 col-end-5 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+      <div className={`col-start-3 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-accent-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
+      <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
           <>
@@ -485,18 +482,21 @@ function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate
   );
 }
 
-function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeAward: string }) {
-  const groups = boards
+function raceIndexGroups(boards: AwardBoard[], activeAward: string): { board: AwardBoard; candidates: Candidate[] }[] {
+  return boards
     .filter((board) => board.award !== activeAward && board.ok && board.candidates.length > 0)
     .map((board) => ({ board, candidates: rankedCandidates(board).slice(0, 3) }))
     .filter((group) => group.candidates.length > 0);
+}
+
+function AwardRaceIndex({ groups, rail = false }: { groups: { board: AwardBoard; candidates: Candidate[] }[]; rail?: boolean }) {
   if (groups.length === 0) return null;
   return (
-    <section aria-label="Other award races" className="mt-8">
-      <div className="flex items-baseline px-1 pb-2">
+    <section aria-label="Other award races">
+      <div className="flex items-baseline px-1 pb-2 xl:px-0">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
       </div>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 xl:gap-y-7">
+      <div className={`grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 ${rail ? "@min-[81rem]:grid-cols-1" : ""} @min-[81rem]:gap-y-7`}>
         {groups.map(({ board, candidates }) => {
           const presentation = scorePresentation(candidates);
           const topScore = candidates[0]?.score;
@@ -555,7 +555,40 @@ function displayWinnerSource(source: string): string {
   return label === "Basketball reference" ? "Basketball Reference" : label;
 }
 
-function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
+function WinnerHistory({ winners, rail = false }: { winners: WinnerReference[]; rail?: boolean }) {
+  if (winners.length === 0) return null;
+  return (
+    <section
+      aria-label="Recent award winners"
+      className={`border-t border-line px-1 py-2 ${rail ? "@min-[81rem]:border-t-0 @min-[81rem]:px-0 @min-[81rem]:py-0" : ""}`}
+    >
+      <div className={`flex items-baseline justify-between gap-3 text-meta leading-5 ${rail ? "@min-[81rem]:flex-col @min-[81rem]:items-start @min-[81rem]:gap-0.5" : ""}`}>
+        <span className="shrink-0 text-ink-3">Recent winners</span>
+        {winners[0]?.source ? (
+          <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
+        ) : null}
+      </div>
+      <div className={`mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5 ${rail ? "@min-[81rem]:gap-x-4" : ""}`}>
+        {winners.map((winner) => (
+          <div
+            key={`${winner.season}-${winner.player}`}
+            className={`flex min-w-0 items-baseline gap-2 text-meta leading-6 ${rail ? "@min-[81rem]:w-full" : ""}`}
+          >
+            <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
+            <span className={`min-w-0 max-w-[11rem] truncate font-semibold text-ink-2 ${rail ? "@min-[81rem]:max-w-none" : ""}`} title={winner.player}>{winner.player}</span>
+            {winner.share !== null ? (
+              <span className="shrink-0 tabular-nums text-ink-3">{(winner.share * 100).toFixed(1)}%</span>
+            ) : (
+              <span className="shrink-0 text-ink-3">—</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Board({ board }: { board: AwardBoard }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
@@ -577,16 +610,16 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <div className={`hidden ${grid} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
+          <div className={`hidden ${grid} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className="grid min-w-0 grid-cols-3 items-end gap-x-4 self-end">
+            <span className="grid min-w-0 grid-cols-3 items-end gap-x-3 self-end">
               {columns.map((stat) => (
                 <span key={stat} className="truncate text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
               ))}
             </span>
-            {caseColumn ? <span className="hidden self-end text-meta font-bold text-ink-2 xl:block">Case</span> : null}
+            {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
             <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
               <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
                 Index
@@ -627,92 +660,24 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {winners.length > 0 ? (
-        <section
-          aria-label="Recent award winners"
-          className="border-t border-line px-1 py-2"
-        >
-          <div className="flex items-baseline justify-between gap-3 text-meta leading-5">
-            <span className="text-ink-3">Recent winners</span>
-            {winners[0]?.source ? (
-              <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
-            ) : null}
-          </div>
-          <div className="mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5">
-            {winners.map((winner) => (
-              <div
-                key={`${winner.season}-${winner.player}`}
-                className="flex min-w-0 items-baseline gap-2 text-meta leading-6"
-              >
-                <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
-                <span className="min-w-0 max-w-[11rem] truncate font-semibold text-ink-2" title={winner.player}>{winner.player}</span>
-                {winner.share !== null ? (
-                  <span className="shrink-0 tabular-nums text-ink-3">{(winner.share * 100).toFixed(1)}%</span>
-                ) : (
-                  <span className="shrink-0 text-ink-3">—</span>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }
 
-export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
-  const [data, setData] = useState<AwardsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState("MVP");
+function useWinnerHistory(season: string | undefined): Record<string, WinnerReference[]> {
   const [winnerHistory, setWinnerHistory] = useState<Record<string, WinnerReference[]>>({});
-
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetch(`${BACKEND}${apiPath("/awards")}`)
-      .then((response) => {
-        if (!response.ok) throw new Error("Award projections are unavailable right now");
-        return response.json();
-      })
-      .then((value: AwardsResponse) => {
-        if (cancelled) return;
-        if (value.ok === false) {
-          setError(value.error || "awards unavailable");
-          setData(null);
-        } else {
-          setData(value);
-          setError(null);
-          const first = value.awards?.find((a) => a.award === "MVP" && a.ok) ?? value.awards?.find((a) => a.ok);
-          if (first) setTab((current) => current || first.award);
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : "awards unavailable");
-        setData(null);
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
-
-  useEffect(() => {
-    const seasons = priorSeasonSlugs(data?.season ?? "", 4);
+    const seasons = priorSeasonSlugs(season ?? "", 4);
     if (seasons.length === 0) {
       setWinnerHistory({});
       return;
     }
     let cancelled = false;
     setWinnerHistory({});
-    const requests = seasons.flatMap((season) => [0, 100].map((offset) => ({ season, offset })));
+    const requests = seasons.flatMap((slug) => [0, 100].map((offset) => ({ season: slug, offset })));
     async function loadWinners() {
-      const pages = await Promise.allSettled(requests.map(async ({ season, offset }) => {
-        const query = new URLSearchParams({ season, limit: "100", offset: String(offset) });
+      const pages = await Promise.allSettled(requests.map(async ({ season: slug, offset }) => {
+        const query = new URLSearchParams({ season: slug, limit: "100", offset: String(offset) });
         const response = await fetch(`${BACKEND}${apiPath(`/warehouse/tables/silver_bbref_awards?${query}`)}`);
         if (!response.ok) throw new Error(`award history request failed (${response.status})`);
         const value: AwardTableResponse = await response.json();
@@ -748,8 +713,158 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return () => {
       cancelled = true;
     };
-  }, [data?.season]);
+  }, [season]);
+  return winnerHistory;
+}
 
+function AwardsHeader({ visible, boards, active, tab, season, raceAction, onTabChange }: {
+  visible: boolean;
+  boards: AwardBoard[];
+  active?: AwardBoard;
+  tab: string;
+  season?: string;
+  raceAction: ReactNode;
+  onTabChange: (award: string) => void;
+}) {
+  return (
+    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
+      {visible ? (
+        <>
+        <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+          <RadioGroup.Root
+            aria-label="Award race"
+            value={active?.award ?? tab}
+            onValueChange={(next) => { if (boards.some((board) => board.award === next)) onTabChange(next); }}
+            className="flex w-max items-end gap-1"
+          >
+            {boards.map((board) => (
+              <RadioGroup.Item
+                key={board.award}
+                value={board.award}
+                onFocus={() => { if ((active?.award ?? tab) !== board.award) onTabChange(board.award); }}
+                className="relative flex min-h-9 items-center whitespace-nowrap border-b-2 border-transparent px-3 text-ui font-bold text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=checked]:border-accent data-[state=checked]:text-ink"
+              >
+                {AWARD_LABELS[board.award] ?? board.award}
+              </RadioGroup.Item>
+            ))}
+          </RadioGroup.Root>
+        </div>
+        <span className="flex-1" />
+        {season ? (
+          <span className="shrink-0 self-center whitespace-nowrap text-meta tabular-nums text-ink-3">{season} season</span>
+        ) : null}
+        {raceAction && season ? (
+          <span aria-hidden="true" className="h-4 w-px shrink-0 self-center bg-line" />
+        ) : null}
+        </>
+      ) : <span className="flex-1" />}
+      {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
+    </div>
+  );
+}
+
+function AwardsLoading() {
+  return (
+    <div className="px-4 pt-4">
+      <div role="status" aria-label="Loading award projections">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="border-b border-line px-1 py-3 last:border-b-0">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-3.5 w-5" />
+              <Skeleton className="h-3.5 w-44" />
+              <Skeleton className="ml-auto h-3.5 w-8" />
+            </div>
+            <Skeleton className="ml-8 mt-2 h-3 w-64" />
+            <Skeleton className="ml-8 mt-1.5 h-3 w-52" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AwardsResult({ active, activeWinners, otherRaces, useContextRail, hasAwardContext }: {
+  active: AwardBoard;
+  activeWinners: WinnerReference[];
+  otherRaces: { board: AwardBoard; candidates: Candidate[] }[];
+  useContextRail: boolean;
+  hasAwardContext: boolean;
+}) {
+  return (
+    <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
+      <div key={active.award} className="@container flex min-h-full flex-col">
+        <div className={useContextRail
+          ? "min-w-0 xl:my-auto @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
+          : hasAwardContext
+            ? "min-w-0 xl:my-auto"
+            : "mx-auto w-full max-w-[62rem] xl:my-auto"
+        }>
+          <div className="min-w-0">
+            <Board board={active} />
+            {!useContextRail && activeWinners.length > 0 ? (
+              <div className="mt-3">
+                <WinnerHistory winners={activeWinners} />
+              </div>
+            ) : null}
+          </div>
+          {useContextRail ? (
+            <aside aria-label="Award context" className="mt-6 flex min-w-0 flex-col gap-6 @min-[81rem]:mt-0 @min-[81rem]:border-l @min-[81rem]:border-line @min-[81rem]:pl-4">
+              <WinnerHistory winners={activeWinners} rail />
+              <AwardRaceIndex groups={otherRaces} rail />
+            </aside>
+          ) : null}
+        </div>
+        {!useContextRail && otherRaces.length > 0 ? (
+          <div className="mt-8">
+            <AwardRaceIndex groups={otherRaces} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void }) {
+  const [data, setData] = useState<AwardsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState("MVP");
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch(`${BACKEND}${apiPath("/awards")}`)
+      .then((response) => {
+        if (!response.ok) throw new Error("Award projections are unavailable right now");
+        return response.json();
+      })
+      .then((value: AwardsResponse) => {
+        if (cancelled) return;
+        if (value.ok === false) {
+          setError(value.error || "awards unavailable");
+          setData(null);
+        } else {
+          setData(value);
+          setError(null);
+          const first = value.awards?.find((a) => a.award === "MVP" && a.ok) ?? value.awards?.find((a) => a.ok);
+          if (first) setTab((current) => current || first.award);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "awards unavailable");
+        setData(null);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  const winnerHistory = useWinnerHistory(data?.season);
   const AWARD_ORDER = ["MVP", "DPOY", "ROY", "MIP", "6MOY"];
   const boards = [...(data?.awards ?? [])].sort((a, b) => {
     const ai = AWARD_ORDER.indexOf(a.award);
@@ -757,6 +872,10 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
   });
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
+  const activeWinners = active ? winnerHistory[active.award] ?? [] : [];
+  const otherRaces = active ? raceIndexGroups(boards, active.award) : [];
+  const hasAwardContext = activeWinners.length > 0 || otherRaces.length > 0;
+  const useContextRail = hasAwardContext && otherRaces.length <= 1;
   const raceAction = active && onAsk ? (
     <AskAction
       onAsk={onAsk}
@@ -782,59 +901,17 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
-        {!loading && !error && boards.length > 0 ? (
-          <>
-          <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-            <RadioGroup.Root
-              aria-label="Award race"
-              value={active?.award ?? tab}
-              onValueChange={(next) => { if (boards.some((board) => board.award === next)) setTab(next); }}
-              className="flex w-max items-end gap-1"
-            >
-              {boards.map((board) => (
-                <RadioGroup.Item
-                  key={board.award}
-                  value={board.award}
-                  onFocus={() => { if ((active?.award ?? tab) !== board.award) setTab(board.award); }}
-                  className="relative flex min-h-9 items-center whitespace-nowrap border-b-2 border-transparent px-3 text-ui font-bold text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-[state=checked]:border-accent data-[state=checked]:text-ink"
-                >
-                  {AWARD_LABELS[board.award] ?? board.award}
-                </RadioGroup.Item>
-              ))}
-            </RadioGroup.Root>
-          </div>
-          <span className="flex-1" />
-          {active?.season ?? data?.season ? (
-            <span className="shrink-0 self-center whitespace-nowrap text-meta tabular-nums text-ink-3">{active?.season ?? data?.season} season</span>
-          ) : null}
-          {raceAction && (active?.season ?? data?.season) ? (
-            <span aria-hidden="true" className="h-4 w-px shrink-0 self-center bg-line" />
-          ) : null}
-          </>
-        ) : <span className="flex-1" />}
-        {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
-      </div>
-
-      {loading && (
-        <div className="px-4 pt-4">
-  <div role="status" aria-label="Loading award projections">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="border-b border-line px-1 py-3 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-3.5 w-5" />
-                  <Skeleton className="h-3.5 w-44" />
-                  <Skeleton className="ml-auto h-3.5 w-8" />
-                </div>
-                <Skeleton className="ml-8 mt-2 h-3 w-64" />
-                <Skeleton className="ml-8 mt-1.5 h-3 w-52" />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!loading && error && (
+      <AwardsHeader
+        visible={!loading && !error && boards.length > 0}
+        boards={boards}
+        active={active}
+        tab={tab}
+        season={active?.season ?? data?.season ?? undefined}
+        raceAction={raceAction}
+        onTabChange={setTab}
+      />
+      {loading ? <AwardsLoading /> : null}
+      {!loading && error ? (
         <ErrorSurface
           compact
           level={2}
@@ -842,33 +919,23 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           detail="Dime couldn't reach the live projections right now."
           onRetry={() => setAttempt(current => current + 1)}
         />
-      )}
-
-      {!loading && !error && boards.length === 0 && (
-        <div className="px-4 pt-4">
-          <div className="rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
+      ) : null}
+      {!loading && !error && boards.length === 0 ? (
+        <div className="grid flex-1 place-items-center px-4 pb-8">
+          <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
             <DataState tone="absent" label="No award projections are available" />
           </div>
         </div>
-      )}
-
-      {!loading && !error && boards.length > 0 && (
-        <>
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
-            {active && (
-              <div key={active.award} className="flex min-h-full flex-col">
-                <div className="min-w-0">
-                  <Board
-                    board={active}
-                    winners={winnerHistory[active.award] ?? []}
-                  />
-                </div>
-                <AwardRaceIndex boards={boards} activeAward={active.award} />
-              </div>
-            )}
-          </div>
-        </>
-      )}
+      ) : null}
+      {!loading && !error && active ? (
+        <AwardsResult
+          active={active}
+          activeWinners={activeWinners}
+          otherRaces={otherRaces}
+          useContextRail={useContextRail}
+          hasAwardContext={hasAwardContext}
+        />
+      ) : null}
     </div>
   );
 }
