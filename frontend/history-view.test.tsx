@@ -636,11 +636,23 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(peakLabel?.getAttribute("font-weight"), "400", "peak metadata stays quiet");
     assert.equal(peakLabel?.getAttribute("fill"), "var(--ink-3)", "peak metadata sits below data ink");
     const peakValue = peakLabel?.querySelector("tspan:last-child");
-    assert.equal(peakValue?.getAttribute("font-weight"), "600", "only the numeric peak value carries extra weight");
+    assert.equal(peakValue?.getAttribute("font-weight"), "400", "the numeric peak value stays at regular weight — precision lives in the tooltip");
     assert.equal(peakValue?.getAttribute("fill"), "var(--ink-2)", "the numeric peak remains below the data line");
     const leagueLabel = svgText(raptor, "League average");
     assert.equal(leagueLabel?.getAttribute("font-weight"), "400", "the league-average reference is metadata, not a headline");
     assert.equal(leagueLabel?.getAttribute("fill"), "var(--ink-3)", "the league-average reference stays subordinate to the series");
+    const scoringReferenceX2 = Number(scoringReference?.getAttribute("x2"));
+    const averageLabelX = Number(averageLabel?.getAttribute("x"));
+    assert.ok(Number.isFinite(scoringReferenceX2) && Number.isFinite(averageLabelX), "reference-line geometry renders for measurement");
+    assert.ok(averageLabelX <= scoringReferenceX2, "the career-average label hugs the end of its reference line instead of floating in a detached gutter");
+    assert.equal(averageLabel?.getAttribute("text-anchor"), "end", "the reference label ends at the line end — no dead margin gutter reserved for labels");
+    for (const chart of [scoring, raptor]) {
+      for (const dotGroup of chart.querySelectorAll(".recharts-reference-dot")) {
+        const labelled = (dotGroup.textContent ?? "").trim().length > 0;
+        const circles = dotGroup.querySelectorAll("circle").length;
+        assert.ok(!(labelled && circles > 0), "a labelled peak annotation never stamps a second dot over the data point it describes");
+      }
+    }
     assert.doesNotMatch(raptorSvg, /through 1996-97/, "the peak callout does not repeat the coverage caveat");
     assert.doesNotMatch(raptorSvg, /Career-high/, "partial RAPTOR coverage never wears the career-high claim");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
@@ -694,6 +706,42 @@ test("career hero keeps actions at one quiet weight beside the identity", async 
     assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "shot chart shares the cluster's one consistent secondary treatment");
     assert.equal((switcher as HTMLElement).dataset.variant, "secondary", "the switcher shares the same secondary treatment — no unrelated third weight");
     assert.match((shotChart as HTMLElement).className, /h-8/, "shot chart shares the cluster height");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("a rounded peak tie is disclosed once and anchored independent of selection", async () => {
+  const tiedCareer = {
+    ok: true,
+    rows: [
+      { season: "2018-19", end_year: 2019, pts: 24.0, reb: 6.0, ast: 5.0, fg_pct: 0.47, fg3_pct: 0.35, min: 33.0, gp: 76, raptor: 3.1, team_abbreviation: "CHI" },
+      { season: "2019-20", end_year: 2020, pts: 26.0, reb: 6.5, ast: 5.5, fg_pct: 0.48, fg3_pct: 0.36, min: 34.0, gp: 74, raptor: 5.48, team_abbreviation: "CHI" },
+      { season: "2020-21", end_year: 2021, pts: 25.0, reb: 6.2, ast: 5.2, fg_pct: 0.47, fg3_pct: 0.34, min: 33.5, gp: 70, raptor: 4.2, team_abbreviation: "CHI" },
+      { season: "2021-22", end_year: 2022, pts: 27.0, reb: 6.8, ast: 5.8, fg_pct: 0.49, fg3_pct: 0.37, min: 35.0, gp: 72, raptor: 5.52, team_abbreviation: "CHI" },
+    ],
+    meta: { player_id: 893, player: "Michael Jordan" },
+  };
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload, tiedCareer);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
+    assert.ok(raptor, "impact chart renders");
+    assert.match(raptor.textContent ?? "", /Peak 5\.5 · twice/, "co-equal displayed peaks are disclosed as a tie instead of silently crowning one");
+    assert.equal((raptor.textContent?.match(/Peak 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
+    const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak 5.5"));
+    const anchorBefore = Number(peakText?.getAttribute("x"));
+    clickSeasonRow(host, "2021-22");
+    await flush();
+    const peakTextAfter = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak 5.5"));
+    assert.ok(peakTextAfter, "the peak callout survives selection changes");
+    assert.equal(Number(peakTextAfter?.getAttribute("x")), anchorBefore, "the peak annotation never migrates onto the selected point");
+    const firstTiePoint = raptor.querySelector('.artifact-chart-point[data-point-index="1"] circle[fill]');
+    const firstTieCx = Number(firstTiePoint?.getAttribute("cx"));
+    assert.ok(Number.isFinite(firstTieCx), "the first tied season plots as a point");
+    assert.ok(Math.abs(anchorBefore - firstTieCx) < 40, "the peak callout anchors beside the first tied peak — never the later rounded-tie point");
   } finally {
     await act(async () => root.unmount());
     restore();
