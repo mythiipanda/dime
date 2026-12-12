@@ -95,6 +95,37 @@ function resolveDropLayout(items: LabelItem[], width: number, next: PositionedLa
   }
 }
 
+function resolveStaggerLayout(items: LabelItem[], width: number, next: PositionedLayout) {
+  const rowItems: LabelItem[][] = [];
+  items.forEach((item, index) => {
+    const row = index % 2;
+    rowItems[row] = rowItems[row] ?? [];
+    rowItems[row].push(item);
+  });
+  rowItems.forEach((rowLabels, row) => {
+    const centers = new Map<string, number>();
+    let end = Number.NEGATIVE_INFINITY;
+    for (const item of rowLabels) {
+      const half = item.width / 2;
+      const resolved = Math.max(item.clamped, end + ROW_GAP + half);
+      centers.set(item.key, resolved);
+      end = resolved + half;
+    }
+    const overflow = end - (width - 1);
+    if (overflow > 0 && rowLabels.length > 0) {
+      const first = rowLabels[0];
+      const firstLeft = (centers.get(first.key) ?? first.center) - first.width / 2;
+      const shiftLeft = Math.min(overflow, Math.max(0, firstLeft - 1));
+      if (shiftLeft > 0) {
+        for (const item of rowLabels) centers.set(item.key, (centers.get(item.key) ?? item.center) - shiftLeft);
+      }
+    }
+    for (const item of rowLabels) {
+      next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row };
+    }
+  });
+}
+
 function resolveRowsLayout(items: LabelItem[], width: number, next: PositionedLayout) {
   const rowEnds: number[] = [];
   for (const item of items) {
@@ -137,7 +168,7 @@ export function ThresholdPositionedLabels({
   detailOf?: (tick: ThresholdTick) => ThresholdTickDetail;
   quiet?: boolean;
   spacious?: boolean;
-  overflow?: "rows" | "drop";
+  overflow?: "rows" | "drop" | "stagger";
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -159,6 +190,8 @@ export function ThresholdPositionedLabels({
         });
         if (overflow === "drop") {
           resolveDropLayout(items, width, next);
+        } else if (overflow === "stagger") {
+          resolveStaggerLayout(items, width, next);
         } else {
           resolveRowsLayout(items, width, next);
         }
