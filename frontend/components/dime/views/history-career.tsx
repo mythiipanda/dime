@@ -6,13 +6,11 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
-import { Select } from "@/components/ds/Select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ArtifactChart from "../ArtifactChart";
 import PlayerSearch from "../PlayerSearch";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
-import { TeamDot } from "../TeamDot";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
 import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
@@ -71,32 +69,30 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
     raptorNote = `${raptorRows.length === 1 ? "One-season" : `${raptorRows.length}-season`} mean (${range})`;
   }
   return (
-    <div className="min-w-0 md:col-span-1 xl:col-span-3">
-      <dl className="flex flex-wrap items-start gap-x-7 gap-y-3">
-        {raptorMean != null && (
-          <div className="min-w-0">
-            <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
-              Career RAPTOR
-              <InfoNote label="About career RAPTOR">
-                Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
-              </InfoNote>
-            </dt>
-            <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
-              {signed(raptorMean)}
-            </dd>
-            {raptorNote && <dd className="mt-1 whitespace-nowrap text-meta font-normal leading-snug text-ink-3">{raptorNote}</dd>}
-          </div>
-        )}
-        {careerFg != null && (
-          <div className="w-24 shrink-0">
-            <dt className="whitespace-nowrap text-ui font-medium text-ink-2">Career FG%</dt>
-            <dd className="mt-1 font-head text-lg font-semibold leading-none tracking-tight tabular-nums text-ink">
-              {(careerFg * 100).toFixed(1)}%
-            </dd>
-          </div>
-        )}
-      </dl>
-    </div>
+    <dl className="flex flex-wrap items-start gap-x-7 gap-y-3">
+      {raptorMean != null && (
+        <div className="min-w-0">
+          <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
+            Career RAPTOR
+            <InfoNote label="About career RAPTOR">
+              Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
+            </InfoNote>
+          </dt>
+          <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+            {signed(raptorMean)}
+          </dd>
+          {raptorNote && <dd className="mt-1 whitespace-nowrap text-meta font-normal leading-snug text-ink-3">{raptorNote}</dd>}
+        </div>
+      )}
+      {careerFg != null && (
+        <div className="min-w-0">
+          <dt className="whitespace-nowrap text-ui font-medium text-ink-2">Career FG%</dt>
+          <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+            {(careerFg * 100).toFixed(1)}%
+          </dd>
+        </div>
+      )}
+    </dl>
   );
 }
 
@@ -133,8 +129,8 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const team = arc[arc.length - 1]?.team_abbreviation;
   return (
     <header>
-      <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-12 xl:items-end">
-        <div className="flex min-w-0 items-center gap-4 md:col-span-1 xl:col-span-5">
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-7 gap-y-3">
           <Headshot id={headshotId} size={72} crop="square" />
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
@@ -152,9 +148,9 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
               </p>
             )}
           </div>
+          <CareerStats arc={arc} />
         </div>
-        <CareerStats arc={arc} />
-        <div className="flex flex-wrap items-center gap-2 md:col-span-2 xl:col-span-4 xl:justify-end">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="w-[9.5rem] max-w-full max-md:w-full">
             <PlayerSearch
               id="history-player-search"
@@ -253,30 +249,6 @@ function exportChartStackPng(root: HTMLElement | null, fileName: string) {
   });
 }
 
-function TrajectoryControls({ seasonOptions, selectedSeason, onSelectSeason }: {
-  seasonOptions: { value: string; label: string }[];
-  selectedSeason: string | null;
-  onSelectSeason: (season: string) => void;
-}) {
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Select
-        value={selectedSeason ?? ""}
-        onValueChange={onSelectSeason}
-        options={seasonOptions}
-        placeholder="Compare season"
-        aria-label="Select a season to compare eras"
-        className="h-8 w-auto max-w-full max-md:h-11 max-md:flex-1"
-      />
-      {selectedSeason && (
-        <span aria-live="polite" className="text-meta tabular-nums text-[var(--accent-ink)]">
-          {selectedSeason} selected
-        </span>
-      )}
-    </div>
-  );
-}
-
 function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc: ArcSeason[]; player: string; selectedSeason: string | null; onSelectSeason: (season: string) => void }) {
   const chartsRef = useRef<HTMLDivElement | null>(null);
   const ptsRows = arc.filter((row) => row.pts != null);
@@ -310,7 +282,6 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     const season = raptorRows[index]?.season;
     if (season) onSelectSeason(season);
   };
-  const seasonOptions = [...arc].reverse().map((row) => ({ value: row.season, label: row.season }));
   return (
     <>
       <div className="flex items-center justify-between gap-3">
@@ -320,7 +291,13 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
           PNG
         </Button>
       </div>
-      <TrajectoryControls seasonOptions={seasonOptions} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
+      {selectedSeason && (
+        <div className="mt-2">
+          <a href="#era-comps" aria-live="polite" className="text-meta tabular-nums text-accent underline-offset-2 hover:underline">
+            {selectedSeason} era comparisons
+          </a>
+        </div>
+      )}
       <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
         <div className={CHART_LEGIBILITY}>
           <h3 className="text-ui font-semibold text-ink">
@@ -429,13 +406,13 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           role="region"
           aria-label={`${player} career season table`}
           tabIndex={0}
-          className="overflow-auto overscroll-y-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-2)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ink-3 [&::-webkit-scrollbar-thumb:hover]:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           style={{ maxHeight: seasonLogMaxH ?? 288 }}
         >
         <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-ui">
           <colgroup>
             <col style={{ width: "4.75rem" }} />
-            <col style={{ width: "4.25rem" }} />
+            <col style={{ width: "3rem" }} />
           </colgroup>
           <thead>
             <tr>
@@ -463,10 +440,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 </EvidenceTd>
                 <EvidenceTd className="whitespace-nowrap px-2 py-1.5">
                   {row.team_abbreviation ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <TeamDot team={row.team_abbreviation} />
-                      <span className={`tabular-nums ${rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? "text-ink-3" : "text-ink-2"}`}>{row.team_abbreviation}</span>
-                    </span>
+                    <span className={`tabular-nums ${rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? "text-ink-3" : "text-ink-2"}`}>{row.team_abbreviation}</span>
                   ) : "-"}
                 </EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.gp ?? "-"}</EvidenceTd>

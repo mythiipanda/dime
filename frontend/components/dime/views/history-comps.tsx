@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Select } from "@/components/ds/Select";
 import { TeamDot } from "../TeamDot";
 import { fmtDriver, ShapeChart } from "./history-shape-chart";
 import { Headshot, SEASONS } from "./history-shared";
@@ -31,6 +32,7 @@ type CompsSurfaceProps = {
   winEnd: string;
   onWinStartChange: (value: string) => void;
   onWinEndChange: (value: string) => void;
+  seasonOptions: { value: string; label: string }[];
   onAsk?: AskFn;
 };
 
@@ -253,13 +255,20 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
   );
 }
 
-export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, onAsk }: CompsSurfaceProps) {
+export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, seasonOptions, onAsk }: CompsSurfaceProps) {
   return (
-    <section className="mt-3 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+    <section id="era-comps" className="mt-3 scroll-mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">
-          Era-relative neighbors · {player} {season}
+          Era-relative neighbors · {player}
         </h3>
+        <Select
+          value={season}
+          onValueChange={onSelectSeason}
+          options={seasonOptions}
+          aria-label="Select a season to compare eras"
+          className="h-8 w-auto max-w-full font-semibold max-md:h-11"
+        />
         <PinControls player={player} season={season} pin={pin} pinDiffers={pinDiffers} pinId={pinId} comps={comps} onPinChange={onPinChange} />
       </div>
       {compsLoading && (
