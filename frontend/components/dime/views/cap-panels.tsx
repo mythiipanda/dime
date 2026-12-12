@@ -21,7 +21,7 @@ export type ApronState = {
 
 function deltaCopy(delta: number): string {
   const amount = formatMoneyCompact(Math.abs(delta));
-  return delta < 0 ? `${amount} over` : amount;
+  return delta < 0 ? `${amount} over` : `${amount} room`;
 }
 
 function payrollAdditionParts(
@@ -91,6 +91,27 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
         boxShadow: "0 0 0 1px var(--surface)",
       }}
     />
+  );
+}
+
+function PayrollNeedleLabel({
+  leftPercent,
+  payroll,
+}: {
+  leftPercent: number;
+  payroll: number;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -top-0.5 z-10 -translate-x-1/2 whitespace-nowrap text-meta font-bold leading-3 text-accent-ink"
+      style={{
+        left: `min(max(${leftPercent}%, 2.5rem), calc(100% - 2.5rem))`,
+        fontVariantNumeric: "tabular-nums lining-nums",
+      }}
+    >
+      {formatMoneyCompact(payroll)}
+    </span>
   );
 }
 
@@ -204,7 +225,8 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative mt-3">
+      <div className="relative mt-3 pt-4">
+        <PayrollNeedleLabel leftPercent={payrollPosition} payroll={payroll} />
         <span
           aria-hidden="true"
           className="relative z-0 block h-4 border-b-2 border-line-strong"

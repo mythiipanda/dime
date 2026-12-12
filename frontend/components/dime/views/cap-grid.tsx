@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { contractLabel, contractNounLabel } from "@/lib/contract-labels";
@@ -112,8 +112,8 @@ function ColumnGroup({
           key={season}
           className={
             season === sheet.season
-              ? `w-28 ${currentSeasonTint} border-x border-line-strong`
-              : "w-28"
+              ? `${currentSeasonTint} border-x border-line-strong`
+              : undefined
           }
         />
       ))}
@@ -481,7 +481,11 @@ function ThresholdRows({
   );
 }
 
-const gridTableWidth = "w-fit table-fixed border-collapse text-meta";
+const gridTableWidth = "cap-grid-table table-fixed border-collapse text-meta";
+
+function gridWidthStyle(seasons: string[]): CSSProperties {
+  return { "--cap-grid-seasons-width": `${seasons.length * 112}px` } as CSSProperties;
+}
 
 function TotalsFooter({
   sheet,
@@ -495,7 +499,7 @@ function TotalsFooter({
   includePending: boolean;
 }) {
   return (
-    <table className={`${gridTableWidth} border-t-2 border-line-strong`}>
+    <table className={`${gridTableWidth} border-t-2 border-line-strong`} style={gridWidthStyle(seasons)}>
       <ColumnGroup sheet={sheet} seasons={seasons} />
       <tbody>
         <PayrollTotalsRows
@@ -823,7 +827,7 @@ export function CapGrid({
       <div className="relative">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
-        <table className={gridTableWidth}>
+        <table className={gridTableWidth} style={gridWidthStyle(seasons)}>
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>

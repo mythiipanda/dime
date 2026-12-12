@@ -336,6 +336,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tool-chip-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-ink); }
 
 .composer-dock { flex-shrink: 0; padding: 10px max(24px, calc((100% - 760px) / 2)) 14px; background: var(--page); margin-top: auto; }
+.cap-grid-table { width: 100%; min-width: calc(170px + var(--cap-grid-seasons-width, 0px)); }
+@media (min-width: 640px) {
+  .cap-grid-table { min-width: calc(248px + var(--cap-grid-seasons-width, 0px)); }
+}
 .workspace-page { width: 100%; max-width: 1200px; margin: 0 auto; padding: 40px; }
 .dime-main[data-surface=wide] .workspace-page { max-width: none; margin: 0; padding-inline: clamp(20px, 2.2vw, 36px); }
 .home-dashboard { display: flex; flex-direction: column; gap: 40px; }

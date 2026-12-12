@@ -324,22 +324,18 @@ function UpdateStatus({
 
 function LoadingSkeleton() {
   return (
-    <div
-      className="mt-4 flex flex-col gap-3 lg:flex-row"
-      role="status"
-      aria-label="Loading the cap sheet"
-    >
-      <div className="min-w-0 flex-1 border-t border-line-strong pt-4">
-        <Skeleton className="h-4 w-52" />
-        <div className="mt-4 divide-y divide-line border-y border-line">
+    <div className="mt-2" role="status" aria-label="Loading the cap sheet">
+      <div className="rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="mt-5 h-4 w-full" />
+        <Skeleton className="mt-2 h-3 w-2/3" />
+      </div>
+      <div className="mt-5 border-t border-line-strong pt-4">
+        <div className="mt-2 divide-y divide-line border-y border-line">
           {Array.from({ length: 12 }).map((_, i) => (
             <Skeleton key={i} className="h-[34px] rounded-none" />
           ))}
         </div>
-      </div>
-      <div className="w-full shrink-0 space-y-5 lg:w-[300px]">
-        <Skeleton className="h-[120px] rounded-2xl" />
-        <Skeleton className="h-[96px] rounded-2xl" />
       </div>
     </div>
   );
