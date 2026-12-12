@@ -75,11 +75,11 @@ test("empty libraries use one board creation gallery", async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
     assert.match(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
-    assert.equal(button(m.host, "Create custom board").dataset.variant, "accent");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "secondary");
+    assert.equal(button(m.host, "Create custom board").dataset.variant, "quiet");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "accent");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "secondary"));
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "accent"));
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -130,7 +130,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(emphasisCell.textContent!, /^\d+\.\d{2}$/, "the emphasis value is the per-dollar index, not raw PIE");
     const numericCells = [...valueCard.querySelectorAll("tbody td")].filter(el => el.className.includes("tabular-nums"));
     assert.ok(numericCells.length > 0);
-    assert.ok(numericCells.every(el => el.className.includes("align-baseline")));
+    assert.ok(numericCells.every(el => el.className.includes("align-middle")), "numeric cells share the row's middle alignment with the two-line player cell");
     const definitionsButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.textContent === "Metric definitions");
     assert.equal(definitionsButtons.length, 4, "every card labels its definitions affordance in text");
     await click(scoringCard.querySelector<HTMLButtonElement>('[aria-label="Metric definitions for the Scoring guards board"]')!);

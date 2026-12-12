@@ -135,7 +135,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       if (uniform) date = timesUniform ? null : times[index];
       let text = title.text;
       if (measure && listWidth > 0) {
-        const active = activeThread === recent.id && activeNav === "chat";
+        const active = activeThread === recent.id;
         const weight = active ? 650 : 400;
         const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
         const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY;
@@ -144,6 +144,10 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       return { recent, text, date };
     });
   }, [filtered, measure, listWidth, activeThread, activeNav]);
+  const recentsSurface = activeNav === "chat" || activeNav === "boards" ? activeNav : null;
+  const recentsCopy = recentsSurface === "boards"
+    ? { title: "Boards", search: "Search boards", empty: "No boards yet.", noMatch: "No matching boards.", region: "Recent boards" }
+    : { title: "Chats", search: "Search chats", empty: "No conversations yet.", noMatch: "No matching chats.", region: "Recent conversations" };
   const primaryItems = items.filter(item => !item.group);
   const toolItems = items.filter(item => item.group);
   const activeItem = items.find(item => item.id === activeNav);
@@ -183,19 +187,19 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         </>}
       </div>
     </nav>
-    {activeNav === "chat" && <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
-      <p className="mb-2 px-2 text-meta font-semibold text-ink-3">Chats</p>
+    {recentsSurface && <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
+      <p className="mb-2 px-2 text-meta font-semibold text-ink-3">{recentsCopy.title}</p>
       <label className="sidebar-search mb-2 shrink-0">
         <Search width={13} height={13} aria-hidden="true" />
-        <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input aria-label={recentsCopy.search} placeholder={recentsCopy.search} value={search} onChange={(e) => setSearch(e.target.value)} />
       </label>
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="region" aria-label="Recent conversations" tabIndex={0}>
-        {rows.map(({ recent, text, date }) => <button key={recent.id} type="button" className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id && activeNav === "chat" ? "page" : undefined} onClick={() => onPick(recent.id)}>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="region" aria-label={recentsCopy.region} tabIndex={0}>
+        {rows.map(({ recent, text, date }) => <button key={recent.id} type="button" className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id ? "page" : undefined} onClick={() => onPick(recent.id)}>
           <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
           {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
         </button>)}
-        {!recents.length && <p className="px-2 py-2 text-meta text-ink-3">No conversations yet.</p>}
-        {!!recents.length && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
+        {!recents.length && <p className="px-2 py-2 text-meta text-ink-3">{recentsCopy.empty}</p>}
+        {!!recents.length && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">{recentsCopy.noMatch}</p>}
       </div>
     </div>}
   </aside>;
