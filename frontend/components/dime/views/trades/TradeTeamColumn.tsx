@@ -34,14 +34,8 @@ export function TeamColumnHeader({
   removeTeam: (index: number) => void;
 }) {
   const color = teamColor(abbr);
-  const identityStyle = color
-    ? {
-        backgroundColor: `color-mix(in srgb, ${color} 8%, var(--material-inset))`,
-        boxShadow: `inset 0 2px 0 ${color}`,
-      }
-    : undefined;
   return (
-    <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-4" style={identityStyle}>
+    <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-4">
       <span className="flex min-w-0 items-center gap-2">
         <span
           className="size-2.5 shrink-0 rounded-full"

@@ -479,7 +479,12 @@ export function useTradeCheck(
             });
             return;
           }
-          setCheck({ state: "ok", rows: data.rows, ...evaluationFrame(data.meta) });
+          const rows = data.rows;
+          if (!rows || typeof rows !== "object" || !rows.team_a || !rows.team_b) {
+            setCheck({ state: "error", error: "The salary check returned an unexpected result.", ...evaluationFrame(data.meta) });
+            return;
+          }
+          setCheck({ state: "ok", rows, ...evaluationFrame(data.meta) });
         })
         .catch(() => {
           if (checkSeq.current === seq)
