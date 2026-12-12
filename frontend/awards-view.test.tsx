@@ -144,8 +144,11 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
-    assert.match(text, /2025-26[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}93\.9%/, "winner history renders as structured season rows");
-    assert.match(text, /2024-25[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}91\.3%/, "each winning season keeps its own row");
+    assert.match(text, /2025-26[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}93\.9%/, "winner history renders as structured season entries");
+    assert.match(text, /2024-25[\s\S]{0,60}Shai Gilgeous-Alexander[\s\S]{0,40}91\.3%/, "each winning season keeps its own entry");
+    const winnersStrip = host.querySelector('[aria-label="Recent award winners"] .grid');
+    assert.ok(winnersStrip?.className.includes("repeat(auto-fit"), "the winners strip stretches across the full surface width instead of a pinned-left narrow table");
+    assert.equal(host.querySelector('[aria-label="Recent award winners"] .max-w-md'), null, "the winners block no longer pins a narrow table against a dead void");
     assert.match(text, /Award history from Basketball Reference/, "the provenance credit names what it covers");
     assert.match(text, /Recent winners/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
@@ -154,16 +157,16 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Analyze race"));
-    const winnersFooter = host.querySelector('[aria-label="Season and historical award reference"]');
+    const winnersFooter = host.querySelector('[aria-label="Recent award winners"]');
     const selectorShell = host.querySelector('[role="region"][aria-label="Award race selector"]')?.parentElement;
     assert.ok(askButton && selectorShell?.contains(askButton), "the analyze action sits in the race-level header beside the active award selector");
     assert.equal(winnersFooter?.contains(askButton), false, "the winners provenance no longer doubles as an action shelf");
-    assert.equal(winnersFooter?.className.includes("justify-end"), false, "the provenance footer stays a quiet full-width citation line");
     assert.equal(askButton?.getAttribute("data-variant"), "secondary", "the analyze action carries real button weight rather than footer-microcopy weight");
-    assert.equal([...(selectorShell?.querySelectorAll("span") ?? [])].some((node) => node.textContent?.trim() === "2026-27"), false, "the passive season stamp leaves the toolbar action cluster");
-    const seasonValue = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
-    assert.ok(seasonValue?.className.includes("tabular-nums"), "the season value keeps numeric alignment in the provenance line");
-    assert.ok(winnersFooter?.contains(seasonValue ?? null), "the season context lives in the provenance line rather than the action cluster");
+    const seasonValue = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27 season");
+    assert.ok(seasonValue, "the season is stated in the header beside the award tabs");
+    assert.ok(seasonValue?.className.includes("tabular-nums"), "the season value keeps numeric alignment");
+    assert.ok(selectorShell?.contains(seasonValue ?? null), "the season sits in the race-level header where the tabs are");
+    assert.equal(winnersFooter?.contains(seasonValue ?? null), false, "the season no longer hides in the provenance footer");
     const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
@@ -176,6 +179,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(firstDriverLabel?.className.includes("lg:hidden"), "per-row stat labels yield to the shared column header on desktop");
     const ladderHead = host.querySelector('[aria-label="Award race ladder"]')?.querySelector(".border-b.border-line-strong");
     assert.ok(ladderHead?.textContent?.includes("WIN%") && ladderHead?.textContent?.includes("TS%") && ladderHead?.textContent?.includes("PPG"), "the ladder header keys each fixed driver column once instead of repeating labels down every row");
+    assert.ok(ladderHead?.textContent?.includes("Case"), "the case column carries a real header so its content has a column identity");
+    assert.ok(ladderHead?.textContent?.includes("vs pool average"), "the index carries a persistent plain-language subtitle instead of unexplained sigma notation");
+    assert.doesNotMatch(text, /No clear weakness/, "an absent weakness renders as an empty cell rather than repeated filler copy");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
     const runnerUpRow = playerLine.parentElement?.parentElement;
@@ -363,5 +369,46 @@ test("awards ranks from unrounded scores and reserves shared ranks for true ties
     await act(async () => level.root.unmount());
     globalThis.fetch = level.previousFetch;
     level.dom.window.close();
+  }
+});
+
+test("awards suppresses the no-clear-weakness fallback instead of repeating filler copy", async () => {
+  const payload = {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: [
+          {
+            rank: 1,
+            player: "Pool Leader",
+            team: "MIL",
+            score: 1.9,
+            drivers: [
+              { stat: "ppg", value: 30.0, z: 2.2 },
+              { stat: "rpg", value: 8.1, z: 0.4 },
+              { stat: "apg", value: 6.0, z: 1.1 },
+            ],
+            case_for: "leads the pool in ppg at 30.0",
+            case_against: "no clear weakness - closest to the pool average in rpg (8.1)",
+          },
+        ],
+      },
+    ],
+  };
+  const session = await renderAwards(payload);
+  try {
+    const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(ladder, "the ladder renders");
+    assert.doesNotMatch(ladder?.textContent ?? "", /No clear weakness/, "the absent-weakness fallback is suppressed entirely");
+    assert.doesNotMatch(ladder?.textContent ?? "", /nearest pool average/i, "the raw backend non-weakness phrasing never leaks");
+    assert.doesNotMatch(ladder?.textContent ?? "", /8\.1.*pool average/i, "a stat that is not a real weakness is not dressed up as one");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
   }
 });
