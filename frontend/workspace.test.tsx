@@ -815,7 +815,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /0 of 4/);
     assert.doesNotMatch(host.textContent!, /Choose two players\.|in one sourced view/);
     const title = host.querySelector("#compare-composer-title");
-    assert.equal(title?.textContent, "Pick two players");
+    assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
@@ -826,13 +826,15 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 3);
-    assert.equal(firstExample?.children[1]?.textContent, "vs");
+    assert.equal(firstExample?.children.length, 4);
+    assert.equal(firstExample?.children[1]?.textContent, "27.7", "the left player's PTS sits in the first adjacent numeric column");
+    assert.equal(firstExample?.children[2]?.textContent, "26.9", "the right player's PTS sits in the second adjacent numeric column");
+    assert.doesNotMatch(firstExample?.textContent ?? "", /\bvs\b/i, "the repeated versus furniture is removed once the matchup concept is established");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /PHI/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /26\.9/);
+    assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /27\.7/, "the statistic no longer rides under the player name");
+    assert.match(firstExample?.children[3]?.textContent ?? "", /PHI/);
+    assert.doesNotMatch(firstExample?.children[3]?.textContent ?? "", /26\.9/, "the statistic no longer rides under the player name");
     assert.match(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
@@ -843,9 +845,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
-    assert.equal(compareButton?.textContent, "Compare");
+    assert.equal(compareButton?.textContent, "Pick two players", "the disabled action carries the progress copy");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "accent");
+    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action uses the quiet neutral treatment, not a tinted accent");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
@@ -869,6 +871,7 @@ test("Compare composer reveals optional slots progressively", async () => {
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.textContent, "Compare");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
     },
   );
