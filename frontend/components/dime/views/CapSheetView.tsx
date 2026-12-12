@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -9,6 +9,7 @@ import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
 import { TeamDot } from "../TeamDot";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { Button } from "@/components/ds/Button";
+import { Select } from "@/components/ds/Select";
 import { BACKEND } from "@/lib/chat";
 import {
   capSheetFixture,
@@ -38,6 +39,16 @@ function teamDisplayName(abbr: string): string {
   return TEAM_NAME_BY_ABBR[abbr] ?? abbr;
 }
 
+const TEAM_OPTIONS = TEAMS.map((abbr) => ({
+  value: abbr,
+  label: (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <TeamDot team={abbr} className="size-3.5 shrink-0" />
+      <span className="truncate">{teamDisplayName(abbr)}</span>
+    </span>
+  ),
+}));
+
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 function TeamObjectSwitcher({
@@ -48,39 +59,18 @@ function TeamObjectSwitcher({
   onSelect: (team: string) => void;
 }) {
   return (
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-      <span className="relative inline-flex items-center gap-2.5">
-        <TeamDot team={team} className="size-3.5 self-center" />
-        <label className="sr-only" htmlFor="cap-team">
-          Team
-        </label>
-        <span className="relative inline-flex items-center">
-          <span
-            aria-hidden="true"
-            className="invisible whitespace-nowrap py-1 pr-6 font-head text-[1.35rem] font-bold tracking-[-0.02em] sm:text-title"
-          >
-            {teamDisplayName(team)}
-          </span>
-          <select
-            id="cap-team"
-            value={team}
-            onChange={(e) => onSelect(e.target.value)}
-            className="absolute inset-0 w-full cursor-pointer appearance-none bg-transparent py-1 pr-6 font-head text-[1.35rem] font-bold tracking-[-0.02em] text-ink sm:text-title outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink max-md:min-h-11"
-          >
-            {TEAMS.map((t) => (
-              <option key={t} value={t}>
-                {teamDisplayName(t)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-1/2 size-4 -translate-y-1/2 text-ink-3"
-          />
-        </span>
-      </span>
-      <span className="text-meta text-ink-3">Cap sheet</span>
-    </span>
+    <div className="min-w-0">
+      <h1 className="text-meta font-semibold leading-4 text-ink-3">Cap sheet</h1>
+      <Select
+        id="cap-team"
+        aria-label={`Team, ${teamDisplayName(team)}`}
+        value={team}
+        onValueChange={onSelect}
+        options={TEAM_OPTIONS}
+        className="mt-1.5 h-10 w-fit max-w-full rounded-full pl-3 pr-2.5 font-head text-lg font-bold leading-none tracking-tight sm:text-title max-md:h-11 [&>svg]:text-ink-2"
+        contentClassName="w-72"
+      />
+    </div>
   );
 }
 
@@ -512,7 +502,6 @@ export default function CapSheetView({
     <div className="mx-auto w-full max-w-[1280px] px-4 py-3 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="sr-only">Cap sheet</h1>
           <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
           {fixture && (
             <p className="mt-2 text-ui leading-6 font-bold text-ink-3">

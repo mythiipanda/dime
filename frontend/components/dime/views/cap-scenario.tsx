@@ -7,6 +7,7 @@ import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
+import { QuietDetails } from "@/components/ds/QuietDetails";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink } from "@/components/dime/MintedLink";
 import {
@@ -23,15 +24,18 @@ import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenari
 function SigningForm({
   vm,
   bordered,
+  onEngage,
 }: {
   vm: CapScenarioView;
   bordered: boolean;
+  onEngage: () => void;
 }) {
   return (
     <form
       className={bordered ? "mt-4 border-t border-line pt-3" : "mt-3"}
       onSubmit={(e) => {
         e.preventDefault();
+        onEngage();
         vm.addSigning();
       }}
     >
@@ -42,7 +46,10 @@ function SigningForm({
           </span>
           <TextField
             value={vm.signingLabel}
-            onChange={(e) => vm.setSigningLabel(e.target.value)}
+            onChange={(e) => {
+              onEngage();
+              vm.setSigningLabel(e.target.value);
+            }}
             placeholder="Free agent name"
             aria-label="Signing name"
             className="w-full"
@@ -55,7 +62,10 @@ function SigningForm({
             </span>
             <TextField
               value={vm.signingAmount}
-              onChange={(e) => vm.setSigningAmount(e.target.value)}
+              onChange={(e) => {
+                onEngage();
+                vm.setSigningAmount(e.target.value);
+              }}
               placeholder="$M/yr"
               aria-label="Signing amount in millions of dollars per year"
               inputMode="decimal"
@@ -64,7 +74,7 @@ function SigningForm({
           </label>
           <Button
             type="submit"
-            variant={vm.canAddSigning ? "accent" : "quiet"}
+            variant="accent"
             aria-label="Add signing"
             disabled={!vm.canAddSigning}
             className="justify-center whitespace-nowrap"
@@ -266,11 +276,24 @@ export function ScenarioAside({
 }) {
   const { moves, scenario } = vm;
   const [signingOpen, setSigningOpen] = useState(false);
+  const composerOpen = moves.length === 0 || signingOpen;
   return (
     <aside className="w-full shrink-0 lg:w-[300px]">
-      <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
+      <CapStatusPanel
+        sheet={sheet}
+        totals={yearTotals(sheet.season)}
+        state={state}
+        scenario={scenario}
+      />
+
+      <section
+        aria-labelledby="cap-scenario-title"
+        className="mt-5 border-t border-line-strong pt-4"
+      >
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
+          <h2 id="cap-scenario-title" className="font-head text-body font-bold text-ink">
+            Scenario
+          </h2>
           {moves.length > 0 && (
             <span className="flex items-center gap-3">
               <SyncStatus state={vm.draftSyncState} />
@@ -280,11 +303,7 @@ export function ScenarioAside({
             </span>
           )}
         </div>
-        {moves.length === 0 ? (
-          <p className="mt-1.5 text-meta leading-5 text-ink-3">
-            Start a move from an option cell or a player row menu in the grid.
-          </p>
-        ) : (
+        {moves.length > 0 && (
           <p className="mt-1 text-meta text-ink-2">
             Evaluation season {vm.scenarioSeason ?? "mixed"}
           </p>
@@ -293,8 +312,12 @@ export function ScenarioAside({
         {moves.length > 0 && (
           <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
         )}
-        {signingOpen ? (
-          <SigningForm vm={vm} bordered={moves.length > 0} />
+        {composerOpen ? (
+          <SigningForm
+            vm={vm}
+            bordered={moves.length > 0}
+            onEngage={() => setSigningOpen(true)}
+          />
         ) : (
           <Button
             size="sm"
@@ -306,26 +329,21 @@ export function ScenarioAside({
             Sign a free agent
           </Button>
         )}
-        <div className="mt-3 border-t border-line-soft pt-3">
-          <CapStatusPanel
-            sheet={sheet}
-            totals={yearTotals(sheet.season)}
-            state={state}
-            scenario={scenario}
-          />
-        </div>
+      </section>
+
+      <QuietDetails label="Payroll vs tax" className="mt-5">
         <PayrollTaxBySeason
           sheet={sheet}
           seasons={seasons}
           yearTotals={yearTotals}
         />
-      </section>
+      </QuietDetails>
 
       <CapProvenance
         sheet={sheet}
         seasons={seasons}
         yearTotals={yearTotals}
-        className="mt-2 px-1 text-meta leading-4 text-ink-3"
+        className="mt-4 text-meta leading-4 text-ink-3"
       />
     </aside>
   );

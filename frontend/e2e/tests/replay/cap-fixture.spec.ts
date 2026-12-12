@@ -11,14 +11,44 @@ for (const entry of matrix) {
     await installTheme(page, entry.theme);
     await installBackendStub(page);
     await page.goto("/?tab=cap&fixture=cap");
-    await expect(page.getByRole("combobox", { name: "Team" })).toHaveValue("BOS");
+    await expect(page.getByRole("button", { name: "Team, Boston Celtics", exact: true })).toContainText("Boston Celtics");
     await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
-    if (entry.width > 400) await expect(page.getByRole("button", { name: "Sign a free agent", exact: true })).toBeVisible();
+    if (entry.width > 400) await expect(page.getByLabel("Signing name")).toBeVisible();
     await expect(page.getByText(/fetched Nov 20, 2026/)).toBeVisible();
     await settle(page);
     await evidenceShot(page, testInfo, "cap-fixture");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`cap-fixture-${entry.name}.png`);
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`team switcher contains a long team name at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await installTheme(page, width === 390 ? "dark" : "light");
+    await installBackendStub(page);
+    await page.goto("/?tab=cap&fixture=cap");
+    const trigger = page.locator("#cap-team");
+    await trigger.press("ArrowDown");
+    await page.getByRole("option", { name: /Portland Trail Blazers/ }).press("Enter");
+    await expect(trigger).toContainText("Portland Trail Blazers");
+    const measurement = await trigger.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const focusStyle = getComputedStyle(button);
+      return {
+        right: box.right,
+        viewportWidth: document.documentElement.clientWidth,
+        pageScrollWidth: document.documentElement.scrollWidth,
+        focusVisible: button.matches(":focus-visible"),
+        outlineWidth: focusStyle.outlineWidth,
+        outlineStyle: focusStyle.outlineStyle,
+      };
+    });
+    expect(measurement.right).toBeLessThanOrEqual(measurement.viewportWidth);
+    expect(measurement.pageScrollWidth).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+    expect(measurement.focusVisible).toBe(true);
+    expect(measurement.outlineStyle).not.toBe("none");
+    expect(measurement.outlineWidth).not.toBe("0px");
   });
 }
 
