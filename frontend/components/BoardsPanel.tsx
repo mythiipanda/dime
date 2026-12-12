@@ -155,24 +155,24 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${11 + columns.length * 5}rem` }}>
+    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${14.5 + columns.reduce((sum, { emphasis }) => sum + (emphasis ? 5.25 : 4.5), 0)}rem` }}>
       <colgroup>
-        <col style={{ width: "11rem" }} />
-        {columns.map(({ metric }) => <col key={metric.id} />)}
+        <col />
+        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.25rem" : "4.5rem" }} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="whitespace-nowrap pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft transition-colors duration-150 hover:bg-hover">
           <td className="max-w-0 py-2.5 pr-3 align-middle">
-            <span className="flex min-w-0 items-center gap-2 sm:gap-2.5" title={row.name}>
+            <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
               <span className="min-w-0">
-                <span className="block truncate text-ui font-medium text-ink">{row.name}</span>
+                <span className="block break-words text-ui font-medium leading-snug text-ink">{row.name}</span>
                 <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
               </span>
             </span>
@@ -192,7 +192,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const columnList = template.columns.map(id => ({ id, metric: metrics.find(metric => metric.id === id) }));
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const costMetric = metrics.find(metric => metric.id === template.cost_metric_id);
-  const rankNote = template.cost_metric_id && seedMetric && costMetric ? `ranked by ${seedMetric.label} relative to ${costMetric.label}` : undefined;
+  const rankNote = template.cost_metric_id && seedMetric && costMetric ? `Ranked by ${seedMetric.label} relative to ${costMetric.label}.` : undefined;
   const costAdjusted = !!(seedMetric && costMetric && seedMetricId && template.cost_metric_id);
   const previewColumns: PreviewColumn[] = [seedMetric, ...previewMetrics]
     .filter((metric): metric is BoardMetric => !!metric)
@@ -208,10 +208,11 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     </div>
     {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
-      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
+      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}</p> : null}
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
+          {rankNote ? <p className="mb-3 border-b border-line-soft pb-2.5 text-meta leading-relaxed text-ink-2">{rankNote}</p> : null}
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
             {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
@@ -471,7 +472,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
         <input id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} onChange={event => setTitleDraft(event.target.value)} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} className="ds-page-title font-head text-title font-bold w-full max-w-3xl border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
-        <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} players · {board.columns.length} metrics</p>
+        <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"} · {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
       </div>
       <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, boardStatsSeason, "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </header>

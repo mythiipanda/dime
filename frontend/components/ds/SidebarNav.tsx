@@ -111,7 +111,9 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     if (stored !== null) setPreference(stored === "1");
   }, []);
   const wideViewport = useWideViewport();
-  const collapsed = (preference ?? (defaultCollapsed && !wideViewport)) && !mobileOpen;
+  const recentsSurface = activeNav === "chat" || activeNav === "boards" ? activeNav : null;
+  const railHasRecents = recentsSurface !== null && recents.length > 0;
+  const collapsed = (preference ?? (defaultCollapsed && (!wideViewport || !railHasRecents))) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
@@ -146,7 +148,6 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       return { recent, text, date };
     });
   }, [filtered, measure, listWidth, activeThread, activeNav]);
-  const recentsSurface = activeNav === "chat" || activeNav === "boards" ? activeNav : null;
   const recentsCopy = recentsSurface === "boards"
     ? { search: "Search boards", noMatch: "No matching boards.", region: "Recent boards" }
     : { search: "Search chats", noMatch: "No matching chats.", region: "Recent conversations" };
