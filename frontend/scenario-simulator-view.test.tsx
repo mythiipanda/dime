@@ -198,6 +198,10 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.match(dateInput.value, /^\d{4}-\d{2}-\d{2}$/, "the date is explicitly today rather than an empty native placeholder");
     const addButton = [...host.querySelectorAll("button")].find(button => button.textContent === "Add move") as HTMLButtonElement;
     assert.equal(addButton.disabled, false, "the primary action stays live and validates on submit");
+    assert.equal(addButton.dataset.variant, "accent", "the committed move action carries the single accent hierarchy");
+    const moveTypeControl = host.querySelector(".ds-segmented")!;
+    assert.match(moveTypeControl.className, /w-fit/, "move-type control sizes to its options rather than reading as a table header");
+    assert.equal(moveTypeControl.className.includes("grid-cols"), false);
     assert.doesNotMatch(host.textContent!, /Choose at least one player to send\./);
     await act(async () => {
       addButton.click();
@@ -609,6 +613,10 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
       await new Promise(resolve => setTimeout(resolve, 120));
     });
     assert.match(host.textContent!, /Payroll concentration/);
+    const restingComposition = host.querySelector("section[aria-labelledby='scenario-resting-title']")!;
+    assert.match(restingComposition.className, /xl:min-h-\[calc\(100dvh-8\.25rem\)\]/, "the first-run composer and outcome rail share one viewport-scaled composition");
+    assert.match(restingComposition.className, /xl:grid-cols-\[minmax\(0,3fr\)_minmax\(0,2fr\)\]/);
+    assert.ok(restingComposition.querySelector("aside")?.className.includes("bg-material-inset"), "the outcome rail fills the composition instead of ending as a floating card");
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
     const rowGrid = distribution.querySelector("ul")!;
@@ -632,6 +640,10 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.equal((host.textContent!.match(/three moves/g) ?? []).length, 1, "the sequence capacity is stated once in the composed first run");
     assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
+    const trajectoryRegion = host.querySelector("[aria-label='Baseline payroll trajectory']")!;
+    const taxMarginCell = [...trajectoryRegion.querySelectorAll("tbody td")].find(cell => cell.textContent?.includes("$3.0M"))!;
+    assert.match(taxMarginCell.querySelector("span")!.className, /whitespace-nowrap/, "trajectory margins never wrap their numeric value and qualifier into ragged lines");
+    assert.match(taxMarginCell.className, /px-2/, "numeric trajectory columns carry explicit gutters");
     assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label repeating the hero figure");
     const payrollMentions = host.textContent!.match(/\$190\.0M/g) ?? [];
     assert.ok(payrollMentions.length <= 2, "the payroll figure is stated by the hero and at most one margin context, not tripled around the scale");
