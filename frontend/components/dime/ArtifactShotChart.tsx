@@ -211,30 +211,26 @@ export function shotZoneName(zone: ShotZone, index = 0) {
 
 export function ShotChartLegend() {
   return (
-    <div className="space-y-2 text-meta text-ink-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>FG% vs league average</span>
-        <span className="flex items-center gap-1.5">
-          <HexSwatch size={11} fill="color-mix(in oklch, var(--accent) 80%, var(--ink-3))" />
-          above
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
+      <span className="flex items-center gap-1.5">
+        <HexSwatch size={11} fill="color-mix(in oklch, var(--accent) 80%, var(--ink-3))" />
+        above league
+      </span>
+      <span className="flex items-center gap-1.5">
+        <HexSwatch size={11} fill="color-mix(in oklch, var(--orange) 80%, var(--ink-3))" />
+        below league
+      </span>
+      <span className="flex items-center gap-1.5">
+        <HexSwatch size={11} fill="var(--ink-3)" />
+        even
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="flex items-end gap-0.5" aria-hidden>
+          <HexSwatch size={6} fill="var(--ink-3)" />
+          <HexSwatch size={12} fill="var(--ink-3)" />
         </span>
-        <span className="flex items-center gap-1.5">
-          <HexSwatch size={11} fill="color-mix(in oklch, var(--orange) 80%, var(--ink-3))" />
-          below
-        </span>
-        <span>gray is even; saturation is distance from average</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="flex items-center gap-2">
-          <span className="flex items-end gap-1" aria-hidden>
-            <HexSwatch size={7} fill="var(--ink-3)" />
-            <HexSwatch size={11} fill="var(--ink-3)" />
-            <HexSwatch size={15} fill="var(--ink-3)" />
-          </span>
-          Hex area is attempt volume
-        </span>
-        <span>Hexes are region aggregates at mean shot locations</span>
-      </div>
+        attempts
+      </span>
     </div>
   );
 }

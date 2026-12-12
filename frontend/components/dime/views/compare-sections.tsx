@@ -28,14 +28,17 @@ export function CompareContractRows({ players, hasAnyImpact }: { players: Compar
         const terms = contract ? [contract.guaranteed ? "guaranteed" : "not guaranteed", contract.player_option ? "player option" : null, contract.team_option ? "team option" : null].filter(Boolean) : [];
         return (
           <div key={player.player_id} className="py-3 text-meta first:pt-0">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1.5">
-              <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="truncate">{player.name}</span></span>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5">
+              <span className="flex min-w-0 items-center gap-1.5 pr-1 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="truncate">{player.name}</span></span>
               {player.contract.ok && contract ? (
                 <>
                   <span className="font-head text-ui font-bold leading-none tabular-nums text-ink">{money(contract.salary)}</span>
-                  <span className="min-w-0 text-ink-2">{" · "}{contractLabel(contract.contract_type)}</span>
-                  {player.contract.season && <span className="whitespace-nowrap text-ink-3">{" · "}{player.contract.season} sheet</span>}
-                  {terms.length > 0 && <span className="text-ink-3">{" · "}{terms.join(" · ")}</span>}
+                  <span aria-hidden="true" className="text-ink-3">{" · "}</span>
+                  <span className="min-w-0 text-ink-2">{contractLabel(contract.contract_type)}</span>
+                  {player.contract.season && <span aria-hidden="true" className="text-ink-3">{" · "}</span>}
+                  {player.contract.season && <span className="whitespace-nowrap text-ink-3">{player.contract.season} sheet</span>}
+                  {terms.length > 0 && <span aria-hidden="true" className="text-ink-3">{" · "}</span>}
+                  {terms.length > 0 && <span className="text-ink-3">{terms.join(" · ")}</span>}
                 </>
               ) : (
                 <span className="text-ink-3">{player.contract.error}</span>
