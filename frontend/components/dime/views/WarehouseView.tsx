@@ -27,7 +27,7 @@ function CatalogError({ onRetry }: { onRetry: () => void }) {
       compact
       level={2}
       title="The warehouse catalog couldn't be loaded"
-      detail="This explorer reads the live catalog of tables and columns before it can render, and that catalog is unreachable right now. Retrying reconnects and reloads the explorer from the top."
+      detail="The live table catalog is unreachable."
       onRetry={onRetry}
     />
   );
