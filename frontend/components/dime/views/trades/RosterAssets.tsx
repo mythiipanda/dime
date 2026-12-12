@@ -33,10 +33,10 @@ const SORT_LABELS = {
   name: "Name A–Z",
 } as const;
 
-const draftCapitalStatusClass = "flex h-9 shrink-0 items-center whitespace-nowrap px-2 text-meta leading-none text-ink-3 any-pointer-coarse:min-h-11";
+const draftCapitalStatusClass = "flex h-8 shrink-0 items-center whitespace-nowrap px-1.5 text-meta leading-none text-ink-3 any-pointer-coarse:min-h-11";
 
 const rosterColumnGrid =
-  "grid grid-cols-[minmax(0,1fr)_6rem_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] sm:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] @min-[26rem]:gap-2";
 const rosterColumnGridCompact =
   "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_1rem] sm:gap-2";
 
@@ -286,7 +286,7 @@ export function TeamDraftCapitalControl({
       aria-expanded={open}
       aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${summary.full}`}
       title={summary.full}
-      className="flex h-9 max-w-36 shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-2 text-meta leading-none text-ink-3 transition-colors hover:bg-material-panel hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+      className="flex h-8 max-w-36 shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-1.5 text-meta leading-none text-ink-3 transition-colors hover:bg-material-panel hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
       onClick={onToggle}
     >
       <span className="min-w-0 truncate tabular-nums">{summary.compact}</span>
@@ -494,7 +494,7 @@ function RosterPlayerRow({
         <span className="truncate text-body font-medium">{player.name}</span>
       </span>
       {showContract ? (
-        <span className="truncate text-right text-meta tabular-nums">
+        <span className="truncate text-right text-meta tabular-nums @max-[26rem]:hidden">
           {player.contract ? (
             <>
               <span className="text-ink-3">{player.contract.years} yr</span>
