@@ -51,17 +51,13 @@ function MoneyWithOption({
   interactive?: boolean;
 }) {
   if (salary == null) {
-    return (
-      <span className="relative z-10 flex w-full items-baseline justify-end leading-4">
-        <span aria-hidden="true" className="min-w-0 flex-1 text-right text-ink-3">
-          —
-        </span>
-        <span aria-hidden="true" className="ml-[var(--table-marker-gap)] w-[var(--table-marker-width)] shrink-0" />
-        <span className="sr-only">not under contract</span>
-      </span>
-    );
+    return <span className="sr-only">not under contract</span>;
   }
   const code = optionCode(option);
+  const marker = [
+    guaranteeCaveat ? "*" : null,
+    excluded ? "EX" : code,
+  ].filter(Boolean).join(" ");
   return (
     <span className="relative z-10 flex w-full items-baseline justify-end whitespace-nowrap leading-4">
       <span className="min-w-0 flex-1 text-right">
@@ -77,8 +73,7 @@ function MoneyWithOption({
               : "text-ink-3"
         }`}
       >
-        {guaranteeCaveat ? <span>*</span> : null}
-        {excluded ? <span>EX</span> : code ? <span>{code}</span> : null}
+        {marker}
       </span>
       {guaranteeCaveat ? (
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
@@ -638,6 +633,10 @@ function ProvenanceLine({
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
+      <span className="min-w-0">
+        · * not fully guaranteed · PO player option · TO team option ·
+        EX excluded · amber within $10M of the line
+      </span>
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -718,6 +717,7 @@ export function CapGrid({
   const gridContinuation = useScrollContinuation();
   const gridScrollNode = useRef<HTMLDivElement | null>(null);
   const footerScrollNode = useRef<HTMLDivElement | null>(null);
+  const provenanceNode = useRef<HTMLDivElement | null>(null);
   const syncFooterScroll = useCallback(() => {
     const node = gridScrollNode.current;
     const footer = footerScrollNode.current;
@@ -745,10 +745,12 @@ export function CapGrid({
       if (!node) return;
       const footer = footerScrollNode.current;
       const footerHeight = footer ? footer.offsetHeight : 0;
+      const provenanceHeight = provenanceNode.current?.offsetHeight ?? 0;
       const available =
         window.innerHeight -
         node.getBoundingClientRect().top -
         footerHeight -
+        provenanceHeight -
         16;
       const headerHeight =
         node.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
@@ -773,6 +775,7 @@ export function CapGrid({
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fitGridToViewport);
     if (footerScrollNode.current) observer?.observe(footerScrollNode.current);
+    if (provenanceNode.current) observer?.observe(provenanceNode.current);
     return () => {
       window.removeEventListener("resize", fitGridToViewport);
       observer?.disconnect();
@@ -824,12 +827,14 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
-      <CapProvenance
-        sheet={sheet}
-        seasons={seasons}
-        yearTotals={yearTotals}
-        className="mt-2 text-meta leading-4 text-ink-3"
-      />
+      <div ref={provenanceNode}>
+        <CapProvenance
+          sheet={sheet}
+          seasons={seasons}
+          yearTotals={yearTotals}
+          className="mt-2 text-meta leading-4 text-ink-3"
+        />
+      </div>
       </div>
     </>
   );
