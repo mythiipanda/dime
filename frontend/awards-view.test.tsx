@@ -129,8 +129,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal((host.textContent?.match(/σ/g) ?? []).length, 4, "sigma numerals belong to projection index values; the shared scale is explained once in the info popover");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
-    assert.equal(host.querySelectorAll("[data-zero-tick]").length, 1, "one labeled zero-centered axis carries the shared driver scale in the header");
-    assert.match(text, /−3[\s\S]{0,40}\+3/, "the driver axis labels its signed endpoints");
+    assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
+    assert.doesNotMatch(text, /−3[\s\S]{0,40}\+3/, "no geometrically false shared axis labels signed endpoints above independent lanes");
     assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each visible driver carries a visual pool-distance meter");
     const leaderUnits = host.querySelector('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderUnits, "the leader row is present before unit assertions");
@@ -180,7 +180,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(leaderRow.firstElementChild?.textContent, "1", "the leader row opens the continuous ranking");
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
-    assert.ok(leaderRow.textContent?.includes("+1.4σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
+    assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the leader's pool-best stat lives in its evidence cell without a verbatim repeat underneath");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "the leader row drops the case fragment that duplicates a visible evidence column");
@@ -196,7 +196,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(centerTick, "the center tick marking the pool average is visually discernible in the track");
     assert.ok(meterFill && centerTick && meterSpans.indexOf(centerTick) > meterSpans.indexOf(meterFill), "the center tick paints above the fill so the pool-average baseline stays visible");
     assert.ok(meterFill?.className.includes("opacity-55"), "the fill stays quiet so the numeric evidence remains primary");
-    assert.ok(chasePack?.textContent?.includes("+1.1σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
+    assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
     assert.equal((ladder?.textContent?.match(/—/g) ?? []).length, 0, "compressed driver units reserve no grid real estate for absent stats, so nothing reads as missing");
     assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
@@ -235,13 +235,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const popoverText = dom.window.document.body.textContent ?? "";
     assert.match(popoverText, /how far that stat sits from the pool average, in standard deviations/, "the info affordance reveals the full z-score methodology");
     assert.match(popoverText, /−3σ to \+3σ/, "the meter range is stated inside the methodology popover");
-    assert.match(popoverText, /Candidates level at that precision share a rank/, "the methodology discloses the display-precision tie threshold");
+    assert.match(popoverText, /exactly equal index scores share a rank/, "the methodology discloses that only exact underlying ties share a rank");
     assert.equal(leaderRow.className.split(/\s+/).some((token) => token === "border-l-accent" || token === "border-l-2"), false, "the leader row drops the accent rail that read as tab-selection language");
     assert.equal(leaderRow.className.split(/\s+/).includes("bg-surface"), false, "the leader row drops the persistent selected-looking fill");
     assert.doesNotMatch(leaderRow.textContent ?? "", /\sLeader/, "rank one reads through scale and weight, not a redundant label restating the numeral");
-    const leaderScore = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "+1.4\u03c3");
+    const leaderScore = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "+1.42\u03c3");
     assert.ok(leaderScore?.className.includes("font-head") && leaderScore.className.includes("text-[1.25rem]"), "the leader index carries display scale the chase rows do not");
-    const chaseScore = [...(chasePack?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.1\u03c3");
+    const chaseScore = [...(chasePack?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.11\u03c3");
     assert.ok(chaseScore && !chaseScore.className.includes("font-head"), "chase index values keep quiet row scale so the leader reads first");
     assert.ok(leaderRow.className.includes("border-line-strong"), "a stronger rule separates the leader from the chase pack");
     const leaderAvatar = leaderRow.querySelector("img, [aria-hidden='true']");
@@ -319,37 +319,27 @@ test("awards ranks from unrounded scores and reserves shared ranks for true ties
   const close = await renderAwards(tiedPayload([2.31, 2.34]));
   try {
     const text = close.host.textContent ?? "";
-    assert.doesNotMatch(text, /\+2\.31σ|\+2\.34σ/, "hundredths precision never renders, because sub-tenth gaps are not decision-relevant");
-    assert.equal((text.match(/\+2\.3σ/g) ?? []).length >= 2, true, "both sides of a display-level tie carry the same rounded index");
+    assert.match(text, /\+2\.31σ/, "the leader index renders at two-decimal precision so close ordering stays legible");
+    assert.match(text, /\+2\.34σ/, "the runner-up index renders at the same precision, exposing the real gap");
     const ladder = close.host.querySelector('[aria-label="Award race ladder"]');
     const closeRanks = [...(ladder?.querySelectorAll("[class*='tabular-nums']") ?? [])]
       .map((node) => node.textContent)
       .filter((value) => value === "1" || value === "2");
-    assert.deepEqual(closeRanks.slice(0, 2), ["1", "1"], "scores level at the displayed precision share one rank instead of pretending a hierarchy");
-    assert.equal(close.host.querySelectorAll('[aria-label$="projection leader"]').length, 2, "a display-level tie treats both candidates as co-leaders with equal emphasis");
+    assert.deepEqual(closeRanks.slice(0, 2), ["1", "2"], "a genuine gap at any precision keeps the ranking ordinal instead of collapsing into a false tie");
+    assert.equal(close.host.querySelectorAll('[aria-label$="projection leader"]').length, 1, "a single visual leader anchors the ladder when scores differ at all");
+    assert.doesNotMatch(ladder?.textContent ?? "", /T-1/, "no tie marking appears without an exactly equal index");
   } finally {
     await act(async () => close.root.unmount());
     globalThis.fetch = close.previousFetch;
     close.dom.window.close();
-  }
-  const distinct = await renderAwards(tiedPayload([2.31, 2.36]));
-  try {
-    const text = distinct.host.textContent ?? "";
-    assert.match(text, /\+2\.3σ/, "distinct scores keep their one-decimal index values");
-    assert.match(text, /\+2\.4σ/, "a real gap at one decimal remains visible");
-    assert.doesNotMatch(text, /\+2\.31σ|\+2\.36σ/, "no hundredths precision appears without a display collision");
-  } finally {
-    await act(async () => distinct.root.unmount());
-    globalThis.fetch = distinct.previousFetch;
-    distinct.dom.window.close();
   }
   const level = await renderAwards(tiedPayload([1.5, 1.5]));
   try {
     const ladder = level.host.querySelector('[aria-label="Award race ladder"]');
     const ranks = [...(ladder?.querySelectorAll("[class*='tabular-nums']") ?? [])]
       .map((node) => node.textContent)
-      .filter((value) => value === "1" || value === "2");
-    assert.deepEqual(ranks.slice(0, 2), ["1", "1"], "a true underlying tie shares one rank");
+      .filter((value) => value === "T-1" || value === "1" || value === "2");
+    assert.deepEqual(ranks.slice(0, 2), ["T-1", "T-1"], "a true underlying tie shares one explicitly marked rank");
     assert.equal(level.host.querySelectorAll('[aria-label$="projection leader"]').length, 2, "true co-leaders carry visually equal leader treatment");
   } finally {
     await act(async () => level.root.unmount());
