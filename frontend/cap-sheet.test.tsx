@@ -71,6 +71,8 @@ async function mountCapSheet(
     KeyboardEvent: dom.window.KeyboardEvent,
     MouseEvent: dom.window.MouseEvent,
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(callback, 0),
+    cancelAnimationFrame: (handle: number) => clearTimeout(handle),
     localStorage: dom.window.localStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
   });
@@ -199,6 +201,17 @@ async function click(element: Element) {
   });
 }
 
+async function chooseCapTeam(host: HTMLElement, teamName: string) {
+  const trigger = host.querySelector("#cap-team");
+  assert.ok(trigger, "the team object switcher renders");
+  await click(trigger);
+  const option = [...host.ownerDocument.querySelectorAll('[role="option"]')].find(
+    (entry) => entry.textContent?.includes(teamName),
+  );
+  assert.ok(option, `${teamName} renders in the team listbox`);
+  await click(option);
+}
+
 async function clickOption(
   host: ParentNode,
   playerName: string,
@@ -271,6 +284,15 @@ test("same-season option-only scenarios derive the future option season", async 
   const mounted = await mountCapSheet();
   try {
     await clickOption(mounted.host, "Jaylen Brown", "2029-30");
+    assert.equal(
+      mounted.host.querySelector('input[aria-label="Signing name"]'),
+      null,
+      "an untouched empty-state composer yields once another move authors the scenario",
+    );
+    assert.ok(
+      [...mounted.host.querySelectorAll("button")].some((entry) => entry.textContent?.includes("Sign a free agent")),
+      "the signing composer keeps a persistent invoke after collapsing",
+    );
     await clickOption(mounted.host, "Sam Hauser", "2029-30");
     const request = mounted.scenarioRequests.at(-1)!;
     assert.equal(request.season, "2029-30");
@@ -759,12 +781,15 @@ test("cap orientation is one integrated threshold instrument and money cells res
     )!;
     const plainAmount = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
     const plainGutter = plainAmount?.nextElementSibling as HTMLElement | null;
-    assert.ok(plainGutter?.className.includes("w-5"), "non-option money cells reserve the option-mark gutter");
+    assert.ok(plainGutter?.className.includes("w-6"), "non-option money cells reserve the option-mark gutter");
     assert.equal(plainGutter?.textContent?.trim(), "", "the reserved gutter stays empty without an option");
     const optionCell = tatumRow.querySelectorAll("td")[3];
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
     assert.equal(optionGutter?.textContent?.trim(), "PO", "the same gutter carries the explicit option code");
+    const optionMark = optionGutter?.querySelector("span");
+    assert.ok(optionMark?.className.includes("border-control-edge"), "interactive options carry a persistent control boundary at rest");
+    assert.ok(optionMark?.className.includes("rounded-full"), "the option marker reads as a compact control rather than bare metadata");
     const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
     assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
     const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
@@ -783,7 +808,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const gridText = gridSection?.textContent ?? "";
     assert.match(gridText, /PO\s+player option/, "the persistent grid legend keys the player-option code");
     assert.match(gridText, /TO\s+team option/, "the persistent grid legend keys the team-option code");
-    assert.match(gridText, /select the cell to exercise or decline/, "the persistent legend states option-cell interactivity without hover");
+    assert.doesNotMatch(gridText, /select the cell to exercise or decline/, "the legend decodes marks without substituting instructions for affordance");
     assert.match(gridText, /salary not fully guaranteed/, "the persistent legend decodes the footnote marker");
     assert.match(gridText, /excluded from roster payroll/, "the persistent legend keys the exclusion tag");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
@@ -1046,11 +1071,8 @@ test("a team switch after an initial seed can restore that team's working draft"
       false,
       "the initial seed remains authoritative on its own team",
     );
-    const select = mounted.host.querySelector("#cap-team") as HTMLSelectElement;
-    assert.ok(select);
+    await chooseCapTeam(mounted.host, "Atlanta Hawks");
     await act(async () => {
-      select.value = "ATL";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     assert.match(
@@ -1109,11 +1131,8 @@ test("a failed team switch leaves the stale sheet inert instead of editable", as
   const mounted = await mountCapSheet(undefined, { failTeams: ["ATL"] });
   try {
     assert.equal(mounted.host.querySelector("[inert]"), null, "the loaded sheet is editable before the failed switch");
-    const select = mounted.host.querySelector("#cap-team") as HTMLSelectElement;
-    assert.ok(select);
+    await chooseCapTeam(mounted.host, "Atlanta Hawks");
     await act(async () => {
-      select.value = "ATL";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     assert.match(mounted.host.textContent ?? "", /last completed cap sheet is shown read-only/);
@@ -1142,24 +1161,28 @@ test("option toggle naming follows the action activation performs", async () => 
   }
 });
 
-test("the persistent scenario rail composes signings and the primary action ignores an empty submission", async () => {
+test("the persistent scenario rail opens with the signing composer and the primary action ignores an empty submission", async () => {
   const mounted = await mountCapSheet();
   try {
-    assert.ok(!mounted.host.querySelector('input[aria-label="Signing name"]'), "the signing form stays collapsed until invoked");
-    const invoke = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Sign a free agent"));
-    assert.ok(invoke, "the collapsed signing composer exposes a quiet invoke");
-    await click(invoke as HTMLButtonElement);
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
     const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
     const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
-    assert.ok(nameInput);
+    assert.ok(nameInput, "the signing composer is part of the resting workspace");
     assert.ok(amountInput);
     assert.ok(button);
+    assert.ok(![...mounted.host.querySelectorAll("button")].some((entry) => entry.textContent?.includes("Sign a free agent")), "no separate invoke gates the resting composer");
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
     assert.equal(amountInput.placeholder, "$M/yr", "the salary field carries a unit cue instead of a numeric example");
     assert.equal(amountInput.value, "", "the salary field starts empty");
-    assert.match(mounted.host.textContent ?? "", /Start a move from an option cell or a player row menu in the grid/);
+    assert.doesNotMatch(mounted.host.textContent ?? "", /Start a move from an option cell or a player row menu in the grid/);
     assert.doesNotMatch(mounted.host.textContent ?? "", /No moves yet/);
+    const rail = mounted.host.querySelector("aside");
+    const railText = rail?.textContent ?? "";
+    assert.ok(railText.indexOf("Over the tax") >= 0 && railText.indexOf("Over the tax") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
+    assert.ok(railText.indexOf("Scenario") < railText.indexOf("Payroll vs tax"), "the scenario workspace precedes the secondary season ledger");
+    const ledger = [...(rail?.querySelectorAll("details") ?? [])].find((entry) => entry.textContent?.includes("Payroll vs tax"));
+    assert.ok(ledger, "the season ledger is demoted into a details control");
+    assert.equal(ledger.hasAttribute("open"), false, "the season ledger rests collapsed");
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
@@ -1177,6 +1200,7 @@ test("a player row menu adds a waiver to the scenario", async () => {
       (button) => button.getAttribute("aria-label") === "Actions for Jayson Tatum",
     );
     assert.ok(trigger, "the player row exposes scenario actions");
+    assert.ok(!trigger.parentElement?.className.includes("opacity-0"), "the row action stays visible at rest");
     await click(trigger);
     const waive = [...mounted.host.ownerDocument.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Waive",

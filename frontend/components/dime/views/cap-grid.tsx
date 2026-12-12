@@ -64,12 +64,12 @@ function OptionMark({
   return (
     <span
       aria-hidden="true"
-      className={`flex w-full items-center justify-center text-meta font-semibold uppercase leading-none tracking-wide transition-colors ${
+      className={`flex h-5 w-full items-center justify-center rounded-full border px-1 text-meta font-semibold uppercase leading-none tracking-wide transition-colors ${
         active
-          ? "text-accent-ink"
+          ? "border-accent bg-accent-tint text-accent-ink"
           : interactive
-            ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
-            : "text-ink-3"
+            ? "border-control-edge bg-surface text-ink-2 group-hover/cell:border-accent group-hover/cell:text-accent-ink group-focus-visible/cell:border-accent group-focus-visible/cell:text-accent-ink"
+            : "border-line bg-surface text-ink-3"
       }`}
     >
       {code}
@@ -120,7 +120,7 @@ function MoneyWithOption({
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
       ) : null}
       <span
-        className={`ml-1 flex h-4 shrink-0 items-center ${excluded ? "justify-end" : "w-5 justify-center"}`}
+        className={`ml-1 flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-6 justify-center"}`}
       >
         {excluded ? (
           <ExcludedTag />
@@ -284,7 +284,7 @@ function PlayerSeasonCell({
             salary={year.salary}
             option={year.option}
             guaranteeCaveat={guaranteeCaveat}
-            active={decision?.exercise === true}
+            active={decision != null}
             interactive
           />
         </button>
@@ -330,7 +330,7 @@ function PlayerRow({
             {compactContractType(player.contract_type)}
           </span>
           {underContract && (
-            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none any-pointer-coarse:pointer-events-auto group-hover:bg-inset opacity-0 any-pointer-coarse:opacity-100 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 motion-reduce:transition-none">
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page group-hover:bg-inset">
               <OverflowMenu label={`Actions for ${player.player}`} align="start">
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -878,8 +878,8 @@ export function CapGrid({
         <span className="font-semibold uppercase tracking-wide text-ink-2">PO</span>{" "}
         player option ·{" "}
         <span className="font-semibold uppercase tracking-wide text-ink-2">TO</span>{" "}
-        team option — select the cell to exercise or decline it in the scenario
-        · <span aria-hidden="true" className="font-bold text-ink-2">*</span> salary
+        team option ·{" "}
+        <span aria-hidden="true" className="font-bold text-ink-2">*</span> salary
         not fully guaranteed · excl. excluded from roster payroll · — not under
         contract
       </p>
