@@ -142,29 +142,34 @@ export function TradeColumnFooter({
   const hasIdleExceptionAction = tradeActive && !inventory.some((row) => row.team === abbr) && !entry;
   if (!hasExceptionWorkspace && !hasIdleExceptionAction && !showCapHandoff) return null;
   if (!hasExceptionWorkspace) {
+    const exceptionControl = hasIdleExceptionAction ? (
+      <Button
+        size="xs"
+        variant="quiet"
+        className="px-1 text-ink-3"
+        onClick={() => setManualEntry({ side, amount: "" })}
+        title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
+      >
+        Add exception
+      </Button>
+    ) : <span />;
+    const capControl = showCapHandoff ? (
+      <Button
+        size="xs"
+        variant="quiet"
+        className="px-1 text-accent-ink"
+        onClick={() => sendToCapSheet(side)}
+      >
+        Send {abbr} to the cap sheet
+      </Button>
+    ) : <span />;
     return (
       <div className="shrink-0 border-t border-material-line px-4 py-1.5">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {hasIdleExceptionAction ? (
-            <Button
-              size="xs"
-              variant="quiet"
-              className="px-1 text-ink-3"
-              onClick={() => setManualEntry({ side, amount: "" })}
-              title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
-            >
-              Add exception
-            </Button>
-          ) : <span />}
-          {showCapHandoff && (
-            <Button
-              size="xs"
-              variant="quiet"
-              className="px-1 text-accent-ink"
-              onClick={() => sendToCapSheet(side)}
-            >
-              Send {abbr} to the cap sheet
-            </Button>
+          {side % 2 === 0 ? (
+            <>{capControl}{exceptionControl}</>
+          ) : (
+            <>{exceptionControl}{capControl}</>
           )}
         </div>
       </div>
@@ -204,7 +209,7 @@ export function TradeColumnFooter({
         </div>
       )}
       {showCapHandoff && (
-        <div className="flex justify-end">
+        <div className={`flex ${side % 2 === 0 ? "justify-start" : "justify-end"}`}>
           <Button
             size="xs"
             variant="quiet"

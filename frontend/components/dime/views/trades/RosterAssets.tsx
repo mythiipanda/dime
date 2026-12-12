@@ -37,8 +37,41 @@ const draftCapitalStatusClass = "flex h-8 shrink-0 items-center whitespace-nowra
 
 const rosterColumnGrid =
   "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] @min-[26rem]:gap-2";
+const rosterColumnGridMirrored =
+  "grid grid-cols-[1rem_4rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[1rem_4.5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
 const rosterColumnGridCompact =
   "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_1rem] sm:gap-2";
+const rosterColumnGridCompactMirrored =
+  "grid grid-cols-[1rem_4rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[1rem_4.5rem_minmax(0,1fr)] sm:gap-2";
+
+function rosterGridClass(showContract: boolean, mirrored: boolean) {
+  if (showContract) return mirrored ? rosterColumnGridMirrored : rosterColumnGrid;
+  return mirrored ? rosterColumnGridCompactMirrored : rosterColumnGridCompact;
+}
+
+function RosterColumnHeader({ showContract, mirrored }: { showContract: boolean; mirrored: boolean }) {
+  const playerCell = (
+    <span className={`truncate ${mirrored ? "order-4 text-right" : "order-1"}`}>Player</span>
+  );
+  const contractCell = showContract ? (
+    <span className={`truncate @max-[26rem]:hidden ${mirrored ? "order-3 text-left" : "order-2 text-right"}`}>Contract</span>
+  ) : null;
+  const salaryCell = (
+    <span className={`truncate ${mirrored ? "order-2 text-left" : "order-3 text-right"}`} title={`${TRADE_SEASON} salary`}>Salary</span>
+  );
+  const stateCell = <span aria-hidden="true" className={mirrored ? "order-1" : "order-4"} />;
+  return (
+    <div
+      data-roster-header
+      className={`${rosterGridClass(showContract, mirrored)} sticky top-0 z-10 h-8 border-b border-material-line bg-material-inset px-4 text-meta font-medium text-ink-3`}
+    >
+      {playerCell}
+      {contractCell}
+      {salaryCell}
+      {stateCell}
+    </div>
+  );
+}
 
 function rosterHasContract(roster: Assets | undefined) {
   return roster?.state === "ready" && roster.players.some((player) => player.contract);
@@ -441,10 +474,50 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
   return null;
 }
 
+function RosterTotalRow({
+  count,
+  rosterSize,
+  salaryTotal,
+  showContract,
+  mirrored,
+}: {
+  count: number;
+  rosterSize: number;
+  salaryTotal: number;
+  showContract: boolean;
+  mirrored: boolean;
+}) {
+  const label = count === rosterSize
+    ? `${count} ${count === 1 ? "player" : "players"} · payroll`
+    : `${count} of ${rosterSize} players · shown payroll`;
+  const labelCell = (
+    <span className={`truncate text-meta text-ink-3 ${mirrored ? "order-4 text-right" : "order-1"}`}>{label}</span>
+  );
+  const contractCell = showContract ? <span aria-hidden="true" className={`@max-[26rem]:hidden ${mirrored ? "order-3" : "order-2"}`} /> : null;
+  const salaryCell = (
+    <span className={`ds-data-cell font-semibold text-ink-2 ${mirrored ? "order-2 text-left" : "order-3 text-right"}`}>
+      {money(Math.round(salaryTotal * 10) / 10)}
+    </span>
+  );
+  const stateCell = <span aria-hidden="true" className={mirrored ? "order-1" : "order-4"} />;
+  return (
+    <div
+      data-roster-total
+      className={`${rosterGridClass(showContract, mirrored)} h-9 px-4`}
+    >
+      {labelCell}
+      {contractCell}
+      {salaryCell}
+      {stateCell}
+    </div>
+  );
+}
+
 function RosterPlayerRow({
   player,
   side,
   showContract,
+  mirrored,
   pkg,
   playerIds,
   color,
@@ -455,6 +528,7 @@ function RosterPlayerRow({
   player: RosterPlayer;
   side: number;
   showContract: boolean;
+  mirrored: boolean;
   pkg: Package;
   playerIds: Record<string, number>;
   color: string | undefined | null;
@@ -469,11 +543,50 @@ function RosterPlayerRow({
   const pickedIconStyle = color
     ? { color: `color-mix(in srgb, ${color} 65%, var(--ink))` }
     : undefined;
+  const playerCell = (
+    <span className={`flex min-w-0 items-center gap-2 ${mirrored ? "order-4 flex-row-reverse text-right" : "order-1"}`}>
+      <Headshot
+        id={playerIds[normalizePlayerName(player.name)]}
+        shape="row"
+      />
+      <span className="min-w-0 truncate text-body font-medium">{player.name}</span>
+    </span>
+  );
+  const contractCell = showContract ? (
+    <span className={`truncate text-meta tabular-nums @max-[26rem]:hidden ${mirrored ? "order-3 text-left" : "order-2 text-right"}`}>
+      {player.contract ? (
+        <>
+          <span className="text-ink-3">{player.contract.years} yr</span>
+          {" · "}
+          <span className="text-ink-2">{money(player.contract.remainingSalary)}</span>
+        </>
+      ) : (
+        <span className="text-ink-3">—</span>
+      )}
+    </span>
+  ) : null;
+  const salaryCell = (
+    <span className={`ds-data-cell font-semibold text-ink ${mirrored ? "order-2 text-left" : "order-3 text-right"}`}>
+      {money(player.salary)}
+    </span>
+  );
+  const stateCell = (
+    <span className={`flex items-center ${mirrored ? "order-1 justify-start" : "order-4 justify-end"}`}>
+      {picked ? (
+        <span
+          className="grid size-4 shrink-0 place-items-center rounded-sm"
+          style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
+        >
+          <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <button
       data-roster-row
       data-player-name={player.name}
-      className={`${playerButton} ${showContract ? rosterColumnGrid : rosterColumnGridCompact} relative text-ink`}
+      className={`${playerButton} ${rosterGridClass(showContract, mirrored)} relative text-ink`}
       style={picked ? pickedRowStyle : undefined}
       aria-pressed={picked}
       title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
@@ -485,39 +598,10 @@ function RosterPlayerRow({
           : addPlayer(side, player.name)
       }
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <Headshot
-          id={playerIds[normalizePlayerName(player.name)]}
-          shape="row"
-        />
-        <span className="truncate text-body font-medium">{player.name}</span>
-      </span>
-      {showContract ? (
-        <span className="truncate text-right text-meta tabular-nums @max-[26rem]:hidden">
-          {player.contract ? (
-            <>
-              <span className="text-ink-3">{player.contract.years} yr</span>
-              {" · "}
-              <span className="text-ink-2">{money(player.contract.remainingSalary)}</span>
-            </>
-          ) : (
-            <span className="text-ink-3">—</span>
-          )}
-        </span>
-      ) : null}
-      <span className="ds-data-cell text-right font-semibold text-ink">
-        {money(player.salary)}
-      </span>
-      <span className="flex items-center justify-end">
-        {picked ? (
-          <span
-            className="grid size-4 shrink-0 place-items-center rounded-sm"
-            style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
-          >
-            <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
-          </span>
-        ) : null}
-      </span>
+      {playerCell}
+      {contractCell}
+      {salaryCell}
+      {stateCell}
     </button>
   );
 }
@@ -548,6 +632,7 @@ export function TeamPlayerRows({
   addPlayer: (side: number, name: string) => void;
 }) {
   const color = teamColor(abbr);
+  const mirrored = side % 2 === 1;
   const showContract = rosterHasContract(roster);
   const players = useMemo(
     () => visibleRosterPlayers(roster, query, sort),
@@ -558,6 +643,9 @@ export function TeamPlayerRows({
   return (
     <div role="region" aria-label={`${abbr} roster`}>
       <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
+      {roster?.state === "ready" && roster.players.length > 0 ? (
+        <RosterColumnHeader showContract={showContract} mirrored={mirrored} />
+      ) : null}
       {roster?.state === "ready" && roster.players.length > 0 && players.length === 0 ? (
         <div className="px-4 py-3 text-meta text-ink-3">No players match this filter</div>
       ) : null}
@@ -567,6 +655,7 @@ export function TeamPlayerRows({
           player={player}
           side={side}
           showContract={showContract}
+          mirrored={mirrored}
           pkg={pkg}
           playerIds={playerIds}
           color={color}
@@ -576,21 +665,13 @@ export function TeamPlayerRows({
         />
       ))}
       {players.length > 0 ? (
-        <div
-          data-roster-total
-          className={`${showContract ? rosterColumnGrid : rosterColumnGridCompact} h-9 px-4`}
-        >
-          <span className="truncate text-meta text-ink-3">
-            {players.length === rosterSize
-              ? `${players.length} ${players.length === 1 ? "player" : "players"}`
-              : `${players.length} of ${rosterSize} players`}
-          </span>
-          {showContract ? <span aria-hidden="true" className="@max-[26rem]:hidden" /> : null}
-          <span className="ds-data-cell text-right font-semibold text-ink-2">
-            {money(Math.round(salaryTotal * 10) / 10)}
-          </span>
-          <span aria-hidden="true" />
-        </div>
+        <RosterTotalRow
+          count={players.length}
+          rosterSize={rosterSize}
+          salaryTotal={salaryTotal}
+          showContract={showContract}
+          mirrored={mirrored}
+        />
       ) : null}
     </div>
   );
