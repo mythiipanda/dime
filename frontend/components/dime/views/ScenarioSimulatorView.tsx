@@ -189,10 +189,10 @@ function describeMove(move: ScenarioMove): string {
 
 type ScenarioCapLines = { cap: number; tax: number; apron1: number; apron2: number };
 
-function trajectoryMargin(payroll: number, line: number | null | undefined): string {
-  if (line == null || !Number.isFinite(line)) return "–";
+function trajectoryMargin(payroll: number, line: number | null | undefined): { amount: string; direction: string } | null {
+  if (line == null || !Number.isFinite(line)) return null;
   const margin = line - payroll;
-  return `${formatMoneyCompact(Math.abs(margin))} ${margin < 0 ? "over" : "below"}`;
+  return { amount: formatMoneyCompact(Math.abs(margin)), direction: margin < 0 ? "over" : "below" };
 }
 
 function trajectorySeasonStatus(season: ProjectionSeason): string {
@@ -200,28 +200,37 @@ function trajectorySeasonStatus(season: ProjectionSeason): string {
   return season.lines_projected ? "projected lines" : "official lines";
 }
 
+function TrajectoryMarginCell({ payroll, line }: { payroll: number; line: number | null | undefined }) {
+  const margin = trajectoryMargin(payroll, line);
+  if (!margin) return <span className="text-ink-3">–</span>;
+  return <span className="grid justify-items-end whitespace-nowrap leading-none">
+    <span className="text-ui tabular-nums text-ink-2">{margin.amount}</span>{" "}
+    <span className="mt-1 text-meta leading-none text-ink-3">{margin.direction}</span>
+  </span>;
+}
+
 function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   return <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
-    <table className="w-full min-w-[24rem] table-fixed border-collapse">
+    <table className="w-full min-w-[21rem] table-fixed border-collapse">
       <thead>
         <tr>
-          <th scope="col" className="w-24 border-b border-line-strong pb-2 text-left text-meta font-semibold text-ink-3">Season</th>
-          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
-          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Tax</th>
-          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Apron 1</th>
-          <th scope="col" className="w-14 border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Roster</th>
+          <th scope="col" className="w-24 border-b border-line-strong pb-2 pr-2 text-left text-meta font-semibold text-ink-3">Season</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Tax</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Apron 1</th>
+          <th scope="col" className="w-14 border-b border-line-strong pb-2 pl-2 text-right text-meta font-semibold text-ink-3">Roster</th>
         </tr>
       </thead>
       <tbody>
         {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
-          <th scope="row" className="border-t border-line py-2 text-left align-top">
-            <span className="block text-ui font-semibold tabular-nums text-ink">{season.season}</span>
-            <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span>
+          <th scope="row" className="border-t border-line py-2.5 pr-2 text-left align-top">
+            <span className="block whitespace-nowrap text-ui font-semibold tabular-nums text-ink">{season.season}</span>
+            <span className="mt-1 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span>
           </th>
-          <td className="border-t border-line py-2 text-right align-top font-head text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(season.pay_after)}</td>
-          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.tax)}</td>
-          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.apron1)}</td>
-          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
+          <td className="border-t border-line px-2 py-2.5 text-right align-top font-head text-ui font-bold tabular-nums text-ink whitespace-nowrap">{formatMoneyCompact(season.pay_after)}</td>
+          <td className="border-t border-line px-2 py-2.5 text-right align-top"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
+          <td className="border-t border-line px-2 py-2.5 text-right align-top"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.apron1} /></td>
+          <td className="border-t border-line py-2.5 pl-2 text-right align-top text-ui tabular-nums text-ink-2 whitespace-nowrap">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
         </tr>)}
       </tbody>
     </table>
@@ -231,8 +240,8 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
 function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, payrollBreakdown }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; payrollBreakdown: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 3);
-  return <aside className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
-    <div className="flex min-w-0 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
+  return <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset xl:border-l xl:border-t-0" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
+    <div className="flex min-w-0 flex-1 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
       <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -500,8 +509,6 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
-  const liveErrors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
-  const draftReady = !Object.keys(liveErrors).length;
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -567,7 +574,7 @@ export default function ScenarioSimulatorView() {
   <div className="space-y-3">
             <div>
               <FieldLabel>Move type</FieldLabel>
-              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
+              <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-3.5 [&_button]:text-ui" />
             </div>
             {moveType === "trade" ? <>
               <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-2">
@@ -602,8 +609,8 @@ export default function ScenarioSimulatorView() {
             </>}
             <div className="border-t border-line-soft pt-3.5">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              {canAdd ? <Button variant={draftReady ? "accent" : "secondary"} className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
-              <QuietDetails label={<>Evaluation date<span className="ml-1.5 font-normal text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
+              {canAdd ? <Button variant="accent" className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+              <QuietDetails subtle label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
                 <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
               </QuietDetails>
             </div>
@@ -611,15 +618,21 @@ export default function ScenarioSimulatorView() {
   );
   const formCollapsed = moves.length > 0 && !formOpen;
   if (!sequenceActive) {
-    return <div className="workspace-page">
+    return <div className="workspace-page flex min-h-full flex-col">
       <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <div className="grid w-full min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Panel title="Move 1" description="Up to three moves in order. Legality, roster, and payroll update after each one.">
-          {builderFields}
-        </Panel>
+      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel xl:min-h-[calc(100dvh-8.25rem)] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col px-5 py-7 sm:px-8 xl:px-10">
+          <div className="my-auto w-full">
+            <div className="mb-6 max-w-xl">
+              <h2 id="scenario-resting-title" className="font-head text-title font-semibold tracking-tight text-ink">Move 1</h2>
+              <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each one.</p>
+            </div>
+            {builderFields}
+          </div>
+        </div>
         <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} payrollBreakdown={restingPayrollBreakdown} />
-      </div>
+      </section>
     </div>;
   }
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">

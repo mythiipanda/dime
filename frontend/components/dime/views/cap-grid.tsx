@@ -330,7 +330,7 @@ function PlayerRow({
             {compactContractType(player.contract_type)}
           </span>
           {underContract && (
-            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page group-hover:bg-inset">
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:bg-inset group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
               <OverflowMenu label={`Actions for ${player.player}`} align="start">
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -840,7 +840,7 @@ export function CapGrid({
       </div>
       <div className="relative">
       <div className="relative">
-      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
         <table className={gridTableWidth}>
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />

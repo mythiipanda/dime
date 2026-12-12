@@ -36,11 +36,6 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
   return cellLength;
 }
 
-function visibleScaleHints(columns: WarehouseColumn[]): (string | null)[] {
-  const raw = columns.map(column => columnScaleHint(column));
-  return raw.map((hint, index) => (hint != null && index > 0 && hint === raw[index - 1] ? null : hint));
-}
-
 function hintNeed(hint: string | null): number {
   return hint ? hint.length * 5.8 + 16 : 0;
 }
@@ -66,7 +61,7 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
     const cellLength = cellContentLength(column, rows, precisionByColumn.get(column.name) ?? null);
     pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 7.7 + 26));
   });
-  const hints = visibleScaleHints(columns);
+  const hints = columns.map(column => columnScaleHint(column));
   const widths = columns.map((column, index) => {
     const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hints[index]);
     if (!isNumericType(column.type)) return Math.min(TEXT_WIDTH_CAP, need);
@@ -282,6 +277,11 @@ function rowIsLowSample(row: WarehouseRow, sample: SampleKey): boolean {
   return minutes != null && minutes < sample.lowThreshold;
 }
 
+export function lowSampleLegend(columns: WarehouseColumn[], rows: WarehouseRow[]): string | null {
+  const sample = sampleKeyFor(columns, rows);
+  return sample && rows.some(row => rowIsLowSample(row, sample)) ? sample.legend : null;
+}
+
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
   return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
@@ -314,8 +314,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   const hasScaleHints = useMemo(() => columns.some(column => columnScaleHint(column)), [columns]);
-  const scaleHints = useMemo(() => visibleScaleHints(columns), [columns]);
-  const dimmedVisible = sampleKey != null && sortedRows.some(row => rowIsLowSample(row, sampleKey));
+  const scaleHints = useMemo(() => columns.map(column => columnScaleHint(column)), [columns]);
   return <>
   <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
     <div className="pb-5">
@@ -365,6 +364,5 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
       </table>
     </div>
   </TableScrollRegion>
-  {dimmedVisible && sampleKey ? <p className="mt-1.5 text-meta leading-5 text-ink-3">Dimmed rows: {sampleKey.legend} (small sample)</p> : null}
   </>;
 }

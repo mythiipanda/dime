@@ -104,22 +104,11 @@ function impliedCapCeiling(cap: FitCap) {
 
 function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
-  if (final) {
-    return (
-      <div className="border-t border-line-soft py-2.5">
-        <span className="flex items-baseline gap-2.5">
-          <span aria-hidden="true" className="font-head text-2xl font-semibold leading-none text-ink-3">{operator}</span>
-          <span className="min-w-0 text-ui font-semibold leading-5 text-ink">{label}</span>
-        </span>
-        <span className={`mt-1 block whitespace-nowrap text-right font-head font-bold tabular-nums leading-none tracking-tight text-[clamp(2rem,3vw,2.7rem)] ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
-      </div>
-    );
-  }
   return (
-    <div className="grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t border-line-soft py-2">
-      <span aria-hidden="true" className="font-head text-lg font-semibold leading-none text-ink-3">{operator}</span>
-      <span className="min-w-0 text-ui leading-5 text-ink-2">{label}</span>
-      <span className="whitespace-nowrap font-head text-lg font-semibold tabular-nums leading-none tracking-tight text-ink">{money(value)}</span>
+    <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t border-line-soft ${final ? "py-2.5" : "py-2"}`}>
+      <span aria-hidden="true" className={`font-head font-semibold leading-none text-ink-3 ${final ? "text-xl" : "text-lg"}`}>{operator}</span>
+      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-2"}`}>{label}</span>
+      <span className={`whitespace-nowrap font-head font-semibold tabular-nums leading-none tracking-tight ${final ? "text-xl" : "text-lg"} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
     </div>
   );
 }
@@ -140,10 +129,10 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
         {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
-        {!zeroTerm(cap.roster_charges ?? null) ? <CapTerm operator="−" label="Incomplete-roster charges" value={cap.roster_charges ?? null} /> : null}
-        <CapTerm operator="=" label="Projected room before holds" value={cap.projected_room} final={retainedRoom == null} />
-        {retainedRoom != null ? <CapTerm operator="−" label="Active free-agent holds" value={holds} /> : null}
-        {retainedRoom != null ? <CapTerm operator="=" label="Room after current holds" value={retainedRoom} final /> : null}
+        {!zeroTerm(cap.roster_charges ?? null) ? <CapTerm operator="−" label="Roster charges" value={cap.roster_charges ?? null} /> : null}
+        <CapTerm operator="=" label="Projected room" value={cap.projected_room} final={retainedRoom == null} />
+        {retainedRoom != null ? <CapTerm operator="−" label="Active holds" value={holds} /> : null}
+        {retainedRoom != null ? <CapTerm operator="=" label="Room after holds" value={retainedRoom} final /> : null}
       </div>
     </div>
   );
@@ -250,18 +239,37 @@ function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
   };
 }
 
-function fitContextText(row: Target, key: FitKeyStat) {
-  const stocks = fitKeyStatValue(row, "stocks");
-  const pieces: (string | null)[] = key === "ppg"
-    ? [row.fg3_pct != null ? `${fractionPct(row.fg3_pct)} 3P` : null, row.apg != null ? `${oneDecimal(row.apg)} APG` : null]
-    : key === "stocks"
-      ? [row.rpg != null ? `${oneDecimal(row.rpg)} RPG` : null]
-      : key === "rpg"
-        ? [stocks != null ? `${oneDecimal(stocks)} STL + BLK` : null]
-        : key === "fg3_pct"
-          ? [row.ppg != null ? `${oneDecimal(row.ppg)} PPG` : null, row.apg != null ? `${oneDecimal(row.apg)} APG` : null]
-          : [row.ppg != null ? `${oneDecimal(row.ppg)} PPG` : null, row.fg3_pct != null ? `${fractionPct(row.fg3_pct)} 3P` : null];
-  return pieces.filter(Boolean).join(" · ");
+type FitContextStat = { key: FitKeyStat; label: string; minSpread: number };
+
+const FIT_CONTEXT_STATS: Record<FitKeyStat, FitContextStat[]> = {
+  ppg: [
+    { key: "fg3_pct", label: "3P", minSpread: 0.03 },
+    { key: "apg", label: "APG", minSpread: 1.5 },
+  ],
+  stocks: [{ key: "rpg", label: "RPG", minSpread: 1.5 }],
+  rpg: [{ key: "stocks", label: "STL + BLK", minSpread: 0.8 }],
+  fg3_pct: [
+    { key: "ppg", label: "PPG", minSpread: 3 },
+    { key: "apg", label: "APG", minSpread: 1.5 },
+  ],
+  apg: [
+    { key: "ppg", label: "PPG", minSpread: 3 },
+    { key: "fg3_pct", label: "3P", minSpread: 0.03 },
+  ],
+};
+
+function statSpread(rows: Target[], key: FitKeyStat) {
+  const values = rows.map(row => fitKeyStatValue(row, key)).filter((value): value is number => value != null && Number.isFinite(value));
+  if (values.length < 2) return 0;
+  return Math.max(...values) - Math.min(...values);
+}
+
+function fitContextStat(rows: Target[], key: FitKeyStat) {
+  return FIT_CONTEXT_STATS[key].find(stat => statSpread(rows, stat.key) >= stat.minSpread) ?? null;
+}
+
+function fitContextText(stat: FitContextStat, value: number | null) {
+  return value == null ? null : `${formatFitStat(stat.key, value)} ${stat.label}`;
 }
 
 function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown" | null {
@@ -286,11 +294,12 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         {visibleGroups.length ? (
         <div className="draft-fit-groups">
         {visibleGroups.map(group => {
+          const contextStat = fitContextStat(group.rows, group.key);
           return (
             <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
               <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
                 <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p>
+                {visibleGroups.length > 1 ? <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p> : null}
               </header>
               <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
@@ -304,16 +313,19 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                 <tbody>
                   {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
-                    const context = fitContextText(row, group.key);
+                    const context = contextStat ? fitContextText(contextStat, fitKeyStatValue(row, contextStat.key)) : null;
                     const holdKind = capHoldKind(row);
                     const holdNote = holdKind === "uncounted" ? "not currently counted" : holdKind === "unknown" ? "status unavailable" : null;
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
-                          <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}{context ? ` · ${context}` : ""}</span></span>
+                          <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}</span>
                         </EvidenceTd>
-                        <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</EvidenceTd>
+                        <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
+                          <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
+                          {context ? <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-4 text-ink-3">{context}</span> : null}
+                        </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
                           <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
                           {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
@@ -389,12 +401,8 @@ const draftWorkspaceCss = `
   table-layout: fixed;
   border-collapse: collapse;
 }
-.draft-fit-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 47%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 16%; }
+.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 44%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 19%; }
 .draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 19%; }
 .draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 18%; }
 @media (max-width: 520px) {
@@ -770,7 +778,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                     {agentRows.map(row => (
                       <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-ink-2"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 text-ink-2">{row.team}</EvidenceTd>
                         <EvidenceTd className="py-2 pr-3 text-ink-2">{faTypeLabel(row.fa_type)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
@@ -799,7 +807,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   <tbody className="">
                     {roomRows.map(row => (
                       <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
-                        <EvidenceTd className="py-2 pr-3 font-medium text-ink"><TeamDot team={row.team} className="mr-1.5" />{row.team}</EvidenceTd>
+                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.team}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>

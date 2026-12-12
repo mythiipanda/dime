@@ -5,7 +5,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
@@ -78,21 +78,6 @@ function priorSeasonSlugs(season: string, count: number): string[] {
   });
 }
 
-type WinnerGroup = { player: string; entries: WinnerReference[] };
-
-function groupWinnersByPlayer(winners: WinnerReference[]): WinnerGroup[] {
-  const groups: WinnerGroup[] = [];
-  for (const winner of winners) {
-    const last = groups[groups.length - 1];
-    if (last && last.player === winner.player) {
-      last.entries.push(winner);
-    } else {
-      groups.push({ player: winner.player, entries: [winner] });
-    }
-  }
-  return groups;
-}
-
 type CaseFragment = {
   stat: string;
   value?: string;
@@ -157,26 +142,20 @@ function driverParts(driver: Driver): { value: string; label: string } {
   return { value: formatMetricValue(driver.stat, driver.value), label: displayStatLabel(driver.stat) };
 }
 
-function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null; name: string; team: string; size: number }) {
+function PlayerAvatar({ playerId, name, size }: { playerId?: number | null; name: string; size: number }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(playerId);
-  const color = teamColor(team);
   const px = `${size}px`;
-  const tint = color
-    ? `color-mix(in srgb, ${color} 24%, white)`
-    : "color-mix(in srgb, black 9%, white)";
   if (!url || failed) {
     const initials = avatarInitials(name);
     return (
       <span
         aria-hidden="true"
-        className="flex shrink-0 items-center justify-center rounded-full font-bold"
+        className="flex shrink-0 items-center justify-center rounded-full bg-inset font-semibold text-ink-2 shadow-hairline"
         style={{
           width: px,
           height: px,
           fontSize: `${Math.round(size * 0.34)}px`,
-          backgroundColor: tint,
-          color: color ? `color-mix(in srgb, ${color} 68%, black)` : "color-mix(in srgb, black 74%, white)",
         }}
       >
         {initials}
@@ -186,8 +165,8 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
   return (
     <span
       aria-hidden="true"
-      className="isolate block shrink-0 overflow-hidden rounded-full"
-      style={{ width: px, height: px, backgroundColor: tint }}
+      className="isolate block shrink-0 overflow-hidden rounded-full bg-inset shadow-hairline"
+      style={{ width: px, height: px }}
     >
       <img
         src={url}
@@ -195,7 +174,7 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
         loading="lazy"
         width={size}
         height={size}
-        className="block h-full w-full object-cover object-top mix-blend-multiply"
+        className="block h-full w-full object-cover object-top"
         onError={() => setFailed(true)}
       />
     </span>
@@ -289,6 +268,7 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       className="min-w-0 flex-1"
       trackless
       trackClassName="h-1.5 min-w-0 bg-line"
+      barClassName="opacity-55"
       baselineClassName="w-[2px] bg-ink-2"
     />
   );
@@ -381,7 +361,7 @@ function LadderRow({ candidate, leader, displayRank }: {
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
       <div className="lg:row-span-2 lg:self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={40} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
@@ -410,7 +390,7 @@ function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Cand
     <div className={`grid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
       <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{displayRank ?? candidate.rank}</span>
       <div className="col-start-2 row-start-1 row-span-2 self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={32} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={32} />
       </div>
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
@@ -517,7 +497,16 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className="self-end text-meta font-bold text-ink-2">Drivers</span>
+            <span className="flex min-w-0 flex-col self-stretch">
+              <span className="mt-auto text-meta font-bold text-ink-2">Drivers</span>
+              <DataBarScale
+                domain={[-3, 3]}
+                signed
+                showMidpoint={false}
+                format={(value) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value)}`}
+                className="pb-0.5"
+              />
+            </span>
             <span className="flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2">
               Index
               <LadderInfoPopover />
@@ -549,28 +538,29 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
           aria-label="Season and historical award reference"
           className="border-t border-line px-1 py-2"
         >
-          <p className="min-w-0 break-words text-meta leading-5 text-ink-3">
-            {season ? (
-              <span className="font-semibold text-ink-2">
-                <span className="font-bold tabular-nums">{season}</span>{" "}season
-              </span>
-            ) : null}
-            {winners.length > 0 && season ? " · " : null}
-            {winners.length > 0 ? <span className="font-semibold text-ink-2">Recent winners</span> : null}
-            {groupWinnersByPlayer(winners).map((group, groupIndex) => (
-              <span key={`${group.player}-${groupIndex}`}>
-                {groupIndex === 0 ? ": " : " · "}
-                <span className="text-ink-2">{group.player}</span>
-                {group.entries.map((entry, entryIndex) => (
-                  <span key={entry.season}>
-                    {entryIndex > 0 ? ", " : " "}
-                    <span className="font-bold tabular-nums text-ink-2">{entry.season}</span>
-                    {entry.share !== null ? <span> {(entry.share * 100).toFixed(1)}% share</span> : null}
-                  </span>
+          {winners.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-meta leading-5 text-ink-3">Recent winners</span>
+              <div className="flex flex-col">
+                {winners.map((winner) => (
+                  <div
+                    key={`${winner.season}-${winner.player}`}
+                    className="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 text-meta leading-6"
+                  >
+                    <span className="tabular-nums text-ink-3">{winner.season}</span>
+                    <span className="min-w-0 truncate font-semibold text-ink-2">{winner.player}</span>
+                    <span className="tabular-nums text-ink-2">
+                      {winner.share !== null ? `${(winner.share * 100).toFixed(1)}% share` : ""}
+                    </span>
+                  </div>
                 ))}
-              </span>
-            ))}
-            {winners[0]?.source ? <span> · Source: {displayWinnerSource(winners[0].source)}</span> : null}
+              </div>
+            </div>
+          ) : null}
+          <p className="mt-1.5 min-w-0 text-meta leading-5 text-ink-3">
+            {season ? <><span className="tabular-nums">{season}</span> season</> : null}
+            {season && winners[0]?.source ? " · " : ""}
+            {winners[0]?.source ? `Award history from ${displayWinnerSource(winners[0].source)}` : ""}
           </p>
         </section>
       ) : null}

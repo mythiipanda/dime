@@ -168,7 +168,7 @@ export default function PlannerView() {
     <div className={`mx-auto w-full max-w-7xl px-6 py-6 ${failed && !loading ? "flex flex-col" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">Cap planner</h1>
+          <h1 className="font-head text-title font-bold leading-none tracking-tight text-ink">Cap planner</h1>
           <Select
             aria-label="Team"
             value={team}
@@ -231,7 +231,7 @@ export default function PlannerView() {
 
           <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
-          <h2 className="mt-3 text-ui font-bold text-ink">Payroll ledger</h2>
+          <h2 className="mt-4 font-head text-xl font-semibold tracking-tight text-ink">Payroll ledger</h2>
 
           <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-x-5">
             <div className="min-w-0">

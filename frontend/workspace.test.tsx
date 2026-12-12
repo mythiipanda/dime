@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import { HomeContent, HomeView } from "./components/shell/WorkspaceViews";
 import WarehouseView from "./components/dime/views/WarehouseView";
-import { WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
+import { lowSampleLegend, WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
 import type { SortingState } from "@tanstack/react-table";
 import { tableDisplayName } from "./components/dime/views/warehouse/table-identity";
 import { PromptBar } from "./components/ds/PromptBar";
@@ -67,23 +67,36 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
   const calls: string[] = [];
   await mount(<WarehouseView />, async input => {
     const url = String(input); calls.push(url);
-    const column = { name: "NET_RATING", type: "DECIMAL(10,2)", unit: null, note: null, nullable: true };
-    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture(["silver_advanced", "silver_empty", "silver_broken"].map(name => warehouseTableFixture(name, [column]))));
+    const columns = [
+      { name: "NET_RATING", type: "DECIMAL(10,2)", unit: null, note: null, nullable: true },
+      { name: "GP", type: "INTEGER", unit: null, note: null, nullable: true },
+      { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
+    ];
+    if (url.endsWith("/api/warehouse/tables")) return Response.json(warehouseCatalogFixture(["silver_advanced", "silver_empty", "silver_broken"].map(name => warehouseTableFixture(name, columns))));
     if (url.includes("silver_broken")) return new Response("offline", { status: 500 });
-    if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns: [column], rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3 }], returned: url.includes("silver_empty") ? 0 : 1 }));
+    if (url.includes("/warehouse/tables/")) return Response.json(warehouseDetailFixture({ columns, rows: url.includes("silver_empty") ? [] : [{ NET_RATING: 10.3, GP: 8, MIN: 4.2 }], returned: url.includes("silver_empty") ? 0 : 1 }));
     return Response.json({ ok: true, revision: "revision" });
-  }, async host => {
+  }, async (host, dom) => {
     const openColumns = async () => {
       const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => candidate.textContent?.startsWith("Columns"));
       assert.ok(button, "columns menu trigger renders");
       await act(async () => button!.click());
     };
-    assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /through Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
     assert.match(host.textContent!, /3 rows/, "the toolbar keeps a persistent row-count anchor after loading finishes");
-    const freshness = [...host.querySelectorAll<HTMLElement>("span")].find(span => span.textContent?.startsWith("fetched Apr 13, 2026"));
-    assert.ok(freshness?.className.includes("text-orange"), "a fetch stale beyond the refresh cycle carries the warm tone in the toolbar anchor");
-    assert.ok(freshness?.title.includes("ago"), "relative age moves into the provenance tooltip");
-    assert.doesNotMatch(freshness?.textContent ?? "", /\(/, "the inline provenance drops the parenthetical age");
+    const dataTrigger = [...host.querySelectorAll<HTMLElement>("button")].find(button => button.textContent?.includes("3 rows") && button.textContent?.includes("Data"));
+    assert.ok(dataTrigger, "row count, source and freshness share one labeled data control");
+    assert.match(dataTrigger?.textContent ?? "", /·\s*Test·\s*through Apr 12, 2026/, "the collapsed provenance uses explicit separators");
+    const legend = [...host.querySelectorAll<HTMLElement>("p")].find(item => item.textContent?.includes("fewer than 150 total minutes"));
+    assert.equal(legend?.parentElement, dataTrigger?.parentElement, "the low-sample legend lives in the grid control row rather than at the viewport edge");
+    assert.ok(legend && dataTrigger && Boolean(legend.compareDocumentPosition(dataTrigger) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING), "the low-sample legend precedes the provenance control");
+    await act(async () => dataTrigger!.click());
+    assert.match(document.body.textContent!, /Data through/);
+    const fetchedRow = [...document.querySelectorAll<HTMLElement>("dd")].find(item => item.textContent?.includes("Apr 13, 2026"));
+    assert.ok(fetchedRow?.className.includes("text-orange"), "a fetch stale beyond the refresh cycle carries the warm tone in the provenance detail");
+    assert.ok(fetchedRow?.textContent?.includes("ago"), "relative age appears with the exact fetch time in the provenance detail");
+    await act(async () => document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await act(async () => new Promise(resolve => setTimeout(resolve, 180)));
     assert.equal(host.querySelector('input[aria-label="Filter columns in this table"]'), null, "column filtering lives inside the columns popover rather than the toolbar");
     await openColumns();
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
@@ -192,7 +205,7 @@ test("Warehouse sample grid carries compact scale lines in metric headers and un
     const minHeader = headers.find(th => th.textContent?.includes("MIN"));
     const ratingHeader = headers.find(th => th.textContent?.includes("Net Rating"));
     assert.match(minHeader?.textContent ?? "", /per game/, "per-game scale is persistently visible in the header");
-    assert.match(ratingHeader?.textContent ?? "", /per 100 poss/, "rating scale is persistently visible without schema archaeology");
+    assert.match(ratingHeader?.textContent ?? "", /per 100/, "rating scale is persistently visible without schema archaeology");
     assert.equal(minHeader?.querySelector("button > span:first-child")?.childElementCount, 2, "a visible scale reserves the shared hint line");
     assert.doesNotMatch(host.textContent!, /minutes_per_game/, "raw unit slugs stay in tooltips and schema metadata");
     assert.equal(minHeader?.title, "MIN (minutes_per_game)");
@@ -209,7 +222,7 @@ test("Warehouse sample grid carries compact scale lines in metric headers and un
   });
 });
 
-test("Warehouse sample grid uses one uniform scale line instead of partial super-headers", async () => {
+test("Warehouse sample grid repeats one uniform scale line instead of partial super-headers", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
@@ -224,16 +237,14 @@ test("Warehouse sample grid uses one uniform scale line instead of partial super
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "partial metric super-headers are removed rather than ornamental");
     const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
-    assert.match(headerNamed("Net Rating")?.textContent ?? "", /per 100 poss/, "the first column of an adjacent run carries the shared scale once");
-    for (const label of ["Off Rating", "Def Rating"]) assert.equal(headerNamed(label)?.textContent, label, `${label} shares the run's scale without repeating the hint`);
-    assert.match(headerNamed("TS")?.textContent ?? "", /%/, "the first percent column of the run carries the percent scale");
+    for (const label of ["Net Rating", "Off Rating", "Def Rating"]) assert.match(headerNamed(label)?.textContent ?? "", /per 100/, `${label} repeats the rating scale inline`);
+    for (const label of ["TS", "EFG", "USG"]) assert.match(headerNamed(label)?.textContent ?? "", /%/, `${label} repeats the percent scale inline`);
     for (const label of ["TS", "EFG", "USG"]) {
       const header = headerNamed(label);
       assert.ok(header, `${label} header renders`);
       assert.equal(header?.querySelector("button > span:first-child > span:first-child > span:first-child")?.textContent, label, `${label} keeps the percent sign out of its label`);
     }
-    for (const label of ["EFG", "USG"]) assert.equal(headerNamed(label)?.textContent, label, `${label} shares the percent run without repeating the hint`);
-    assert.match(headerNamed("PIE")?.textContent ?? "", /0\u20131 share/, "PIE carries a persistent scale line instead of leaving fraction versus percent ambiguous");
+    assert.match(headerNamed("PIE")?.textContent ?? "", /0\u20131/, "PIE carries a persistent scale line instead of leaving fraction versus percent ambiguous");
     assert.equal(host.querySelector("thead tr")?.querySelector('th[scope="col"]') != null, true, "the first header row is the sortable label row");
   });
 });
@@ -250,9 +261,9 @@ test("Warehouse sample grid keeps long unit metadata in tooltips rather than vis
   await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
     const possHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Poss"));
-    assert.equal(possHeader?.textContent, "Poss", "an identical adjacent per-game hint is stated once on the run's first column");
+    assert.match(possHeader?.textContent ?? "", /per game/, "an identical adjacent per-game hint repeats instead of reading as a stray annotation");
     const minHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("MIN"));
-    assert.match(minHeader?.textContent ?? "", /per game/, "the run's first column carries the shared per-game scale");
+    assert.match(minHeader?.textContent ?? "", /per game/, "each per-game column carries the scale");
     assert.equal(possHeader?.title, "POSS (possessions_per_game)");
     assert.doesNotMatch(possHeader?.textContent ?? "", /possessions_per_game/, "the raw unit slug stays in schema metadata and tooltips, not the visible header");
   });
@@ -622,7 +633,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const text = host.textContent!;
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
-    assert.match(text, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
+    assert.match(text, /Season net edge \(per 100\)EvenFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
     const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
     const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
     assert.equal(comparisonRow("Game result"), undefined, "the game result appears once in the strip rather than repeating as a table row");
@@ -666,9 +677,9 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
     return Response.json({ ok: true });
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
-    assert.match(host.textContent!, /Detailed final-game statistics are unavailable, so the comparison uses the verified final score only\./);
+    assert.match(host.textContent!, /Detailed final-game statistics are unavailable\.The comparison uses the verified final score only\./);
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
-    assert.match(host.textContent!, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/);
+    assert.match(host.textContent!, /Season net edge \(per 100\)EvenFinal marginBOS by 14ExpectationNew edge/);
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
     assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the fact strip rather than a one-row table");
     assert.match(host.textContent!, /Season ratings before tip-off/);
@@ -882,7 +893,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Cap room equation · 2028-29/);
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     assert.ok(capBand, "the cap equation is exposed as a labeled group");
-    for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Incomplete-roster charges", "$6.0M", "Active free-agent holds", "$30.0M", "Projected room before holds", "Room after current holds"]) {
+    for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Roster charges", "$6.0M", "Active holds", "$30.0M", "Projected room", "Room after holds"]) {
       assert.ok(capBand.textContent!.includes(fragment), `cap equation band carries ${fragment}`);
     }
     const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
@@ -891,12 +902,13 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(roomFigure!.className, /text-red/, "the intermediate negative stays neutral so the bottom line owns the failure tone");
     const retainedFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$32.0M");
     assert.ok(retainedFigure, "the retained-holds outcome survives in the band");
-    assert.match(retainedFigure!.className, /clamp/, "the retained-holds bottom line is the display-scale anchor figure");
+    assert.doesNotMatch(retainedFigure!.className, /clamp/, "the retained-holds bottom line stays at ledger scale");
+    assert.match(retainedFigure!.className, /text-xl/, "the bottom line earns emphasis through one type step");
     assert.match(retainedFigure!.className, /text-red/);
-    assert.doesNotMatch(retainedFigure!.closest("div")?.className ?? "", /ml-auto/, "the bottom line stays inside the equation flow instead of separating spatially");
+    assert.match(retainedFigure!.closest("div")?.className ?? "", /grid-cols/, "the bottom line keeps the same operator, label and value grid");
     const equationText = capBand.textContent!;
-    assert.ok(equationText.indexOf("Projected room before holds") < equationText.indexOf("Active free-agent holds"), "the holds adjustment continues below the first result");
-    assert.ok(equationText.indexOf("Active free-agent holds") < equationText.indexOf("Room after current holds"), "the bottom line follows the holds adjustment");
+    assert.ok(equationText.indexOf("Projected room") < equationText.indexOf("Active holds"), "the holds adjustment continues below the first result");
+    assert.ok(equationText.indexOf("Active holds") < equationText.indexOf("Room after holds"), "the bottom line follows the holds adjustment");
     const fitScroll = host.querySelector<HTMLElement>("[aria-label='New York Knicks fit targets']")!;
     const fitHero = capBand.closest("section");
     assert.ok(fitHero, "the cap equation and target evidence share one fit section");
@@ -920,8 +932,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     for (const title of [gapLedgerTitle, groupTitle]) assert.doesNotMatch(title.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
     assert.match(host.textContent!, /Ball security is the lead gap: 13\.9 TOV%, bottom 1%/, "the fit panel lead is a compact factual statement");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
-    const groupCount = [...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target");
-    assert.ok(groupCount, "each target group header carries its row count");
+    assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
     assert.doesNotMatch(host.textContent!, /NBA teams/);
     assert.match(host.textContent!, /Shooting55\.7 eFG%bottom 5% · 344th/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
@@ -959,8 +970,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
     assert.match(fitCells?.[1]?.textContent ?? "", /11\.2/);
-    assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /25\.4 PPG|35\.4% 3P/, "the evidence cell carries only the keyed metric");
-    assert.match(fitCells?.[0]?.textContent ?? "", /25\.4 PPG · 35\.4% 3P/, "supporting stats ride the player metadata line");
+    assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /25\.4 PPG|35\.4% 3P/, "a one-row cohort does not surface nondiscriminating context stats");
+    assert.doesNotMatch(fitCells?.[0]?.textContent ?? "", /25\.4 PPG|35\.4% 3P|11\.2 APG/, "the player metadata line carries identity and contract context only");
+    assert.equal(fitCells?.[0]?.querySelector("[class*='team-dot']"), null, "team color is not duplicated beside the team abbreviation");
     assert.equal([...fitRegion.querySelectorAll("th")].some(column => column.textContent === "Prior salary"), false, "the fit table does not duplicate the market table's prior-salary column");
     assert.match(fitCells?.[2]?.textContent ?? "", /\$59\.8M/);
     assert.equal(fitCells?.[2]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
@@ -980,8 +992,32 @@ test("Draft cap ledger makes projected room the bottom line when holds are unava
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
-    assert.match(roomFigure?.className ?? "", /clamp/, "the unadjusted room becomes the display-scale bottom line");
-    assert.doesNotMatch(capBand.textContent!, /Room after current holds/);
+    assert.match(roomFigure?.className ?? "", /text-xl/, "the unadjusted room becomes the ledger-scale bottom line");
+    assert.doesNotMatch(roomFigure?.className ?? "", /clamp/);
+    assert.doesNotMatch(capBand.textContent!, /Room after holds/);
+  });
+});
+
+test("Draft fit promotes discriminating context stats and suppresses flat ones", async () => {
+  const target = (name: string, ppg: number, fg3_pct: number, apg: number) => ({
+    name, team: "ATL", fa_type: "ufa", prior_salary: 20000000, cap_hold: 30000000,
+    ppg, rpg: 4.0, apg, spg: 1.0, bpg: 0.5, fg3_pct, gp: 70,
+  });
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit,
+      gaps: [],
+      targets: [target("Primary Wing", 20.1, 0.38, 1.1), target("Secondary Wing", 16.2, 0.31, 1.3)],
+    },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    const primaryRow = [...fitRegion.querySelectorAll("tr")].find(row => row.textContent?.includes("Primary Wing"))!;
+    const cells = primaryRow.querySelectorAll("td");
+    assert.equal(cells[0].textContent, "Primary WingATL · unrestricted");
+    assert.match(cells[1].textContent ?? "", /20\.1/);
+    assert.match(cells[1].textContent ?? "", /38\.0% 3P/, "a discriminating support stat rides beneath the keyed metric");
+    assert.doesNotMatch(fitRegion.textContent!, /APG/, "a flat assist range does not repeat as metadata noise");
+    assert.equal(fitRegion.querySelector("[class*='team-dot']"), null, "target rows do not duplicate team color beside team abbreviations");
   });
 });
 
@@ -1177,6 +1213,7 @@ test("Draft fit never ranks a target by an unavailable key statistic", async () 
     assert.match(shooting.textContent!, /40\.2%/);
     assert.doesNotMatch(shooting.textContent!, /Mason Plumlee|Unmeasured Big/);
     assert.match(ballSecurity.textContent!, /Mason Plumlee/);
+    assert.equal([...fitRegion.querySelectorAll(".draft-fit-group header p")].filter(element => element.textContent === "1 target").length, 2, "multiple populated groups keep their distinct row counts");
     assert.match(host.textContent!, /1 target is not ranked because the key statistics are unavailable: APG, 3P%\./);
   });
 });
@@ -1358,7 +1395,8 @@ test("Warehouse sample grid dims low-minute noise below qualified rows on stabil
   await mount(<Harness />, async () => Response.json({}), async host => {
     const names = [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
     assert.deepEqual(names, ["Rotation Wing", "Koa Peat", "Malevy Leons"], "players under 150 total minutes sort below qualified rows even with gaudy ratings");
-    assert.match(host.textContent!, /fewer than 150 total minutes/, "the legend names the minutes floor honestly");
+    assert.equal(lowSampleLegend(columns, rows), "fewer than 150 total minutes", "the control-row legend names the minutes floor honestly");
+    assert.doesNotMatch(host.textContent!, /Dimmed rows/, "the grid no longer pins explanatory copy at the viewport edge");
     const koaRow = [...host.querySelectorAll("tbody tr")].find(tr => tr.textContent?.includes("Koa Peat"));
     assert.ok(koaRow?.querySelector("td span span")?.className.includes("text-ink-2"), "low-minute player names render in the dimmed treatment");
   });

@@ -40,7 +40,7 @@ const comparisonTypes: readonly { type: ComparisonEntityType; noun: string; meta
 
 function CustomBoardChooser({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
   return <Popover>
-    <PopoverTrigger asChild><Button size="sm" variant="quiet"><Plus size={14} />Create custom board</Button></PopoverTrigger>
+    <PopoverTrigger asChild><Button size="sm" variant="primary"><Plus size={14} />Create custom board</Button></PopoverTrigger>
     <PopoverContent align="end" aria-label="Choose a custom board" className="w-72 gap-1 bg-surface p-2 text-ink">
       {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="quiet" className="h-auto w-full justify-start px-3 py-2" disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
@@ -154,17 +154,21 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
-  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full table-auto border-collapse">
+  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <table className="w-full min-w-[25rem] table-fixed border-collapse">
+      <colgroup>
+        <col style={{ width: "32%" }} />
+        {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${68 / columns.length}%` }} />)}
+      </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3 sm:pl-6">{metric.label}</th>)}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
         {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
-          <td className="py-2.5 pr-2 align-middle sm:pr-3">
+          <td className="max-w-0 py-2.5 pr-3 align-middle">
             <span className="flex min-w-0 items-center gap-2 sm:gap-2.5" title={row.name}>
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
               <span className="min-w-0">
@@ -173,7 +177,7 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-2 align-middle text-right tabular-nums sm:pl-6 " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
+          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-2 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
         </tr>)}
       </tbody>
     </table>
@@ -215,7 +219,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
             </div>)}
           </PopoverContent>
         </Popover> : null}
-        <Button size="sm" variant="accent" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+        <Button size="sm" variant="secondary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
       </div>
     </div>
   </article>;
@@ -255,7 +259,6 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
     {headingHidden ? null : <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">{creationChooser ? "Create a board" : "Board templates"}</h2>
-        {creationChooser ? <p className="mt-1 max-w-2xl text-ui leading-relaxed text-ink-3">Start from a template, or create a custom board for the players, lineups or trades you are weighing.</p> : null}
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
@@ -454,7 +457,6 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="ds-page-title font-head text-title font-bold">Boards</h1>
-          {showEmptyWorkspaceLibrary ? <p className="mt-1 max-w-2xl text-meta text-ink-3">Start from a template, or create a custom board.</p> : null}
         </div>
         {showEmptyWorkspaceLibrary ? <CustomBoardChooser creatingType={creatingComparison} onCreateComparison={type => void createComparisonWorkspace(type)} onCreateBlank={() => { if (blankTemplate) create(blankTemplate); }} /> : null}
       </header>

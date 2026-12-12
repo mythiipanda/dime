@@ -104,7 +104,7 @@ export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; on
   };
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-      <p className="text-ui font-bold text-ink">Extend {target}</p>
+      <p className="font-head text-base font-semibold tracking-tight text-ink">Extend {target}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[9rem_5.5rem_auto_auto] sm:items-end sm:justify-start">
         <label>
           <span className="mb-1 block text-meta font-semibold text-ink-2">First-year salary ($M)</span>
@@ -215,18 +215,18 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain rounded-control focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={`sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>
+              <th scope="col" className={`sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-meta font-medium text-ink-3`}>Player</th>
               {seasons.map((block) => (
-                <th key={block.season} scope="col" className="sticky top-0 z-20 border-b border-line/70 bg-surface px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="sticky top-0 z-20 border-b border-line/70 bg-surface px-2 py-2 text-right text-meta font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
-              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-ui font-medium text-ink-3`}>Total</th>
+              <th scope="col" className={`sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-surface px-2.5 py-2 text-right text-meta font-medium text-ink-3`}>Total</th>
             </tr>
           </thead>
         <tbody>
@@ -237,7 +237,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                   <span className="min-w-0 truncate">{row.player}</span>
                   {row.context && <span className="ml-auto shrink-0 pl-2 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
-                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 motion-reduce:transition-none">
+                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center [&_button]:text-ink-3">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -331,7 +331,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   return (
     <div className="mt-4 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-ui font-bold text-ink">Scenario</h2>
+        <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Scenario</h2>
         {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
       {moves.length === 0 && (
@@ -401,7 +401,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   if (rows.length === 0) return null;
   return (
     <div className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
-      <h2 className="text-ui font-bold text-ink">Exceptions</h2>
+      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Exceptions</h2>
       <div role="region" aria-label="Exception usage by season" tabIndex={0} className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table className="table-fixed border-collapse text-ui" style={{ width: "100%", minWidth: `${7.5 + visible.length * 5}rem` }}>
           <colgroup>
@@ -414,7 +414,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
             <tr className="text-left">
               <th scope="col" className="py-2 pr-3 text-ui font-medium text-ink-3"><span className="sr-only">Exception</span></th>
               {visible.map((block) => (
-                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right text-meta font-semibold tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="whitespace-nowrap px-2 py-1.5 text-right text-meta font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -543,7 +543,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
   const rows = capHoldRows(withHolds);
   return (
     <div role="group" aria-label="Cap holds by season" className="mt-4 max-w-full rounded-control bg-surface px-3.5 py-3 shadow-hairline">
-      <h2 className="text-ui font-bold text-ink">Cap holds</h2>
+      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Cap holds</h2>
       <div className="mt-1">
         {rows.map((row) => {
           const entries = row.cells
@@ -605,7 +605,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
   if (withEffects.length === 0) return null;
   return (
     <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
-      <h2 className="text-ui font-bold text-ink">Scenario effects by season</h2>
+      <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Scenario effects by season</h2>
       <div className="mt-3 space-y-3">
         {withEffects.map((block) => (
           <div key={block.season}>

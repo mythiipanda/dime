@@ -242,8 +242,8 @@ function comparisonRead(seasonDiff: number, finalDiff: number): Pick<Expectation
   const finalSide = direction(finalDiff);
   if (!seasonSide && !finalSide) return { read: "even", readLabel: "Even" };
   if (!seasonSide) return { read: "new", readLabel: "New edge" };
-  if (!finalSide) return { read: "erased", readLabel: "Erased" };
-  return seasonSide === finalSide ? { read: "held", readLabel: "Held" } : { read: "flipped", readLabel: "Flipped" };
+  if (!finalSide) return { read: "erased", readLabel: "Edge erased" };
+  return seasonSide === finalSide ? { read: "held", readLabel: "Same direction" } : { read: "flipped", readLabel: "Opposite direction" };
 }
 
 function outcomeComparison(game: GameInput): ExpectationComparison | null {
@@ -298,12 +298,12 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
 
 function ResultExpectationStrip({ row }: { row: ExpectationComparison }) {
   const facts = [
-    ["Season net edge", row.season],
+    ["Season net edge (per 100)", row.season],
     ["Final margin", row.final],
     ["Expectation", row.readLabel],
   ] as const;
   return (
-    <dl className="grid max-w-[680px] gap-y-3 border-y border-line py-3 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-0">
+    <dl className="grid gap-y-3 border-y border-line py-3 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-0">
       {facts.map(([label, value], index) => (
         <div key={label} className={`min-w-0 ${index > 0 ? "sm:border-l sm:border-line sm:pl-4" : ""}`}>
           <dt className="text-meta leading-snug text-ink-3">{label}</dt>
@@ -314,13 +314,8 @@ function ResultExpectationStrip({ row }: { row: ExpectationComparison }) {
   );
 }
 
-function expectationFootnote(rows: ExpectationComparison[]): string {
-  const notes: string[] = [];
-  if (rows.some(row => row.label === "Game result")) notes.push("net rating is per 100 possessions");
-  if (rows.some(row => row.label !== "Game result")) notes.push("shooting edges are percentage points");
-  if (!notes.length) return "";
-  const joined = notes.join(" and ");
-  return joined.charAt(0).toUpperCase() + joined.slice(1) + ".";
+function shootingEdgesPresent(rows: ExpectationComparison[]): boolean {
+  return rows.some(row => row.label !== "Game result");
 }
 
 function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationComparison[]; away: string; home: string }) {
@@ -406,15 +401,18 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
                 {metricComparisons.length ? (
                   <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
                 ) : null}
-                <p className="mt-1.5 text-meta leading-snug text-ink-3">{expectationFootnote(comparisons)}</p>
+                {shootingEdgesPresent(comparisons) ? (
+                  <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
+                ) : null}
               </>
             ) : null}
             {!loading && evidenceState === "absent" ? (
-              <p className="mt-2 max-w-[560px] text-meta leading-snug text-ink-3">
-                {comparisons.length
-                  ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
-                  : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
-              </p>
+              <DataState
+                tone="absent"
+                className="mt-1 py-2"
+                label="Detailed final-game statistics are unavailable."
+                detail={comparisons.length ? "The comparison uses the verified final score only." : "The season profile cannot be tested against this game."}
+              />
             ) : null}
           </div>
           {facts.length ? (

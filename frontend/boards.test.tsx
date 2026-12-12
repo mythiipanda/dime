@@ -73,13 +73,13 @@ test("empty libraries use one board creation gallery", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.match(m.host.textContent!, /Start from a template, or create a custom board/);
+    assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
-    assert.equal(button(m.host, "Create custom board").dataset.variant, "quiet");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "accent");
+    assert.equal(button(m.host, "Create custom board").dataset.variant, "primary");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "secondary");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "accent"));
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "secondary"));
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -123,6 +123,9 @@ test("empty libraries use one board creation gallery", async () => {
     const previewRegion = valueCard.querySelector('[role="region"][aria-label="Value contracts preview"]');
     assert.ok(previewRegion);
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
+    const previewTable = previewRegion.querySelector("table")!;
+    assert.ok(previewTable.className.includes("table-fixed"));
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["32%", "22.666666666666668%", "22.666666666666668%", "22.666666666666668%"]);
     assert.ok(valueCard.className.includes("min-w-0"));
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(el => el.textContent);
     assert.deepEqual(valueHeaders.slice(1), ["PIE per\u00a0$M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
