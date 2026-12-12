@@ -716,3 +716,14 @@ def check_team_identity_invariants(con) -> list[str]:
                     f"{table}: {col} values outside the 30 franchise ids"
                     f" (franchise-stable across relocations): {bad_ids[:6]}")
     return problems
+
+
+def split_invariant_severity(problems: list[str]) -> tuple[list[str], list[str]]:
+    hard, warnings = [], []
+    for p in problems:
+        if any(p.startswith(table) and kind in p
+               for table, kind in INVARIANT_WARN_ONLY):
+            warnings.append(p)
+        else:
+            hard.append(p)
+    return hard, warnings

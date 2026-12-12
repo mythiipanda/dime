@@ -641,17 +641,6 @@ def check_table_registration(warehouse) -> list[str]:
     return problems
 
 
-def split_invariant_severity(problems: list[str]) -> tuple[list[str], list[str]]:
-    hard, warnings = [], []
-    for p in problems:
-        if any(p.startswith(table) and kind in p
-               for table, kind in INVARIANT_WARN_ONLY):
-            warnings.append(p)
-        else:
-            hard.append(p)
-    return hard, warnings
-
-
 def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
     import duckdb
     from datetime import date
