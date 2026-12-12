@@ -1,11 +1,14 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyCompact } from "@/lib/money";
+import { restrictionStatusLabel } from "@/lib/contract-labels";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
 import { payrollPartial, type YearTotals } from "./cap-payroll";
 import {
   ThresholdPositionedLabels,
+  ThresholdTickMark,
   thresholdTicks,
   type ThresholdTick,
 } from "@/components/ds/ThresholdAxis";
@@ -65,87 +68,111 @@ function scalePositions(
   return { positionOf, payrollPosition: positionOf(payroll) };
 }
 
-function zoneBands(
-  ticks: readonly ThresholdTick[],
-  positionOf: (value: number) => number,
-): { key: string; from: number; to: number; color: string }[] {
-  const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const bands: { key: string; from: number; to: number; color: string }[] = [];
-  for (let index = 0; index < ordered.length; index += 1) {
-    const tick = ordered[index];
-    if (tick.key === "cap") continue;
-    const next = ordered[index + 1];
-    bands.push({
-      key: tick.key,
-      from: positionOf(tick.value),
-      to: next ? positionOf(next.value) : 100,
-      color: tick.color,
-    });
-  }
-  return bands;
-}
-
-function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
+function PayrollNeedle({
+  leftPercent,
+  payroll,
+  season,
+}: {
+  leftPercent: number;
+  payroll: number;
+  season: string;
+}) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const label = labelRef.current;
+    const frame = label?.parentElement;
+    if (!label || !frame) return undefined;
+    const compute = () => {
+      const width = frame.clientWidth;
+      if (width === 0) return;
+      const center = (leftPercent / 100) * width;
+      const half = label.offsetWidth / 2;
+      const clamped = Math.min(
+        Math.max(center, half + 1),
+        Math.max(half + 1, width - half - 1),
+      );
+      setShift((current) => {
+        const next = clamped - center;
+        return Math.abs(current - next) < 0.5 ? current : next;
+      });
+    };
+    compute();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
+    observer?.observe(frame);
+    observer?.observe(label);
+    return () => observer?.disconnect();
+  }, [leftPercent]);
   return (
-    <span
-      aria-hidden="true"
-      className="absolute bottom-0 top-[-3px] w-[2px] -translate-x-1/2"
-      style={{ left: `${leftPercent}%`, backgroundColor: "var(--ink)" }}
-    >
+    <>
       <span
-        className="absolute -top-[5px] left-1/2 -translate-x-1/2 border-x-[4px] border-t-[5px] border-x-transparent"
-        style={{ borderTopColor: "var(--ink)" }}
-      />
-    </span>
+        ref={labelRef}
+        className="absolute top-0 z-20 flex w-max flex-col whitespace-nowrap"
+        style={{
+          left: `${leftPercent}%`,
+          transform: `translateX(calc(-50% + ${shift}px))`,
+        }}
+      >
+        <span className="text-meta leading-4 text-ink-3">{season} payroll</span>
+        <span className="font-head text-xl font-bold leading-6 tabular-nums text-ink">
+          {formatMoneyCompact(payroll)}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="absolute bottom-0 top-9 z-10 w-[3px] -translate-x-1/2 rounded-full"
+        style={{ left: `${leftPercent}%`, backgroundColor: "var(--ink)" }}
+      >
+        <span
+          className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"
+          style={{ backgroundColor: "var(--ink)" }}
+        />
+      </span>
+    </>
   );
 }
 
 function ThresholdScale({
   payroll,
   lines,
+  season,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
+  season: string;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines);
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
-  const bands = zoneBands(ticks, positionOf);
   return (
     <div className={className}>
-      <span
-        aria-hidden="true"
-        className="relative mt-2 block h-3 border-b-2 border-line-strong"
-      >
-        {bands.map((band) => (
-          <span
-            key={band.key}
-            className="absolute inset-y-0"
-            style={{
-              left: `${band.from}%`,
-              width: `${band.to - band.from}%`,
-              backgroundColor: `color-mix(in srgb, ${band.color} 11%, transparent)`,
-            }}
-          />
-        ))}
-        {ticks.map((tick) => (
-          <span
-            key={tick.key}
-            className="absolute inset-y-0 w-[2px] -translate-x-1/2"
-            style={{
-              left: `${positionOf(tick.value)}%`,
-              backgroundColor: tick.color,
-            }}
-          />
-        ))}
-        <PayrollNeedle leftPercent={payrollPosition} />
-      </span>
+      <div className="relative pt-11">
+        <span
+          aria-hidden="true"
+          className="relative z-0 block h-5 border-b-2 border-line-strong"
+        >
+          {ticks.map((tick) => (
+            <ThresholdTickMark
+              key={tick.key}
+              color={tick.color}
+              leftPercent={positionOf(tick.value)}
+            />
+          ))}
+        </span>
+        <PayrollNeedle
+          leftPercent={payrollPosition}
+          payroll={payroll}
+          season={lines.projected ? `Projected ${season}` : season}
+        />
+      </div>
       <ThresholdPositionedLabels
-        className="mt-1.5"
+        className="mt-2"
         ticks={ticks}
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
+        spacious
         detailOf={(tick) => {
           const delta = tick.value - payroll;
           if (delta === 0) return null;
@@ -184,39 +211,29 @@ export function CapOrientation({
   return (
     <div
       role="group"
-      aria-label={`${sheet.team} cap orientation for ${cur}`}
+      aria-label={`${sheet.team} payroll compared with cap thresholds for ${cur}`}
       className="mt-2 border-b border-line-soft pb-3 text-meta"
       style={{ paddingRight: "var(--cap-grid-gutter, 0px)" }}
     >
       {totals && lines && (
-        <div
-          aria-label="Payroll compared with cap thresholds"
-          className="flex flex-wrap items-center gap-x-8 gap-y-2"
-        >
-          <div className="shrink-0">
-            <span className="block whitespace-nowrap text-meta leading-4 text-ink-3">
-              {cur} payroll
-            </span>
-            <span className="mt-1 block whitespace-nowrap font-head text-[1.5rem] font-bold leading-none tabular-nums text-ink">
-              {formatMoneyCompact(totals.payroll)}
-            </span>
-            {payrollDiverges && (
-              <span className="mt-1.5 block max-w-60 text-pretty text-meta leading-4 text-ink-3">
-                Committed salary {formatMoneyCompact(totals.committed)}
-                {totals.base.dead_money > 0
-                  ? ` including ${formatMoneyCompact(totals.base.dead_money)} dead money`
-                  : ""}
-                {payrollAdditions.length > 0
-                  ? ` · ${payrollAdditions.join(" · ")}`
-                  : ""}
-              </span>
-            )}
-          </div>
+        <div>
           <ThresholdScale
             payroll={totals.payroll}
             lines={lines}
-            className="min-w-64 flex-1"
+            season={cur}
+            className="min-w-0"
           />
+          {payrollDiverges && (
+            <p className="mt-2 max-w-prose text-pretty text-meta leading-4 text-ink-3">
+              Committed salary {formatMoneyCompact(totals.committed)}
+              {totals.base.dead_money > 0
+                ? ` including ${formatMoneyCompact(totals.base.dead_money)} dead money`
+                : ""}
+              {payrollAdditions.length > 0
+                ? ` · ${payrollAdditions.join(" · ")}`
+                : ""}
+            </p>
+          )}
         </div>
       )}
       {showStatus && !state && (
@@ -285,13 +302,13 @@ function RestrictionList({
     <div className="space-y-2">
       {restrictions.map((r, i) => (
         <div key={i}>
-          <div className="flex items-baseline gap-1.5">
+          <div className="text-meta">
             <span
-              className={`text-meta font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
+              className={`font-bold tracking-wide ${r.status === "active" ? "text-red" : r.status === "trigger" ? "text-ink" : "text-ink-3"}`}
             >
-              {r.status}
-            </span>
-            <span className="text-meta text-ink-3">
+              {restrictionStatusLabel(r.status)}
+            </span>{" "}
+            <span className="text-ink-3">
               {r.threshold}
             </span>
           </div>

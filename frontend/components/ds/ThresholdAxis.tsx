@@ -61,6 +61,7 @@ export function ThresholdPositionedLabels({
   className,
   detailOf,
   quiet = false,
+  spacious = false,
 }: {
   ticks: readonly ThresholdTick[];
   positionOf: (value: number) => number;
@@ -69,6 +70,7 @@ export function ThresholdPositionedLabels({
   className?: string;
   detailOf?: (tick: ThresholdTick) => ThresholdTickDetail;
   quiet?: boolean;
+  spacious?: boolean;
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -89,8 +91,8 @@ export function ThresholdPositionedLabels({
           return { key: tick.key, width: measured, center, clamped };
         });
         const rowEnds: number[] = [];
-        for (const item of items) {
-          let row = 0;
+        for (const [index, item] of items.entries()) {
+          let row = spacious ? index % 2 : 0;
           let resolved = item.clamped;
           for (;;) {
             const end = rowEnds[row];
@@ -112,12 +114,13 @@ export function ThresholdPositionedLabels({
     compute();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
     observer?.observe(container);
+    for (const label of labelRefs.current.values()) observer?.observe(label);
     return () => observer?.disconnect();
-  }, [ordered, positionOf]);
+  }, [ordered, positionOf, spacious]);
 
   if (ordered.length === 0) return null;
   const rows = Math.max(0, ...Object.values(layout).map((entry) => entry.row));
-  const step = detailOf ? ROW_STEP + 13 : ROW_STEP;
+  const step = (detailOf ? ROW_STEP + 13 : ROW_STEP) + (spacious ? 6 : 0);
   return (
     <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: `${rows * step + step + 5}px` }} title={title}>
       {ordered.map((tick) => {
@@ -147,7 +150,7 @@ export function ThresholdPositionedLabels({
               if (node) labelRefs.current.set(tick.key, node);
               else labelRefs.current.delete(tick.key);
             }}
-            className={`absolute whitespace-nowrap text-meta tabular-nums leading-none ${detailOf ? "flex flex-col items-center gap-1 text-center" : "inline-flex items-baseline gap-1"}`}
+            className={`absolute whitespace-nowrap tabular-nums leading-none ${spacious ? "text-ui" : "text-meta"} ${detailOf ? "flex flex-col items-center gap-1 text-center" : "inline-flex items-baseline gap-1"}`}
             style={{
               left: `${positionOf(tick.value)}%`,
               top: `${entry.row * step + 5}px`,
@@ -159,7 +162,7 @@ export function ThresholdPositionedLabels({
             </span>
             {detail && (
               <span
-                className={detail.color ? undefined : "text-ink-3"}
+                className={detail.color ? "text-meta" : "text-meta text-ink-3"}
                 style={detail.color ? { color: detail.color } : undefined}
               >
                 {detail.text}

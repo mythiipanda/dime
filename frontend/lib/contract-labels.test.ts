@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contractLabel } from "./contract-labels";
+import { contractLabel, contractNounLabel } from "./contract-labels";
 
 test("machine constants resolve to human labels", () => {
   assert.equal(contractLabel("DVET-EXT"), "designated veteran extension");
@@ -24,6 +24,21 @@ test("unknown machine strings never render raw", () => {
   assert.equal(contractLabel(""), "type unavailable");
   assert.equal(contractLabel(null), "type unavailable");
   assert.equal(contractLabel(undefined), "type unavailable");
+});
+
+test("contract noun labels use curated decision language", () => {
+  assert.equal(contractNounLabel("DVET-EXT", { underContract: true }), "Designated veteran extension");
+  assert.equal(contractNounLabel("DRK-EXT", { underContract: true }), "Rookie-scale extension");
+  assert.equal(contractNounLabel("RK-2ND", { underContract: true }), "Second-round rookie deal");
+  assert.equal(contractNounLabel("Veteran", { underContract: true }), "Veteran deal");
+  assert.equal(contractNounLabel("Rookie Extension", { underContract: true }), "Rookie-scale extension");
+  assert.equal(contractNounLabel("Rookie Scale", { underContract: true }), "Rookie-scale deal");
+  assert.equal(contractNounLabel("Supermax Extension", { underContract: true }), "Designated veteran extension");
+  assert.equal(contractNounLabel("Exhibit 10", { underContract: true }), "Exhibit 10 deal");
+  assert.equal(contractNounLabel("Free Agent", { underContract: true }), null);
+  assert.equal(contractNounLabel("Free Agent", { underContract: false }), "Free agent");
+  assert.equal(contractNounLabel("rookie-maximum-extension", { underContract: true }), null);
+  assert.equal(contractNounLabel("Non Bird", { underContract: true }), null);
 });
 
 test("faTypeLabel humanizes free-agency status enums and never renders raw keys", async () => {
