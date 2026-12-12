@@ -572,6 +572,15 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
     assert.match(raptorSvg, /League average/, "the zero reference is labeled inline at the line end");
+    const raptorReference = raptor.querySelector(".recharts-reference-line line");
+    assert.ok(raptorReference, "the league-average reference renders as a real line inside the plot");
+    assert.equal(raptorReference.getAttribute("stroke-dasharray"), "2 4", "the zero reference shares the dashed reference idiom of the scoring twin");
+    const raptorAxisY = Number(raptor.querySelector(".recharts-xAxis line.recharts-cartesian-axis-line")?.getAttribute("y1"));
+    const raptorReferenceY = Number(raptorReference.getAttribute("y1"));
+    assert.ok(Number.isFinite(raptorAxisY) && Number.isFinite(raptorReferenceY), "reference and axis geometry render");
+    assert.ok(raptorReferenceY < raptorAxisY - 8, "the zero reference floats visibly inside the fitted plot — never merged into the bottom axis edge");
+    const scoringReference = scoring.querySelector(".recharts-reference-line line");
+    assert.equal(scoringReference?.getAttribute("stroke-dasharray"), "2 4", "both twins draw references in the same dashed idiom");
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak 5\.1/, "the impact peak is a crisp point-anchored callout");
@@ -612,6 +621,8 @@ test("career hero keeps player switching in a compact popover beside one clear p
     const search = document.querySelector("#history-player-search");
     assert.ok(search, "the switcher opens a proper popover carrying the player combobox");
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
+    const actionGroup = (switcher as HTMLElement).parentElement;
+    assert.match(actionGroup?.className ?? "", /ml-auto/, "the action group anchors to the header's trailing edge — the whitespace beside the identity block is deliberate tension, not a dead void");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
     assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc is the surface's one obvious primary action");
@@ -620,7 +631,8 @@ test("career hero keeps player switching in a compact popover beside one clear p
     assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart is demoted to a quiet navigation action");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "shot chart shares the cluster's one consistent secondary treatment");
+    assert.equal((switcher as HTMLElement).dataset.variant, "secondary", "the switcher shares the same secondary treatment — no unrelated third weight");
     assert.match((shotChart as HTMLElement).className, /h-8/, "shot chart shares the cluster height");
   } finally {
     await act(async () => root.unmount());
