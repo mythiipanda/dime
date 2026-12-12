@@ -93,7 +93,7 @@ test("empty libraries use one board creation gallery", async () => {
     const previewFills = requests.filter(r => r.path.endsWith("/fill"));
     assert.equal(previewFills.length, 4);
     assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "pie", "reb_pct", "ts_pct"]);
-    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 4), "previews seed one row beyond the visible three so the continuation cue is real data");
+    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 3), "previews seed exactly the three visible rows; the footer caption carries the continuation fact");
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
     const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
@@ -136,13 +136,14 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["", "5.25rem", "4.5rem", "4.5rem"], "numeric columns size to content while the player column flexes into the slack");
-    assert.equal(previewTable.querySelectorAll("tbody tr").length, 4, "three full rows plus one clipped continuation row");
+    assert.ok(previewTable.className.includes("w-auto"), "the table sizes to its columns so slack lives outside the table, not between names and numbers");
+    assert.ok(!previewTable.className.includes("w-full"));
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["11rem", "5.25rem", "4.5rem", "4.5rem"], "every column carries a fixed width so no column absorbs slack into a dead middle gap");
+    assert.equal(previewTable.querySelectorAll("tbody tr").length, 3, "the preview renders three complete rows with no clipped continuation sliver");
     const scoringPreview = scoringCard.querySelector('[role="region"][aria-label="Scoring guards preview"] table')!;
-    const continuationRow = scoringPreview.querySelectorAll("tbody tr")[3];
-    assert.ok(continuationRow.textContent?.includes("Shai Gilgeous-Alexander"), "the continuation row is the honest fourth-ranked player, not fabricated filler");
-    assert.ok(continuationRow.querySelector("td")!.className.includes("py-0"), "the continuation row is clipped to a sliver");
-    assert.ok(continuationRow.querySelector("span[class*='mask-image']"), "the continuation row fades out as a continuation cue");
+    assert.equal(scoringPreview.querySelectorAll("tbody tr").length, 3);
+    assert.ok(!scoringPreview.querySelector("span[class*='mask-image']"), "no clipped half-legible row sits inside the static preview");
+    assert.doesNotMatch(scoringCard.textContent!, /Shai Gilgeous-Alexander/, "the fourth-ranked player stays out of the preview; the caption already communicates more rows");
     assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-bottom")), "metric headers bottom-align so a wrapped long label stays composed with single-line labels");
     assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => !el.className.includes("hover:")), "preview rows are static samples with no false interactive affordance");
     const rimCard = m.host.querySelector('[aria-label="Rim protectors template"]')!;
@@ -154,7 +155,7 @@ test("empty libraries use one board creation gallery", async () => {
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(el => el.textContent);
     assert.deepEqual(valueHeaders.slice(1), ["PIE per $1M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
     const emphasisCell = valueCard.querySelector("tbody td:nth-child(2)")!;
-    assert.match(emphasisCell.textContent!, /^\d+\.\d{2}$/, "the emphasis value is the per-dollar index, not raw PIE");
+    assert.match(emphasisCell.textContent!, /^\d+\.\d$/, "the per-dollar index renders at one deliberate decimal, not spreadsheet noise precision");
     const numericCells = [...valueCard.querySelectorAll("tbody td")].filter(el => el.className.includes("tabular-nums"));
     assert.ok(numericCells.length > 0);
     assert.ok(numericCells.every(el => el.className.includes("align-middle")), "numeric cells share the row's middle alignment with the two-line player cell");
@@ -199,7 +200,7 @@ test("blank boards do not seed or fill and Ask only receives a prefill prompt", 
   try {
     await clickBlankBoard(m);
     assert.ok(m.host.textContent?.includes("Add players to start the board"));
-    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 4).length, 0);
+    assert.equal(requests.filter((r) => /\/(fill|seed)$/.test(r.path) && r.body.n !== 3).length, 0);
     await click(button(m.host, "Ask Dime"));
     assert.equal(asks.length, 1); assert.match(asks[0], /Blank board/);
     assert.equal(requests.filter((r) => r.path.includes("chat")).length, 0);
@@ -214,7 +215,7 @@ test("fill errors remain visible and retry fills without reseeding", async () =>
     m.options.failure = false;
     await click(button(m.host, "Retry"));
     assert.equal(m.host.querySelector('[role="alert"]'), null);
-    assert.equal(requests.filter((r) => r.path.endsWith("/seed") && r.body.n !== 4).length, 1);
+    assert.equal(requests.filter((r) => r.path.endsWith("/seed") && r.body.n !== 3).length, 1);
     assert.equal(requests.filter((r) => r.path.endsWith("/fill")).length, 2);
     assert.ok(m.host.textContent?.includes("25.5"));
   } finally { await m.cleanup(); }
