@@ -876,9 +876,14 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
-    assert.match(host.textContent!, /Ball security22ndof 30 NBA teams13\.9 TOV%/);
-    assert.equal(host.textContent!.match(/22ndof 30 NBA teams/g)?.length, 1);
-    assert.match(host.textContent!, /Shooting18thof 30 NBA teams55\.7 eFG%/);
+    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 30% · 22nd/);
+    assert.equal(host.textContent!.match(/Ranked across 30 NBA teams/g)?.length, 1);
+    assert.match(host.textContent!, /Ball security is the lead gap · 13\.9 TOV% · bottom 30%/, "the fit panel lead is a compact factual statement");
+    assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
+    const groupCount = [...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target");
+    assert.ok(groupCount, "each target group header carries its row count");
+    assert.doesNotMatch(host.textContent!, /of 30 NBA teams/);
+    assert.match(host.textContent!, /Shooting55\.7 eFG%bottom 44% · 18th/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /Additional roster gap/);
@@ -1087,8 +1092,8 @@ test("Draft fit diagnoses carry measured values, units and league cohort standin
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.match(host.textContent!, /Offense14thof 30 NBA teams112\.4 ORtg/);
-    assert.match(host.textContent!, /Defense8thof 30 NBA teams111\.2 DRtg/);
+    assert.match(host.textContent!, /Offense112\.4 ORtgbottom 57% · 14th/);
+    assert.match(host.textContent!, /Defense111\.2 DRtgbottom 77% · 8th/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
   });
@@ -1235,7 +1240,7 @@ test("Draft view degrades per block when tables are missing", async () => {
     assert.match(host.textContent!, /silver_draft_boards not in warehouse/);
     assert.match(host.textContent!, /silver_free_agents not in warehouse/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /Ball security22ndof 30 NBA teams13\.9 TOV%/);
+    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 30% · 22nd/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
   });
