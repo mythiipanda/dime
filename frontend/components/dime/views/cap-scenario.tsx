@@ -284,7 +284,7 @@ export function ScenarioAside({
     signingTriggerRef.current?.focus();
   }
   return (
-    <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:w-[300px]">
+    <aside className="flex w-full shrink-0 flex-col lg:w-[272px] lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
       <CapStatusPanel
         sheet={sheet}
         totals={yearTotals(sheet.season)}
@@ -294,10 +294,10 @@ export function ScenarioAside({
 
       <section
         aria-labelledby="cap-scenario-title"
-        className="mt-5 border-t border-line-strong pt-4"
+        className="mt-4 border-t border-line-soft pt-3"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="cap-scenario-title" className="font-head text-body font-bold text-ink">
+          <h2 id="cap-scenario-title" className="text-meta font-semibold text-ink-2">
             Scenario
           </h2>
           {moves.length > 0 && (
@@ -320,7 +320,9 @@ export function ScenarioAside({
         )}
         {moves.length === 0 && (
           <p className="mt-2 text-meta leading-5 text-ink-3">
-            Waive, trade, and option decisions start in the grid.
+            No moves yet. Option decisions, waives, and trades start in the
+            grid; signings start below. Each move re-evaluates payroll against
+            the cap lines.
           </p>
         )}
         <Button
@@ -344,10 +346,13 @@ export function ScenarioAside({
         )}
       </section>
 
-      <section aria-labelledby="cap-payroll-tax-title" className="mt-5">
+      <section
+        aria-labelledby="cap-payroll-tax-title"
+        className="mt-4 border-t border-line-soft pt-3"
+      >
         <h2
           id="cap-payroll-tax-title"
-          className="text-meta font-semibold text-ink-3"
+          className="text-meta font-semibold text-ink-2"
         >
           Payroll vs tax
         </h2>
@@ -360,11 +365,12 @@ export function ScenarioAside({
         </div>
       </section>
 
+      <div aria-hidden="true" className="min-h-4 flex-1" />
       <CapProvenance
         sheet={sheet}
         seasons={seasons}
         yearTotals={yearTotals}
-        className="mt-4 text-meta leading-4 text-ink-3"
+        className="border-t border-line-soft pt-3 text-meta leading-4 text-ink-3"
       />
     </aside>
   );

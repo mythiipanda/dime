@@ -91,8 +91,8 @@ export function ThresholdPositionedLabels({
           return { key: tick.key, width: measured, center, clamped };
         });
         const rowEnds: number[] = [];
-        for (const [index, item] of items.entries()) {
-          let row = spacious ? index % 2 : 0;
+        for (const item of items) {
+          let row = 0;
           let resolved = item.clamped;
           for (;;) {
             const end = rowEnds[row];
