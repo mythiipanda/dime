@@ -4,7 +4,7 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, ListFilter, Plus } from "lucide-react";
+import { Check, ChevronDown, ListFilter } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -488,7 +488,6 @@ function RosterPlayerRow({
       <span className="flex min-w-0 items-center gap-2">
         <Headshot
           id={playerIds[normalizePlayerName(player.name)]}
-          name={player.name}
           shape="row"
         />
         <span className="truncate text-body font-medium">{player.name}</span>
@@ -517,13 +516,7 @@ function RosterPlayerRow({
           >
             <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
           </span>
-        ) : (
-          <Plus
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-ink-3 opacity-60 transition-[color,opacity] duration-150 group-hover:text-accent-ink group-hover:opacity-100 group-focus-visible:text-accent-ink group-focus-visible:opacity-100 motion-reduce:transition-none"
-            strokeWidth={2.5}
-          />
-        )}
+        ) : null}
       </span>
     </button>
   );
@@ -560,6 +553,8 @@ export function TeamPlayerRows({
     () => visibleRosterPlayers(roster, query, sort),
     [roster, query, sort],
   );
+  const rosterSize = roster?.state === "ready" ? roster.players.length : 0;
+  const salaryTotal = players.reduce((total, player) => total + player.salary, 0);
   return (
     <div role="region" aria-label={`${abbr} roster`}>
       <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
@@ -580,6 +575,23 @@ export function TeamPlayerRows({
           addPlayer={addPlayer}
         />
       ))}
+      {players.length > 0 ? (
+        <div
+          data-roster-total
+          className={`${showContract ? rosterColumnGrid : rosterColumnGridCompact} h-9 px-4`}
+        >
+          <span className="truncate text-meta text-ink-3">
+            {players.length === rosterSize
+              ? `${players.length} ${players.length === 1 ? "player" : "players"}`
+              : `${players.length} of ${rosterSize} players`}
+          </span>
+          {showContract ? <span aria-hidden="true" className="@max-[26rem]:hidden" /> : null}
+          <span className="ds-data-cell text-right font-semibold text-ink-2">
+            {money(Math.round(salaryTotal * 10) / 10)}
+          </span>
+          <span aria-hidden="true" />
+        </div>
+      ) : null}
     </div>
   );
 }

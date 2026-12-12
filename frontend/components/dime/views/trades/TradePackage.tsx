@@ -28,10 +28,10 @@ function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
   return total;
 }
 
-function DirectionLabel({ abbr, side }: { abbr: string; side: number }) {
+function DirectionLabel({ abbr, side, alwaysVisible = false }: { abbr: string; side: number; alwaysVisible?: boolean }) {
   const Arrow = side % 2 === 0 ? ArrowRight : ArrowLeft;
   return (
-    <span className="flex shrink-0 items-center gap-1 text-meta font-medium text-ink-2 @max-[26rem]:hidden">
+    <span className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-2 ${alwaysVisible ? "" : "@max-[26rem]:hidden"}`}>
       {abbr} sends
       <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
     </span>
@@ -64,16 +64,12 @@ export function TradePackage({
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
-              ? "border-material-line-strong border-dashed bg-material-inset shadow-inset-field"
+              ? "border-transparent"
               : "border-material-line bg-material-inset"
         }`}
       >
-        <DirectionLabel abbr={abbr} side={side} />
-        {isEmpty ? (
-          <span className="min-w-0 flex-1 truncate text-meta text-ink-3">
-            Drop players or picks here
-          </span>
-        ) : (
+        <DirectionLabel abbr={abbr} side={side} alwaysVisible={isEmpty} />
+        {isEmpty ? null : (
           <>
             <div
               role="group"
@@ -90,9 +86,7 @@ export function TradePackage({
                     aria-label={`Remove ${name}`}
                     title={`Remove ${name}`}
                   >
-                    <span className="flex shrink-0 @max-[24rem]:hidden">
-                      <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
-                    </span>
+                    <Headshot id={playerIds[normalizePlayerName(name)]} shape="chip" />
                     <span className="min-w-0 max-w-40 truncate">{name}</span>
                     <span className="shrink-0 tabular-nums text-ink-3">
                       {roster?.state === "ready"
