@@ -40,7 +40,7 @@ test("navigation exposes only this port's destinations, with tools split into fa
   assert.equal(shellUrl("http://localhost/?team=BOS&player=Jayson+Tatum", "chat", "thread-1").searchParams.get("team"), null);
 });
 
-test("the collapsed rail exposes the active tool destination instead of only the tools affordance", async () => {
+test("the collapsed rail exposes the active destination and one grouped navigation affordance", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
   const host = dom.window.document.getElementById("root")!;
@@ -53,9 +53,11 @@ test("the collapsed rail exposes the active tool destination instead of only the
     const planner = host.querySelector('[aria-label="Planner"]');
     assert.ok(planner, "the active planner destination remains present in the collapsed rail");
     assert.equal(planner.getAttribute("aria-current"), "page");
-    const tools = host.querySelector('[aria-label="Tools"]');
-    assert.ok(tools, "the tools menu remains available");
-    assert.equal(tools.hasAttribute("data-active"), false, "the generic tools affordance no longer claims the active state");
+    const views = host.querySelector('[aria-label="All views"]');
+    assert.ok(views, "one grouped navigation menu remains available");
+    assert.equal(views.getAttribute("aria-expanded"), "false", "the grouped navigation menu starts closed");
+    assert.equal(host.querySelector('[aria-label="Tools"]'), null, "the separate generic tools affordance is removed");
+    assert.equal(host.querySelectorAll("button").length, 4, "the resting rail keeps only expand, new chat, the active view and all views");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -79,6 +81,8 @@ test("planner owns its title instead of repeating the shell tab label", async ()
     await act(async () => root.render(<DimeShell />));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
+    assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null, "a roomy desktop keeps the data-surface rail expanded by default");
+    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner", "the expanded rail labels the active planner destination");
     assert.match(host.textContent ?? "", /Cap planner/);
   } finally {
     await act(async () => root.unmount());

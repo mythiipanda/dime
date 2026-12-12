@@ -197,9 +197,9 @@ function SeasonIdentityLine({ season, provenance }: { season: string; provenance
 
 function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
   return (
-    <div className="col-start-2 row-start-1 min-w-0 self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:justify-self-auto md:text-right">
-      <span className="whitespace-nowrap text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(value)}</span>
-      {status ? <span className={`ml-2 whitespace-nowrap text-meta font-semibold ${tone}`}>{status}</span> : null}
+    <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:grid md:w-full md:grid-cols-[minmax(0,1fr)_4.9rem] md:items-center md:gap-x-3 md:justify-self-auto md:text-right">
+      <span className={`order-2 whitespace-nowrap text-meta font-semibold md:order-1 md:min-w-0 md:self-center ${status ? tone : "hidden md:block"}`}>{status ?? ""}</span>
+      <span className="order-1 whitespace-nowrap text-ui font-bold tabular-nums text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
     </div>
   );
 }

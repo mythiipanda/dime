@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, Pencil, Search, Wrench } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Search, Wrench } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -34,6 +34,19 @@ function useRailMeasurer() {
   return measurer;
 }
 
+function useWideViewport() {
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const query = window.matchMedia("(min-width: 1440px)");
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
 function useRowWidth() {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -58,12 +71,32 @@ function SidebarDestination({ item, active, collapsed, onNavigate }: { item: Sid
 }
 
 function SidebarCreateAction({ collapsed, onNewChat }: { collapsed: boolean; onNewChat: () => void }) {
-  const control = <button type="button" className="sidebar-row sidebar-create-row" aria-label={collapsed ? "New chat" : undefined} onClick={onNewChat}><Pencil width={17} height={17} /><span className="sidebar-copy">New chat</span></button>;
+  const control = <button type="button" className="sidebar-row sidebar-create-row" aria-label={collapsed ? "New chat" : undefined} onClick={onNewChat}><Pencil width={17} height={17} strokeWidth={1.5} /><span className="sidebar-copy">New chat</span></button>;
   return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="New chat">{control}</Tooltip> : control;
 }
 
 function ToolMenuItems({ items, activeNav, onNavigate }: { items: SidebarItem[]; activeNav: string; onNavigate: (id: string) => void }) {
   return <>{items.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}</>;
+}
+
+function SidebarMenuSection({ title, items, activeNav, onNavigate }: { title: string; items: SidebarItem[]; activeNav: string; onNavigate: (id: string) => void }) {
+  return (
+    <div className="sidebar-menu-section">
+      <p className="sidebar-menu-heading">{title}</p>
+      <ToolMenuItems items={items} activeNav={activeNav} onNavigate={onNavigate} />
+    </div>
+  );
+}
+
+function toolFamilies(items: SidebarItem[]): { title: string; items: SidebarItem[] }[] {
+  const groups: { title: string; items: SidebarItem[] }[] = [];
+  for (const item of items) {
+    const title = item.group ?? "Tools";
+    const existing = groups.find((group) => group.title === title);
+    if (existing) existing.items.push(item);
+    else groups.push({ title, items: [item] });
+  }
+  return groups;
 }
 
 export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, onNavigate, onNewChat, onPick }: {
@@ -73,11 +106,12 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stored = window.localStorage.getItem("dime-sidebar-collapsed");
     if (stored !== null) setPreference(stored === "1");
   }, []);
-  const collapsed = (preference ?? defaultCollapsed) && !mobileOpen;
+  const wideViewport = useWideViewport();
+  const collapsed = (preference ?? (defaultCollapsed && !wideViewport)) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
@@ -112,36 +146,41 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   }, [filtered, measure, listWidth, activeThread, activeNav]);
   const primaryItems = items.filter(item => !item.group);
   const toolItems = items.filter(item => item.group);
+  const activeItem = items.find(item => item.id === activeNav);
   const activeToolItem = toolItems.find(item => item.id === activeNav);
   const activeTool = activeToolItem != null;
+  const families = toolFamilies(toolItems);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
   useEffect(() => {
     if (activeTool && !collapsed) setToolsOpen(true);
   }, [activeTool, collapsed]);
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="sidebar-brand-row">
-      {collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="Expand sidebar"><button type="button" className="icon-button" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} /></button></Tooltip> : <>
+      {collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="Expand sidebar"><button type="button" className="icon-button" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} strokeWidth={1.5} /></button></Tooltip> : <>
         <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
-        <button type="button" className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} /></button>
+        <button type="button" className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} strokeWidth={1.5} /></button>
       </>}
     </div>
     <SidebarCreateAction collapsed={collapsed} onNewChat={onNewChat} />
     <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll" aria-label="Main navigation">
       <div className="flex flex-col gap-1">
-        {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={collapsed} onNavigate={onNavigate} />)}
-        {!!toolItems.length && (collapsed ? <>
-          {activeToolItem && <SidebarDestination item={activeToolItem} active collapsed onNavigate={onNavigate} />}
-          <div className="sidebar-group-divider" aria-hidden="true" />
-          <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-            <Tooltip side="right" align="center" sideOffset={10} content="Tools"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-tools-toggle" aria-label="Tools"><Wrench width={17} height={17} /></button></PopoverTrigger></Tooltip>
-            <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="Tools">
-              <ToolMenuItems items={toolItems} activeNav={activeNav} onNavigate={(id) => { setToolsOpen(false); onNavigate(id); }} />
+        {collapsed ? <>
+          {activeItem && <SidebarDestination item={activeItem} active collapsed onNavigate={onNavigate} />}
+          <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
+            <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><LayoutGrid width={17} height={17} strokeWidth={1.5} /></button></PopoverTrigger></Tooltip>
+            <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="All views">
+              <SidebarMenuSection title="Workspace" items={primaryItems} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />
+              {families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />)}
             </PopoverContent>
           </Popover>
-        </> : <div className="sidebar-tools-inline">
-          <button type="button" className="sidebar-row sidebar-tools-toggle" aria-expanded={toolsOpen} aria-controls="sidebar-tool-list" data-active={activeTool || undefined} onClick={() => setToolsOpen(open => !open)}><Wrench width={17} height={17} /><span className="sidebar-copy">Tools</span><ChevronDown className="sidebar-tools-caret" width={14} height={14} /></button>
-          {toolsOpen && <div id="sidebar-tool-list" className="sidebar-tool-list"><ToolMenuItems items={toolItems} activeNav={activeNav} onNavigate={onNavigate} /></div>}
-        </div>)}
+        </> : <>
+          {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
+          {!!toolItems.length && <div className="sidebar-tools-inline">
+            <button type="button" className="sidebar-row sidebar-tools-toggle" aria-expanded={toolsOpen} aria-controls="sidebar-tool-list" data-active={activeTool || undefined} onClick={() => setToolsOpen(open => !open)}><Wrench width={17} height={17} strokeWidth={1.5} /><span className="sidebar-copy">Tools</span><ChevronDown className="sidebar-tools-caret" width={14} height={14} /></button>
+            {toolsOpen && <div id="sidebar-tool-list" className="sidebar-tool-list">{families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={onNavigate} />)}</div>}
+          </div>}
+        </>}
       </div>
     </nav>
     {activeNav === "chat" && <div className="sidebar-copy mt-4 flex max-h-[min(14rem,38vh)] min-h-28 shrink-0 flex-col border-t border-line pt-3">
