@@ -8,7 +8,7 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, defaultSortColumn, fmtDate, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
+import { analyticalRank, defaultSortColumn, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, splitMetricVariants, TEAM_RE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SampleSection } from "./sample-section";
@@ -18,22 +18,6 @@ export type DetailState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; detail: TableDetail; settled: boolean };
-
-function fmtDateOrRaw(value: string): string {
-  const parsed = fmtDate(value);
-  return parsed === "Not recorded" ? value : parsed;
-}
-
-function provenanceItems(detail: TableDetail, omitSeasonSpan: boolean): string[] {
-  const items: string[] = [];
-  if (detail.sources.length) items.push(detail.sources.map(sourceLabel).join(", "));
-  if (!omitSeasonSpan && detail.coverage.season_count && detail.coverage.season_max) {
-    items.push(!detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`);
-  }
-  const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
-  if (dataThroughValue) items.push(`data through ${fmtDateOrRaw(dataThroughValue)}`);
-  return items;
-}
 
 function dedupeSampleColumns(columns: WarehouseColumn[], rows: Record<string, unknown>[]): WarehouseColumn[] {
   if (!rows.length) return columns;
@@ -67,7 +51,7 @@ function CopyTableName({ name }: { name: string }) {
   </Button>;
 }
 
-function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls, meta }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; onBack: (() => void) | null; controls: ReactNode; meta?: ReactNode }) {
+function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; onBack: (() => void) | null; controls: ReactNode }) {
   if (!summary) {
     return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
       <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h1>
@@ -76,31 +60,14 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls, 
   }
   return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     {onBack ? <Button type="button" variant="quiet" size="xs" onClick={onBack} aria-label="Back to all warehouse tables" className="-ml-2 whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={12} height={12} /> All tables</Button> : null}
-    <div className="flex min-w-0 shrink-0 items-center gap-2">
-      <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
-      <CopyTableName name={summary.name} />
+    <div className="flex min-w-0 shrink-0 flex-col">
+      <div className="flex min-w-0 items-center gap-2">
+        <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
+        <CopyTableName name={summary.name} />
+      </div>
+      <p className="-mt-0.5 min-w-0 truncate text-meta leading-4 text-ink-3">{tableDomainLabel(summary)}</p>
     </div>
-    {meta ? <div className="ml-auto min-w-0 grow basis-64">{meta}</div> : null}
   </div>;
-}
-
-function unbreakable(item: string): string {
-  return item.replace(/(?<=\d)-(?=\d)/g, "\u2011");
-}
-
-function capitalizeFirst(text: string): string {
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
-}
-
-function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSummary; detail: TableDetail | null; season: string }) {
-  const shapeItems = [tableDomainLabel(summary)];
-  const provenance = detail ? provenanceItems(detail, Boolean(season)) : [];
-  const shapeText = capitalizeFirst(shapeItems.map(unbreakable).join(" · "));
-  const provenanceText = provenance.map(unbreakable).join(" · ");
-  return <p aria-label="Table shape, source and freshness" className="flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-3 gap-y-0.5 text-meta leading-5">
-    <span className="min-w-0 text-ink-2">{shapeText}</span>
-    {provenanceText ? <span className="min-w-0 text-ink-3">{provenanceText}</span> : null}
-  </p>;
 }
 
 function DetailStatus({ state }: { state: DetailState }) {
@@ -207,7 +174,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   </div>;
   return <>
     <div className="border-b border-line px-4 py-1.5 lg:px-5">
-      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} meta={<DetailMetaLine summary={selectedSummary} detail={detail} season={season} />} />
+      <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>

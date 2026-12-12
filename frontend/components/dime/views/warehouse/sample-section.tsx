@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Check, ChevronDown, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
-import { fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT } from "./format";
+import { fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT, sourceLabel } from "./format";
+import { tableDomainLabel } from "./table-identity";
 import { SchemaTable } from "./schema-disclosure";
-import { countFittingColumns, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
+import { countFittingColumns, lowSampleLegend, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 import { detailComplete, rowsTarget } from "./use-detail-rows";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
@@ -24,22 +25,66 @@ function seasonOptions(seasons: string[]) {
   return [{ value: "", label: "All seasons" }, ...seasons.map(value => ({ value, label: value }))];
 }
 
-function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean }) {
+function fmtDateOrRaw(value: string): string {
+  const parsed = fmtDate(value);
+  return parsed === "Not recorded" ? value : parsed;
+}
+
+function rowsTextFor(detail: TableDetail, settled: boolean): { text: string; detailText: string; loading: boolean } {
   const loaded = detail.rows.length;
   const target = rowsTarget(detail.count);
-  const rowsText = !settled && loaded < target ? `${fmtRows(loaded)} of ${fmtRows(detail.count)} rows loaded` : loaded < detail.count ? `Showing ${fmtRows(loaded)} of ${fmtRows(detail.count)} rows` : `${fmtRows(detail.count)} rows`;
+  const count = `${fmtRows(loaded)} of ${fmtRows(detail.count)} rows`;
+  if (!settled && loaded < target) return { text: count, detailText: `${count} loaded`, loading: true };
+  if (loaded < detail.count) return { text: count, detailText: `Showing ${count}`, loading: false };
+  return { text: `${fmtRows(detail.count)} rows`, detailText: `${fmtRows(detail.count)} rows`, loading: false };
+}
+
+function coverageText(detail: TableDetail): string | null {
+  if (!detail.coverage.season_count || !detail.coverage.season_max) return null;
+  return !detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`;
+}
+
+function ProvenanceRow({ label, children, stale = false }: { label: string; children: ReactNode; stale?: boolean }) {
+  return <div className="contents">
+    <dt className="text-ink-3">{label}</dt>
+    <dd className={`min-w-0 ${stale ? "text-orange" : "text-ink"}`}>{children}</dd>
+  </div>;
+}
+
+function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: boolean }) {
+  const rows = rowsTextFor(detail, settled);
+  const sourceText = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : null;
+  const coverage = coverageText(detail);
+  const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
+  const dataThrough = dataThroughValue ? fmtDateOrRaw(dataThroughValue) : null;
   const fetchedValue = detail.freshness.last_fetch ?? detail.last_fetch;
   const fetched = fetchedValue && Number.isFinite(Date.parse(fetchedValue)) ? fetchedValue : null;
   const age = fmtRelativeAge(fetched);
   const stale = fetched ? Date.now() - Date.parse(fetched) > 30 * 86400000 : false;
-  const fetchedTip = fetched ? `Fetched ${fmtDateTime(fetched)}${age && age !== "today" ? ` · ${age}` : ""}` : undefined;
-  return <p role={!settled && loaded < target ? "status" : undefined} className="ml-auto flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right text-meta tabular-nums leading-5 text-ink-3">
-    <span className="text-ink-2">{rowsText}</span>
-    {fetched ? <span title={fetchedTip} className={`inline-flex items-baseline gap-1 ${stale ? "text-orange" : ""}`}>
-      <Calendar aria-hidden="true" width={10} height={10} className={`translate-y-px ${stale ? "" : "text-ink-3"}`} />
-      fetched {fmtDate(fetched)}
-    </span> : null}
-  </p>;
+  const freshnessText = dataThrough ? `data through ${dataThrough}` : fetched ? `fetched ${fmtDate(fetched)}` : null;
+  const triggerLabel = [rows.text, sourceText, freshnessText].filter(Boolean).join(", ");
+  return <>
+    {rows.loading ? <span role="status" className="sr-only">{rows.detailText}</span> : null}
+    <Popover>
+      <PopoverTrigger asChild><button type="button" aria-label={`Table data provenance: ${triggerLabel}`} className="ds-field group order-3 ml-auto flex h-8 w-auto max-w-full touch-manipulation items-center gap-2 px-2.5 text-left text-ui md:order-4">
+        <span className="shrink-0 text-meta text-ink-3">Data</span>
+        <span className="shrink-0 font-medium tabular-nums text-ink">{rows.text}</span>
+        {sourceText ? <span className="hidden min-w-0 truncate text-ink-3 lg:inline">· {sourceText}</span> : null}
+        {dataThrough ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· through {dataThrough}</span> : fetched ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· fetched {fmtDate(fetched)}</span> : null}
+        <ChevronDown aria-hidden="true" width={13} height={13} className="shrink-0 text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+      </button></PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
+        <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+          <ProvenanceRow label="Scope">{tableDomainLabel({ name: detail.table, layer: detail.layer })}</ProvenanceRow>
+          <ProvenanceRow label="Rows">{rows.detailText}</ProvenanceRow>
+          {coverage ? <ProvenanceRow label="Seasons">{coverage}</ProvenanceRow> : null}
+          {sourceText ? <ProvenanceRow label="Source">{sourceText}</ProvenanceRow> : null}
+          {dataThrough ? <ProvenanceRow label="Data through">{dataThrough}</ProvenanceRow> : null}
+          {fetched ? <ProvenanceRow label="Updated" stale={stale}>{fmtDateTime(fetched)}{age && age !== "today" ? ` · ${age}` : ""}</ProvenanceRow> : null}
+        </dl>
+      </PopoverContent>
+    </Popover>
+  </>;
 }
 
 export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaColumns, schemaHasNotes, stabilizedDefault }: {
@@ -80,6 +125,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
     return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, PRIORITY_COLUMN_COUNT));
   }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
+  const sampleLegend = useMemo(() => lowSampleLegend(gridColumns, detail.rows), [gridColumns, detail.rows]);
   const hiddenColumnCount = sampleColumns.length - gridColumns.length;
   const defaultHiddenCount = detail.columns.length - sampleColumns.length;
   const filtering = Boolean(query.trim());
@@ -111,7 +157,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
           <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
         </PopoverContent>
       </Popover>
-      <RowsStatus detail={detail} settled={settled} />
+      {sampleLegend ? <p className="order-4 min-w-0 flex-1 basis-56 text-meta leading-5 text-ink-3 md:order-3">Dimmed rows: {sampleLegend} (small sample)</p> : null}
+      <ProvenanceControl detail={detail} settled={settled} />
     </div>
     {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
   </section>;
