@@ -481,7 +481,10 @@ test("season selection is explicit in the trajectory panel and mirrored across c
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    assert.ok(!host.querySelector("button[aria-label='Select a season to compare eras']"), "the season picker lives inside the era-comps section it controls — absent before a season is chosen");
+    const defaultPicker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.ok(defaultPicker, "the peak season is preselected on load — era comparisons frame the arc without a hidden first step");
+    assert.match(defaultPicker?.textContent ?? "", /1996-97/, "the default selection is the career peak season, not an arbitrary year");
+    assert.ok(defaultPicker?.closest("section#era-comps"), "the picker lives inside the era-comps section it controls");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const point = scoring.querySelector("g[role='button'][aria-label^='96-97']");
@@ -494,7 +497,7 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     const pointRings = Array.from(point.querySelectorAll("circle"));
     const selectedMarker = pointRings[pointRings.length - 1];
     assert.equal(selectedMarker?.getAttribute("r"), "5", "the selected season point carries a stronger marker");
-    assert.equal(selectedMarker?.getAttribute("stroke"), "var(--accent-ink)", "the selected marker is ringed in the accent hue");
+    assert.equal(selectedMarker?.getAttribute("fill"), "var(--accent-ink)", "the selected marker is a solid accent point");
     const anchor = host.querySelector("a[href='#era-comps']");
     assert.ok(anchor, "the trajectory panel anchors the selection to the era-comps section it spawns");
     assert.match(anchor?.textContent ?? "", /1996-97 era comparisons/, "the anchor names both the season and its consequence");
@@ -545,7 +548,8 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const exportButton = host.querySelector("button[aria-label='Download career trajectory as PNG']");
     assert.ok(exportButton, "the chart stack export keeps an explicit accessible name");
     assert.equal((exportButton as HTMLElement).dataset.variant, "quiet", "export is demoted to a quiet utility action");
-    assert.equal((exportButton.textContent ?? "").trim(), "PNG", "the export button names its format instead of floating as an ambiguous icon");
+    assert.match(exportButton.getAttribute("aria-label") ?? "", /PNG/, "the export format is named in the accessible label");
+    assert.equal((exportButton.textContent ?? "").trim(), "", "export chrome is a quiet icon — secondary utility, never prime header copy");
     const scoringFigure = host.querySelector('figure[aria-label="Scoring trajectory"]');
     const scoringHeader = scoringFigure?.parentElement;
     assert.ok(!Array.from(scoringHeader?.querySelectorAll("button") ?? []).some((button) => (button.getAttribute("aria-label") ?? "").includes("Download")), "the scoring subsection no longer carries the mis-scoped download icon");
@@ -592,8 +596,10 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const chartGrid = scoring.parentElement?.parentElement;
     assert.match(chartGrid?.className ?? "", /lg:grid-cols-2/, "the two sparse trajectories share a denser side-by-side desktop arrangement");
     assert.equal(raptor.parentElement?.parentElement, chartGrid, "both trajectories live in the same compact chart grid");
-    assert.ok(!host.querySelector("button[aria-label='Select a season to compare eras']"), "the trajectory panel carries no context-leaking picker — the control lives in the era-comps section it drives");
     const heading = Array.from(host.querySelectorAll("h3")).find((node) => node.textContent === "Career trajectory");
+    const headingPanel = heading?.parentElement?.parentElement;
+    assert.ok(!headingPanel?.querySelector("button[aria-label='Select a season to compare eras']"), "the trajectory panel carries no context-leaking picker — the control lives in the era-comps section it drives");
+
     const exportInHeader = heading?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
     assert.ok(exportInHeader, "export is grouped beside the panel heading that scopes what it exports");
     const chartPanel = scoring.parentElement?.parentElement?.parentElement;

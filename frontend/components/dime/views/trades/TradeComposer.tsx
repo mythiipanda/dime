@@ -247,6 +247,10 @@ export function TradeComposer({
 }: TradeComposerProps) {
   const dropHandlers = makeDropHandlers(dragOver, setDragOver, onPackageDrop);
   const [rosterViews, setRosterViews] = useState<Record<number, RosterViewState>>({});
+  const [draftCapitalPreference, setDraftCapitalPreference] = useState<boolean | null>(null);
+  const packagesHavePicks = pkgs.some((pkg) => pkg.picks.length > 0);
+  const draftCapitalOpen = draftCapitalPreference ?? packagesHavePicks;
+  const toggleDraftCapital = () => setDraftCapitalPreference(!draftCapitalOpen);
   const updateRosterView = (side: number, patch: Partial<RosterViewState>) => {
     setRosterViews((current) => ({
       ...current,
@@ -305,6 +309,8 @@ export function TradeComposer({
                 abbr={teams[index]!}
                 pkg={pkgs[index] ?? emptyPackage()}
                 roster={assets[teams[index]!]}
+                open={draftCapitalOpen}
+                onToggle={toggleDraftCapital}
                 onAssetDrag={onAssetDrag}
                 removeItem={removeItem}
                 addPick={addPick}
