@@ -104,12 +104,14 @@ function ExceptionInventoryRow({
         </span>
       </span>
       <button
-        className=" text-meta text-ink-3 hover:text-red"
+        type="button"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-meta text-ink-3 transition-colors hover:bg-hover hover:text-red focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         onClick={() =>
           setInventory((rows) =>
             rows.filter((_, at) => at !== index),
           )
         }
+        aria-label={`Remove ${money(row.amount / 1_000_000)} exception`}
         title="Remove exception"
       >
         ×

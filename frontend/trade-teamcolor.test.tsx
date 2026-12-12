@@ -25,6 +25,11 @@ test("picked roster rows tint with team hue not blue accent", async () => {
   const root = createRoot(host);
   await act(async () => root.render(React.createElement(TradesView)));
   await act(async () => new Promise(r => setTimeout(r, 100)));
+  const headers = [...host.querySelectorAll("[data-team-header]")];
+  assert.equal(headers.length, 2);
+  assert.match(headers[0]!.getAttribute("style") ?? "", /00538C|0, 83, 140/i, "the first column header carries its team identity color");
+  assert.match(headers[1]!.getAttribute("style") ?? "", /F58426|245, 132, 38/i, "the second column header carries its distinct team identity color");
+  assert.match(headers[0]!.getAttribute("style") ?? "", /inset 0 2px 0/, "the identity treatment includes a persistent top edge");
   const hart = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Josh Hart"))!;
   await act(async () => hart.click());
   await act(async () => new Promise(r => setTimeout(r, 50)));

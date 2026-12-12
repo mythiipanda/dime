@@ -126,7 +126,7 @@ function EvaluationBody({
       )}
       {hasDetails && (
         <details className="group">
-          <summary className="-mx-1 flex w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 py-0 text-meta font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 [&::-webkit-details-marker]:hidden">
+          <summary className="-mx-1 flex w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 py-0 text-meta font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
             <ChevronDown
               width={11}
               height={11}
