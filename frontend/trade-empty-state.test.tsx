@@ -140,7 +140,8 @@ test("empty trades surface teaches package construction and legible draft capita
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-"), false, "empty slots carry no tall minimum-height void at rest");
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("DAL sends")), [true, false], "the first package stage names its sending side");
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("NYK sends")), [false, true], "the second package stage names its sending side");
-    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Click or drag players and picks into the package/, "each empty slot labels itself as the outgoing drop target aligned with the click-or-drag model");
+    for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag players and picks into the package"), false, "idle slots carry no instructional copy — identical placeholder text never appears twice on one screen");
+    assert.deepEqual(dropZones.map((zone) => zone.lastElementChild?.textContent), ["", ""], "the idle receiving trays stay empty — the sends header and dashed strip carry the affordance");
     for (const zone of dropZones) {
       const tray = zone.lastElementChild;
       assert.ok(tray, "the empty slot renders a compact receiving tray instead of blank space");
@@ -208,7 +209,9 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(firstRoundRowChips[0]?.textContent ?? "", /^2027/, "chips carry their full year");
     assert.match(roundRows[0]?.getAttribute("class") ?? "", /\bitems-start\b/, "round rows align as a stable grid");
     assert.ok([...(roundRows[0]?.querySelectorAll("div") ?? [])].some((el) => el.className.includes("flex-wrap")), "pick chips wrap and size to their content so exceptional assets can expand");
-    assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bmin-h-8\b/, "pick chips keep real hit targets without forcing one fixed height");
+    assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bh-8\b/, "pick chips share one fixed height so the strip forms a clean rhythm");
+    assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bwhitespace-nowrap\b/, "every pick chip stays on one line");
+    assert.equal(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class")?.includes("flex-col"), false, "pick chips never stack a second text line");
     const firstRound = pickStrips[0]?.querySelector("[data-pick-chip][data-round='1']");
     const secondRound = pickStrips[0]?.querySelector("[data-pick-chip][data-round='2']");
     assert.ok(firstRound, "first-round picks are visible");
@@ -246,7 +249,10 @@ test("empty trades surface teaches package construction and legible draft capita
     const rosterRail = rosterRegions[0]?.parentElement;
     assert.equal((rosterRail?.getAttribute("class") ?? "").includes("shadow-card"), false, "the roster rail drops nested card chrome inside the material workspace");
     assert.match(rosterRegions[0]?.getAttribute("class") ?? "", /\bmin-h-0\b/, "the roster region participates in the composed fixed-frame rail layout");
-    assert.equal(rosterRegions[0]?.querySelector("[data-pick-round]")?.parentElement?.previousElementSibling?.textContent, "Draft capital", "the pick section opens with its plain-language label");
+    assert.equal(rosterRegions[0]?.querySelector("[data-pick-round]")?.parentElement?.parentElement?.previousElementSibling?.textContent, "Draft capital", "the pick section opens with its plain-language label");
+    const pickScroll = rosterRegions[0]?.querySelector("[data-pick-round]")?.parentElement?.parentElement;
+    assert.match(pickScroll?.getAttribute("class") ?? "", /\blg:h-26\b/, "the draft-capital block holds one fixed height across both columns so the player tables share a row grid");
+    assert.match(pickScroll?.getAttribute("class") ?? "", /\blg:overflow-y-auto\b/, "overflowing pick inventory scrolls inside the fixed block instead of pushing the player tables out of phase");
     for (const region of rosterRegions) {
       assert.match(region.textContent ?? "", /Draft capital/, "each roster names its draft capital section");
       assert.match(region.textContent ?? "", /Available players/, "each roster names its player section");
