@@ -5,7 +5,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
@@ -226,21 +226,32 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
 }
 
 function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}σ`;
+  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
 }
 
-function displayKey(score: number): string {
-  return score.toFixed(1);
-}
-
-function scorePresentation(candidates: Candidate[]): { rankFor: (candidate: Candidate) => number } {
-  const sharedRank = new Map<string, number>();
+function scorePresentation(candidates: Candidate[]): {
+  rankFor: (candidate: Candidate) => number;
+  tied: (candidate: Candidate) => boolean;
+} {
+  const bestRankByScore = new Map<number, number>();
+  const countByScore = new Map<number, number>();
   for (const candidate of candidates) {
-    const key = displayKey(candidate.score);
-    const existing = sharedRank.get(key);
-    sharedRank.set(key, existing === undefined ? candidate.rank : Math.min(existing, candidate.rank));
+    const best = bestRankByScore.get(candidate.score);
+    bestRankByScore.set(candidate.score, best === undefined ? candidate.rank : Math.min(best, candidate.rank));
+    countByScore.set(candidate.score, (countByScore.get(candidate.score) ?? 0) + 1);
   }
-  return { rankFor: (candidate) => sharedRank.get(displayKey(candidate.score)) ?? candidate.rank };
+  return {
+    rankFor: (candidate) => bestRankByScore.get(candidate.score) ?? candidate.rank,
+    tied: (candidate) => (countByScore.get(candidate.score) ?? 0) > 1,
+  };
+}
+
+function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; leader?: boolean }) {
+  return (
+    <span className={leader ? "whitespace-nowrap text-meta font-bold tabular-nums text-ink" : "whitespace-nowrap text-meta tabular-nums text-ink-3"}>
+      {tied ? `T-${rank}` : rank}
+    </span>
+  );
 }
 
 function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
@@ -254,7 +265,7 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   );
 }
 
-const LADDER_GRID = "lg:grid-cols-[1.25rem_3.5rem_minmax(9rem,13rem)_minmax(0,1fr)_4.5rem]";
+const LADDER_GRID = "lg:grid-cols-[1.75rem_3.5rem_minmax(9rem,13rem)_minmax(0,1fr)_4.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z >= 0 ? "above" : "below";
@@ -347,19 +358,20 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
   );
 }
 
-function LadderRow({ candidate, leader, displayRank }: {
+function LadderRow({ candidate, leader, displayRank, tied }: {
   candidate: Candidate;
   leader?: boolean;
   displayRank?: number;
+  tied?: boolean;
 }) {
   const drivers = (Array.isArray(candidate.drivers) ? candidate.drivers : []).slice(0, 3);
   const shownStats = drivers.map((driver) => driver.stat);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong" : "border-b border-line"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong" : "border-b border-line"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
-      <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
+      <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
       <div className="lg:row-span-2 lg:self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={40} />
       </div>
@@ -383,12 +395,12 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Candidate; leader?: boolean; displayRank?: number }) {
+function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate: Candidate; leader?: boolean; displayRank?: number; tied?: boolean }) {
   const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
-    <div className={`grid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
-      <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{displayRank ?? candidate.rank}</span>
+    <div className={`grid grid-cols-[1.75rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
+      <span className={`row-span-2 self-center whitespace-nowrap text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{tied ? `T-${displayRank ?? candidate.rank}` : displayRank ?? candidate.rank}</span>
       <div className="col-start-2 row-start-1 row-span-2 self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={32} />
       </div>
@@ -423,6 +435,7 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       <div className="grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2 xl:grid-cols-4 xl:gap-y-7">
         {groups.map(({ board, candidates }) => {
           const presentation = scorePresentation(candidates);
+          const topScore = candidates[0]?.score;
           return (
             <section
               key={board.award}
@@ -436,8 +449,9 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
                 <IndexContenderRow
                   key={candidate.player}
                   candidate={candidate}
-                  leader={presentation.rankFor(candidate) === presentation.rankFor(candidates[0])}
+                  leader={candidate.score === topScore}
                   displayRank={presentation.rankFor(candidate)}
+                  tied={presentation.tied(candidate)}
                 />
               ))}
             </section>
@@ -465,7 +479,7 @@ function LadderInfoPopover() {
           Only each player's three strongest drivers are shown, strongest first.
         </p>
         <p className="text-ink-2">
-          The index combines the drivers into one number, rounded to one decimal. Candidates level at that precision share a rank.
+          The index combines the drivers into one number. Candidates with exactly equal index scores share a rank, marked with a T.
         </p>
       </PopoverContent>
     </Popover>
@@ -497,16 +511,7 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className="flex min-w-0 flex-col self-stretch">
-              <span className="mt-auto text-meta font-bold text-ink-2">Drivers</span>
-              <DataBarScale
-                domain={[-3, 3]}
-                signed
-                showMidpoint={false}
-                format={(value) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value)}`}
-                className="pb-0.5"
-              />
-            </span>
+            <span className="self-end text-meta font-bold text-ink-2">Drivers</span>
             <span className="flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2">
               Index
               <LadderInfoPopover />
@@ -519,14 +524,16 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
             candidate={leader}
             leader
             displayRank={presentation.rankFor(leader)}
+            tied={presentation.tied(leader)}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
               <LadderRow
                 key={candidate.player}
                 candidate={candidate}
-                leader={presentation.rankFor(candidate) === presentation.rankFor(leader)}
+                leader={candidate.score === leader.score}
                 displayRank={presentation.rankFor(candidate)}
+                tied={presentation.tied(candidate)}
               />
             ))}
           </section>
@@ -545,13 +552,13 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
                 {winners.map((winner) => (
                   <div
                     key={`${winner.season}-${winner.player}`}
-                    className="grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 text-meta leading-6"
+                    className="flex items-baseline gap-x-2.5 text-meta leading-6"
                   >
-                    <span className="tabular-nums text-ink-3">{winner.season}</span>
+                    <span className="w-[3.75rem] shrink-0 tabular-nums text-ink-3">{winner.season}</span>
                     <span className="min-w-0 truncate font-semibold text-ink-2">{winner.player}</span>
-                    <span className="tabular-nums text-ink-2">
-                      {winner.share !== null ? `${(winner.share * 100).toFixed(1)}% share` : ""}
-                    </span>
+                    {winner.share !== null ? (
+                      <span className="shrink-0 tabular-nums text-ink-2">{(winner.share * 100).toFixed(1)}% share</span>
+                    ) : null}
                   </div>
                 ))}
               </div>
