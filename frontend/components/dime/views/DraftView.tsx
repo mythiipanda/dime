@@ -290,24 +290,26 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
   return (
     <div>
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        {!visibleGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked target groups are available.</p> : null}
+        {!visibleGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
         {visibleGroups.length ? (
         <div className="draft-fit-groups">
         {visibleGroups.map(group => {
           const contextStat = fitContextStat(group.rows, group.key);
           return (
             <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-              <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
-                <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                {visibleGroups.length > 1 ? <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p> : null}
-              </header>
+              {visibleGroups.length > 1 ? (
+                <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                  <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
+                  <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p>
+                </header>
+              ) : null}
               <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-2 font-normal">Player</EvidenceTh>
                     <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
                     <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-normal">Cap hold</EvidenceTh>
-                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">Availability</EvidenceTh>
+                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">GP</EvidenceTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -315,7 +317,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                     const keyValue = fitKeyStatValue(row, group.key);
                     const context = contextStat ? fitContextText(contextStat, fitKeyStatValue(row, contextStat.key)) : null;
                     const holdKind = capHoldKind(row);
-                    const holdNote = holdKind === "uncounted" ? "not currently counted" : holdKind === "unknown" ? "status unavailable" : null;
+                    const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
@@ -331,7 +333,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                           {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
                         </EvidenceTd>
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2.5 align-middle tabular-nums text-ink-2">
-                          {row.gp != null ? <><span className="font-medium text-ink">{row.gp}</span> <span className="text-meta text-ink-3">games</span></> : "-"}
+                          {row.gp != null ? <span className="font-medium text-ink">{row.gp}</span> : "-"}
                         </EvidenceTd>
                       </tr>
                     );
@@ -398,6 +400,7 @@ const draftWorkspaceCss = `
 }
 .draft-fit-table {
   width: 100%;
+  max-width: 26rem;
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -405,13 +408,22 @@ const draftWorkspaceCss = `
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 44%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 19%; }
-.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 19%; }
-.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 18%; }
 @media (max-width: 520px) {
-  .draft-fit-table { min-width: 29rem; }
+  .draft-fit-table { min-width: 26rem; }
+  .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
 }
+.draft-fit-panel-single {
+  width: min(100%, 29rem);
+  justify-self: start;
+}
+.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 42%; }
+.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 18%; }
+.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 25%; }
+.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 15%; }
+.draft-fit-panel-single .draft-fit-table th:nth-child(1), .draft-fit-panel-single .draft-fit-table td:nth-child(1) { width: 34%; }
+.draft-fit-panel-single .draft-fit-table th:nth-child(2), .draft-fit-panel-single .draft-fit-table td:nth-child(2) { width: 17%; }
+.draft-fit-panel-single .draft-fit-table th:nth-child(3), .draft-fit-panel-single .draft-fit-table td:nth-child(3) { width: 34%; }
+.draft-fit-panel-single .draft-fit-table th:nth-child(4), .draft-fit-panel-single .draft-fit-table td:nth-child(4) { width: 15%; }
 .draft-pin-action {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out-strong);
@@ -522,6 +534,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const fitGrouping = useMemo(() => fit?.targets?.length ? groupFitTargets(fit.targets, fit.gaps ?? []) : null, [fit]);
   const shownTeam = data?.team ?? team;
   const teamName = nbaTeams.find(item => item.abbr === shownTeam)?.name ?? shownTeam;
+  const selectedTeamName = nbaTeams.find(item => item.abbr === team)?.name ?? team;
   const boardKind = blocks?.board?.board;
   const boardIsMock = boardKind === "mock_draft";
   const boardOrderSemantics = blocks?.board?.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
@@ -648,11 +661,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
   const leadGap = fitGrouping?.groups.find(group => group.rows.length && group.gap)?.gap ?? fit?.gaps?.[0] ?? null;
-  const fitRankedTargetCount = fitGrouping?.groups.reduce((count, group) => count + group.rows.length, 0) ?? 0;
-  const fitTargetSummary = fitRankedTargetCount
-    ? `${fitRankedTargetCount} ranked target${fitRankedTargetCount === 1 ? "" : "s"}`
-    : "No ranked targets";
-
+  const fitVisibleGroupCount = fitGrouping?.groups.filter(group => group.rows.length).length ?? 0;
   return (
     <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
@@ -684,15 +693,14 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {boardError ? <p role="alert" className="mb-2 text-meta text-red">{boardError}</p> : null}
 
       {loading && !blocks && (
-        <div role="status" aria-label="Loading the draft workspace" className="rounded-3xl bg-material-panel px-6 py-8 shadow-material-panel">
-          <p className="font-head text-title font-semibold tracking-tight text-ink">Loading the draft workspace…</p>
-          <p className="mt-2 text-ui text-ink-2">Board, fit and cap evidence for {teamName}.</p>
+        <div role="status" aria-label="Loading the draft workspace" className="rounded-3xl bg-material-panel px-5 py-4 shadow-material-panel">
+          <p className="text-ui font-medium text-ink">Loading {teamName} draft and free agency…</p>
         </div>
       )}
       {((loading && blocks) || (error && blocks && !loading)) && (
         <div aria-live="polite" className="mb-2 text-meta">
-          {loading && blocks && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+          {loading && blocks && <span role="status" className="text-ink-3">Updating to {selectedTeamName}…</span>}
+          {error && blocks && !loading && <span role="alert" className="text-red">{error}. Showing the last completed workspace. <button type="button" className="ml-2 font-medium underline underline-offset-2" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
         </div>
       )}
       {error && !loading && !blocks && (
@@ -700,7 +708,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           compact
           level={2}
           title="The draft workspace couldn't be loaded"
-          detail="Dime couldn't reach the board, fit and cap data for this workspace right now. Nothing was lost — retrying reloads the same workspace."
+          detail="The board, fit and cap data did not load. Your workspace is unchanged."
           onRetry={() => setAttempt(current => current + 1)}
         />
       )}
@@ -709,8 +717,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <section aria-labelledby="draft-fit-headline" className="draft-section grid items-start gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
-              <p className="text-meta leading-4 text-ink-3">{teamName}{fitCapSeason ? ` · ${fitCapSeason} cap projection` : ""}</p>
-              <h2 id="draft-fit-headline" className="mt-1.5 font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
+              <h2 id="draft-fit-headline" className="font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
               {leadGap ? (
                 <p className="mt-1 text-ui leading-5 text-ink-2">
                   {leadGap.label} is the lead gap{formatGapValue(leadGap) ? `: ${formatGapValue(leadGap)}` : ""}, bottom {gapBottomShare(leadGap)}%
@@ -721,11 +728,10 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               </div>
               {fitCap ? <div className="mt-6 border-t border-line-soft pt-5"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
             </div>
-            <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
+            <div className={`flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel${fitVisibleGroupCount === 1 ? " draft-fit-panel-single" : ""}`}>
               <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
                 <div className="min-w-0">
                   <h3 className="font-head text-lg font-semibold tracking-tight text-ink">Target evidence</h3>
-                  <p className="mt-1 text-meta leading-4 text-ink-3">{fitTargetSummary}</p>
                 </div>
                 {fit?.targets.length ? <span className="draft-pin-action shrink-0"><PinButton artifact={fitPin()} /></span> : null}
               </div>
