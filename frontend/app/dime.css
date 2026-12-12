@@ -99,9 +99,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .model-tier { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; padding: 0 2px; }
 .model-tier-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--line); }
 .model-tier-dot-on { background: var(--ink-3); }
-.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
+.composer-send-cluster { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; overflow: visible; border-radius: 999px; background: var(--accent-ink); color: var(--page); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-send-cluster:active { transform: scale(0.98); }
-.composer-send-cluster:has(.composer-send:disabled) { background: var(--hover-2); color: var(--ink-3); }
+.composer-send-cluster:has(.composer-send:disabled) { background: var(--accent-tint); color: var(--accent-ink); }
 .composer-send { display: inline-flex; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; color: inherit; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), opacity 120ms var(--ease-out-strong); }
 .composer-send { width: 38px; border-radius: 999px; }
 .composer-send:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
