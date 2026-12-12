@@ -146,7 +146,7 @@ function PlayerLedgerRegion({
                 {index > 0 && (
                   <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
                 )}
-                <div className="min-w-[20rem] flex-1" {...dropHandlers(index)}>
+                <div className="@container min-w-[20rem] flex-1" {...dropHandlers(index)}>
                   <TeamPlayerRows
                     side={index}
                     abbr={abbr}

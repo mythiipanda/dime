@@ -4,6 +4,7 @@ import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeftRight, FolderOpen, Plus } from "lucide-react";
+import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
@@ -177,7 +178,7 @@ export default function TradesView({
             <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
             <p className="text-meta leading-none text-ink-3 max-sm:hidden">2–4 teams</p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:absolute max-sm:right-4 max-sm:top-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:w-full">
             {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}
             {hasWork && (
               <div className="flex items-center gap-0.5">
@@ -189,19 +190,33 @@ export default function TradesView({
                 </span>
               </div>
             )}
+            {teams.length === 2 && (
+              <Button
+                variant="quiet"
+                size="xs"
+                onClick={swapSides}
+                title="Swap teams"
+                aria-label="Swap teams"
+                className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+              >
+                <ArrowLeftRight size={13} aria-hidden="true" />
+                <span className="max-sm:sr-only">Swap teams</span>
+              </Button>
+            )}
+            {teams.length < 4 && (
+              <Button
+                variant="quiet"
+                size="xs"
+                onClick={addTeam}
+                title="Add team"
+                aria-label="Add team"
+                className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+              >
+                <Plus size={13} aria-hidden="true" />
+                <span className="max-sm:sr-only">Add team</span>
+              </Button>
+            )}
             <OverflowMenu label="Trade builder actions">
-              {teams.length === 2 && (
-                <OverflowMenuItem onSelect={swapSides}>
-                  <ArrowLeftRight size={13} aria-hidden="true" />
-                  Swap teams
-                </OverflowMenuItem>
-              )}
-              {teams.length < 4 && (
-                <OverflowMenuItem onSelect={addTeam}>
-                  <Plus size={13} aria-hidden="true" />
-                  Add team
-                </OverflowMenuItem>
-              )}
               <OverflowMenuItem onSelect={loadScenario}>
                 <FolderOpen size={13} aria-hidden="true" />
                 Load saved

@@ -101,7 +101,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     const composer = host.querySelector("section[aria-label='Trade transaction']");
     assert.ok(composer, "the transaction composer renders");
     const composerText = composer.textContent ?? "";
-    assert.equal(composerText.includes("Click or drag players and picks into the package"), false, "empty packages do not repeat instructional placeholder copy");
+    assert.equal(composerText.includes("Click or drag players and picks into the package"), false, "empty packages do not repeat stale instructional copy");
     assert.equal(composerText.includes("Click players or picks"), false, "the composer carries no detached manual instruction strip");
     const dropZones = [...host.querySelectorAll("[data-drop-target]")];
     assert.equal(dropZones.length, 2, "each side still exposes an outgoing-package target");
@@ -109,20 +109,27 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("NYK sends")), [false, true], "the second package stage names its sending side");
     for (const zone of dropZones) {
       const className = zone.getAttribute("class") ?? "";
-      assert.match(className, /\bmin-h-10\b/, "the resting package target is one slim ledger row");
+      assert.match(className, /\bmin-h-9\b/, "the resting package target is one slim ledger row");
       const well = zone.querySelector("[data-package-well]");
-      assert.ok(well, "the empty package lane is a solid tonal well");
+      assert.ok(well, "the empty package lane is a visible tonal well");
       const wellClass = well.getAttribute("class") ?? "";
       assert.match(wellClass, /\bbg-material-inset\b/, "the well is a tonal inset surface");
-      assert.equal(wellClass.includes("border-dashed"), false, "the well carries no dashed placeholder edge");
-      assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the well carries no passive placeholder copy");
+      assert.match(wellClass, /\bborder-dashed\b/, "the empty well carries a drop-target edge");
+      assert.match(wellClass, /\bshadow-inset-field\b/, "the empty well reads as an inset target");
+      assert.ok(zone.textContent?.includes("Drop players or picks here"), "the empty well names the drop action");
       assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
     assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 2, "each team header carries the compressed roster control");
-    assert.ok(dropZones[0]!.querySelector("[data-draft-capital-toggle]"), "stocked draft capital rides inside the outgoing-asset strip");
+    const firstCapitalToggle = dropZones[0]!.querySelector("[data-draft-capital-toggle]");
+    assert.ok(firstCapitalToggle, "stocked draft capital rides inside the outgoing-asset strip");
+    const firstWell = dropZones[0]!.querySelector("[data-package-well]");
+    assert.ok(
+      [...dropZones[0]!.children].indexOf(firstCapitalToggle as Element) < [...dropZones[0]!.children].indexOf(firstWell as Element),
+      "the compact draft-capital readout groups at the leading edge instead of pinning to the far right",
+    );
     assert.equal(dropZones[1]!.querySelector("[data-draft-capital-toggle]"), null, "an empty pick inventory exposes no dead disclosure");
     assert.match(dropZones[1]!.textContent ?? "", /No picks/, "an empty pick inventory says so without zero telemetry");
 
@@ -190,18 +197,25 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(hartRow.getAttribute("aria-pressed"), "true", "activating the row selects it into the package");
     const packageTarget = host.querySelector("[data-drop-target][aria-label='NYK outgoing package']");
     assert.match(packageTarget?.textContent ?? "", /Josh Hart/, "the selected asset enters the unified transaction strip");
+    assert.match(packageTarget?.textContent ?? "", /Outgoing salary \$20\.9M/, "the populated package reserves a labeled outgoing-salary readout");
     const packageAssets = packageTarget?.querySelector("[aria-label='NYK outgoing assets']");
     assert.match(packageAssets?.firstElementChild?.getAttribute("class") ?? "", /flex-wrap/, "a growing package wraps inside the shared transaction row instead of clipping assets");
 
     const menuTrigger = host.querySelector("button[aria-label='Trade builder actions']") as HTMLButtonElement | null;
     assert.ok(menuTrigger, "the builder overflow menu renders");
+    const addTeam = host.querySelector("button[aria-label='Add team']") as HTMLButtonElement | null;
+    assert.ok(addTeam, "add team is exposed as a structural header action");
+    const swap = host.querySelector("button[aria-label='Swap teams']") as HTMLButtonElement | null;
+    assert.ok(swap, "swap teams is exposed as a structural header action");
     await act(async () => {
       menuTrigger.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
       menuTrigger.click();
     });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-    const swap = [...dom.window.document.querySelectorAll("[data-radix-popper-content-wrapper] button")].find((button) => button.textContent?.includes("Swap teams")) as HTMLButtonElement | undefined;
-    assert.ok(swap, "the workspace actions carry one real swap action");
+    const overflowText = [...dom.window.document.querySelectorAll("[data-radix-popper-content-wrapper] button")].map((button) => button.textContent).join(" ");
+    assert.match(overflowText, /Load saved/, "the overflow keeps the secondary load action");
+    assert.equal(overflowText.includes("Swap teams"), false, "swap teams is not buried in the overflow");
+    assert.equal(overflowText.includes("Add team"), false, "add team is not buried in the overflow");
     await act(async () => swap.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     const swapped = host.querySelector("section[aria-label='Trade transaction']")?.textContent ?? "";
@@ -231,6 +245,7 @@ test("an empty package slot exposes a direct drag-active state", async () => {
     const wellClass = well.getAttribute("class") ?? "";
     assert.match(wellClass, /bg-accent-tint/, "the active well acknowledges the drag state");
     assert.match(wellClass, /border-accent/, "the active well strengthens its edge at the point of release");
+    assert.match(wellClass, /border-dashed/, "the active well keeps the drop-target contour explicit");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

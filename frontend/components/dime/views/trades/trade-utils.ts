@@ -13,6 +13,6 @@ export const emptyPackage = (): Package => ({ players: [], picks: [] });
 const tapFeedback =
   "touch-manipulation active:bg-material-panel [-webkit-tap-highlight-color:transparent]";
 export const packageChip =
-  `h-8 shrink-0 cursor-pointer rounded-full border border-material-line bg-material-raised px-2.5 text-ui font-medium text-ink transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-40 any-pointer-coarse:min-h-11 ${tapFeedback}`;
+  `h-8 min-w-0 max-w-full shrink cursor-pointer rounded-full border border-material-line bg-material-raised px-2.5 text-ui font-medium text-ink transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-40 any-pointer-coarse:min-h-11 ${tapFeedback}`;
 export const playerButton =
   `group h-11 w-full cursor-grab border-b border-material-line px-4 text-left text-ui transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent active:cursor-grabbing ${tapFeedback}`;
