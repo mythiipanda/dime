@@ -816,9 +816,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /Player 1/);
     assert.doesNotMatch(host.textContent!, /Player 4/);
     assert.doesNotMatch(host.textContent!, /0 of 4/);
-    assert.match(host.textContent!, /Choose two players\./);
+    assert.doesNotMatch(host.textContent!, /Choose two players\.|in one sourced view/);
     const title = host.querySelector("#compare-composer-title");
-    assert.equal(title?.textContent, "Compare players");
+    assert.equal(title?.textContent, "Pick two players");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
@@ -848,7 +848,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "primary");
+    assert.equal(compareButton?.getAttribute("data-variant"), "accent");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
@@ -872,7 +872,7 @@ test("Compare composer reveals optional slots progressively", async () => {
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
-      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "primary");
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
     },
   );
   await mount(
