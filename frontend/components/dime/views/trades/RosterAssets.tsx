@@ -383,14 +383,18 @@ function PickGroupChip({
     return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
   }))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
-  const terms = [first.protection?.toLowerCase() ?? "", first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
   const foreign = Boolean(first.orig) && first.orig !== abbr;
+  const suffix = [
+    foreign ? first.orig : "",
+    first.protection?.toLowerCase() ?? "",
+    first.conditional ? "conditional" : "",
+  ].filter(Boolean).join(" · ");
   return (
     <button
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex min-h-8 shrink-0 cursor-pointer flex-col items-stretch justify-center rounded-control border px-2 py-1 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-control border px-2 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
         first.round === 1
           ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
           : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
@@ -405,21 +409,16 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className="flex min-w-0 items-baseline justify-between gap-1.5">
-        <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
-        <span className="flex min-w-0 items-center justify-end gap-1">
-          {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
-          {foreign ? <span className="shrink-0 text-meta font-medium text-ink-2">{first.orig}</span> : null}
-          {members.length > 1 ? (
-            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
-              {members.length}
-            </span>
-          ) : null}
+      <span className={`shrink-0 font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
+      {suffix ? (
+        <span className="max-w-40 truncate text-meta font-medium text-ink-2">
+          {suffix}
         </span>
-      </span>
-      {terms ? (
-        <span className="mt-1 max-w-44 truncate text-left text-meta font-medium leading-none text-ink-2">
-          {terms}
+      ) : null}
+      {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
+      {members.length > 1 ? (
+        <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
+          {members.length}
         </span>
       ) : null}
     </button>
@@ -555,27 +554,29 @@ function PickChips({
       className={`px-4 py-2.5 ${separated ? "border-b border-material-line" : ""}`}
     >
       <div className="pb-1 text-meta font-medium text-ink-2">Draft capital</div>
-      {sorted.length === 0 ? (
-        <div className="flex h-8 items-center">
-          <span className="text-meta text-ink-3">No draft picks</span>
-        </div>
-      ) : (
-        <div
-          role="group"
-          aria-label={`Draft capital: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
-          className="space-y-1"
-        >
-          {roundRows.map((row) => (
-            <PickRoundRow
-              key={row.round}
-              row={row}
-              open={Boolean(openRounds[row.round])}
-              onToggle={onToggle}
-              chipProps={chipProps}
-            />
-          ))}
-        </div>
-      )}
+      <div className="lg:h-26 lg:overflow-y-auto lg:overscroll-contain">
+        {sorted.length === 0 ? (
+          <div className="flex h-8 items-center">
+            <span className="text-meta text-ink-3">No draft picks</span>
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label={`Draft capital: ${totalCount} ${totalCount === 1 ? "pick" : "picks"}`}
+            className="space-y-1"
+          >
+            {roundRows.map((row) => (
+              <PickRoundRow
+                key={row.round}
+                row={row}
+                open={Boolean(openRounds[row.round])}
+                onToggle={onToggle}
+                chipProps={chipProps}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

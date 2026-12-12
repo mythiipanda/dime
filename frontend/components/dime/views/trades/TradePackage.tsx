@@ -69,7 +69,7 @@ function EmptyPackageTray({ active }: { active: boolean }) {
           : "border-dashed border-material-line-strong text-ink-2"
       }`}
     >
-      {active ? "Release to add" : "Click or drag players and picks into the package"}
+      {active ? "Release to add" : null}
     </div>
   );
 }
