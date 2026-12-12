@@ -17,7 +17,7 @@ const {
 const UVARC_BASE = "https://luke-patrick-explained-odds.trycloudflare.com/v1";
 const jsonHeaders = { "content-type": "application/json" };
 const hungBody = () => new ReadableStream({ start() {} });
-const okBody = () => new ReadableStream({ start(c) { c.enqueue(new Uint8Array([120])); c.close(); } });
+const okBody = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("data: [DONE]\n\n")); c.close(); } });
 
 function resetCircuit() {
   recordUvarcSuccess();
@@ -94,6 +94,19 @@ test("e2e: healthy responses keep the circuit closed and stream bytes through", 
   assert.ok(bytes.byteLength > 0, "healthy stream must pass bytes through");
   assert.equal(uvarcLaneCircuitState().consecutiveStalls, 0);
   assert.equal(uvarcCircuitOpen(Date.now()), false);
+});
+
+test("e2e: only terminal SSE success resets the stall circuit", async () => {
+  resetCircuit();
+  recordUvarcStall(Date.now());
+  recordUvarcStall(Date.now());
+  const truncated = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("data: {}\n\n")); c.close(); } }), { status: 200, headers: jsonHeaders });
+  const guardedTruncated = uvarcGuardedFetch(UVARC_BASE, truncated);
+  await (await guardedTruncated(UVARC_BASE + "/chat/completions", { method: "POST", body: "{}" })).arrayBuffer();
+  assert.equal(uvarcLaneCircuitState().consecutiveStalls, 2);
+  const guardedHealthy = uvarcGuardedFetch(UVARC_BASE, async () => new Response(okBody(), { status: 200, headers: jsonHeaders }));
+  await (await guardedHealthy(UVARC_BASE + "/chat/completions", { method: "POST", body: "{}" })).arrayBuffer();
+  assert.equal(uvarcLaneCircuitState().consecutiveStalls, 0);
 });
 
 resetCircuit();

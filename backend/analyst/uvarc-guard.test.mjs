@@ -4,7 +4,7 @@ import { uvarcGuardedFetch } from "./dist/pi-context.js";
 
 const BASE = "https://relay.test/v1";
 const res400 = (body) => new Response(body, { status: 400 });
-const ok = () => new Response("ok", { status: 200 });
+const ok = () => new Response("data: [DONE]\n\n", { status: 200 });
 
 test("retries the relay 'messages' bug 400 and passes the response through", async () => {
     let calls = 0;
@@ -102,19 +102,27 @@ test("unrelated 400s pass through untouched", async () => {
     assert.equal(await res.text(), `{"detail":"bad request"}`);
 });
 
-test("caps in-flight requests at four", async () => {
-    let inFlight = 0;
-    let peak = 0;
+test("caps active streams at four until a stream settles", async () => {
+    let started = 0;
     const realFetch = async () => {
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
-        await new Promise(r => setTimeout(r, 20));
-        inFlight -= 1;
-        return ok();
+        started += 1;
+        return new Response(new ReadableStream({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("x"));
+            }
+        }), { status: 200 });
     };
     const fetch = uvarcGuardedFetch(BASE, realFetch);
-    await Promise.all(Array.from({ length: 12 }, () => fetch(`${BASE}/chat/completions`, { method: "POST" })));
-    assert.ok(peak <= 4, `peak ${peak}`);
+    const responses = await Promise.all(Array.from({ length: 4 }, () => fetch(`${BASE}/chat/completions`, { method: "POST" })));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(started, 4);
+    const fifthPromise = fetch(`${BASE}/chat/completions`, { method: "POST" });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(started, 4);
+    await responses[0].body.cancel();
+    const fifth = await fifthPromise;
+    assert.equal(started, 5);
+    await Promise.all([...responses.slice(1), fifth].map(res => res.body.cancel()));
 });
 
 test("load_skill results survive elision while data results truncate", async () => {
