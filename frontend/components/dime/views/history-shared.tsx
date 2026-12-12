@@ -79,8 +79,8 @@ for (let end = currentSeasonEndYear(); end >= 1997; end -= 1) {
 }
 
 export const CATEGORIES = [
-  ["pts", "points"], ["reb", "rebounds"], ["ast", "assists"], ["stl", "steals"],
-  ["blk", "blocks"], ["min", "minutes"], ["ts_pct", "true shooting"], ["fg3_pct", "three-point %"],
+  ["pts", "Points"], ["reb", "Rebounds"], ["ast", "Assists"], ["stl", "Steals"],
+  ["blk", "Blocks"], ["min", "Minutes"], ["ts_pct", "True shooting"], ["fg3_pct", "Three-point %"],
 ] as const;
 
 export function fmt(value: number | null | undefined, digits = 1): string {

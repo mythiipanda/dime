@@ -105,6 +105,17 @@ function clickSeasonRow(host: ParentNode, season: string) {
   });
 }
 
+async function chooseSelectOption(host: Element, triggerSelector: string, optionText: string) {
+  const trigger = host.querySelector(triggerSelector) as HTMLElement | null;
+  assert.ok(trigger, `select trigger ${triggerSelector} renders`);
+  act(() => { trigger.click(); });
+  await flush();
+  const option = Array.from(host.ownerDocument.querySelectorAll('[role="option"]')).find((node) => (node.textContent ?? "").trim() === optionText) as HTMLElement | undefined;
+  assert.ok(option, `${optionText} renders in the listbox`);
+  act(() => { option.click(); });
+  await flush();
+}
+
 async function boot(compsFor: (season: string) => unknown) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=history" });
   installDomGlobals(dom);
@@ -335,26 +346,17 @@ test("era-window lens narrows the comp pool and rides the URL", async () => {
     await flush();
     assert.ok(host.querySelector("[data-testid='window-start']"), "window start control renders");
     assert.ok(host.querySelector("[data-testid='window-end']"), "window end control renders");
-    const win = (globalThis as any).window;
-    const startSel = host.querySelector("[data-testid='window-start']") as any;
-    const endSel = host.querySelector("[data-testid='window-end']") as any;
-    const setSel = (sel: any, value: string) => {
-      (Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, "value") as any).set.call(sel, value);
-      sel.dispatchEvent(new win.Event("change", { bubbles: true }));
-    };
-    act(() => { setSel(startSel, "2003-04"); });
-    await flush();
-    act(() => { setSel(endSel, "2010-11"); });
-    await flush();
+    await chooseSelectOption(host, "[data-testid='window-start']", "2003-04");
+    await chooseSelectOption(host, "[data-testid='window-end']", "2010-11");
     const compsCalls = seen.filter((u) => u.includes("/history/era-comps"));
     assert.ok(
       compsCalls.some((u) => u.includes("start=2003-04") && u.includes("end=2010-11")),
       `comps refetch carries the window, got ${compsCalls.join(" | ")}`,
     );
-    const url = win.location.href;
+    const url = (globalThis as any).window.location.href;
     assert.ok(url.includes("window=2003-04"), `URL carries the window lens, got ${url}`);
     assert.ok(url.includes("2010-11"));
-    assert.match(host.textContent ?? "", /window 2003-04/);
+    assert.match(host.querySelector("[data-testid='window-start']")?.textContent ?? "", /2003-04/, "the start control mirrors the chosen window");
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());
@@ -421,12 +423,14 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     const text = host.textContent ?? "";
     assert.doesNotMatch(text, /Scoring peak/, "the anchored chart callout already carries the scoring peak");
     assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
-    assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
+    assert.match(text, /RAPTOR mean/, "the hero carries the career mean the impact chart does not");
     assert.doesNotMatch(text, /Career FG%/, "raw unadjusted shooting is a vanity metric beside era-aware impact — the season log carries exact per-season shooting");
     assert.doesNotMatch(text, /Games played/, "the counting aggregate no longer wears monumental KPI emphasis");
     assert.doesNotMatch(text, /per 100 possessions vs league average/, "the methodology no longer wraps into a ragged second line under the hero value");
     assert.doesNotMatch(text, /season mean \(/, "coverage scoping lives inside the info affordance, not a ragged third line under one stat of a pair");
-    const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career RAPTOR");
+    const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => (node.textContent ?? "").startsWith("RAPTOR mean"));
+    assert.ok(raptorLabel, "the hero stat renders");
+    assert.match(raptorLabel?.textContent ?? "", /96-97/, "the hero stat prints its coverage span inline, next to the number it scopes");
     const stats = raptorLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
     assert.equal(stats.querySelectorAll("dt").length, 1, "the masthead carries one composed career aggregate — no mismatched peer widget");
@@ -438,8 +442,8 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     const band = header?.querySelector("div");
     assert.match(band?.className ?? "", /flex/, "the header composes as one flex band");
     assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity, stats and controls no longer scatter across a wide grid");
-    const identityCluster = raptorLabel?.closest("div.flex-1");
-    assert.ok(identityCluster?.textContent?.includes("Michael Jordan"), "career stats bond to the identity block as one continuous cluster");
+    assert.ok(band?.contains(raptorLabel ?? null) && band.textContent?.includes("Michael Jordan"), "career stats bond to the identity block inside the same continuous header band");
+    assert.ok(!raptorLabel?.closest("div.flex-1"), "the identity cluster no longer stretches across the full header measure, stranding the actions behind a void");
     assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "games move into the compact tenure line");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
@@ -466,20 +470,14 @@ test("era leaderboard defaults to the player's own peak season and follows the s
     assert.ok(leaderSeasons.includes("1996-97"), `the leaderboard defaults to the player's peak season, got: ${leaderSeasons.join(",")}`);
     const text = host.textContent ?? "";
     assert.match(text, /League-wide context for Michael Jordan\u2019s 1996-97 season|League-wide context for Michael Jordan’s 1996-97 season/, "a one-line tie-in frames the module as part of the subject");
-    const seasonSelect = Array.from(host.querySelectorAll("select")).find((node) => node.getAttribute("aria-label") === "season");
-    assert.equal((seasonSelect as HTMLSelectElement)?.value, "1996-97", "the season control reflects the tied default");
+    const seasonTrigger = host.querySelector("button[aria-label='Leaderboard season']");
+    assert.match(seasonTrigger?.textContent ?? "", /1996-97/, "the season control reflects the tied default");
     const rows = Array.from(host.querySelectorAll("section div")).filter((node) => node.textContent?.includes("Michael Jordan") && node.textContent?.includes("28.2"));
     assert.ok(rows.some((node) => node.className.includes("bg-accent-tint")), "the subject player's own row is highlighted inside the leaderboard");
     clickSeasonRow(host, "2009-10");
     await flush();
     assert.ok(leaderSeasons.includes("2009-10"), "the leaderboard follows the season selected on the career surface");
-    act(() => {
-      const select = Array.from(host.querySelectorAll("select")).find((node) => node.getAttribute("aria-label") === "season") as HTMLSelectElement;
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
-      setter?.call(select, "2010-11");
-      select.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
-    await flush();
+    await chooseSelectOption(host, "button[aria-label='Leaderboard season']", "2010-11");
     assert.ok(leaderSeasons.includes("2010-11"), "a manual season choice wins over the tie-in");
     assert.doesNotMatch(host.textContent ?? "", /League-wide context/, "the tie-in line disappears once the user owns the season choice");
   } finally {
@@ -608,7 +606,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero keeps player switching in a compact popover beside quiet demoted actions", async () => {
+test("career hero keeps player switching in a compact popover beside one clear primary action", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
@@ -626,8 +624,9 @@ test("career hero keeps player switching in a compact popover beside quiet demot
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.notEqual((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc no longer outshouts the player identity as the surface's brightest element");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc is the one emphasized action in the utility cluster");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc is the surface's one obvious primary action");
+    const primaries = Array.from(host.querySelectorAll("header button[data-variant='primary']"));
+    assert.equal(primaries.length, 1, "the header carries exactly one primary action — no competing weights");
     assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");

@@ -3,12 +3,17 @@
 import { useState } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
+import { Select } from "@/components/ds/Select";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { humanizeSourceName } from "@/lib/provenance";
 import { historyApiUrl, useHistoryResource } from "./history-data";
 import { CATEGORIES, Headshot, SEASONS } from "./history-shared";
 import type { LeadersResponse } from "./history-shared";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+
+const SEASON_OPTIONS = SEASONS.map((season) => ({ value: season, label: season }));
+const CATEGORY_OPTIONS = CATEGORIES.map(([id, label]) => ({ value: id, label }));
+const leaderboardSelectClass = "h-8 w-auto min-w-0 max-w-full gap-1.5 px-2.5 text-meta font-medium max-md:h-11";
 
 export function EraLeaderboard({ player, playerId, tieSeason }: {
   player: string;
@@ -27,23 +32,23 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
     <section className="mt-2 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
-        <div className="ml-auto flex items-center gap-1.5 text-meta">
-          <select
+        <div className="ml-auto flex items-center gap-1.5">
+          <Select
             value={leaderSeason}
-            onChange={(e) => setManualSeason(e.target.value)}
-            aria-label="season"
-            className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
-          >
-            {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
-          </select>
-          <select
+            onValueChange={setManualSeason}
+            options={SEASON_OPTIONS}
+            aria-label="Leaderboard season"
+            className={leaderboardSelectClass}
+            contentClassName="w-32 min-w-0"
+          />
+          <Select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="category"
-            className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink"
-          >
-            {CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
+            onValueChange={setCategory}
+            options={CATEGORY_OPTIONS}
+            aria-label="Leaderboard category"
+            className={leaderboardSelectClass}
+            contentClassName="w-40 min-w-0"
+          />
         </div>
       </div>
 
