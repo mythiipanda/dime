@@ -423,6 +423,7 @@ export interface RunInfo {
   suggestions: string[];
   created_at: string;
   duration_ms?: number;
+  reasoning?: string;
 }
 
 export interface ThreadRunStatus {

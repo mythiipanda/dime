@@ -97,6 +97,7 @@ test("createAnalyst retains persistent per-thread workspace across turns and cle
   const sourcesDir=join(root,"analyst-ws-sources");
   const seenBridgeEnvs=[];
   const seenHistories=[];
+  const savedRuns=[];
   const mockExec={
     async *stream(ctx){
       seenBridgeEnvs.push({cwd:ctx.bridge.cwd,ws:ctx.bridge.env.DIME_THREAD_WORKSPACE,timeout:ctx.runTimeoutMs});
@@ -112,7 +113,7 @@ test("createAnalyst retains persistent per-thread workspace across turns and cle
     store:new ProductStore(dbPath,sourcesDir),
     execution:mockExec,
     saveChat:async()=>{},
-    saveRun:async()=>{},
+    saveRun:async(thread,question,answer,owner,run,durationMs,reasoning)=>{savedRuns.push({thread,question,answer,owner,run,durationMs,reasoning});},
   });
   for await(const _event of analyst.stream({q:"Turn 1",thread:"t-ws-1",client:"owner-a"},undefined,"run-budget-test",{runTimeoutMs:12345})){}
   for await(const _event of analyst.stream({q:"Turn 2",thread:"t-ws-1",client:"owner-a"})){}
@@ -123,6 +124,8 @@ test("createAnalyst retains persistent per-thread workspace across turns and cle
   assert.equal(seenBridgeEnvs[1].cwd,expectedWs);
   assert.equal(seenBridgeEnvs[1].ws,expectedWs);
   assert.equal(seenHistories[1].at(-1).reasoning,"Turn reasoning");
+  assert.equal(savedRuns[0].reasoning,"Turn reasoning");
+  assert.equal(savedRuns[1].reasoning,"Turn reasoning");
   assert(existsSync(join(expectedWs,"turn-artifact.txt")));
   assert.notEqual(seenBridgeEnvs[2].ws,expectedWs);
   assert.equal(seenBridgeEnvs[0].timeout,12345);

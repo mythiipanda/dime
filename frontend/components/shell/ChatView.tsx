@@ -157,11 +157,11 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   </Message>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; reasoningMs?: number; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
   return (
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
-        <ReasoningTrace text={live.reasoning ?? ""} streaming />
+        <ReasoningTrace text={live.reasoning ?? ""} streaming={!live.text} durationMs={live.reasoningMs} />
         <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
           <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>

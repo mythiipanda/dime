@@ -124,6 +124,7 @@ def save_run(
     owner: str = "",
     run_id: str = "",
     duration_ms: int = 0,
+    reasoning: str = "",
 ) -> None:
     pkg = _pkg()
     con = pkg.state_connect()
@@ -142,8 +143,13 @@ def save_run(
                 con.execute("ALTER TABLE runs ADD COLUMN run_id VARCHAR DEFAULT ''")
             if "duration_ms" not in cols:
                 con.execute("ALTER TABLE runs ADD COLUMN duration_ms INTEGER DEFAULT 0")
+            if "reasoning" not in cols:
+                con.execute("ALTER TABLE runs ADD COLUMN reasoning VARCHAR DEFAULT ''")
             con.execute(
-                "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)",
+                """INSERT INTO runs(
+                thread, question, answer, tables, suggestions, created_at,
+                owner, run_id, duration_ms, reasoning
+                ) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 [
                     thread,
                     question[:2000],
@@ -154,6 +160,7 @@ def save_run(
                     owner[:80],
                     run_id[:80],
                     int(duration_ms or 0),
+                    reasoning[:64000],
                 ],
             )
     finally:
@@ -170,10 +177,12 @@ def list_runs(thread: str, owner: str = "") -> list[dict]:
             return []
         has_run_id = "run_id" in cols
         has_duration = "duration_ms" in cols
+        has_reasoning = "reasoning" in cols
         rows = con.execute(
             f"""SELECT question, answer, tables, suggestions, created_at
             {", run_id" if has_run_id else ""}
             {", duration_ms" if has_duration else ""}
+            {", reasoning" if has_reasoning else ""}
             FROM runs WHERE thread = ? AND owner = ?
             ORDER BY created_at DESC""",
             [thread, owner[:80]],
@@ -195,12 +204,18 @@ def list_runs(thread: str, owner: str = "") -> list[dict]:
                 "suggestions": sug,
                 "created_at": r[4],
             }
-            if has_run_id and r[5]:
-                row["id"] = r[5]
+            column = 5
+            if has_run_id:
+                if r[column]:
+                    row["id"] = r[column]
+                column += 1
             if has_duration:
-                dur = r[6] if has_run_id else r[5]
+                dur = r[column]
+                column += 1
                 if dur:
                     row["duration_ms"] = int(dur)
+            if has_reasoning and r[column]:
+                row["reasoning"] = r[column]
             out.append(row)
         return out
     finally:
