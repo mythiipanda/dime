@@ -131,7 +131,7 @@ test("each trajectory chart keeps its own honest data domain — no stretched em
     const figure = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(figure, "impact chart renders when raptor rows exist");
     const region = figure.parentElement?.textContent ?? "";
-    assert.match(region, /coverage 1996-97/, "the coverage range is stated inline by the title, never hidden behind a disclosure");
+    assert.doesNotMatch(region, /coverage/, "the axis already states the covered span — no coverage suffix beside the title");
     const text = figure.textContent ?? "";
     assert.doesNotMatch(text, /09-10/, "uncovered seasons must not stretch the impact axis into dead space");
     assert.match(text, /96-97/, "covered seasons remain on the axis");
@@ -416,9 +416,10 @@ test("career hero carries only the career aggregates the charts cannot say", asy
     assert.doesNotMatch(text, /Scoring peak/, "the anchored chart callout already carries the scoring peak");
     assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
     assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
-    assert.match(text, /Career shooting/, "the hero carries the career aggregate no chart can say");
+    assert.match(text, /Career FG%/, "the hero names what is being shot, exactly where the number displays");
     assert.match(text, /Games played/, "the hero carries the career games aggregate");
-    const statLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career shooting");
+    assert.match(text, /per 100 possessions vs league average/, "the hero glosses RAPTOR's unit and baseline at the point of display");
+    const statLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
     const stats = statLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
     assert.match(stats.className, /inline-flex/, "the stat cluster sizes to its content instead of stretching into a ruler");
@@ -514,10 +515,11 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(raptor, "impact chart renders");
     const raptorPanel = raptor.parentElement;
     assert.equal(raptorPanel?.querySelectorAll("h3, h4").length, 1, "impact carries exactly one visible title");
-    assert.match(raptorPanel?.querySelector("h3")?.textContent ?? "", /^RAPTOR impact coverage 1996-97/, "the coverage range rides inline beside the impact title");
+    assert.equal(raptorPanel?.querySelector("h3")?.textContent?.trim() ?? "", "RAPTOR impact", "the impact title carries no coverage suffix — the axis states the span");
     assert.equal(raptor.querySelector("figcaption"), null, "the impact chart shares the scoring idiom — no dash-glyph legend strip");
     const raptorSvg = raptor.querySelector("svg")?.textContent ?? "";
-    assert.match(raptorSvg, /League average 0/, "the zero reference is labeled inline at the line end");
+    assert.match(raptorSvg, /League average/, "the zero reference is labeled inline at the line end");
+    assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak 5\.1/, "the impact peak is a crisp point-anchored callout");
     assert.doesNotMatch(raptorSvg, /through 1996-97/, "the peak callout does not repeat the coverage caveat");
