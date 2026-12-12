@@ -415,7 +415,7 @@ test("compare handoff: pinned pair writes compare picks and navigates; ask envel
 });
 
 
-test("career hero carries compact interpretive aggregates in the header grid", async () => {
+test("career header leads with identity facts — no aggregate KPI tile duplicating the charts", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -423,29 +423,19 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     const text = host.textContent ?? "";
     assert.doesNotMatch(text, /Scoring peak/, "the anchored chart callout already carries the scoring peak");
     assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
-    assert.match(text, /RAPTOR mean/, "the hero carries the career mean the impact chart does not");
+    assert.doesNotMatch(text, /RAPTOR mean/, "no windowed aggregate wears the position of honor — the impact chart carries that story");
     assert.doesNotMatch(text, /Career FG%/, "raw unadjusted shooting is a vanity metric beside era-aware impact — the season log carries exact per-season shooting");
     assert.doesNotMatch(text, /Games played/, "the counting aggregate no longer wears monumental KPI emphasis");
-    assert.doesNotMatch(text, /per 100 possessions vs league average/, "the methodology no longer wraps into a ragged second line under the hero value");
-    assert.doesNotMatch(text, /season mean \(/, "coverage scoping lives inside the info affordance, not a ragged third line under one stat of a pair");
-    const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => (node.textContent ?? "").startsWith("RAPTOR mean"));
-    assert.ok(raptorLabel, "the hero stat renders");
-    assert.match(raptorLabel?.textContent ?? "", /96-97/, "the hero stat prints its coverage span inline, next to the number it scopes");
-    const stats = raptorLabel?.closest("dl");
-    assert.ok(stats, "career aggregates render as a compact stat cluster");
-    assert.equal(stats.querySelectorAll("dt").length, 1, "the masthead carries one composed career aggregate — no mismatched peer widget");
-    assert.ok(stats.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
-    assert.match(stats.querySelector("dd")?.className ?? "", /ds-data-hero/, "RAPTOR keeps the strongest but no longer monumental value scale");
-    assert.doesNotMatch(stats.className, /justify-between/, "the stat cluster no longer floats across empty header space");
-    assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
+    assert.ok(!host.querySelector(".ds-data-hero"), "no monumental KPI value sits in the masthead");
+    assert.ok(!host.querySelector("button[aria-label='About career RAPTOR']"), "no glossary affordance is needed to decode a header stat");
     const header = host.querySelector("header");
     const band = header?.querySelector("div");
     assert.match(band?.className ?? "", /flex/, "the header composes as one flex band");
-    assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity, stats and controls no longer scatter across a wide grid");
-    assert.ok(band?.contains(raptorLabel ?? null) && band.textContent?.includes("Michael Jordan"), "career stats bond to the identity block inside the same continuous header band");
-    assert.ok(!raptorLabel?.closest("div.flex-1"), "the identity cluster no longer stretches across the full header measure, stranding the actions behind a void");
-    assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "games move into the compact tenure line");
+    assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity and controls no longer scatter across a wide grid");
+    assert.ok(band?.textContent?.includes("Michael Jordan"), "the header leads with the player's identity");
+    assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "self-explanatory career facts compose the tenure line");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
+    assert.match(text, /Career average 14\.1/, "the career scoring average lives in the scoring chart as a reference mark, where the seasons are visible");
   } finally {
     await act(async () => root.unmount());
     restore();

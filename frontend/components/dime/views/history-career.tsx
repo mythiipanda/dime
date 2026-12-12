@@ -51,29 +51,6 @@ function InfoNote({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function CareerStats({ arc }: { arc: ArcSeason[] }) {
-  const raptorRows = arc.filter((row) => row.raptor != null);
-  if (!raptorRows.length) return null;
-  const raptorMean = raptorRows.reduce((sum, row) => sum + (row.raptor as number), 0) / raptorRows.length;
-  const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
-  const firstSeason = compactSeasonLabel(raptorRows[0]?.season ?? "");
-  const lastSeason = compactSeasonLabel(raptorRows[raptorRows.length - 1]?.season ?? "");
-  const span = firstSeason === lastSeason ? firstSeason : `${firstSeason} – ${lastSeason}`;
-  return (
-    <dl className="min-w-0">
-      <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
-        {`RAPTOR mean, ${span}`}
-        <InfoNote label="About career RAPTOR">
-          Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
-        </InfoNote>
-      </dt>
-      <dd className="mt-1 ds-data-hero text-ink">
-        {signed(raptorMean)}
-      </dd>
-    </dl>
-  );
-}
-
 function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -156,7 +133,6 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </p>
           )}
         </div>
-        <CareerStats arc={arc} />
         <div className="flex flex-wrap items-center gap-1 max-md:w-full">
           {onAsk && (
             <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
@@ -391,11 +367,8 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
   }, [arc]);
   return (
     <>
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 className="font-head text-lg font-bold tracking-tight text-ink">Season log</h3>
-        <span className="text-meta tabular-nums text-ink-3">{arc.length} rows</span>
-      </div>
-      <div className="relative mt-1.5">
+      <h3 className="font-head text-lg font-bold tracking-tight text-ink">Season log</h3>
+      <div className="relative mt-3">
         <div
           ref={setSeasonLogEl}
           role="region"
@@ -412,7 +385,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           <thead>
             <tr>
               {["Season", "Team", "GP", "MIN", "PTS", "REB", "AST", "FG%", "3P%", "RAPTOR"].map((h) => (
-                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 z-[5] border-b border-line bg-page px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
+                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 z-[5] border-b border-line bg-surface px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
               ))}
             </tr>
           </thead>
@@ -451,8 +424,8 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           </tbody>
         </table>
         </div>
-        <ContinuationFade edge="up" visible={seasonLogEdges.up} tone="page" />
-        <ContinuationFade edge="down" visible={seasonLogEdges.down} tone="page" />
+        <ContinuationFade edge="up" visible={seasonLogEdges.up} tone="surface" />
+        <ContinuationFade edge="down" visible={seasonLogEdges.down} tone="surface" />
       </div>
     </>
   );
@@ -507,7 +480,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
           <div className="mt-5 rounded-control bg-surface px-4 py-4 shadow-hairline sm:px-5">
             <TrajectoryCharts arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
-          <div className="mt-5">
+          <div className="mt-5 rounded-control bg-surface px-4 py-4 shadow-hairline sm:px-5">
             <SeasonLog arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
         </>
