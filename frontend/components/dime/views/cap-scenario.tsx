@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Plus } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
@@ -62,7 +64,7 @@ function SigningForm({
           </label>
           <Button
             type="submit"
-            variant={vm.canAddSigning ? "accent" : "secondary"}
+            variant={vm.canAddSigning ? "accent" : "quiet"}
             aria-label="Add signing"
             disabled={!vm.canAddSigning}
             className="justify-center whitespace-nowrap"
@@ -263,56 +265,62 @@ export function ScenarioAside({
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const { moves, scenario } = vm;
+  const [signingOpen, setSigningOpen] = useState(false);
   return (
-    <aside className="w-full shrink-0 lg:flex lg:w-[300px] lg:flex-col">
-      <div className="space-y-3">
-        <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
-            {moves.length > 0 && (
-              <span className="flex items-center gap-3">
-                <SyncStatus state={vm.draftSyncState} />
-                <span className="text-meta tabular-nums text-ink-3">
-                  {moves.length} move{moves.length === 1 ? "" : "s"}
-                </span>
-              </span>
-            )}
-          </div>
-          {moves.length === 0 ? (
-            <div className="mt-2 space-y-1">
-              <p className="text-ui leading-5 text-ink-2">
-                Model signings, waivers and option decisions against the aprons.
-              </p>
-              <p className="text-meta leading-5 text-ink-3">
-                Select an option cell in the grid, or open a player row menu
-                for a waiver or trade-out.
-              </p>
-            </div>
-          ) : (
-            <p className="mt-1 text-meta text-ink-2">
-              Evaluation season {vm.scenarioSeason ?? "mixed"}
-            </p>
-          )}
-          {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
+    <aside className="w-full shrink-0 lg:w-[300px]">
+      <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="font-head text-body font-bold text-ink">Scenario</h2>
           {moves.length > 0 && (
-            <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
+            <span className="flex items-center gap-3">
+              <SyncStatus state={vm.draftSyncState} />
+              <span className="text-meta tabular-nums text-ink-3">
+                {moves.length} move{moves.length === 1 ? "" : "s"}
+              </span>
+            </span>
           )}
+        </div>
+        {moves.length === 0 ? (
+          <p className="mt-1.5 text-meta leading-5 text-ink-3">
+            Start a move from an option cell or a player row menu in the grid.
+          </p>
+        ) : (
+          <p className="mt-1 text-meta text-ink-2">
+            Evaluation season {vm.scenarioSeason ?? "mixed"}
+          </p>
+        )}
+        {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
+        {moves.length > 0 && (
+          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
+        )}
+        {signingOpen ? (
           <SigningForm vm={vm} bordered={moves.length > 0} />
-        </section>
-
-        <CapStatusPanel
-          sheet={sheet}
-          totals={yearTotals(sheet.season)}
-          state={state}
-          scenario={scenario}
-        />
-      </div>
+        ) : (
+          <Button
+            size="sm"
+            variant="quiet"
+            className="mt-2 gap-1.5 text-ink-2"
+            onClick={() => setSigningOpen(true)}
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            Sign a free agent
+          </Button>
+        )}
+        <div className="mt-3 border-t border-line-soft pt-3">
+          <CapStatusPanel
+            sheet={sheet}
+            totals={yearTotals(sheet.season)}
+            state={state}
+            scenario={scenario}
+          />
+        </div>
+      </section>
 
       <CapProvenance
         sheet={sheet}
         seasons={seasons}
         yearTotals={yearTotals}
-        className="mt-3 border-t border-line-soft pt-2 text-meta leading-4 text-ink-3 lg:mt-auto"
+        className="mt-2 px-1 text-meta leading-4 text-ink-3"
       />
     </aside>
   );

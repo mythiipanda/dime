@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
@@ -65,6 +66,33 @@ function scalePositions(
   return { positionOf, payrollPosition: positionOf(payroll) };
 }
 
+function useCenteredShift(positionPercent: number) {
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const compute = () => {
+      const label = labelRef.current;
+      const width = container.clientWidth;
+      if (!label || width <= 0) return;
+      const labelWidth = label.offsetWidth;
+      const center = (positionPercent / 100) * width;
+      const half = labelWidth / 2 + 1;
+      const clamped = Math.min(Math.max(center, half), Math.max(half, width - half));
+      const next = clamped - center;
+      setShift((current) => (Math.abs(current - next) < 0.5 ? current : next));
+    };
+    compute();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
+    observer?.observe(container);
+    return () => observer?.disconnect();
+  }, [positionPercent]);
+  return { containerRef, labelRef, shift };
+}
+
 function ThresholdScale({
   payroll,
   lines,
@@ -76,8 +104,22 @@ function ThresholdScale({
 }) {
   const ticks = thresholdTicks(lines);
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
+  const { containerRef, labelRef, shift } = useCenteredShift(payrollPosition);
   return (
     <div className={className}>
+      <span ref={containerRef} className="relative mb-1 block h-3.5">
+        <span
+          ref={labelRef}
+          aria-hidden="true"
+          className="absolute bottom-0 whitespace-nowrap text-meta font-semibold leading-none tabular-nums text-ink"
+          style={{
+            left: `${payrollPosition}%`,
+            transform: `translateX(calc(-50% + ${shift}px))`,
+          }}
+        >
+          {formatMoneyCompact(payroll)}
+        </span>
+      </span>
       <span aria-hidden="true" className="relative block h-4 rounded-sm border border-line bg-inset">
         {ticks.map((tick) => (
           <span
@@ -289,7 +331,7 @@ export function CapStatusPanel({
   const lines = sheet.lines[evaluationSeason];
   const payroll = scenario?.pay_after ?? totals?.payroll ?? null;
   return (
-    <section className="rounded-[var(--radius-card)] border border-line-soft bg-surface px-4 py-3">
+    <section>
       <h2 className="font-head text-body font-bold text-ink">Cap status</h2>
       {!state ? (
         <div className="mt-2">

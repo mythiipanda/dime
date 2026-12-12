@@ -39,37 +39,40 @@ function ExcludedTag() {
   return (
     <span
       aria-hidden="true"
-      className="rounded border border-line-strong px-0.5 font-bold leading-3 text-ink-3"
+      className="text-meta leading-3 text-ink-3"
     >
       excl.
     </span>
   );
 }
 
+function optionCode(option: string | null | undefined): string | null {
+  if (option === "player") return "PO";
+  if (option === "team") return "TO";
+  return null;
+}
+
 function OptionMark({
-  letter,
+  code,
   active = false,
   interactive = false,
-  title,
 }: {
-  letter: string;
+  code: string;
   active?: boolean;
   interactive?: boolean;
-  title?: string;
 }) {
   return (
     <span
       aria-hidden="true"
-      title={title}
-      className={`flex size-4 items-center justify-center rounded text-meta font-semibold uppercase leading-none transition-colors ${
+      className={`flex w-full items-center justify-center text-meta font-semibold uppercase leading-none tracking-wide transition-colors ${
         active
-          ? "border border-accent/60 bg-accent-tint text-accent-ink"
+          ? "text-accent-ink"
           : interactive
-            ? "border border-accent/50 text-accent-ink group-hover/cell:bg-accent-tint group-focus-visible/cell:bg-accent-tint"
+            ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
             : "text-ink-3"
       }`}
     >
-      {letter}
+      {code}
     </span>
   );
 }
@@ -81,7 +84,6 @@ function MoneyWithOption({
   excluded = false,
   active = false,
   interactive = false,
-  titlePrefix,
 }: {
   salary: number | null | undefined;
   option?: string | null;
@@ -89,7 +91,6 @@ function MoneyWithOption({
   excluded?: boolean;
   active?: boolean;
   interactive?: boolean;
-  titlePrefix?: string;
 }) {
   if (salary == null) {
     return (
@@ -101,7 +102,7 @@ function MoneyWithOption({
       </span>
     );
   }
-  const letter = option?.[0] ?? "";
+  const code = optionCode(option);
   return (
     <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
       <span className="min-w-0 flex-1 text-right">
@@ -119,20 +120,19 @@ function MoneyWithOption({
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
       ) : null}
       <span
-        className={`ml-1 flex shrink-0 items-center justify-center ${excluded ? "h-4" : "size-4"}`}
+        className={`ml-1 flex h-4 shrink-0 items-center ${excluded ? "justify-end" : "w-5 justify-center"}`}
       >
         {excluded ? (
           <ExcludedTag />
-        ) : letter ? (
+        ) : code ? (
           <OptionMark
-            letter={letter}
+            code={code}
             active={active}
             interactive={interactive}
-            title={titlePrefix ? `${option} option — ${titlePrefix}` : `${option} option`}
           />
         ) : null}
       </span>
-      {letter ? <span className="sr-only">{option} option</span> : null}
+      {code ? <span className="sr-only">{option} option</span> : null}
       {excluded ? (
         <span className="sr-only">excluded from roster payroll</span>
       ) : null}
@@ -286,7 +286,6 @@ function PlayerSeasonCell({
             guaranteeCaveat={guaranteeCaveat}
             active={decision?.exercise === true}
             interactive
-            titlePrefix="click the cell to exercise or decline it in the scenario"
           />
         </button>
       ) : (
@@ -648,31 +647,6 @@ function ProvenanceDetail({
             salary or a final CBA legality determination.
           </p>
         )}
-        <div>
-          <p className="font-bold text-ink">Reading the grid</p>
-          <ul className="mt-1 space-y-1">
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="w-5 shrink-0 text-center font-bold leading-none text-ink-3">*</span>
-              <span>salary not fully guaranteed or undeclared</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
-                <OptionMark letter="P" interactive />
-              </span>
-              <span>player or team option (select the cell to exercise or decline it in the scenario)</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="flex w-5 shrink-0 justify-center">
-                <ExcludedTag />
-              </span>
-              <span>excluded from roster payroll</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="w-5 shrink-0 text-center leading-none text-ink-3">—</span>
-              <span>not under contract</span>
-            </li>
-          </ul>
-        </div>
         {sheet.meta.payroll_proxy_disclosure && (
           <p>{sheet.meta.payroll_proxy_disclosure}</p>
         )}
@@ -900,6 +874,15 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
+      <p className="mt-2 text-meta leading-4 text-ink-3">
+        <span className="font-semibold uppercase tracking-wide text-ink-2">PO</span>{" "}
+        player option ·{" "}
+        <span className="font-semibold uppercase tracking-wide text-ink-2">TO</span>{" "}
+        team option — select the cell to exercise or decline it in the scenario
+        · <span aria-hidden="true" className="font-bold text-ink-2">*</span> salary
+        not fully guaranteed · excl. excluded from roster payroll · — not under
+        contract
+      </p>
       </div>
     </>
   );

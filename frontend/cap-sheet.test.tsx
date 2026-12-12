@@ -719,7 +719,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once, at the headline, while the scale marker stays unlabeled");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the payroll figure renders at the headline and again as the scale marker's direct label");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const scale = instrument.querySelector("span.bg-inset");
@@ -759,12 +759,12 @@ test("cap orientation is one integrated threshold instrument and money cells res
     )!;
     const plainAmount = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
     const plainGutter = plainAmount?.nextElementSibling as HTMLElement | null;
-    assert.ok(plainGutter?.className.includes("size-4"), "non-option money cells reserve the chip gutter");
+    assert.ok(plainGutter?.className.includes("w-5"), "non-option money cells reserve the option-mark gutter");
     assert.equal(plainGutter?.textContent?.trim(), "", "the reserved gutter stays empty without an option");
     const optionCell = tatumRow.querySelectorAll("td")[3];
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
-    assert.equal(optionGutter?.textContent?.trim(), "p", "the same gutter carries the option chip");
+    assert.equal(optionGutter?.textContent?.trim(), "PO", "the same gutter carries the explicit option code");
     const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
     assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
     const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
@@ -780,6 +780,12 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
+    const gridText = gridSection?.textContent ?? "";
+    assert.match(gridText, /PO\s+player option/, "the persistent grid legend keys the player-option code");
+    assert.match(gridText, /TO\s+team option/, "the persistent grid legend keys the team-option code");
+    assert.match(gridText, /select the cell to exercise or decline/, "the persistent legend states option-cell interactivity without hover");
+    assert.match(gridText, /salary not fully guaranteed/, "the persistent legend decodes the footnote marker");
+    assert.match(gridText, /excluded from roster payroll/, "the persistent legend keys the exclusion tag");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -788,9 +794,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.ok(legendTrigger, "methodology trigger renders");
     await click(legendTrigger);
     const legendText = mounted.host.ownerDocument.body.textContent ?? "";
-    assert.match(legendText, /not fully guaranteed or undeclared/, "the methodology popover decodes the footnote-marker channel");
-    assert.match(legendText, /excluded from roster payroll/, "the methodology popover keys the exclusion tag with its own entry");
-    assert.match(legendText, /not under contract/, "the methodology popover decodes the empty-cell dash");
+    assert.match(legendText, /Payroll combines declared roster salaries/, "the methodology popover carries the payroll methodology");
   } finally {
     await mounted.cleanup();
   }
@@ -1141,6 +1145,10 @@ test("option toggle naming follows the action activation performs", async () => 
 test("the persistent scenario rail composes signings and the primary action ignores an empty submission", async () => {
   const mounted = await mountCapSheet();
   try {
+    assert.ok(!mounted.host.querySelector('input[aria-label="Signing name"]'), "the signing form stays collapsed until invoked");
+    const invoke = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Sign a free agent"));
+    assert.ok(invoke, "the collapsed signing composer exposes a quiet invoke");
+    await click(invoke as HTMLButtonElement);
     const nameInput = mounted.host.querySelector('input[aria-label="Signing name"]') as HTMLInputElement;
     const amountInput = mounted.host.querySelector('input[aria-label="Signing amount in millions of dollars per year"]') as HTMLInputElement;
     const button = [...mounted.host.querySelectorAll("button")].find((entry) => entry.getAttribute("aria-label") === "Add signing") as HTMLButtonElement;
@@ -1150,7 +1158,7 @@ test("the persistent scenario rail composes signings and the primary action igno
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
     assert.equal(amountInput.placeholder, "$M/yr", "the salary field carries a unit cue instead of a numeric example");
     assert.equal(amountInput.value, "", "the salary field starts empty");
-    assert.match(mounted.host.textContent ?? "", /Model signings, waivers and option decisions against the aprons/);
+    assert.match(mounted.host.textContent ?? "", /Start a move from an option cell or a player row menu in the grid/);
     assert.doesNotMatch(mounted.host.textContent ?? "", /No moves yet/);
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
     const requestsBefore = mounted.scenarioRequests.length;

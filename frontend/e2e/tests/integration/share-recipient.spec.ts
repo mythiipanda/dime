@@ -6,6 +6,7 @@ test("cap share link mints and renders a read-only recipient view", async ({ pag
   await installTheme(page, "light");
   await page.goto("/?tab=cap&fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
+  await page.getByRole("button", { name: "Sign a free agent" }).click();
   await page.getByLabel("signing name").fill("Recipient Smoke");
   await page.getByLabel("signing amount in millions").fill("2.25");
   await page.locator("button[type='submit'][aria-label='Add signing']").click();
