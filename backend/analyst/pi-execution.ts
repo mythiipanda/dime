@@ -384,6 +384,8 @@ export function createRunLifecycle() {
 }
 
 export function analystEventFrom(event: AgentSessionEvent): AnalystEvent | undefined {
+    if (event.type === "message_update" && event.assistantMessageEvent.type === "thinking_delta")
+        return { type: "reasoning", text: event.assistantMessageEvent.delta };
     if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta")
         return undefined;
     if (event.type === "auto_retry_start")
