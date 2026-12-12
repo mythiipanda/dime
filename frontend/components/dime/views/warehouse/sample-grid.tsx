@@ -28,6 +28,37 @@ const gridFeatures = tableFeatures({
 const columnHelper = createColumnHelper<typeof gridFeatures, WarehouseRow>();
 const getRowId = (_row: WarehouseRow, index: number) => String(index);
 
+type ScaleHintLayout = { solo: (string | null)[]; runs: { start: number; length: number; hint: string }[] };
+
+function scaleHintLayout(columns: WarehouseColumn[]): ScaleHintLayout {
+  const hints = columns.map(column => columnScaleHint(column));
+  const grouped = new Array<boolean>(columns.length).fill(false);
+  const runs: ScaleHintLayout["runs"] = [];
+  let index = 0;
+  while (index < columns.length) {
+    const hint = hints[index];
+    if (!hint) {
+      index += 1;
+      continue;
+    }
+    let end = index + 1;
+    while (end < columns.length && hints[end] === hint) end += 1;
+    if (end - index >= 2) {
+      runs.push({ start: index, length: end - index, hint });
+      for (let member = index; member < end; member += 1) grouped[member] = true;
+    }
+    index = end;
+  }
+  return { solo: hints.map((hint, columnIndex) => grouped[columnIndex] ? null : hint), runs };
+}
+
+const HINT_CHAR_WIDTH = 6.4;
+const CELL_PADDING = 26;
+
+function hintWidthNeed(hint: string | null): number {
+  return hint ? hint.length * HINT_CHAR_WIDTH + CELL_PADDING : 0;
+}
+
 function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
   let cellLength = 0;
   rows.forEach(row => {
@@ -40,14 +71,14 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
 function headerTextNeed(column: WarehouseColumn, visibleHint: string | null): number {
   const labelNeed = columnLabel(column).length * 7.4 + 15;
   if (!visibleHint) return labelNeed;
-  return Math.max(labelNeed, visibleHint.length * 6.4);
+  return Math.max(labelNeed, visibleHint.length * HINT_CHAR_WIDTH);
 }
 
 function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null, visibleHint: string | null): number {
   const cellLength = cellContentLength(column, rows, precision);
   const headerLength = headerTextNeed(column, visibleHint);
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.7);
-  return contentLength + 26;
+  return contentLength + CELL_PADDING;
 }
 
 const NUMERIC_WIDTH_CAP = 116;
@@ -74,26 +105,32 @@ function numericWidthFloor(column: WarehouseColumn): number {
   return NUMERIC_WIDTHS[analyticalColumnGroup(column.name)].floor;
 }
 
+function columnWidthFloor(column: WarehouseColumn, visibleHint: string | null, index: number): number {
+  const hintNeed = hintWidthNeed(visibleHint);
+  if (!isNumericType(column.type)) return Math.max(index === 0 ? IDENTITY_WIDTH_MIN : TEXT_WIDTH_MIN, hintNeed);
+  return Math.max(numericWidthFloor(column), hintNeed);
+}
+
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
-  const hints = columns.map(column => columnScaleHint(column));
+  const hints = scaleHintLayout(columns).solo;
   const widths = columns.map((column, index) => {
     const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hints[index]);
     if (!isNumericType(column.type)) return Math.min(index === 0 ? IDENTITY_WIDTH_CAP : TEXT_WIDTH_CAP, need);
-    return numericWidthTarget(column, need);
+    return Math.max(numericWidthTarget(column, need), hintWidthNeed(hints[index]));
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
 
-function reduceTowardFloor(widths: number[], indexes: number[], floor: number, amount: number): number {
+function reduceTowardFloor(widths: number[], indexes: number[], floors: number[], amount: number): number {
   let remaining = amount;
   for (let round = 0; round < 8 && remaining > 0.5; round += 1) {
-    const eligible = indexes.filter(index => widths[index] > floor + 0.5);
-    const excess = eligible.reduce((sum, index) => sum + widths[index] - floor, 0);
+    const eligible = indexes.filter(index => widths[index] > floors[index] + 0.5);
+    const excess = eligible.reduce((sum, index) => sum + widths[index] - floors[index], 0);
     if (!eligible.length || excess <= 0) break;
     const needed = remaining;
     let consumed = 0;
     eligible.forEach(index => {
-      const reduction = Math.min(widths[index] - floor, needed * ((widths[index] - floor) / excess));
+      const reduction = Math.min(widths[index] - floors[index], needed * ((widths[index] - floors[index]) / excess));
       widths[index] -= reduction;
       consumed += reduction;
     });
@@ -104,23 +141,19 @@ function reduceTowardFloor(widths: number[], indexes: number[], floor: number, a
 }
 
 function shrunkWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
+  const hints = scaleHintLayout(columns).solo;
+  const floors = columns.map((column, index) => columnWidthFloor(column, hints[index], index));
   const widths = columns.map(column => content.get(column.name) ?? 96);
   let deficit = widths.reduce((sum, width) => sum + width, 0) - available;
   const textIndexes = columns.map((column, index) => index).filter(index => !isNumericType(columns[index].type));
   const numericIndexes = columns.map((column, index) => index).filter(index => isNumericType(columns[index].type));
-  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index !== 0), TEXT_WIDTH_MIN, deficit);
-  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index === 0), IDENTITY_WIDTH_MIN, deficit);
+  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index !== 0), floors, deficit);
+  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index === 0), floors, deficit);
   (["other", "production", "shooting", "rating", "context"] as WarehouseColumnGroup[]).forEach(group => {
     const indexes = numericIndexes.filter(index => analyticalColumnGroup(columns[index].name) === group);
     if (!indexes.length || deficit <= 0.5) return;
-    const floor = Math.min(...indexes.map(index => numericWidthFloor(columns[index])));
-    deficit = reduceTowardFloor(widths, indexes, floor, deficit);
+    deficit = reduceTowardFloor(widths, indexes, floors, deficit);
   });
-  if (deficit > 0.5) {
-    const total = widths.reduce((sum, width) => sum + width, 0);
-    const scale = Math.max(0, available / total);
-    columns.forEach((column, index) => { widths[index] = Math.max(42, widths[index] * scale); });
-  }
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
 
@@ -410,10 +443,8 @@ function metricGroupStarts(columns: WarehouseColumn[]): boolean[] {
 }
 
 function minimumFittedWidth(columns: WarehouseColumn[]): number {
-  return ORDINAL_WIDTH + columns.reduce((sum, column, index) => {
-    if (isNumericType(column.type)) return sum + numericWidthFloor(column);
-    return sum + (index === 0 ? IDENTITY_WIDTH_MIN : TEXT_WIDTH_MIN);
-  }, 0);
+  const hints = scaleHintLayout(columns).solo;
+  return ORDINAL_WIDTH + columns.reduce((sum, column, index) => sum + columnWidthFloor(column, hints[index], index), 0);
 }
 
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, version, sorting, onSortingChange, sortable, stabilizedDefault, sampleBasisColumns = columns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; version: unknown; sorting: SortingState; onSortingChange: React.Dispatch<React.SetStateAction<SortingState>>; sortable: boolean; stabilizedDefault?: boolean; sampleBasisColumns?: WarehouseColumn[] }) {
@@ -436,8 +467,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: sortedRows, getRowId, state: { sorting }, onSortingChange, manualSorting: true, autoResetSorting: false });
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
-  const scaleHints = useMemo(() => columns.map(column => columnScaleHint(column)), [columns]);
-  const hasScaleHints = scaleHints.some(Boolean);
+  const hintLayout = useMemo(() => scaleHintLayout(columns), [columns]);
+  const hasSoloHints = hintLayout.solo.some(Boolean);
+  const hasHintRuns = hintLayout.runs.length > 0;
   const groupStarts = useMemo(() => metricGroupStarts(columns), [columns]);
   const keyColumn = sorting[0]?.id ?? defaultSortColumn(columns);
   return <>
@@ -445,6 +477,18 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
+      {hasHintRuns ? <tr aria-hidden="true">
+        <th style={widthStyle(ORDINAL_WIDTH)} className="px-1 pb-0.5 pt-1" />
+        {columns.map((column, columnIndex) => {
+          const run = hintLayout.runs.find(entry => entry.start === columnIndex);
+          const insideRun = hintLayout.runs.some(entry => columnIndex > entry.start && columnIndex < entry.start + entry.length);
+          if (insideRun) return null;
+          const pinned = columnIndex === 0 && !useFitted;
+          const pinnedChrome = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
+          if (!run) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
+          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
+        })}
+      </tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
         <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className={`border-b border-line-strong px-1 py-1 text-center align-bottom font-head text-meta font-semibold text-ink-3`}><span aria-hidden="true">#</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
@@ -455,8 +499,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const hint = scaleHints[columnIndex];
-        const labelContent = hasScaleHints ? <span className={`flex w-full min-w-0 flex-col whitespace-nowrap leading-4 ${numeric ? "items-end text-right" : "items-start text-left"}`}>
+        const hint = hintLayout.solo[columnIndex];
+        const labelContent = hasSoloHints ? <span className={`flex w-full min-w-0 flex-col whitespace-nowrap leading-4 ${numeric ? "items-end text-right" : "items-start text-left"}`}>
           <span className="flex min-w-0 max-w-full items-center gap-1">
             <span className="min-w-0 truncate">{columnLabel(column)}</span>
             {sortable && sorted ? <SortCaret direction={sorted} /> : null}
@@ -469,7 +513,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
         const accessibleLabel = expansion ?? columnLabel(column);
-        const buttonLabel = hint && !scaleIsInExpansion(expansion, hint) ? `${accessibleLabel}, ${scaleDescription(hint)}` : expansion ? accessibleLabel : undefined;
+        const rawHint = columnScaleHint(column);
+        const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
         const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
