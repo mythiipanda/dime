@@ -117,10 +117,9 @@ function StatEdgeValue({ edge }: { edge: StatEdge }) {
   );
 }
 
-function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows: StatRow[]; aName: string; bName: string; omitNetRating?: boolean }) {
+function SeasonComparison({ rows, aName, bName }: { rows: StatRow[]; aName: string; bName: string }) {
   const colors = surfaceTeamColorPair(aName, bName);
-  const visibleRows = omitNetRating ? rows.filter(row => row.label !== "Net rating") : rows;
-  if (!visibleRows.length) return null;
+  if (!rows.length) return null;
   return (
     <div className="w-full">
       <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
@@ -146,7 +145,7 @@ function SeasonComparison({ rows, aName, bName, omitNetRating = false }: { rows:
             </tr>
           </thead>
           <tbody>
-            {visibleRows.map((r) => {
+            {rows.map((r) => {
               const edge = statEdgeText(r, aName, bName);
               return (
                 <tr key={r.label} className="border-b border-line last:border-b-0">
@@ -171,17 +170,21 @@ function recentResults(form: ("W" | "L")[]): ("W" | "L")[] {
 function FormResults({ form, abbr, align = "left" }: { form: ("W" | "L")[]; abbr: string; align?: "left" | "right" }) {
   const results = recentResults(form);
   if (!results.length) return null;
+  const wins = results.filter(result => result === "W").length;
   return (
-    <ol className={`flex items-center gap-1 ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
-      {results.map((result, index) => (
-        <li
-          key={`${result}-${index}`}
-          className={`flex size-[18px] items-center justify-center rounded text-meta font-bold leading-none ${result === "W" ? "bg-green-tint text-green" : "bg-inset text-ink-3 shadow-hairline"}`}
-        >
-          {result}
-        </li>
-      ))}
-    </ol>
+    <>
+      <span className="whitespace-nowrap text-meta tabular-nums text-ink-3 sm:hidden">{wins}-{results.length - wins} last {results.length}</span>
+      <ol className={`hidden items-center gap-1 sm:flex ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
+        {results.map((result, index) => (
+          <li
+            key={`${result}-${index}`}
+            className={`flex size-[18px] items-center justify-center rounded text-meta font-bold leading-none ${result === "W" ? "bg-green-tint text-green" : "bg-inset text-ink-3 shadow-hairline"}`}
+          >
+            {result}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -368,23 +371,18 @@ function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; child
 
 function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" | "home"; color: string | null }) {
   const away = side === "away";
-  const name = <span className={`hidden max-w-40 truncate text-body font-normal leading-tight text-ink-2 lg:inline-block ${away ? "lg:mr-1" : "lg:ml-1"}`}>{team.name}</span>;
-  const abbr = (
-    <span
-      className="shrink-0 border-b-[3px] border-transparent pb-0.5 font-head text-lg font-bold leading-tight tracking-tight text-ink"
-      style={color ? { borderColor: color } : undefined}
-    >
-      {team.abbr}
-    </span>
-  );
   return (
-    <div className={`min-w-0 ${away ? "text-right" : ""}`}>
-      <div className="min-w-0 whitespace-nowrap">
-        {away ? <>{name} {abbr}</> : <>{abbr} {name}</>}
-      </div>
-      <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "justify-end" : ""}`}>
+    <div className={`flex min-w-0 flex-col ${away ? "items-start" : "items-end text-right"}`}>
+      <span
+        className="shrink-0 border-b-[3px] border-transparent pb-0.5 font-head text-lg font-bold leading-tight tracking-tight text-ink [border-bottom-color:var(--team-accent,transparent)] dark:[border-bottom-color:var(--team-accent-dark,transparent)]"
+        style={color ? { "--team-accent": color, "--team-accent-dark": `color-mix(in srgb, ${color} 58%, white)` } as CSSProperties : undefined}
+      >
+        {team.abbr}
+      </span>
+      <span className="mt-0.5 hidden max-w-44 truncate text-meta leading-snug text-ink-3 sm:block">{team.name}</span>
+      <div className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "" : "justify-end"}`}>
         <span className="whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</span>
-        {team.form.length ? <FormResults form={team.form} abbr={team.abbr} align={away ? "right" : "left"} /> : null}
+        {team.form.length ? <FormResults form={team.form} abbr={team.abbr} align={away ? "left" : "right"} /> : null}
       </div>
     </div>
   );
@@ -394,27 +392,27 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
   const hasScore = game.away_score != null && game.home_score != null;
   return (
-    <div className="mx-auto w-fit max-w-full" role="group" aria-label={`${game.away.name} at ${game.home.name}`}>
-      <div className="grid grid-cols-[auto_auto_auto] items-start gap-x-2 sm:gap-x-6">
+    <div className="w-full" role="group" aria-label={`${game.away.name} at ${game.home.name}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
         <MastheadTeam team={game.away} side="away" color={colors.away} />
         <div className="flex min-w-0 flex-col items-center px-1 text-center">
           {hasScore ? (
             <>
-              <span className="whitespace-nowrap font-head text-xl font-bold tabular-nums leading-none tracking-tight text-ink sm:text-title">
+              <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
                 <span className={game.away_score! > game.home_score! ? "text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
                 <span className="mx-1 font-normal text-ink-3">–</span>
                 <span className={game.home_score! > game.away_score! ? "text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
-              <span className="mt-1 max-w-32 truncate text-meta tabular-nums leading-snug text-ink-3">
-                {game.time}{game.network ? <span className="hidden sm:inline"> · {game.network}</span> : null}
+              <span className="mt-1 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">
+                {game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"> · {game.network}</span> : null}
               </span>
             </>
           ) : (
             <>
-              <span className="max-w-32 truncate font-head text-lg font-bold tabular-nums leading-tight text-ink">
+              <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
                 {game.time}
               </span>
-              {game.network ? <span className="mt-0.5 hidden max-w-32 truncate text-meta tabular-nums leading-snug text-ink-3 sm:inline">{game.network}</span> : null}
+              {game.network ? <span className="mt-1 hidden max-w-28 truncate text-meta tabular-nums leading-snug text-ink-3 sm:inline">{game.network}</span> : null}
             </>
           )}
         </div>
@@ -424,17 +422,11 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
   );
 }
 
-function outcomeBaselinePresent(game: MatchupGame): boolean {
-  return [game.away.net_rating, game.home.net_rating, game.away_score, game.home_score].every(value => typeof value === "number" && Number.isFinite(value));
-}
-
 function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
   const rows = statRows(game.away, game.home);
   const state = slateState(game);
-  const seasonEvidence = rows.length ? (
-    <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} omitNetRating={state === "final" && outcomeBaselinePresent(game)} />
-  ) : null;
-  if (state === "final") return <MatchupGameEvidencePanel game={game} seasonEvidence={seasonEvidence} />;
+  if (state === "final") return <MatchupGameEvidencePanel game={game} />;
+  const seasonEvidence = rows.length ? <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} /> : null;
   if (!rows.length) {
     return (
       <>

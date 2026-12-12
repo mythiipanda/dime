@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
-import { QuietDetails } from "@/components/ds/QuietDetails";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
@@ -296,21 +295,35 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
   return rows;
 }
 
-function ResultExpectationStrip({ row }: { row: ExpectationComparison }) {
-  const facts = [
-    ["Season net edge (per 100)", row.season],
-    ["Final margin", row.final],
-    ["Expectation", row.readLabel],
-  ] as const;
+type VerdictEntry = {
+  label: string;
+  value: string;
+  detail?: string;
+};
+
+function VerdictBand({ row, facts, absenceDetail }: { row: ExpectationComparison | undefined; facts: DecidingFact[]; absenceDetail: string | null }) {
+  const entries: VerdictEntry[] = row ? [
+    { label: "Season net edge", value: row.season, detail: "per 100 possessions" },
+    { label: "Final margin", value: row.final },
+    { label: "Expectation", value: row.readLabel },
+    ...facts,
+  ] : facts;
+  if (!entries.length && !absenceDetail) return null;
   return (
-    <dl className="grid gap-y-3 border-y border-line py-3 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-0">
-      {facts.map(([label, value], index) => (
-        <div key={label} className={`min-w-0 ${index > 0 ? "sm:border-l sm:border-line sm:pl-4" : ""}`}>
-          <dt className="text-meta leading-snug text-ink-3">{label}</dt>
-          <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="border-y border-line py-3">
+      {entries.length ? (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-6">
+          {entries.map(fact => (
+            <div key={fact.label} className="min-w-0">
+              <dt className="text-meta leading-snug text-ink-3">{fact.label}</dt>
+              <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{fact.value}</dd>
+              {fact.detail ? <dd className="mt-0.5 text-meta leading-snug tabular-nums text-ink-3">{fact.detail}</dd> : null}
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {absenceDetail ? <p className={`text-meta leading-snug text-ink-3 ${entries.length ? "mt-2" : ""}`}>{absenceDetail}</p> : null}
+    </div>
   );
 }
 
@@ -354,7 +367,7 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   );
 }
 
-export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameInput; seasonEvidence?: ReactNode }) {
+export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
   const [loading, setLoading] = useState(true);
   const evidenceInput = useMemo(() => ({
@@ -392,46 +405,24 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
   return (
     <section aria-label="Final result against season expectation">
       {loading ? <p className="text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
-      {!loading && (comparisons.length > 0 || facts.length > 0 || evidenceState === "absent") ? (
-        <div className={facts.length ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(240px,300px)] xl:gap-x-6" : "min-w-0"}>
-          <div className="min-w-0">
-            {comparisons.length ? (
-              <>
-                {outcome ? <ResultExpectationStrip row={outcome} /> : null}
-                {metricComparisons.length ? (
-                  <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
-                ) : null}
-                {shootingEdgesPresent(comparisons) ? (
-                  <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
-                ) : null}
-              </>
-            ) : null}
-            {!loading && evidenceState === "absent" ? (
-              <DataState
-                tone="absent"
-                className="mt-1 py-2"
-                label="Detailed final-game statistics are unavailable."
-                detail={comparisons.length ? "The comparison uses the verified final score only." : "The season profile cannot be tested against this game."}
-              />
-            ) : null}
-          </div>
-          {facts.length ? (
-            <dl className="mt-4 grid gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-3 xl:mt-1 xl:grid-cols-1 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0">
-              {facts.map(fact => (
-                <div key={fact.label} className="min-w-0">
-                  <dt className="text-meta text-ink-3">{fact.label}</dt>
-                  <dd className="mt-0.5 font-head text-body font-bold leading-tight text-ink">{fact.value}</dd>
-                  <dd className="mt-0.5 text-meta tabular-nums text-ink-3">{fact.detail}</dd>
-                </div>
-              ))}
-            </dl>
+      {!loading ? (
+        <>
+          <VerdictBand
+            row={outcome}
+            facts={facts}
+            absenceDetail={evidenceState === "absent"
+              ? `Detailed final-game statistics are unavailable.${outcome ? " The comparison uses the verified final score only." : ""}`
+              : null}
+          />
+          {metricComparisons.length ? (
+            <>
+              <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
+              {shootingEdgesPresent(comparisons) ? (
+                <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
+              ) : null}
+            </>
           ) : null}
-        </div>
-      ) : null}
-      {!loading && seasonEvidence ? (
-        <QuietDetails label="Season ratings before tip-off" className="mt-3">
-          {seasonEvidence}
-        </QuietDetails>
+        </>
       ) : null}
       {!loading && !hasEvidence && evidence?.scoreConflict ? (
         <DataState
