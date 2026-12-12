@@ -56,7 +56,7 @@ function sectionTime(asOf?: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-function dossierFreshness(sections: Record<string, Section> | undefined) {
+export function dossierFreshness(sections: Record<string, Section> | undefined) {
   const entries = Object.entries(sections ?? {});
   const times = entries.map(([, section]) => sectionTime(section?.as_of)).filter((time): time is number => time != null);
   const canonicalTime = times.length > 0 ? Math.max(...times) : null;
@@ -74,7 +74,7 @@ function dossierFreshness(sections: Record<string, Section> | undefined) {
   return { canonicalAsOf: canonicalEntry?.[1]?.as_of ?? null, staleKeys };
 }
 
-function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean }) {
+export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean }) {
   const date = asOf ? compactDate(asOf) : null;
   if (!date) return null;
   return (
@@ -184,19 +184,25 @@ function edgeAxisLead(a: PackTeam, b: PackTeam) {
   return { tied: false, text: `${edge.leader.abbrev} ${formatSigned(edge.delta)}`, abbrev: edge.leader.abbrev };
 }
 
-function EdgeAxis({ a, b }: { a: PackTeam; b: PackTeam }) {
+function edgeBarDomain(values: number[]): DataBarDomain {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const span = Math.max(1, high - low);
+  const padding = span * 0.08;
+  return [low - padding, high + padding];
+}
+
+function EdgeBars({ a, b }: { a: PackTeam; b: PackTeam }) {
   const values = [netRating(a), netRating(b)];
   if (values.some((value) => value == null)) return null;
-  const maxAbs = Math.max(...values.map((value) => Math.abs(value ?? 0)));
-  const limit = Math.max(4, Math.ceil(maxAbs + 1));
-  const domain: DataBarDomain = [-limit, limit];
+  const domain = edgeBarDomain(values.map((value) => value ?? 0));
   const lead = edgeAxisLead(a, b);
   const sides = [a, b];
   const ariaSummary = sides
     .map((side) => `${side.abbrev} net rating ${formatSigned(netRating(side) ?? 0)} per 100 possessions`)
     .join(", ");
   return (
-    <div className="flex w-full min-w-0 flex-col justify-center" role="group" aria-label={`Net rating comparison on a league scale. ${ariaSummary}`}>
+    <div className="flex w-full min-w-0 flex-col justify-center" role="group" aria-label={`Net rating comparison. ${ariaSummary}`}>
       {lead ? (
         <div className="flex items-center gap-2">
           {lead.abbrev ? <TeamColorDot abbrev={lead.abbrev} className="size-2.5" /> : null}
@@ -204,40 +210,20 @@ function EdgeAxis({ a, b }: { a: PackTeam; b: PackTeam }) {
           <span className="text-meta text-ink-3">per 100 possessions</span>
         </div>
       ) : null}
-      <div className="relative mt-2 h-[4.5rem]" aria-hidden="true">
-        <span className="absolute inset-x-0 top-1/2 h-px bg-line-strong" />
-        <span className="absolute left-0 top-1/2 h-2 w-px -translate-y-1/2 bg-line-strong" />
-        <span className="absolute right-0 top-1/2 h-2 w-px -translate-y-1/2 bg-line-strong" />
-        <span className="absolute left-1/2 top-1/2 h-2.5 w-[2px] -translate-x-1/2 -translate-y-1/2 bg-ink-3" />
-        {sides.map((side, index) => {
+      <div className="mt-3 grid gap-y-2.5">
+        {sides.map((side) => {
           const value = netRating(side) ?? 0;
-          const position = domainPosition(value, domain);
-          const anchor = position > 82 ? "-translate-x-full" : position < 12 ? "" : "-translate-x-1/2";
-          const color = teamColor(side.abbrev);
           return (
-            <Fragment key={side.abbrev}>
-              <span
-                className={cn("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", !color && "bg-ink")}
-                style={{ left: `${position}%`, backgroundColor: color ?? undefined }}
-              />
-              <span
-                className={cn(
-                  "absolute whitespace-nowrap text-meta leading-none tabular-nums",
-                  anchor,
-                  index === 0 ? "bottom-[calc(50%+0.75rem)]" : "top-[calc(50%+0.75rem)]",
-                )}
-                style={{ left: `${position}%` }}
-              >
-                <span className="font-bold text-ink">{side.abbrev}</span>
+            <div key={side.abbrev} className="grid grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3">
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-ui font-bold text-ink">
+                <TeamColorDot abbrev={side.abbrev} />
+                {side.abbrev}
               </span>
-            </Fragment>
+              <DataBar value={value} domain={domain} signed tone="team" team={side.abbrev} size="emphasis" labelPosition="hidden" className="w-full" />
+              <span className="text-right text-ui font-bold tabular-nums text-ink">{formatSigned(value)}</span>
+            </div>
           );
         })}
-      </div>
-      <div className="relative h-4 text-meta leading-none tabular-nums text-ink-3" aria-hidden="true">
-        <span className="absolute left-0">{formatSignedNumber(-limit, 0)}</span>
-        <span className="absolute left-1/2 -translate-x-1/2">0</span>
-        <span className="absolute right-0">{formatSignedNumber(limit, 0)}</span>
       </div>
     </div>
   );
@@ -334,49 +320,7 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
 
 const ROTATION_CORE_ROWS = 9;
 
-function domainPosition(value: number, domain: DataBarDomain) {
-  const [min, max] = domain;
-  if (!Number.isFinite(value) || !(max > min)) return 0;
-  return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
-}
-
-function minutesDomain(players: RotationPlayer[]): DataBarDomain {
-  const values = players.map((player) => rotationNumber(player.MPG)).filter((value): value is number => value != null);
-  if (values.length === 0) return [0, 40];
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const padding = Math.max(1, (max - min) * 0.15);
-  let low = Math.max(0, Math.floor(min - padding));
-  let high = Math.min(48, Math.ceil(max + padding));
-  if (high - low < 8) {
-    const center = (min + max) / 2;
-    low = Math.max(0, Math.floor(center - 4));
-    high = Math.min(48, Math.ceil(center + 4));
-  }
-  return high > low ? [low, high] : [0, 40];
-}
-
-function MinuteMark({ value, domain, label }: { value: number | null; domain: DataBarDomain; label: string }) {
-  const position = value == null ? null : domainPosition(value, domain);
-  return (
-    <span
-      className="relative hidden h-4 min-w-8 flex-1 sm:block"
-      role={value == null ? undefined : "meter"}
-      aria-label={value == null ? undefined : label}
-      aria-valuemin={value == null ? undefined : domain[0]}
-      aria-valuemax={value == null ? undefined : domain[1]}
-      aria-valuenow={value ?? undefined}
-      aria-hidden={value == null ? true : undefined}
-    >
-      <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-line" aria-hidden="true" />
-      {position != null ? (
-        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-surface" style={{ left: `${position}%` }} aria-hidden="true" />
-      ) : null}
-    </span>
-  );
-}
-
-function RotationRow({ player, mpgDomain }: { player: RotationPlayer; mpgDomain: DataBarDomain }) {
+function RotationRow({ player }: { player: RotationPlayer }) {
   const name = String(player.PLAYER ?? "?");
   const mpg = rotationNumber(player.MPG);
   const pts = rotationNumber(player.PPG);
@@ -384,12 +328,7 @@ function RotationRow({ player, mpgDomain }: { player: RotationPlayer; mpgDomain:
   return (
     <tr>
       <th scope="row" className={cn(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
-      <td className={tableNumeric}>
-        <span className="grid grid-cols-[4.5ch] items-center justify-end gap-2 sm:grid-cols-[3.5rem_4.5ch] sm:gap-3">
-          <MinuteMark value={mpg} domain={mpgDomain} label={`${name} minutes per game`} />
-          <span className="text-right text-ink-2">{mpg == null ? "-" : mpg.toFixed(1)}</span>
-        </span>
-      </td>
+      <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={cn(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
       <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
@@ -428,7 +367,6 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   }
   const hiddenCount = all.length - visible.length;
   const collapsible = hiddenCount > 0 || expanded;
-  const mpgDomain = minutesDomain(visible);
   const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
 
   return (
@@ -436,21 +374,14 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
       <DataTable label={`${all.length} player rotation rows`} className="min-w-[19rem] table-fixed">
         <colgroup>
           <col />
-          <col className="w-14 sm:w-28" />
+          <col className="w-14" />
           <col className="w-12 sm:w-14" />
           <col className="w-14 sm:w-16" />
         </colgroup>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
-            <th scope="col" className={tableHeadNumeric}>
-              <span className="grid grid-cols-[4.5ch] items-end justify-end gap-2 sm:grid-cols-[3.5rem_4.5ch] sm:gap-3">
-                <span className="hidden sm:block">
-                  <DataBarScale domain={mpgDomain} format={(value) => (Number.isInteger(value) ? String(value) : value.toFixed(1))} showMidpoint={false} className="w-full" />
-                </span>
-                <span className="text-right leading-none">MPG</span>
-              </span>
-            </th>
+            <th scope="col" className={tableHeadNumeric}>MPG</th>
             <th scope="col" className={tableHeadNumeric}>PPG</th>
             <th scope="col" className={tableHeadNumeric}>
               <span className="block whitespace-nowrap">On/off</span>
@@ -460,13 +391,13 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
         </thead>
         <tbody>
           {(tiered ? core : visible).map((player, index) => (
-            <RotationRow key={rowKey(player, index)} player={player} mpgDomain={mpgDomain} />
+            <RotationRow key={rowKey(player, index)} player={player} />
           ))}
           {grouped.map((group) => (
             <Fragment key={group.label}>
               <TierLabelRow label={group.label} />
               {group.players.map((player, index) => (
-                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} mpgDomain={mpgDomain} />
+                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} />
               ))}
             </Fragment>
           ))}
@@ -839,13 +770,12 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   );
 }
 
-function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"]; canonicalAsOf?: string | null }) {
+function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   return (
     <div className="w-full min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          <FreshnessNote asOf={canonicalAsOf ?? undefined} />
           {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
         </div>
       </div>
@@ -854,7 +784,7 @@ function EdgeAnalysis({ a, b, provenance, canonicalAsOf }: { a: PackTeam; b: Pac
           <EdgeComparisonTable a={a} b={b} />
           <EdgeMetadata a={a} b={b} />
         </div>
-        <EdgeAxis a={a} b={b} />
+        <EdgeBars a={a} b={b} />
       </div>
     </div>
   );
@@ -865,17 +795,15 @@ export function EdgeSection({ data }: { data: Dossier }) {
   const b = data.pack?.opponent;
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
   if (!quantitative && !data.edge) return null;
-  const { canonicalAsOf } = dossierFreshness(data.sections);
   return (
     <section className="mt-5 w-full border-y border-line py-4">
       {quantitative ? (
-        <EdgeAnalysis a={a} b={b} provenance={data.provenance} canonicalAsOf={canonicalAsOf} />
+        <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
       ) : (
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <h2 className="font-head text-body font-bold text-ink">Edge</h2>
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              <FreshnessNote asOf={canonicalAsOf ?? undefined} />
               {data.provenance ? <ExactSourcesPopover provenance={data.provenance} /> : null}
             </div>
           </div>
@@ -900,8 +828,14 @@ export function TeamSelect({ id, label, value, onChange }: { id: string; label?:
 
 export function DossierSections({ model, shownTeam, shownOpponent }: { model: ScoutModel; shownTeam: string; shownOpponent: string }) {
   const { sections } = model;
-  const { staleKeys } = dossierFreshness(sections);
-  const freshness = (key: string) => ({ asOf: sections[key]?.as_of, stale: staleKeys.has(key) });
+  const { canonicalAsOf, staleKeys } = dossierFreshness(sections);
+  const canonicalDate = canonicalAsOf ? compactDate(canonicalAsOf) : null;
+  const freshness = (key: string) => {
+    const asOf = sections[key]?.as_of;
+    const stale = staleKeys.has(key);
+    const divergent = Boolean(asOf && canonicalDate && compactDate(asOf) !== canonicalDate);
+    return { asOf: stale || divergent ? asOf : undefined, stale };
+  };
   const injuryFreshness = freshness("injuries");
   const injuryError = sectionError(sections.injuries, sections.injuries?.rows == null);
   const injuriesActive = prepareInjuries(model.injuries).active.length > 0;
