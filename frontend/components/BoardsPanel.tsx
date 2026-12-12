@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
@@ -127,7 +127,7 @@ interface PreviewColumn { metric: BoardMetric; emphasis: boolean; format?: (valu
 const valueIndexMetricId = "value-index-per-million";
 
 function valueIndexMetric(seedMetric: BoardMetric): BoardMetric {
-  return { id: valueIndexMetricId, label: `${seedMetric.label} per\u00a0$M`, category: seedMetric.category, unit: "rating", table: "", column: "", higher_is_better: true, definition: "" };
+  return { id: valueIndexMetricId, label: `${seedMetric.label}/$M`, category: seedMetric.category, unit: "rating", table: "", column: "", higher_is_better: true, definition: "" };
 }
 
 function formatValueIndex(value: number | null): string {
@@ -155,23 +155,19 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${9 + columns.length * 4.5}rem` }}>
+    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${11 + columns.length * 5}rem` }}>
       <colgroup>
-        <col />
-        {columns.map(({ metric }) => <col key={metric.id} style={{ width: "4.5rem" }} />)}
+        <col style={{ width: "11rem" }} />
+        {columns.map(({ metric }) => <col key={metric.id} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => {
-            const split = metric.label.lastIndexOf(" ");
-            const direction = metric.higher_is_better ? <ArrowUp size={10} strokeWidth={2.5} aria-hidden="true" className="mb-0.5 ml-0.5 inline-block shrink-0 align-middle" /> : <ArrowDown size={10} strokeWidth={2.5} aria-hidden="true" className="mb-0.5 ml-0.5 inline-block shrink-0 align-middle" />;
-            return <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{split > 0 ? <>{metric.label.slice(0, split)} <span className="whitespace-nowrap">{metric.label.slice(split + 1)}{direction}</span></> : <span className="whitespace-nowrap">{metric.label}{direction}</span>}</th>;
-          })}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="whitespace-nowrap pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
-        {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
+        {rows.map(row => <tr key={row.id} className="border-t border-line-soft transition-colors duration-150 hover:bg-hover">
           <td className="max-w-0 py-2.5 pr-3 align-middle">
             <span className="flex min-w-0 items-center gap-2 sm:gap-2.5" title={row.name}>
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
@@ -181,7 +177,7 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-2 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
+          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
         </tr>)}
       </tbody>
     </table>
@@ -222,7 +218,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="primary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="quiet" className="shrink-0 font-medium" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
