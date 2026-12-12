@@ -59,7 +59,7 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
     <section aria-labelledby="quarter-flow-heading" className="min-w-0">
       <h5 id="quarter-flow-heading" className="text-meta font-bold text-ink-2">Quarter flow</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Quarter scoring table" tabIndex={0}>
-        <table className="w-auto min-w-[420px] border-collapse">
+        <table className="w-full min-w-[300px] border-collapse">
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
               <th scope="col" className="py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Team</th>
@@ -88,10 +88,19 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
   );
 }
 
+function SplitMetricValue({ primary, secondary }: { primary: string; secondary: string }) {
+  return (
+    <span className="flex flex-col items-end leading-tight sm:block">
+      <span>{primary}</span>
+      <span className="text-meta text-ink-3 sm:text-body sm:text-ink"><span aria-hidden className="hidden sm:inline">{" · "}</span>{secondary}</span>
+    </span>
+  );
+}
+
 function teamMetricRows(away: TeamGameLine, home: TeamGameLine) {
-  const shooting = (line: TeamGameLine) => `${line.fgm}/${line.fga} · ${pct(line.fgPct)}`;
-  const threes = (line: TeamGameLine) => `${line.fg3m}/${line.fg3a} · ${pct(line.fg3Pct)}`;
-  const freeThrows = (line: TeamGameLine) => `${line.ftm}/${line.fta} · ${pct(line.ftPct)}`;
+  const shooting = (line: TeamGameLine) => <SplitMetricValue primary={`${line.fgm}/${line.fga}`} secondary={pct(line.fgPct)} />;
+  const threes = (line: TeamGameLine) => <SplitMetricValue primary={`${line.fg3m}/${line.fg3a}`} secondary={pct(line.fg3Pct)} />;
+  const freeThrows = (line: TeamGameLine) => <SplitMetricValue primary={`${line.ftm}/${line.fta}`} secondary={pct(line.ftPct)} />;
   const rebounds = (line: TeamGameLine) => `${line.reb} total · ${line.oreb} offensive`;
   return [
     ["Field goals", shooting(away), shooting(home)],
@@ -111,11 +120,11 @@ function TeamGameStats({ lines, away, home }: { lines: TeamGameLine[]; away: str
     <section aria-labelledby="final-team-stats-heading" className="min-w-0">
       <h5 id="final-team-stats-heading" className="text-meta font-bold text-ink-2">Team statistics</h5>
       <div className="mt-2 overflow-x-auto" role="region" aria-label="Final team statistics" tabIndex={0}>
-        <table className="w-auto min-w-[430px] table-fixed border-collapse">
+        <table className="w-full min-w-[300px] max-w-[430px] table-fixed border-collapse">
           <colgroup>
-            <col className="w-[160px]" />
-            <col className="w-[135px]" />
-            <col className="w-[135px]" />
+            <col className="w-[38%]" />
+            <col className="w-[31%]" />
+            <col className="w-[31%]" />
           </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
@@ -210,17 +219,10 @@ function decidingFacts(evidence: MatchupGameEvidence, away: string, home: string
   return facts;
 }
 
-type VerdictEntry = {
-  label: string;
-  value: string;
-  detail?: string;
-};
-
 type ExpectationComparison = {
   label: string;
   season: string;
   final: string;
-  edgeTest?: VerdictEntry | null;
 };
 
 function finiteNumber(value: number | null | undefined): value is number {
@@ -239,26 +241,6 @@ function edgeText(diff: number, away: string, home: string, suffix = "") {
   return `${team} +${Math.abs(diff).toFixed(1)}${suffix}`;
 }
 
-function seasonEdgeTest(seasonDiff: number, finalDiff: number, away: string, home: string): VerdictEntry | null {
-  const seasonSide = direction(seasonDiff);
-  if (!seasonSide) return null;
-  const edgeTeam = seasonSide > 0 ? away : home;
-  const finalSide = direction(finalDiff);
-  if (!finalSide) return { label: "Margin vs season edge", value: "Even", detail: `${edgeTeam}'s season edge was erased` };
-  const winner = finalSide > 0 ? away : home;
-  if (seasonSide !== finalSide) {
-    const swing = Math.abs(seasonDiff) + Math.abs(finalDiff);
-    return { label: "Margin vs season edge", value: formatSignedNumber(-swing, 1), detail: `${winner} overturned ${edgeTeam}'s season edge` };
-  }
-  const delta = Math.abs(finalDiff) - Math.abs(seasonDiff);
-  if (Math.abs(delta) < 0.05) return { label: "Margin vs season edge", value: "Even", detail: `${winner} matched its season edge` };
-  return {
-    label: "Margin vs season edge",
-    value: formatSignedNumber(delta, 1),
-    detail: delta > 0 ? `${winner} beat its season edge` : `${winner} fell short of its season edge`,
-  };
-}
-
 function outcomeComparison(game: GameInput): ExpectationComparison | null {
   if (!finiteNumber(game.away.net_rating) || !finiteNumber(game.home.net_rating) || !finiteNumber(game.away_score) || !finiteNumber(game.home_score)) return null;
   const seasonDiff = game.away.net_rating - game.home.net_rating;
@@ -269,7 +251,6 @@ function outcomeComparison(game: GameInput): ExpectationComparison | null {
     label: "Game result",
     season: edgeText(seasonDiff, game.away.abbr, game.home.abbr),
     final: winner ? `${winner} by ${Math.abs(finalDiff).toFixed(0)}` : "Even",
-    edgeTest: seasonEdgeTest(seasonDiff, finalDiff, game.away.abbr, game.home.abbr),
   };
 }
 
@@ -308,28 +289,32 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
   return rows;
 }
 
-function VerdictBand({ row, facts, absenceDetail }: { row: ExpectationComparison | undefined; facts: DecidingFact[]; absenceDetail: string | null }) {
-  const entries: VerdictEntry[] = row ? [
-    { label: "Season net edge", value: row.season, detail: "per 100 possessions" },
-    { label: "Final margin", value: row.final },
-    ...(row.edgeTest ? [row.edgeTest] : []),
-    ...facts,
-  ] : facts;
-  if (!entries.length && !absenceDetail) return null;
+function VerdictBand({ facts }: { facts: DecidingFact[] }) {
+  if (!facts.length) return null;
+  const columns = facts.length === 1 ? "grid-cols-1" : facts.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3";
   return (
     <div className="border-y border-line py-3">
-      {entries.length ? (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-6">
-          {entries.map(fact => (
-            <div key={fact.label} className="min-w-0">
-              <dt className="text-meta leading-snug text-ink-3">{fact.label}</dt>
-              <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{fact.value}</dd>
-              {fact.detail ? <dd className="mt-0.5 text-meta leading-snug tabular-nums text-ink-3">{fact.detail}</dd> : null}
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {absenceDetail ? <p className={`text-meta leading-snug text-ink-3 ${entries.length ? "mt-2" : ""}`}>{absenceDetail}</p> : null}
+      <dl className={`grid gap-x-4 gap-y-3 ${columns}`}>
+        {facts.map((fact, index) => (
+          <div key={fact.label} className={`min-w-0 ${facts.length === 3 && index === 2 ? "col-span-2 sm:col-span-1" : ""}`}>
+            <dt className="text-meta leading-snug text-ink-3">{fact.label}</dt>
+            <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{fact.value}</dd>
+            {fact.detail ? <dd className="mt-0.5 text-meta leading-snug tabular-nums text-ink-3">{fact.detail}</dd> : null}
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function MissingFinalGameDetail({ usesVerifiedScore }: { usesVerifiedScore: boolean }) {
+  return (
+    <div className="mt-5 border-t border-line pt-2">
+      <DataState
+        tone="absent"
+        label="Detailed final-game statistics are unavailable."
+        detail={usesVerifiedScore ? "The comparison uses the verified final score only." : undefined}
+      />
     </div>
   );
 }
@@ -342,12 +327,12 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   return (
     <div className="mt-3">
       <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-        <table className="w-auto min-w-[390px] table-fixed border-collapse">
+        <table className="w-full min-w-[300px] max-w-[430px] table-fixed border-collapse">
           <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
           <colgroup>
-            <col className="w-[150px]" />
-            <col className="w-[112px]" />
-            <col className="w-[128px]" />
+            <col className="w-[40%]" />
+            <col className="w-[27%]" />
+            <col className="w-[33%]" />
           </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
@@ -411,13 +396,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
       {loading ? <p className="text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
       {!loading ? (
         <>
-          <VerdictBand
-            row={outcome}
-            facts={facts}
-            absenceDetail={evidenceState === "absent"
-              ? `Detailed final-game statistics are unavailable.${outcome ? " The comparison uses the verified final score only." : ""}`
-              : null}
-          />
+          <VerdictBand facts={facts} />
           {metricComparisons.length ? (
             <>
               <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
@@ -450,6 +429,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
           label="Some final-game statistics could not be loaded."
         />
       ) : null}
+      {!loading && evidenceState === "absent" ? <MissingFinalGameDetail usesVerifiedScore={!!outcome} /> : null}
       {!loading && hasEvidence && evidence ? (
         <div className="mt-5 border-t border-line pt-4">
           <h4 className="text-ui font-bold leading-tight text-ink">Final-game detail</h4>
