@@ -236,12 +236,12 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   </div>;
 }
 
-function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; rosterLedger: ReactNode }) {
+function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, baselineStatus, distribution, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; baselineStatus: "loading" | "ready" | "unavailable"; distribution?: ReactNode; rosterLedger: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 4);
   return <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset xl:border-l xl:border-t-0" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
-    <div className="flex min-w-0 flex-1 flex-col justify-between gap-y-4 px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
-      <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
+    <div className="flex min-w-0 flex-col gap-y-5 px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
+      <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-5">
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <TeamDot team={team} />
@@ -257,13 +257,15 @@ function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seaso
         </div>
         {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
       </section>
-      <section aria-label="Payroll trajectory before moves" className="border-b border-line-soft pb-4">
+      {baselineStatus === "unavailable" ? <p role="status" className="text-ui leading-relaxed text-ink-2">Baseline payroll data is unavailable for {teamDisplayName(team)} right now. Moves can still be drafted in the meantime.</p> : null}
+      {distribution ? <div className="min-w-0 border-b border-line-soft pb-5">{distribution}</div> : null}
+      {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="border-b border-line-soft pb-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
           <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
         </div>
-        {trajectory.length ? <TrajectoryPreview seasons={trajectory} /> : <p className="mt-3 text-ui text-ink-2">The baseline projection appears here when team data is available.</p>}
-      </section>
+        <TrajectoryPreview seasons={trajectory} />
+      </section> : null}
       {rosterLedger ? <div className="min-w-0">{rosterLedger}</div> : null}
     </div>
   </aside>;
@@ -316,6 +318,7 @@ export default function ScenarioSimulatorView() {
   const [writer] = useState(() => new ScenarioWorkspaceWriter());
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
   const [baselineSeasons, setBaselineSeasons] = useState<ProjectionSeason[]>([]);
+  const [baselineStatus, setBaselineStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const simulationSeq = useRef(0);
   const saveSeq = useRef(0);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
@@ -422,12 +425,14 @@ export default function ScenarioSimulatorView() {
     let cancelled = false;
     setBaseline(null);
     setBaselineSeasons([]);
+    setBaselineStatus("loading");
     void fetchProjection(team, BASE_SEASON, []).then(result => {
       if (cancelled) return;
       const seasons = Array.isArray(result?.seasons) ? result.seasons.filter(entry => entry && typeof entry === "object" && !Array.isArray(entry)) : [];
       const season = seasons.find(entry => entry.season === BASE_SEASON) ?? seasons[0] ?? null;
       setBaseline(season);
       setBaselineSeasons(seasons);
+      setBaselineStatus(seasons.length ? "ready" : "unavailable");
     });
     return () => { cancelled = true; };
   }, [hydrated, team]);
@@ -626,10 +631,9 @@ export default function ScenarioSimulatorView() {
               <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each one.</p>
             </div>
             {builderFields}
-            {restingDistribution ? <div className="mt-6 border-t border-line-soft pt-5">{restingDistribution}</div> : null}
           </div>
         </div>
-        <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} rosterLedger={restingLedger} />
+        <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} baselineStatus={baselineStatus} distribution={restingDistribution} rosterLedger={restingLedger} />
       </section>
     </div>;
   }
