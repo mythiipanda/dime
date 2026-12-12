@@ -12,7 +12,7 @@ export const pickKey = (pick: Pick) =>
     .join("|");
 
 export const pickLabel = (pick: Pick) =>
-  `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection}` : ""}${pick.conditional ? " · conditional" : ""}`;
+  `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection.toLowerCase()}` : ""}${pick.conditional ? " · conditional" : ""}`;
 
 function pickParts(id: string): {
   year: number;
@@ -45,7 +45,7 @@ function pickParts(id: string): {
 
 export function pickIdLabel(id: string): string {
   const pick = pickParts(id);
-  return `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection}` : ""}${pick.conditional ? " · conditional" : ""}`;
+  return `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? ` · ${pick.protection.toLowerCase()}` : ""}${pick.conditional ? " · conditional" : ""}`;
 }
 
 export function parsePickId(id: string): Record<string, unknown> {
