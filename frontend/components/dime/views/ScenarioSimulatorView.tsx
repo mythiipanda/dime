@@ -140,28 +140,30 @@ function TradeLane({ direction, teamSelect, laneLabel, names, playerIds, onRemov
   const populated = names.length > 0;
   const searchControl = <PlayerSearch key={searchKey} id={searchId} wide placeholder={placeholder} triggerClassName="border-transparent! bg-transparent! shadow-none!" inputClassName={scenarioSearchInputClass} onPick={onPick} />;
   return <div role="group" aria-label={laneLabel} className="min-w-0">
-    <div className="mb-2 grid gap-1.5">
-      <span className="text-meta font-semibold leading-none text-ink-2">{direction}</span>
-      <div className="min-w-0">{teamSelect}</div>
-    </div>
-    <div className={`relative flex flex-col overflow-hidden rounded-lg bg-material-inset shadow-inset-field ${invalid ? "ring-1 ring-red" : ""}`}>
-      {populated ? <>
-        <div className="flex flex-col gap-0.5 p-1.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div>
-        <div className={`${scenarioWellSearchClass} border-t border-line`}>{searchControl}</div>
-      </> : <div className={scenarioWellEmptySearchClass}>{searchControl}</div>}
+    <div className={`overflow-hidden rounded-xl border bg-surface shadow-hairline ${invalid ? "border-red" : "border-line"}`}>
+      <div className="flex min-w-0 items-center gap-2 border-b border-line-soft px-2.5 py-1.5">
+        <span className="shrink-0 text-meta font-semibold leading-none text-ink-3">{direction}</span>
+        <div className="min-w-0 flex-1">{teamSelect}</div>
+      </div>
+      <div className="relative flex flex-col bg-material-inset">
+        {populated ? <>
+          <div className="flex flex-col gap-0.5 p-1.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div>
+          <div className={`${scenarioWellSearchClass} border-t border-line`}>{searchControl}</div>
+        </> : <div className={scenarioWellEmptySearchClass}>{searchControl}</div>}
+      </div>
     </div>
     <FieldError id={errorId} message={error} />
   </div>;
 }
 
 function ExchangeControl({ onSwap }: { onSwap: () => void }) {
-  return <div className="flex items-center justify-center py-1 sm:items-start sm:px-1 sm:pt-6">
+  return <div className="flex items-center justify-center py-1 sm:px-1">
     <Button variant="secondary" size="sm" aria-label="Swap teams" title="Swap teams" onClick={onSwap} className="h-9 px-3 font-semibold">Swap</Button>
   </div>;
 }
 
 function LaneTeamSelect({ value, label, onValueChange, excluded, id, invalid = false, describedBy }: { value: string; label: string; onValueChange: (value: string) => void; excluded?: string; id?: string; invalid?: boolean; describedBy?: string }) {
-  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-9 w-full min-w-0 gap-1.5 rounded-control border-line bg-inset px-2.5 py-0 text-ui font-semibold text-ink shadow-none hover:border-line-strong" contentClassName="w-64" />;
+  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-8 w-fit max-w-full min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-1.5 py-0 text-ui font-semibold text-ink shadow-none hover:border-transparent hover:bg-hover" contentClassName="w-64" />;
 }
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
@@ -253,19 +255,19 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   </div>;
 }
 
-function BaselineMarginFact({ fact }: { fact: { label: string; value: string; detail: string; over: boolean } | null }) {
-  if (!fact) return null;
+function BaselineOutlookFact({ label, value, detail, tone = "text-ink" }: { label: string; value: string; detail: string; tone?: string }) {
   return <div className="min-w-0">
-    <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{fact.label}</div>
-    <div className={`mt-1 ds-data-lg ${fact.over ? "text-orange" : "text-ink"}`}>{fact.value}</div>
+    <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</div>
+    <div className={`mt-1 ds-data-lg ${tone}`}>{value}</div>
+    <div className="mt-1 text-meta font-medium leading-tight text-ink-3">{detail}</div>
   </div>;
 }
 
 function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, seasons, baselineStatus, distribution, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; baselineStatus: "loading" | "ready" | "unavailable"; distribution?: ReactNode; rosterLedger: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 4);
-  const taxMargin = marginFact(basePayroll, baseLines?.tax, "Room to tax", "Over the tax", "tax line");
-  const apronMargin = marginFact(basePayroll, baseLines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
+  const nextSeason = seasons.find(entry => entry.season !== BASE_SEASON && Number.isFinite(entry.pay_after)) ?? null;
+  const nextTaxMargin = nextSeason ? trajectoryMargin(nextSeason.pay_after, nextSeason.lines?.tax) : null;
   const hasDetail = distribution != null || rosterLedger != null || trajectory.length > 0;
   return <aside className="bg-material-inset px-5 py-5 sm:px-8 sm:py-6 xl:px-10" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
     {baselineStatus === "loading" ? <p role="status" className="mb-4 text-meta font-medium text-ink-3">Loading baseline payroll…</p> : null}
@@ -281,12 +283,12 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
         <div className="mt-1 text-meta font-medium leading-none text-ink-3">starting payroll</div>
       </section>
       {basePayroll != null && baseLines ? <div className="min-w-[16rem] flex-1 pb-1"><PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /></div> : null}
-      <div className="flex flex-wrap gap-x-8 gap-y-3 pb-0.5">
-        <BaselineMarginFact fact={taxMargin} />
-        <BaselineMarginFact fact={apronMargin} />
-      </div>
+      {nextSeason ? <div className="flex flex-wrap gap-x-8 gap-y-3 pb-0.5">
+        <BaselineOutlookFact label="Next payroll" value={formatMoneyCompact(nextSeason.pay_after)} detail={`${nextSeason.season} before moves`} />
+        {nextTaxMargin ? <BaselineOutlookFact label="Next tax margin" value={`${nextTaxMargin.amount} ${nextTaxMargin.direction}`} detail={`${nextSeason.season} ${nextSeason.lines_projected ? "projected " : ""}tax line`} tone={nextTaxMargin.direction === "over" ? "text-orange" : "text-ink"} /> : null}
+      </div> : null}
     </div>
-    {hasDetail ? <QuietDetails subtle label={<>Baseline detail{" "}<span className="ml-1 text-ink-3">concentration, trajectory and roster ledger</span></>}>
+    {hasDetail ? <QuietDetails subtle label="Baseline detail">
       <div className="grid gap-x-10 gap-y-6 pt-2 lg:grid-cols-2">
         {distribution ? <div className="min-w-0">{distribution}</div> : null}
         {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="min-w-0">
@@ -612,10 +614,10 @@ export default function ScenarioSimulatorView() {
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-3.5 [&_button]:text-ui" />
             </div>
             {moveType === "trade" ? <>
-              <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-1">
+              <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-1">
                 <TradeLane direction="Send" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} laneLabel="Team trade lane" names={outgoing} playerIds={playerIds} onRemove={name => setOutgoing(current => current.filter(item => item !== name))} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
                 <ExchangeControl onSwap={swapTradeSides} />
-                <TradeLane direction="Receive" teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} laneLabel="Partner trade lane" names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to receive…" invalid={fieldErrors.incoming != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
+                <TradeLane direction="Receive" teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} laneLabel="Partner trade lane" names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to receive…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
               </div>
               <FieldError id="scenario-partner-error" message={fieldErrors.partner} />
             </> : <>

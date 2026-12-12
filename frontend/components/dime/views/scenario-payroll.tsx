@@ -2,7 +2,7 @@
 
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdPositionedLabels, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -51,27 +51,22 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const marginWidth = Math.abs(payrollPos - nearestPos);
   const nearestText = nearest ? thresholdMarginText(nearest.margin) : "";
   const ariaLabel = payrollAriaLabel(nearest);
+  const marginCenter = (marginStart + marginWidth / 2);
+  const marginAnchor = marginCenter < 18 ? "start" : marginCenter > 82 ? "end" : "center";
+  const marginStyle = marginAnchor === "start" ? { left: "0%" } : marginAnchor === "end" ? { right: "0%" } : { left: `${marginCenter}%`, transform: "translateX(-50%)" };
+  const labelTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   return <div className="mt-2.5">
-    <div className="relative h-[15px] select-none" role="img" aria-label={ariaLabel}>
-      <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
-        {nearest ? <span aria-hidden="true" className="absolute top-0 h-full rounded-full opacity-35" style={{ left: `${marginStart}%`, width: `${marginWidth}%`, backgroundColor: nearest.tick.color }} /> : null}
-        {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
+    <div className="relative pt-[22px]">
+      {nearest ? <span aria-hidden="true" data-payroll-margin className="absolute top-0 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink-2" style={marginStyle}>{nearestText}</span> : null}
+      <div className="relative h-[15px] select-none" role="img" aria-label={ariaLabel}>
+        <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
+          {nearest ? <span aria-hidden="true" className="absolute top-0 h-full rounded-full opacity-35" style={{ left: `${marginStart}%`, width: `${marginWidth}%`, backgroundColor: nearest.tick.color }} /> : null}
+          {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
+        </div>
+        <span aria-hidden="true" className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.18)" }} />
       </div>
-      <span aria-hidden="true" className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.18)" }} />
     </div>
-    <ul className="mt-2 flex select-none flex-wrap gap-x-5 gap-y-1.5">
-      {ordered.map(tick => {
-        const active = nearest?.tick.key === tick.key;
-        return <li key={tick.key} className="min-w-0 text-meta tabular-nums leading-none">
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-2.5 w-[2px] shrink-0 rounded-full" style={{ backgroundColor: tick.color }} />
-            <span className="font-semibold text-ink-2">{sentenceTickName(tick.name)}</span>{" "}
-            <span className="text-ink-3">{formatMoneyCompact(tick.value)}</span>
-          </span>
-          {active ? <span className="mt-1 block whitespace-nowrap font-medium text-ink">{nearestText}</span> : null}
-        </li>;
-      })}
-    </ul>
+    <ThresholdPositionedLabels className="mt-1" ticks={labelTicks} positionOf={pos} format={formatMoneyCompact} />
   </div>;
 }
 

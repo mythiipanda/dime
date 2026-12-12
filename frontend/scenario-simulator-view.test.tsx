@@ -109,6 +109,12 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await chooseSelect(host, "Team", "Denver Nuggets");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const laneGroup = host.querySelector("[aria-label='Team trade lane']")!;
+    const laneShell = laneGroup.firstElementChild!;
+    assert.match(laneShell.className, /rounded-xl/, "each trade lane is one rounded object rather than separate floating controls");
+    assert.match(laneShell.className, /border/, "the composed lane carries the enclosing object boundary");
+    assert.ok(laneShell.querySelector("button[aria-label='Team']"), "the compact team picker sits inside the lane object");
+    assert.ok(laneShell.querySelector("#scenario-outgoing-search"), "the player composer sits inside the same lane object");
     const populatedWell = host.querySelector("[aria-label='Team trade lane'] .bg-material-inset")!;
     const composer = [...populatedWell.querySelectorAll("div")].find(element => element.className.includes("border-t") && element.querySelector("#scenario-outgoing-search"));
     assert.ok(composer, "a populated lane seats its search as a bottom composer separated by a hairline");
@@ -613,6 +619,25 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
           lines_projected: false,
           cap_hold_details: [],
           dead_money_players: [],
+        }, {
+          season: "2027-28",
+          pay_before: 198_000_000,
+          pay_after: 198_000_000,
+          cap_room: null,
+          players: [],
+          roster_before: 13,
+          roster_after: 13,
+          roster_issues: [],
+          hard_cap: "none",
+          hard_cap_violation: null,
+          exception_usage: null,
+          effects: [],
+          moves_in_season: 0,
+          ordering_notes: [],
+          lines: { cap: 160_000_000, tax: 204_000_000, apron1: 212_000_000, apron2: 224_000_000 },
+          lines_projected: true,
+          cap_hold_details: [],
+          dead_money_players: [],
         }],
         errors: [],
         warnings: [],
@@ -635,7 +660,9 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(baselineStrip.className.includes("bg-material-inset"), "the baseline strip fills the composition width as an inset band instead of a floating card");
     assert.ok(restingComposition.compareDocumentPosition(baselineStrip) & Node.DOCUMENT_POSITION_FOLLOWING, "the baseline strip sits beneath the builder so neither column can stretch a void into the other");
     assert.match(baselineStrip.textContent!, /starting payroll/, "the visible strip carries one compact starting-position summary");
-    assert.match(baselineStrip.textContent!, /Over the tax/, "the visible strip keeps the exact tax margin beside the scale");
+    assert.doesNotMatch(baselineStrip.textContent!, /Over the tax|Room to tax/, "the visible strip keeps one canonical margin readout instead of duplicating it as a side fact");
+    assert.match(baselineStrip.textContent!, /Next payroll\$198\.0M2027-28 before moves/, "the right-side facts look forward to the next payroll position");
+    assert.match(baselineStrip.textContent!, /Next tax margin\$6\.0M below2027-28 projected tax line/, "the forward tax fact carries its season and projection basis instead of restating the current margin");
     const baselineDetail = [...baselineStrip.querySelectorAll("details")].find(element => element.textContent?.includes("Payroll concentration"))!;
     assert.ok(baselineDetail, "concentration, trajectory and ledger move into one progressive disclosure");
     assert.equal(baselineDetail.open, false, "baseline detail is collapsed until asked for so the strip stays compact");
@@ -686,7 +713,13 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
     assert.ok(scaleRegion.querySelector(".size-\\[9px\\]"), "payroll uses a compact round handle that cannot crowd adjacent threshold ticks");
     assert.match(baselineStrip.textContent!, /Tax \$187\.0M/, "the stable threshold legend states the tax line exactly");
-    assert.match(baselineStrip.textContent!, /\$3\.0M over/, "the stable threshold legend states the nearest margin exactly");
+    const marginCaption = baselineStrip.querySelector("[data-payroll-margin]")!;
+    assert.equal(marginCaption.textContent, "$3.0M over", "the scale carries the nearest margin beside the payroll-to-threshold interval");
+    assert.ok(marginCaption instanceof HTMLElement && (marginCaption.style.left.endsWith("%") || marginCaption.style.right.endsWith("%")), "the margin caption is anchored in the scale coordinate system");
+    const positionedLabels = [...baselineStrip.querySelectorAll("span")].filter(element => element.className.includes("absolute") && /^(Cap|Tax|Apron)/.test(element.textContent ?? ""));
+    assert.equal(positionedLabels.length, 4, "each threshold label remains positioned on the scale");
+    const tickElements = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]"));
+    assert.deepEqual(positionedLabels.map(element => element instanceof HTMLElement ? element.style.left : ""), tickElements.map(element => element.style.left), "threshold labels share the tick coordinate system before collision shifting");
     assert.equal(baselineStrip.querySelector("[title='Cap, tax and apron lines at their positions on the scale']"), null, "threshold labels no longer compete for positions on the miniature axis");
     const trajectoryHeaders = [...trajectoryRegion.querySelectorAll("thead th")].map(cell => cell.textContent ?? "");
     assert.ok(trajectoryHeaders.includes("vs. tax"), "the tax column header names the margin the cells carry");
