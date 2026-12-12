@@ -771,9 +771,8 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const headerRow = host.querySelector("#matchup-dossier-heading")?.parentElement?.parentElement;
     assert.ok(headerRow?.contains(askButtons[0] ?? null), "the game actions group with the section header they act on");
     assert.ok(headerRow?.contains(host.querySelector('button[aria-label="Matchup actions"]') ?? null), "save and share rides the same stable header position");
-    assert.equal(askButtons[0]?.getAttribute("data-variant"), "quiet", "the ask action uses the same quiet chrome as the other header actions");
-    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "quiet", "save and share uses the same quiet chrome");
-    assert.equal(askButtons[0]?.className.includes("text-accent"), false, "chrome never outranks the final score and edge numbers with accent color");
+    assert.equal(askButtons[0]?.getAttribute("data-variant"), "accent", "the ask action leads the header action cluster as the primary control");
+    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "ghost", "save and share demotes to a quieter bounded control beside the primary ask action");
     assert.equal([...host.querySelectorAll("details")].some(node => node.textContent?.includes("Season ratings")), false, "the redundant season-ratings disclosure is removed from postgame evidence");
     assert.doesNotMatch(text, /Offensive rating|Defensive rating|Pace/, "the postgame verdict does not duplicate the season table already represented in the dossier");
     assert.equal(sqlRequests, 1);
