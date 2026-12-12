@@ -233,8 +233,8 @@ export function DataBar({
       aria-valuenow={meterValue}
       aria-hidden={ariaLabel ? undefined : true}
     >
-      {showBaseline ? <span className={cn("absolute inset-y-0 w-px bg-line-strong", baselineClassName)} style={{ left: `${zero}%` }} /> : null}
       {visible ? <span className={cn("absolute inset-y-0", color.className, inside ? "opacity-35" : null, barClassName)} style={fillStyle} /> : null}
+      {showBaseline ? <span className={cn("absolute inset-y-0 w-px bg-line-strong", baselineClassName)} style={{ left: `${zero}%` }} /> : null}
       {visibleMarkers.map(({ position, index }) => (
         <span key={index} className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-accent" style={{ left: `${position}%` }} />
       ))}
