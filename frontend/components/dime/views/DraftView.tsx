@@ -3,7 +3,7 @@
 import { SourceLine } from "@/components/ds/SourceLine";
 import { ChevronDown } from "lucide-react";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -133,23 +133,35 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   );
 }
 
+function gapBottomShare(gap: Gap) {
+  const of = Math.max(1, gap.of);
+  const rank = Math.min(Math.max(1, gap.rank), of);
+  return Math.max(1, Math.ceil(((of - rank + 1) / of) * 100));
+}
+
 function FitGapLedger({ gaps }: { gaps: Gap[] }) {
   if (!gaps.length) return null;
+  const uniformOf = gaps.every(gap => gap.of === gaps[0].of) ? gaps[0].of : null;
   return (
     <div>
-      <h3 className="font-head text-title font-semibold tracking-tight text-ink">Measured roster gaps</h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="font-head text-title font-semibold tracking-tight text-ink">Measured roster gaps</h3>
+        {uniformOf ? <p className="text-meta leading-4 text-ink-3">Ranked across {uniformOf} NBA teams</p> : null}
+      </div>
       <div className="mt-3 border-b border-line-soft">
         {gaps.map(gap => (
-          <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-t border-line-soft py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="row-span-2 min-w-0 sm:row-span-1">
+          <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-baseline gap-x-4 border-t border-line-soft py-3">
+            <div className="min-w-0">
               <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
               {gap.season ? <p className="mt-0.5 whitespace-nowrap text-meta leading-4 text-ink-3">{gap.season}</p> : null}
             </div>
-            <p className="whitespace-nowrap text-right leading-none">
-              <span className="font-head text-2xl font-bold tracking-tight text-ink">{ordinal(Math.max(1, gap.rank))}</span>
-              <span className="ml-1 text-meta leading-4 text-ink-3">of {gap.of} NBA teams</span>
-            </p>
-            <p className="whitespace-nowrap text-right font-head text-lg font-semibold leading-none tracking-tight text-ink tabular-nums max-sm:col-start-2 max-sm:justify-self-end">{formatGapValue(gap)}</p>
+            <div className="text-right">
+              <p className="whitespace-nowrap font-head text-lg font-semibold leading-none tracking-tight text-ink tabular-nums">{formatGapValue(gap)}</p>
+              <p className="mt-1 whitespace-nowrap text-meta leading-4">
+                <span className="font-medium text-ink-2">bottom {gapBottomShare(gap)}%</span>
+                <span className="text-ink-3"> · {ordinal(Math.max(1, gap.rank))}{uniformOf ? "" : ` of ${gap.of}`}</span>
+              </p>
+            </div>
           </div>
         ))}
       </div>
@@ -243,22 +255,53 @@ function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown
   return "unknown";
 }
 
+function useHiddenRowCount(scrollRef: React.RefObject<HTMLDivElement | null>, grouping: FitGrouping) {
+  const [hidden, setHidden] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const bottom = el.getBoundingClientRect().bottom;
+      if (!bottom) { setHidden(0); return; }
+      let count = 0;
+      el.querySelectorAll("tbody tr").forEach(row => {
+        if (row.getBoundingClientRect().bottom > bottom + 4) count += 1;
+      });
+      setHidden(count);
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [scrollRef, grouping]);
+  return hidden;
+}
+
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
   const visibleGroups = groups.filter(group => group.rows.length);
   const unaddressed = groups.filter(group => !group.rows.length && group.gap);
   const optionPending = targets.filter(row => capHoldKind(row) === "option");
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const hiddenRows = useHiddenRowCount(scrollRef, grouping);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll max-h-[32rem] min-h-0 w-full max-w-full flex-1 overflow-x-auto overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <div ref={scrollRef} role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll max-h-[32rem] min-h-0 w-full max-w-full flex-1 overflow-x-auto overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         {!visibleGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked target groups are available.</p> : null}
         {visibleGroups.length ? (
         <div className="draft-fit-groups">
         {visibleGroups.map(group => {
           return (
             <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-              <header className="mb-3 border-b border-line-soft pb-3">
+              <header className="sticky top-0 z-10 flex items-baseline justify-between gap-3 border-b border-line-soft bg-material-inset pb-2.5 pt-1">
                 <h4 className="font-head text-title font-semibold tracking-tight text-ink">{group.gap?.label ?? "Target pool"}</h4>
+                <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p>
               </header>
               <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
@@ -300,6 +343,8 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         </div>
         ) : null}
       </div>
+      {hiddenRows > 0 ? <div aria-hidden="true" className="pointer-events-none relative z-10 -mt-10 h-10 bg-gradient-to-t from-material-inset to-transparent" /> : null}
+      {hiddenRows > 0 ? <p className="mt-2 text-meta leading-4 text-ink-3">{hiddenRows} more target{hiddenRows === 1 ? "" : "s"} below</p> : null}
       {unaddressed.map(group => <p key={group.gap!.factor} className="mt-3 text-meta leading-5 text-ink-3">No targets are ranked for {group.gap!.label}.</p>)}
       {optionPending.length ? <p className="mt-3 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
@@ -356,6 +401,10 @@ const draftWorkspaceCss = `
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
+}
+.draft-fit-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 47%; position: sticky; left: 0; z-index: 1; background: var(--material-inset); }
 .draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 16%; }
@@ -599,8 +648,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   };
 
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
-  const leadGap = fitGrouping?.groups.find(group => group.rows.length && group.gap)?.gap ?? null;
-  const fitHeadline = leadGap ? `The target board starts with ${leadGap.label.toLowerCase()}` : "Draft and free agency evidence";
+  const leadGap = fitGrouping?.groups.find(group => group.rows.length && group.gap)?.gap ?? fit?.gaps?.[0] ?? null;
   const fitRankedTargetCount = fitGrouping?.groups.reduce((count, group) => count + group.rows.length, 0) ?? 0;
   const fitTargetSummary = fitRankedTargetCount
     ? `${fitRankedTargetCount} ranked target${fitRankedTargetCount === 1 ? "" : "s"}`
@@ -661,11 +709,16 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <section aria-labelledby="draft-fit-headline" className="draft-section overflow-hidden rounded-3xl bg-material-panel shadow-material-panel sm:col-span-2 lg:flex lg:max-h-[calc(100dvh-8.5rem)] lg:min-h-[34rem] lg:flex-col">
-            <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(21rem,36%)_minmax(0,1fr)]">
-              <div className="flex min-h-0 min-w-0 flex-col px-5 py-7 sm:px-7 lg:px-8 lg:py-8">
+            <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
+              <div className="flex min-h-0 min-w-0 flex-col px-5 py-6 sm:px-7 lg:px-8 lg:py-7">
                 <p className="text-meta leading-4 text-ink-3">{teamName}{fitCapSeason ? ` · ${fitCapSeason} cap projection` : ""}</p>
-                <h2 id="draft-fit-headline" className="mt-4 max-w-[13ch] font-head text-[clamp(2.25rem,3.6vw,3.5rem)] font-bold leading-[0.98] tracking-[-0.045em] text-ink">{fitHeadline}</h2>
-                <div className="my-auto py-6">
+                <h2 id="draft-fit-headline" className="mt-1.5 font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
+                {leadGap ? (
+                  <p className="mt-1 text-ui leading-5 text-ink-2">
+                    {leadGap.label} is the lead gap{formatGapValue(leadGap) ? ` · ${formatGapValue(leadGap)}` : ""} · bottom {gapBottomShare(leadGap)}%
+                  </p>
+                ) : null}
+                <div className="mt-5">
                   <FitGapLedger gaps={fit?.gaps ?? []} />
                 </div>
               </div>
