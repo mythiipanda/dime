@@ -15,6 +15,15 @@ const SEASON_OPTIONS = SEASONS.map((season) => ({ value: season, label: season }
 const CATEGORY_OPTIONS = CATEGORIES.map(([id, label]) => ({ value: id, label }));
 const leaderboardSelectClass = "h-8 w-auto min-w-0 max-w-full gap-1.5 px-2.5 text-meta font-medium max-md:h-11";
 
+function humanizeHistorySource(source: string): string {
+  return humanizeSourceName(source.replace(/^warehouse:/, ""));
+}
+
+function leaderboardValue(category: string, value: number): string {
+  if (category.endsWith("_pct")) return `${(value * 100).toFixed(1)}%`;
+  return value.toFixed(1);
+}
+
 export function EraLeaderboard({ player, playerId, tieSeason }: {
   player: string;
   playerId?: number | null;
@@ -65,7 +74,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
         <DataState tone="error" label={leadersError} className="mt-2" />
       )}
       {!leadersLoading && !leadersError && leaders?.rows && leaders.rows.length === 0 && (
-        <DataState tone="absent" label="No qualified players for this season and category" className="mt-2" />
+        <DataState tone="absent" label="No players for this season and category" className="mt-2" />
       )}
       {!leadersLoading && !leadersError && leaders?.rows && leaders.rows.length > 0 && (
         <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
@@ -76,7 +85,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
                 <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
                 <Headshot id={row.player_id} size={22} />
                 <span className={`relative min-w-0 flex-1 truncate text-ink ${isSubject ? "font-semibold" : "font-medium"}`}>{row.player}</span>
-                <span className="relative w-10 shrink-0 text-right tabular-nums font-medium text-ink">{row.value}</span>
+                <span className="relative w-12 shrink-0 text-right tabular-nums font-medium text-ink">{leaderboardValue(category, row.value)}</span>
                 <span className="relative w-14 shrink-0 text-right text-meta tabular-nums text-ink-3">{formatSignedNumber(row.z, 2)} z</span>
               </div>
             );
@@ -85,7 +94,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
       )}
       {leaders?.meta?.source && (
         <div className="mt-2 text-meta leading-[1.6] text-ink-3">
-          {humanizeSourceName(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} qualified players` : ""}
+          {humanizeHistorySource(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} players` : ""}
           <QuietDetails label={<>Exact leaderboard method</>}>
             <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
               <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>
