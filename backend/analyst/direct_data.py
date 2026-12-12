@@ -808,6 +808,65 @@ def product_awards(season: str = '') -> dict:
         })
     seasons = [a['season'] for a in awards if a.get('season')]
     return {'ok': True, 'season': seasons[0] if seasons else season, 'awards': awards}
+
+def _floorprint_lookup(con, season: str, pids: list[int]) -> dict:
+    if not pids or 'silver_player_impact' not in _compare_tables(con):
+        return {}
+    marks = ', '.join(['?'] * len(pids))
+    try:
+        rows = con.execute(
+            'SELECT player_id, floorprint, floorprint_offense, floorprint_defense, '
+            'floorprint_box, floorprint_lineup, lineup_reliability, lineup_component_source, '
+            'minutes, possessions FROM silver_player_impact WHERE _season = ? '
+            f'AND player_id IN ({marks})',
+            [season, *pids]).fetchall()
+    except Exception:
+        return {}
+    keys = ['floorprint', 'floorprint_offense', 'floorprint_defense', 'floorprint_box',
+            'floorprint_lineup', 'lineup_reliability', 'lineup_component_source',
+            'minutes', 'possessions']
+    return {int(row[0]): dict(zip(keys, row[1:])) for row in rows if row[0] is not None}
+
+def _rotation_tier_players(rows: dict) -> list[dict]:
+    tiers = rows.get('tiers') if isinstance(rows, dict) else None
+    if not isinstance(tiers, dict):
+        return []
+    return [player for key in ('core', 'bench', 'fringe') for player in (tiers.get(key) or []) if isinstance(player, dict)]
+
+def _attach_rotation_floorprint(sections: dict, season: str) -> None:
+    rows = sections.get('rotation', {}).get('rows')
+    players = _rotation_tier_players(rows)
+    pids = []
+    for player in players:
+        try:
+            pids.append(int(player.get('PLAYER_ID')))
+        except (TypeError, ValueError):
+            continue
+    if not pids:
+        return
+    try:
+        from shared import store
+        con = store.connect(read_only=True)
+    except Exception:
+        return
+    try:
+        impact = _floorprint_lookup(con, str(season), pids)
+    except Exception:
+        impact = {}
+    finally:
+        con.close()
+    attached = False
+    for player in players:
+        try:
+            fields = impact.get(int(player.get('PLAYER_ID')))
+        except (TypeError, ValueError):
+            fields = None
+        if fields:
+            player.update(fields)
+            attached = True
+    if attached:
+        sections['rotation']['source'] = 'silver_player_season + silver_player_impact'
+
 @tool(description='Assemble the opponent-scout dossier: form, four factors, shot profile, lineups, rotation, injuries, head-to-head.')
 def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
     import asyncio
@@ -847,6 +906,8 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
         'error': rotation.get('error'),
         'rows': rot_rows,
     }
+    effective_season = (scout.get('meta') or {}).get('season') or season
+    _attach_rotation_floorprint(sections, str(effective_season))
     pack_rows = pack.get('rows') or {}
     scout_meta = scout.get('meta') or {}
     return {
@@ -938,6 +999,7 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
     if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
+    impact = _floorprint_lookup(con, season, [pid]).get(pid, {})
     row = con.execute(
         """SELECT season, age, team_abbreviation, gp, min, pts, reb, ast, stl, blk,
                   fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
@@ -945,7 +1007,10 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
         [pid, year]).fetchone()
     keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
     if row:
-        return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+        line = dict(zip(keys, row))
+        line.update(impact)
+        table = "silver_hist_player_seasons + silver_player_impact" if impact else "silver_hist_player_seasons"
+        return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
     if "silver_player_season" in tables:
         current = con.execute(
             """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
@@ -953,7 +1018,10 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
             [pid, season]).fetchone()
         if current:
             values = [year, *current, None, None, None, None, None]
-            return {"ok": True, "row": dict(zip(keys, values)), "provenance": {"table": "silver_player_season", "as_of": _compare_as_of(con, "silver_player_season")}}
+            line = dict(zip(keys, values))
+            line.update(impact)
+            table = "silver_player_season + silver_player_impact" if impact else "silver_player_season"
+            return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_player_season")}}
     return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 def _compare_impact(con, pid: int, season: str, name: str = "") -> dict:

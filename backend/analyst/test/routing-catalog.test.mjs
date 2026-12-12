@@ -55,7 +55,7 @@ test("routing catalog v2 owns the complete prompt and routing document surfaces"
     assert.deepEqual([...catalog.warehouseRows.cap, ...catalog.warehouseRows.lineup, ...catalog.warehouseRows.shotZones], Object.keys(catalog.warehouseRows.rows));
     assert.equal(catalog.systemPrompt.length, 63);
     assert.equal(catalog.toolRoutingDetail.length, 10);
-    assert.equal(catalog.warehouseGuide.length, 154);
+    assert.equal(catalog.warehouseGuide.length, 155);
     assert.match(runtimeSource, /function systemPrompt\(\): string \{\n    return renderSystemPrompt\(currentSeason\(\)\);\n\}/);
     assert.ok(!runtimeSource.includes("- Invocation forms:"));
 });
@@ -80,12 +80,12 @@ test("CI regenerates routing outputs and rejects any byte drift", () => {
 test("generated system prompt preserves the pre-migration effective text byte-for-byte", async () => {
     const module = await importGeneratedPrompt(generatedSource);
     const prompt = module.renderSystemPrompt("2026-27");
-    assert.equal(prompt.length, 30437);
-    assert.equal(sha256(prompt), "bcd5ac28f7792175d1f0566eb8c47a7dc7fb8cbfe93053e95e3955beb5bdba37");
+    assert.equal(prompt.length, 30514);
+    assert.equal(sha256(prompt), "b7035f1b870a78ff8611c9d9c35fff67a1db84c28fdfa3fb5bcd9e27491595ed");
     const bullet = prompt.split("\n").find(line => line.startsWith("- Invocation forms:"));
     assert.ok(bullet);
-    assert.equal(bullet.length, 6350);
-    assert.equal(sha256(bullet), "3895279fa3a6f11e1a921428c677b7eaebef8b5fc0592b4755392dcb4b59f229");
+    assert.equal(bullet.length, 6427);
+    assert.equal(sha256(bullet), "544f5767f99d072dc41e4b5097ff48b5b58e153994f45a1c7941bcdc62fb5f38");
     const shifted = module.renderSystemPrompt("2099-00");
     assert.ok(shifted.includes("The current NBA season is 2099-00."));
     assert.ok(shifted.includes("use season '2099-00' or the current salary/roster data"));
@@ -99,13 +99,13 @@ test("catalog-resolved prompt entries match the generated module exactly", async
 });
 
 test("generated detail and warehouse skills preserve pre-migration bytes exactly", () => {
-    assert.equal(detailSource.length, 17370);
-    assert.equal(sha256(detailSource), "3e442b2d0aa23bba43f1f2f2bf498003884d515c03b8db76fbff7b74eabcb9a4");
+    assert.equal(detailSource.length, 17936);
+    assert.equal(sha256(detailSource), "22f05ba7123ab2644cc2ee29925a7ff0a2e14d9f381a541d03709da7d2a71de8");
     const paragraph = detailSource.split("\n")[9];
-    assert.equal(paragraph.length, 16639);
-    assert.equal(sha256(paragraph), "665b0dd6efc7013249b9e69cf3ee553a52c16f6ac2a67b02871cfea80056d92e");
-    assert.equal(warehouseSource.length, 29828);
-    assert.equal(sha256(warehouseSource), "9d2b30a99e006b39eb4dfd727e3b56d73ad424778382250bf2b7fabaad10b385");
+    assert.equal(paragraph.length, 17205);
+    assert.equal(sha256(paragraph), "25c79973e4e358744a5faccd8468c411367c26fd81f13359cf5e6f16d2802ae0");
+    assert.equal(warehouseSource.length, 30536);
+    assert.equal(sha256(warehouseSource), "835553b7dace59df9505d47eab5146402c7bb4ed27829dc7af245580fcce2ad6");
 });
 
 test("generated CBA constants match cap_rules exactly", () => {

@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { TableDetail, WarehouseColumn } from "./lib/warehouse";
 import { SampleSection } from "./components/dime/views/warehouse/sample-section";
+import { WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
 
 function column(name: string, type: string, unit: string | null = null): WarehouseColumn {
   return { name, type, unit, note: null, nullable: true };
@@ -113,6 +114,46 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.match(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key carries persistent column emphasis");
     assert.match(headerNamed("TS")?.className ?? "", /border-l/, "shooting metrics are grouped after ratings");
     assert.equal(host.querySelector("tbody tr:first-child td:first-child")?.textContent, "1", "rows carry ordinal positions");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("floorprint columns render signed impact values at one decimal", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const columns = [
+    column("player_name", "VARCHAR"),
+    column("floorprint", "DOUBLE", "per_100_possessions"),
+    column("floorprint_offense", "DOUBLE", "per_100_possessions"),
+    column("floorprint_defense", "DOUBLE", "per_100_possessions"),
+  ];
+  const rows = [
+    { player_name: "Aiden Anderson", floorprint: 2.36, floorprint_offense: 1.82, floorprint_defense: 0.54 },
+    { player_name: "Bryce Barnes", floorprint: -1.24, floorprint_offense: 0.24, floorprint_defense: -1.48 },
+  ];
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<WarehouseSampleGrid
+      columns={columns}
+      rows={rows}
+      shape={{ playerNameCol: "player_name", teamCols: new Set() }}
+      fitted={false}
+      width={900}
+      version="fixture"
+      sorting={[]}
+      onSortingChange={() => {}}
+      sortable
+    />));
+    const text = host.textContent ?? "";
+    assert.match(text, /\+2\.4/, "positive Floorprint carries the impact sign");
+    assert.match(text, /-1\.2/, "negative Floorprint keeps its sign");
+    assert.doesNotMatch(text, /2\.36|-1\.24/, "Floorprint avoids false precision");
+    const floorprintHeader = [...host.querySelectorAll<HTMLElement>("th")].find((cell) => cell.textContent?.includes("Floorprint"));
+    assert.ok(floorprintHeader, "the Floorprint column header renders");
+    assert.match(floorprintHeader?.textContent ?? "", /Floorprint/);
   } finally {
     await act(async () => root.unmount());
     host.remove();

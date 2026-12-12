@@ -22,6 +22,9 @@ const METRIC_SCALE_CEILINGS: Partial<Record<keyof SeasonLine, number>> = {
   off_rating: 135,
   def_rating: 135,
   net_rating: 20,
+  floorprint: 10,
+  floorprint_offense: 8,
+  floorprint_defense: 8,
 };
 
 function metricScaleCeiling(key: keyof SeasonLine): number {
@@ -146,7 +149,10 @@ export const METRICS: MetricDef[] = [
   { key: "ft_pct", label: "FT%", group: "Shooting", fmt: pct },
   { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
   { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
-  { key: "net_rating", label: "Net", group: "Impact", primary: true, fmt: v => formatSignedNumber(v, 1) },
+  { key: "floorprint", label: "Floorprint", group: "Impact", primary: true, fmt: v => formatSignedNumber(v, 1) },
+  { key: "floorprint_offense", label: "Floorprint offense", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
+  { key: "floorprint_defense", label: "Floorprint defense", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
+  { key: "net_rating", label: "Net", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
   { key: "off_rating", label: "ORtg", group: "Impact", fmt: v => v.toFixed(1) },
   { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
 ];

@@ -90,3 +90,69 @@ def test_compare_season_line_hits_the_correct_end_year_row(warehouse, static_nam
     assert line.get("ok") is True, f"season line must resolve at the end-year grain: {line.get('error')}"
     row = line.get("row") or {}
     assert row.get("ppg") == pytest.approx(28.2), "the labeled season must be the row actually rendered — mislabeled data is worse than empty"
+
+
+def test_compare_season_line_attaches_floorprint_when_present(warehouse, static_names):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "CREATE TABLE silver_player_impact ("
+            "player_id BIGINT, _season VARCHAR, floorprint DOUBLE, floorprint_offense DOUBLE, "
+            "floorprint_defense DOUBLE, floorprint_box DOUBLE, floorprint_lineup DOUBLE, "
+            "lineup_reliability DOUBLE, lineup_component_source VARCHAR, minutes DOUBLE, possessions DOUBLE)"
+        )
+        con.execute(
+            "INSERT INTO silver_player_impact VALUES (893, '1996-97', 6.42, 4.21, 2.21, 5.82, 7.14, 0.82, 'possession_rapm', 3100.0, 6100.0)"
+        )
+    finally:
+        con.close()
+
+    from analyst.direct_data import product_compare
+
+    result = product_compare.invoke({"players": "893:1996-97,977:2008-09", "season": "2025-26"})
+    jordan = next(p for p in result["players"] if p["player_id"] == 893)
+    line = jordan.get("season_line") or {}
+    row = line.get("row") or {}
+
+    assert line.get("ok") is True, line.get("error")
+    assert row.get("floorprint") == pytest.approx(6.42)
+    assert row.get("floorprint_offense") == pytest.approx(4.21)
+    assert row.get("floorprint_defense") == pytest.approx(2.21)
+    assert row.get("floorprint_box") == pytest.approx(5.82)
+    assert row.get("floorprint_lineup") == pytest.approx(7.14)
+    assert row.get("lineup_reliability") == pytest.approx(0.82)
+    assert row.get("lineup_component_source") == "possession_rapm"
+    assert row.get("minutes") == pytest.approx(3100.0)
+    assert row.get("possessions") == pytest.approx(6100.0)
+    assert "silver_player_impact" in (line.get("provenance") or {}).get("table", "")
+
+
+def test_rotation_floorprint_attachment_uses_player_season_rows(monkeypatch):
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE silver_player_impact ("
+        "player_id BIGINT, _season VARCHAR, floorprint DOUBLE, floorprint_offense DOUBLE, "
+        "floorprint_defense DOUBLE, floorprint_box DOUBLE, floorprint_lineup DOUBLE, "
+        "lineup_reliability DOUBLE, lineup_component_source VARCHAR, minutes DOUBLE, possessions DOUBLE)"
+    )
+    con.execute(
+        "INSERT INTO silver_player_impact VALUES (893, '1996-97', 6.42, 4.21, 2.21, 5.82, 7.14, 0.82, 'possession_rapm', 3100.0, 6100.0)"
+    )
+    monkeypatch.setattr(store, "connect", lambda **_kw: con)
+
+    from analyst.direct_data import _attach_rotation_floorprint
+
+    sections = {"rotation": {"source": "silver_player_season", "rows": {"tiers": {
+        "core": [{"PLAYER_ID": 893, "PLAYER": "Michael Jordan"}],
+        "bench": [],
+        "fringe": [],
+    }}}}
+    _attach_rotation_floorprint(sections, "1996-97")
+    row = sections["rotation"]["rows"]["tiers"]["core"][0]
+
+    assert row.get("floorprint") == pytest.approx(6.42)
+    assert row.get("floorprint_box") == pytest.approx(5.82)
+    assert row.get("floorprint_lineup") == pytest.approx(7.14)
+    assert row.get("lineup_reliability") == pytest.approx(0.82)
+    assert row.get("lineup_component_source") == "possession_rapm"
+    assert sections["rotation"]["source"] == "silver_player_season + silver_player_impact"
