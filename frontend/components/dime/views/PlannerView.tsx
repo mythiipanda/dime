@@ -23,7 +23,7 @@ function TeamChip({ abbr }: { abbr: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-5 min-w-6 shrink-0 items-center justify-center rounded px-1 text-[9px] font-bold tracking-[0.05em] text-ink shadow-hairline"
+      className="flex h-5 min-w-6 shrink-0 items-center justify-center rounded px-1 text-meta font-bold tracking-[0.05em] text-ink shadow-hairline"
       style={{ backgroundColor: color ? `color-mix(in srgb, ${color} 26%, var(--surface))` : "var(--surface-2)" }}
     >
       {abbr}

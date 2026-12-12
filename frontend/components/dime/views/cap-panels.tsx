@@ -115,7 +115,7 @@ function PayrollNeedle({
         }}
       >
         <span className="text-meta leading-4 text-ink-3">{season} payroll</span>
-        <span className="font-head text-xl font-bold leading-6 tabular-nums text-ink">
+        <span className="ds-data-hero text-ink">
           {formatMoneyCompact(payroll)}
         </span>
       </span>

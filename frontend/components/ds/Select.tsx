@@ -96,7 +96,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
     <PopoverTrigger asChild>
       <button ref={ref} type="button" aria-haspopup="listbox" aria-expanded={open} {...props} onKeyDown={triggerKeyDown} className={cn("ds-field flex items-center justify-between gap-3 text-left font-medium", className)}>
         <span className="min-w-0 flex-1 truncate">{selected?.label ?? placeholder}</span>
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.2} />
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.2} />
       </button>
     </PopoverTrigger>
     <PopoverContent
@@ -108,7 +108,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
       <div ref={listRef} role="listbox" aria-label={props["aria-label"]} onKeyDown={listKeyDown} className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
         {options.map(option => {
           const active = option.value === value;
-          return <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ui font-medium text-ink outline-none transition-colors duration-100 hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
+          return <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ui font-medium text-ink outline-none transition-colors duration-[var(--motion-fast)] hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
             <span className="min-w-0 truncate">{option.label}</span>
             <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{active ? <Check className="size-3.5 text-ink" strokeWidth={2.4} /> : null}</span>
           </button>;
