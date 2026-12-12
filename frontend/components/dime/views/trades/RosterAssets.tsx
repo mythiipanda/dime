@@ -59,7 +59,7 @@ type PickChipActionProps = {
   side: number;
   abbr: string;
   pkg: Package;
-  pickedChipStyle: { backgroundColor: string; borderColor: string } | undefined;
+  pickedChipStyle: { backgroundColor: string } | undefined;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPick: (side: number, id: string) => void;
@@ -147,11 +147,7 @@ function PickGroupChip({
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
-        first.round === 1
-          ? "border-material-line-strong bg-material-raised text-ink hover:border-ink-3 hover:bg-material-panel"
-          : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
-      } ${first.conditional || first.protection ? "border-dashed" : ""}`}
+      className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control bg-material-panel px-2 leading-none text-ink-2 transition-colors hover:bg-material-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
       style={picked ? pickedChipStyle : undefined}
       aria-pressed={picked}
       aria-label={label}
@@ -162,10 +158,12 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
-      <span className="shrink-0 text-meta font-medium text-ink-2">
-        {suffix}
-      </span>
+      <span className="font-head text-ui font-bold tabular-nums text-ink">{first.year}</span>
+      {suffix ? (
+        <span className="shrink-0 text-meta text-ink-3">
+          {suffix}
+        </span>
+      ) : null}
       {members.length > 1 ? (
         <span className="shrink-0 text-meta font-semibold tabular-nums text-ink-2">×{members.length}</span>
       ) : null}
@@ -210,7 +208,7 @@ function PickRoundLane({
       ) : (
         <div
           role="group"
-          aria-label={`${roundLabel} picks`}
+          aria-label={`${roundLabel(round)} picks`}
           className="min-w-0 flex-1"
         >
           <div className="flex min-h-8 flex-wrap items-center gap-1 pr-1">
@@ -249,10 +247,7 @@ export function TeamDraftCapital({
 }) {
   const color = teamColor(abbr);
   const pickedChipStyle = color
-    ? {
-        backgroundColor: `color-mix(in srgb, ${color} 16%, var(--field))`,
-        borderColor: `color-mix(in srgb, ${color} 42%, var(--line-strong))`,
-      }
+    ? { backgroundColor: `color-mix(in srgb, ${color} 18%, var(--field))` }
     : undefined;
   const picks = roster?.state === "ready" ? roster.picks : [];
   const sorted = picks
@@ -456,7 +451,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
+            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
             strokeWidth={2.5}
           />
         )}

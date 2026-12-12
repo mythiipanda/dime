@@ -58,7 +58,9 @@ export function TradePackage({
       {isEmpty ? (
         active ? (
           <span className="text-meta font-medium text-accent-ink">Release to add</span>
-        ) : null
+        ) : (
+          <span className="text-meta text-ink-3">No outgoing assets</span>
+        )
       ) : (
         <>
           <div

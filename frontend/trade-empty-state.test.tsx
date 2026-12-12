@@ -112,6 +112,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       assert.match(className, /\bmin-h-10\b/, "the resting package target is one slim ledger row");
       assert.equal(className.includes("border-dashed"), false, "the resting package target is not an empty dashed rectangle");
       assert.equal(className.includes("bg-material-inset"), false, "the resting package target does not carve out a void");
+      assert.match(zone.textContent ?? "", /No outgoing assets/, "the empty package lane states its status instead of rendering a void");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
@@ -138,7 +139,10 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.match(protectedChip.textContent ?? "", /^2027top-3 protected · conditional$/, "the chip leads with the year and puts all detail in one suffix slot");
     assert.equal(protectedChip.querySelector(".italic"), null, "no second typographic treatment survives inside the chip");
     assert.equal(protectedChip.querySelector(".rounded-full"), null, "no nested pill creates chip noise");
-    assert.match(protectedChip.getAttribute("class") ?? "", /\bborder-dashed\b/, "protection keeps a non-color dashed-edge cue");
+    const protectedChipClass = protectedChip.getAttribute("class") ?? "";
+    assert.equal(protectedChipClass.includes("border-dashed"), false, "unselected picks carry no dashed-edge noise");
+    assert.equal(/\bborder\b/.test(protectedChipClass), false, "unselected picks carry no outline border");
+    assert.match(protectedChipClass, /\brounded-control\b/, "pick tokens are quiet rectangles, not pills");
     assert.equal(roundRows[1]!.querySelectorAll("[data-pick-chip]").length, 0, "crowded seconds start behind one quiet disclosure");
     const disclosure = roundRows[1]!.querySelector("[data-pick-disclosure]") as HTMLButtonElement | null;
     assert.ok(disclosure, "the seconds lane carries a disclosure");
@@ -157,6 +161,10 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
+      const addAffordance = row.querySelector(".opacity-0");
+      assert.ok(addAffordance, "the add affordance rests hidden until hover or focus");
+      assert.match(addAffordance.getAttribute("class") ?? "", /group-hover:opacity-100/, "hover reveals the add affordance");
+      assert.match(addAffordance.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "keyboard focus reveals the add affordance");
     }
     const hartRow = rows.find((row) => row.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
