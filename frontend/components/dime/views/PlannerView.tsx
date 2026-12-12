@@ -229,21 +229,23 @@ export default function PlannerView() {
             </div>
           )}
 
-          <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
-
-          <section aria-labelledby="payroll-ledger-title" className="mt-8 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-x-7">
+          <div className="mt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-x-7">
             <div className="min-w-0">
-              <h2 id="payroll-ledger-title" className="font-head text-xl font-semibold tracking-tight text-ink">Payroll ledger</h2>
-              <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
+              <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
-              {extendTarget && (
-                <ExtensionPanel
-                  key={extendTarget}
-                  target={extendTarget}
-                  onAdd={addMove}
-                  onCancel={() => setExtendTarget(null)}
-                />
-              )}
+              <section aria-labelledby="payroll-ledger-title" className="mt-8">
+                <h2 id="payroll-ledger-title" className="font-head text-xl font-semibold tracking-tight text-ink">Payroll ledger</h2>
+                <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
+
+                {extendTarget && (
+                  <ExtensionPanel
+                    key={extendTarget}
+                    target={extendTarget}
+                    onAdd={addMove}
+                    onCancel={() => setExtendTarget(null)}
+                  />
+                )}
+              </section>
             </div>
 
             <aside aria-label="Scenario and cap availability" className="mt-7 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
@@ -257,7 +259,7 @@ export default function PlannerView() {
                 <EffectsSection seasons={projection.seasons} />
               </div>
             </aside>
-          </section>
+          </div>
 
           {projection.disclosures.length > 0 && (
             <ul className="mt-5 space-y-1">
