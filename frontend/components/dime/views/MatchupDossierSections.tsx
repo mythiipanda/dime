@@ -163,46 +163,64 @@ function laneBar(edge: number | null, attackTeam: string, defenseTeam: string, d
   return { left: Math.min(zero, end), width: Math.abs(end - zero), winner: points >= 0 ? attackTeam : defenseTeam };
 }
 
-function EdgeValue({ edge, attackTeam, defenseTeam, colorFor }: { edge: number | null; attackTeam: string; defenseTeam: string; colorFor: (abbr: string) => string | null }) {
-  const direction = <span className="sr-only"> ({attackTeam} attacking)</span>;
-  if (edge == null) return <span className="text-ink-3">-{direction}</span>;
-  const magnitude = Math.abs(edge * 100);
-  if (magnitude < 0.05) return <span className="text-ink-3">even{direction}</span>;
-  const winner = edge > 0 ? attackTeam : defenseTeam;
-  const color = colorFor(winner);
+function edgeLabel(edge: number | null): { text: string; neutral: boolean } {
+  const points = finiteEdgePoints(edge);
+  if (points == null) return { text: "-", neutral: true };
+  if (Math.abs(points) < 0.05) return { text: "even", neutral: true };
+  return { text: formatSignedNumber(points, 1), neutral: false };
+}
+
+function zeroPercent(domain: readonly [number, number]): number {
+  const [min, max] = domain;
+  return ((0 - min) / (max - min)) * 100;
+}
+
+function EdgeScaleRow({ domain }: { domain: readonly [number, number] }) {
+  const limit = Number(domain[1].toFixed(1));
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium tabular-nums text-ink">
-      {color ? <span aria-hidden className="inline-block size-[6px] shrink-0 rounded-full" style={{ backgroundColor: color }} /> : null}
-      {winner} +{magnitude.toFixed(1)}
-      <span className="sr-only"> ({attackTeam} attacking)</span>
-    </span>
+    <div aria-hidden className="flex items-end gap-2 text-meta leading-none tabular-nums text-ink-3">
+      <span className="w-[32px] shrink-0" />
+      <div className="relative h-[11px] flex-1">
+        <span className="absolute left-0 bottom-0">−{limit}</span>
+        <span className="absolute bottom-0 -translate-x-1/2" style={{ left: `${zeroPercent(domain)}%` }}>0</span>
+        <span className="absolute right-0 bottom-0">+{limit}</span>
+      </div>
+      <span className="w-[42px] shrink-0" />
+    </div>
   );
 }
 
-function DivergingEdgeLane({ edgeA, edgeB, teamA, teamB, domain, colorFor }: { edgeA: number | null; edgeB: number | null; teamA: string; teamB: string; domain: readonly [number, number]; colorFor: (abbr: string) => string | null }) {
-  const [min, max] = domain;
-  const zero = ((0 - min) / (max - min)) * 100;
-  const lanes = [
-    { key: "upper", bar: laneBar(edgeA, teamA, teamB, domain), position: "top-[2px]" },
-    { key: "lower", bar: laneBar(edgeB, teamB, teamA, domain), position: "bottom-[2px]" },
-  ];
+function EdgeDirectionRow({ edge, attackTeam, defenseTeam, domain, colorFor }: { edge: number | null; attackTeam: string; defenseTeam: string; domain: readonly [number, number]; colorFor: (abbr: string) => string | null }) {
+  const bar = laneBar(edge, attackTeam, defenseTeam, domain);
+  const label = edgeLabel(edge);
+  const barColor = bar ? colorFor(bar.winner) : null;
   return (
-    <div className="flex items-center gap-3">
-      <div aria-hidden className="relative h-[15px] min-w-[72px] flex-1 rounded-full bg-material-inset">
-        <span aria-hidden className="absolute inset-y-[-1px] w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zero}%` }} />
-        {lanes.map(({ key, bar, position }) => bar ? (
+    <div className="flex items-center gap-2">
+      <span className="w-[32px] shrink-0 text-meta font-medium leading-none text-ink-2">{attackTeam}</span>
+      <div aria-hidden className="relative h-[6px] min-w-[56px] flex-1">
+        <span aria-hidden className="absolute inset-y-[-3px] w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zeroPercent(domain)}%` }} />
+        {bar ? (
           <span
-            key={key}
             aria-hidden
-            className={`absolute ${position} h-[4.5px] rounded-full ${colorFor(bar.winner) ? "" : "bg-ink"}`}
-            style={{ left: `${bar.left}%`, width: `${bar.width}%`, ...(colorFor(bar.winner) ? { backgroundColor: colorFor(bar.winner)! } : {}) }}
+            className={`absolute inset-y-0 rounded-full ${barColor ? "" : "bg-ink"}`}
+            style={{ left: `${bar.left}%`, width: `${bar.width}%`, ...(barColor ? { backgroundColor: barColor } : {}) }}
           />
-        ) : null)}
+        ) : null}
       </div>
-      <div className="flex shrink-0 flex-col justify-center gap-[3px] text-meta leading-none">
-        <EdgeValue edge={edgeA} attackTeam={teamA} defenseTeam={teamB} colorFor={colorFor} />
-        <EdgeValue edge={edgeB} attackTeam={teamB} defenseTeam={teamA} colorFor={colorFor} />
-      </div>
+      <span className={`w-[42px] shrink-0 text-right text-ui font-medium leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>
+        {label.text}
+        <span className="sr-only"> ({attackTeam} attacking)</span>
+      </span>
+    </div>
+  );
+}
+
+function DivergingEdgeLane({ edgeA, edgeB, teamA, teamB, domain, colorFor, showScale }: { edgeA: number | null; edgeB: number | null; teamA: string; teamB: string; domain: readonly [number, number]; colorFor: (abbr: string) => string | null; showScale: boolean }) {
+  return (
+    <div className="flex flex-col gap-[7px] py-[3px]">
+      {showScale ? <EdgeScaleRow domain={domain} /> : null}
+      <EdgeDirectionRow edge={edgeA} attackTeam={teamA} defenseTeam={teamB} domain={domain} colorFor={colorFor} />
+      <EdgeDirectionRow edge={edgeB} attackTeam={teamB} defenseTeam={teamA} domain={domain} colorFor={colorFor} />
     </div>
   );
 }
@@ -216,19 +234,15 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     { attack: b, defense: a },
   ];
   const domain = edgeDomain(directions);
-  const edgeLimit = String(Number(domain[1].toFixed(1)));
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
   const colorFor = (abbr: string) => abbr === payload.team_a ? colors.away : colors.home;
   return (
-    <SectionShell title="Four factors" subtitle="Season rates, attack against opposing defense · edges in percentage points" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season rates, each attack measured against the opposing defense" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <>
-          <p className="mb-2.5 text-meta leading-snug text-ink-3">
-            Upper bar {payload.team_a} attacking · lower bar {payload.team_b} attacking · right of center favors the attacking team · lanes span −{edgeLimit} to +{edgeLimit} pp
-          </p>
           <div className="overflow-x-auto" role="region" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} tabIndex={0}>
             <table className="w-full min-w-[660px] border-collapse">
-              <caption className="sr-only">Four factors for {payload.team_a} and {payload.team_b}, each attack measured against the opposing defense. In each edge lane the upper bar is {payload.team_a} attacking and the lower bar {payload.team_b} attacking; bars right of center favor the attacking team.</caption>
+              <caption className="sr-only">Four factors for {payload.team_a} and {payload.team_b}, each attack measured against the opposing defense. In each edge cell the first lane is {payload.team_a} attacking and the second lane is {payload.team_b} attacking; positive values right of center favor the attacking team.</caption>
               <thead>
                 <tr className="border-b border-line text-ui text-ink-2">
                   <th scope="col" className="py-2 pr-3 text-left font-medium">Factor</th>
@@ -236,7 +250,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
                   <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium"><DirectionHeader abbr={payload.team_b} role="defense" /></th>
                   <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium"><DirectionHeader abbr={payload.team_b} role="attack" /></th>
                   <th scope="col" className="w-[1%] whitespace-nowrap py-2 pl-3 text-right font-medium"><DirectionHeader abbr={payload.team_a} role="defense" /></th>
-                  <th scope="col" className="w-[34%] py-2 pl-5 text-left font-medium">Edge</th>
+                  <th scope="col" className="w-[34%] py-2 pl-5 text-left font-medium">Edge <span className="font-normal text-ink-3">pp</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -248,7 +262,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
                     <td className="py-2.5 pl-3 text-right align-top text-body font-medium tabular-nums leading-snug text-ink">{factorValue(b, "offense", key)}</td>
                     <td className="py-2.5 pl-3 text-right align-top text-body font-medium tabular-nums leading-snug text-ink">{factorValue(a, "defense", key)}</td>
                     <td className="py-2.5 pl-5">
-                      <DivergingEdgeLane edgeA={factorEdge(a, b, key)} edgeB={factorEdge(b, a, key)} teamA={payload.team_a} teamB={payload.team_b} domain={domain} colorFor={colorFor} />
+                      <DivergingEdgeLane edgeA={factorEdge(a, b, key)} edgeB={factorEdge(b, a, key)} teamA={payload.team_a} teamB={payload.team_b} domain={domain} colorFor={colorFor} showScale={key === FACTORS[0][0]} />
                     </td>
                   </tr>
                 ))}
@@ -327,53 +341,49 @@ function KeyPlayers({ data }: { data: MatchupDossierData }) {
   );
 }
 
+function RotationShapeRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="shrink-0 text-ink-3">{label}</dt>
+      <dd className="text-right tabular-nums text-ink">{children}</dd>
+    </div>
+  );
+}
+
 function RotationPanel({ source }: { source: TeamMatchupSource }) {
   const summary = rotationSummary(source);
   const lineups = lineupRows(source).slice(0, 3);
   return (
     <article>
       <h3 className="font-head text-body font-bold text-ink">{source.team}</h3>
+      {lineups.length ? (
+        <ul className="mt-3 space-y-2">
+          {lineups.map((lineup, index) => (
+            <li key={`${lineup.group ?? "lineup"}-${index}`} className="text-ui leading-[1.45]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="min-w-0 font-medium text-ink">{lineup.group ?? "Unnamed lineup"}</span>
+                <span className="shrink-0 tabular-nums text-ink-2">{num(lineup.min, 0)} min</span>
+              </div>
+              <div className="mt-0.5 flex justify-between gap-3 tabular-nums text-ink-3">
+                <span>{lineup.sample ?? ""}</span>
+                <span>{signed(lineup.plus_minus)} plus/minus</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-meta text-ink-3">No lineup rows met the sample floor.</p>
+      )}
+      {lineups.some(lineup => !lineup.sample) ? <p className="mt-2 text-meta text-ink-3">Sample sufficiency is not declared for these lineups.</p> : null}
       {summary ? (
-        <dl className="mt-3 grid grid-cols-3 gap-2">
-          <div>
-            <dt className="text-meta text-ink-3">Starter minutes</dt>
-            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{pct(summary.starter_bench_split?.starter_min_share)}</dd>
-          </div>
-          <div>
-            <dt className="text-meta text-ink-3">Starter diff</dt>
-            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{signed(summary.starter_bench_split?.starter_avg_diff)}</dd>
-          </div>
-          <div>
-            <dt className="text-meta text-ink-3">Bench diff</dt>
-            <dd className="mt-0.5 text-body font-medium tabular-nums text-ink">{signed(summary.starter_bench_split?.bench_avg_diff)}</dd>
-          </div>
+        <dl className="mt-3 space-y-1 border-t border-line pt-3 text-ui">
+          <RotationShapeRow label="Starter minutes">{pct(summary.starter_bench_split?.starter_min_share)}</RotationShapeRow>
+          <RotationShapeRow label="Net on/off per 100 poss">starters {signed(summary.starter_bench_split?.starter_avg_diff)} · bench {signed(summary.starter_bench_split?.bench_avg_diff)}</RotationShapeRow>
         </dl>
       ) : (
         <DataState tone="absent" label={`Rotation shape is unavailable for ${source.team}.`} detail={source.scoutError ?? "No starter/bench split was returned."} />
       )}
       {summary?.thin_flags?.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Thin rotation: {summary.thin_flags.join(" · ")}</p> : null}
-      <div className="mt-3 border-t border-line pt-3">
-        <h4 className="text-meta font-medium text-ink-2">Most-used lineups</h4>
-        {lineups.length ? (
-          <ul className="mt-2 space-y-2">
-            {lineups.map((lineup, index) => (
-              <li key={`${lineup.group ?? "lineup"}-${index}`} className="text-ui leading-[1.45]">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span className="min-w-0 font-medium text-ink">{lineup.group ?? "Unnamed lineup"}</span>
-                  <span className="shrink-0 tabular-nums text-ink-2">{num(lineup.min, 0)} min</span>
-                </div>
-                <div className="mt-0.5 flex justify-between gap-3 tabular-nums text-ink-3">
-                  <span>{lineup.sample ?? ""}</span>
-                  <span>{signed(lineup.plus_minus)} plus/minus</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-meta text-ink-3">No lineup rows met the sample floor.</p>
-        )}
-        {lineups.some(lineup => !lineup.sample) ? <p className="mt-2 text-meta text-ink-3">Sample sufficiency is not declared for these lineups.</p> : null}
-      </div>
     </article>
   );
 }
