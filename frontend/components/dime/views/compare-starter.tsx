@@ -134,7 +134,7 @@ function ExamplePlayerColumn({ player, index, line, pending, metric, reverse }: 
   );
   const stat = <span className={`inline-block w-10 shrink-0 whitespace-nowrap text-ui font-semibold tabular-nums leading-none text-ink ${reverse ? "text-left" : "text-right"}`}>{value}</span>;
   return (
-    <span className="flex min-w-0 items-center justify-between gap-2">
+    <span className={`flex min-w-0 items-center gap-2.5 ${reverse ? "justify-start" : "justify-end"}`}>
       {reverse ? <>{stat}{identity}</> : <>{identity}{stat}</>}
     </span>
   );
@@ -172,7 +172,7 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
     />
   );
   return (
-    <div className="grid gap-x-10 gap-y-1 lg:grid-cols-2">
+    <div className="min-w-0 divide-y divide-line-soft">
       {EXAMPLES.map(renderExample)}
     </div>
   );
@@ -274,27 +274,27 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const status = compareStatus(picks.length);
   return (
     <div className="flex w-full flex-1 flex-col">
-      <div className="mx-auto my-auto w-full max-w-6xl min-w-0 py-8">
-        <section aria-labelledby="compare-composer-title" className="min-w-0">
-          <h1 id="compare-composer-title" className="font-head text-xl font-semibold tracking-tight text-ink">Compare players</h1>
+      <div className="mx-auto w-full max-w-2xl min-w-0 py-6 sm:py-10">
+        <section aria-labelledby="compare-composer-title" className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 sm:py-7">
+          <h1 id="compare-composer-title" className="font-head text-title font-bold tracking-tight text-ink">Compare players</h1>
+          <p id="compare-composer-status" role="status" className="mt-2 max-w-md text-body leading-normal text-ink-2">{status}</p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
           </div>
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p id="compare-composer-status" role="status" className="max-w-md text-ui leading-normal text-ink-2">{status}</p>
+          <div className="mt-4 flex justify-end">
             <Button
               id="compare-composer-submit"
-              variant={canCompare ? "primary" : "quiet"}
+              variant="primary"
               size="md"
               onClick={onCompare}
               disabled={!canCompare}
               aria-describedby={status ? "compare-composer-status" : undefined}
-              className={`h-12 shrink-0 transition-[background-color,color,box-shadow,border-color] duration-200 max-sm:w-full sm:min-w-36 sm:px-6${canCompare ? "" : " border border-line"}`}
+              className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
             >Compare</Button>
           </div>
           {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </section>
-        <aside className="mt-9 min-w-0 border-t border-line-soft pt-5" aria-labelledby="compare-examples-title">
+        <aside className="mt-10 min-w-0" aria-labelledby="compare-examples-title">
           <div className="px-1">
             <h2 id="compare-examples-title" className="text-ui font-bold text-ink">Start with a matchup</h2>
             <p className="mt-1 text-meta text-ink-3">{TEASER_METRICS[0].label} · {DEFAULT_SEASON} season lines</p>
