@@ -13,7 +13,7 @@ import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
-import { CHART_LEGIBILITY, fmt, Headshot } from "./history-shared";
+import { careerPeak, CHART_LEGIBILITY, fmt, Headshot, metricPeak } from "./history-shared";
 import type { ArcSeason, AskFn, CareerResponse } from "./history-shared";
 
 function TeamPill({ team }: { team: string }) {
@@ -115,26 +115,15 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const team = arc[arc.length - 1]?.team_abbreviation;
   const countingRowsComplete = arc.length > 0 && arc.every((row) => row.pts != null && row.gp != null);
   const careerPoints = countingRowsComplete ? arc.reduce((sum, row) => sum + (row.pts ?? 0) * (row.gp ?? 0), 0) : 0;
-  let peakSeason: string | null = null;
-  let peakValue = -Infinity;
-  for (const key of ["raptor", "pts"] as const) {
-    for (const row of arc) {
-      const value = row[key];
-      if (value != null && value > peakValue) {
-        peakValue = value;
-        peakSeason = row.season;
-      }
-    }
-    if (peakSeason) break;
-  }
+  const peak = careerPeak(arc);
   const heroStats: { value: string; label: string }[] = [];
   if (careerPoints >= 1) heroStats.push({ value: Math.round(careerPoints).toLocaleString("en-US"), label: "career points" });
-  if (peakSeason) heroStats.push({ value: peakSeason, label: "peak season" });
+  if (peak) heroStats.push({ value: peak.season, label: peak.metric === "raptor" ? "peak RAPTOR season" : "peak scoring season" });
   const displayName = career?.meta?.player ?? player;
   return (
     <header>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
-        <Headshot id={headshotId} name={displayName} size={72} crop="square" />
+        <Headshot id={headshotId} name={displayName} size={72} crop="square" team={team} eager />
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
             <span className="min-w-0 truncate">{displayName}</span>
@@ -177,28 +166,34 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   );
 }
 
-function peakStats(rows: ArcSeason[], key: "pts" | "raptor"): { index: number; ties: number } {
-  let bestValue = -Infinity;
-  rows.forEach((row) => {
-    const value = row[key];
-    if (value != null && value > bestValue) bestValue = value;
-  });
-  if (!Number.isFinite(bestValue)) return { index: -1, ties: 0 };
-  const displayedPeak = Math.round(bestValue * 10) / 10;
-  const tiedIndexes = rows.flatMap((row, index) => (
-    row[key] != null && Math.round((row[key] as number) * 10) / 10 === displayedPeak ? [index] : []
-  ));
-  return { index: tiedIndexes[0] ?? -1, ties: tiedIndexes.length };
+function peakAnnotations(rows: ArcSeason[], key: "pts" | "raptor", prefix: string): { index: number; text: string }[] {
+  const peak = metricPeak(rows, key);
+  if (peak.index < 0) return [];
+  const tie = peak.indexes.length === 2 ? " · tied" : peak.indexes.length > 2 ? ` · ×${peak.indexes.length}` : "";
+  return [{ index: peak.index, text: `${prefix} ${fmt(peak.value)}${tie}` }];
 }
 
-function peakLabel(prefix: string, value: number | null | undefined, ties: number): string {
-  const base = `${prefix} ${fmt(value)}`;
-  if (ties === 2) return `${base} · twice`;
-  if (ties > 2) return `${base} · ×${ties}`;
-  return base;
+function peakMarkerCss(scopeClass: string, indexes: number[]): string {
+  if (!indexes.length) return "";
+  const selectors = indexes.map((index) => `.${scopeClass} .artifact-chart-point[data-point-index="${index}"] circle:last-of-type`).join(",");
+  return `${selectors} { stroke: var(--accent-ink); stroke-width: 2.3px; }`;
 }
 
 const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange", "--accent-ink"];
+
+function syncPointMarkerPaint(source: SVGSVGElement, clone: SVGElement) {
+  const sourceCircles = Array.from(source.querySelectorAll(".artifact-chart-point circle"));
+  const cloneCircles = Array.from(clone.querySelectorAll(".artifact-chart-point circle"));
+  sourceCircles.forEach((circle, index) => {
+    const target = cloneCircles[index];
+    if (!target) return;
+    const computed = window.getComputedStyle(circle);
+    for (const property of ["fill", "stroke", "stroke-width", "stroke-opacity"]) {
+      const value = computed.getPropertyValue(property);
+      if (value) target.setAttribute(property, value);
+    }
+  });
+}
 
 function serializeChartSvg(svg: SVGSVGElement): Promise<{ img: HTMLImageElement; width: number; height: number } | null> {
   return new Promise((resolve) => {
@@ -208,6 +203,7 @@ function serializeChartSvg(svg: SVGSVGElement): Promise<{ img: HTMLImageElement;
       return;
     }
     const clone = svg.cloneNode(true) as SVGElement;
+    syncPointMarkerPaint(svg, clone);
     clone.setAttribute("width", String(box.width));
     clone.setAttribute("height", String(box.height));
     const computed = getComputedStyle(svg);
@@ -270,14 +266,10 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const avgPts = careerAvg(arc, "pts");
   const ptsSeasons = ptsRows.map((s) => s.season);
   const raptorSeasons = raptorRows.map((s) => s.season);
-  const ptsPeak = peakStats(ptsRows, "pts");
-  const raptorPeak = peakStats(raptorRows, "raptor");
-  const ptsAnnotations = ptsPeak.index >= 0
-    ? [{ index: ptsPeak.index, text: peakLabel("Career-high", ptsRows[ptsPeak.index]?.pts, ptsPeak.ties) }]
-    : [];
-  const raptorAnnotations = raptorPeak.index >= 0
-    ? [{ index: raptorPeak.index, text: peakLabel("Peak", raptorRows[raptorPeak.index]?.raptor, raptorPeak.ties) }]
-    : [];
+  const ptsPeak = metricPeak(ptsRows, "pts");
+  const raptorPeak = metricPeak(raptorRows, "raptor");
+  const ptsAnnotations = peakAnnotations(ptsRows, "pts", "Career-high");
+  const raptorAnnotations = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
   const exportTrajectory = () => {
     const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
     exportChartStackPng(chartsRef.current, `${slug}-career-trajectory.png`);
@@ -303,12 +295,13 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
         </Button>
       </div>
       <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
-        <div className={CHART_LEGIBILITY}>
+        <div className={`history-scoring-peaks ${CHART_LEGIBILITY}`}>
+          <style>{peakMarkerCss("history-scoring-peaks", ptsPeak.indexes)}</style>
           <h3 className="text-ui font-semibold text-ink">
             Scoring <span className="font-normal text-ink-3">· points per game</span>
           </h3>
           <ArtifactChart
-            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts), tone: "accent" }]}
+            series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts), tone: "ink" }]}
             xLabels={ptsSeasons.map(compactSeasonLabel)}
             title="Scoring trajectory"
             height={216}
@@ -327,7 +320,8 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
           />
         </div>
         {raptorRows.length > 0 && (
-          <div className={CHART_LEGIBILITY}>
+          <div className={`history-raptor-peaks ${CHART_LEGIBILITY}`}>
+            <style>{peakMarkerCss("history-raptor-peaks", raptorPeak.indexes)}</style>
             <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-ui font-semibold text-ink">
               <span className="inline-flex items-center whitespace-nowrap">
                 RAPTOR impact

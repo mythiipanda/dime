@@ -446,6 +446,9 @@ test("career header leads with identity facts — no aggregate KPI tile duplicat
     assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity and controls no longer scatter across a wide grid");
     assert.ok(band?.textContent?.includes("Michael Jordan"), "the header leads with the player's identity");
     assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "self-explanatory career facts compose the tenure line");
+    assert.match(header?.textContent ?? "", /1996-97\s*peak RAPTOR season/, "the hero peak names the metric that crowns the season");
+    const heroImage = header?.querySelector("img");
+    assert.equal(heroImage?.getAttribute("loading"), "eager", "the primary identity image loads eagerly");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
     assert.match(text, /Career average 14\.1/, "the career scoring average lives in the scoring chart as a reference mark, where the seasons are visible");
   } finally {
@@ -600,7 +603,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(scoring.querySelector("figcaption"), null, "the scoring chart does not carry a floating pseudo-legend");
     const scoringSvg = scoring.querySelector("svg")?.textContent ?? "";
     assert.equal(scoring.querySelector(".recharts-line-curve")?.getAttribute("stroke-width"), "2.25", "the scoring trajectory carries the strongest stroke");
-    assert.equal(scoring.querySelector(".recharts-line-curve")?.getAttribute("stroke"), "var(--accent-ink)", "the trajectory carries one deliberate accent hue");
+    assert.equal(scoring.querySelector(".recharts-line-curve")?.getAttribute("stroke"), "var(--ink)", "both trajectory series share one neutral ink treatment so accent blue means selection or a keyed peak");
     const scoringDots = [...scoring.querySelectorAll(".recharts-line-dots circle")];
     assert.ok(scoringDots.length > 0, "valid scoring observations render as points");
     assert.ok(!scoringDots.some((node) => node.getAttribute("fill") === "var(--surface)"), "valid scoring observations never render as hollow endpoints");
@@ -626,7 +629,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(scoringReference?.getAttribute("stroke-dasharray"), "2 4", "both twins draw references in the same dashed idiom");
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
-    assert.match(raptorSvg, /Peak 5\.1/, "the impact peak is a crisp point-anchored callout");
+    assert.match(raptorSvg, /Peak RAPTOR 5\.1/, "the impact peak names its metric in the point-anchored callout");
     const svgText = (root: Element, text: string) => Array.from(root.querySelectorAll("svg text")).find((node) => node.textContent === text);
     const averageLabel = svgText(scoring, "Career average 14.1");
     assert.equal(averageLabel?.getAttribute("font-weight"), "400", "reference labels stay at metadata weight");
@@ -721,6 +724,54 @@ test("career hero composes one primary action with quiet utilities beside the id
   }
 });
 
+test("the hero monogram fallback is a deliberate team-tinted identity tile", async () => {
+  const noIdCareer = {
+    ...careerPayload,
+    meta: { player: "Michael Jordan" },
+  };
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload, noIdCareer);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const header = host.querySelector("header");
+    const fallback = header?.querySelector("span[aria-hidden='true']") as HTMLElement | null;
+    assert.ok(fallback, "the missing-headshot state renders a monogram tile");
+    assert.equal(fallback.textContent, "MJ");
+    assert.equal(fallback.style.fontSize, "26px", "the hero monogram carries enough scale to read as intentional identity");
+    assert.match(fallback.style.backgroundColor, /color-mix/, "the monogram field carries a subtle team tint");
+    assert.match(fallback.style.border, /color-mix/, "the monogram hairline carries the same team material");
+    assert.match(fallback.className, /text-ink/, "the monogram uses primary ink rather than dim metadata ink");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("a failed headshot does not trap the next player's image in the monogram state", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=history" });
+  installDomGlobals(dom);
+  const { Headshot } = await import("./components/dime/views/history-shared");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Headshot id={1} name="First Player" size={72} crop="square" />));
+    const firstImage = host.querySelector("img");
+    assert.ok(firstImage, "the first identity starts as an image");
+    act(() => {
+      firstImage.dispatchEvent(new window.Event("error", { bubbles: true }));
+    });
+    await flush();
+    assert.ok(host.querySelector("span[aria-hidden='true']"), "the failed image falls back to the monogram");
+    await act(async () => root.render(<Headshot id={2} name="Second Player" size={72} crop="square" />));
+    await flush();
+    const nextImage = host.querySelector("img");
+    assert.ok(nextImage, "a new identity gets a fresh image attempt");
+    assert.ok(nextImage.getAttribute("src")?.includes("/2.png"), "the fresh attempt uses the new player id");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 test("a rounded peak tie is disclosed once and anchored independent of selection", async () => {
   const tiedCareer = {
     ok: true,
@@ -738,19 +789,23 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     await flush();
     const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(raptor, "impact chart renders");
-    assert.match(raptor.textContent ?? "", /Peak 5\.5 · twice/, "co-equal displayed peaks are disclosed as a tie instead of silently crowning one");
-    assert.equal((raptor.textContent?.match(/Peak 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
-    const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak 5.5"));
+    assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5 · tied/, "co-equal displayed peaks are disclosed as a tie instead of silently crowning one");
+    assert.equal((raptor.textContent?.match(/Peak RAPTOR 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
+    const peakCss = raptor.parentElement?.querySelector("style")?.textContent ?? "";
+    assert.match(peakCss, /data-point-index="1"/, "the first tied peak carries the accent key marker");
+    assert.match(peakCss, /data-point-index="3"/, "the second tied peak carries the same accent key marker");
+    assert.match(host.querySelector("header")?.textContent ?? "", /2021-22\s*peak RAPTOR season/, "the hero and default selection crown the exact peak inside the displayed tie");
+    const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak RAPTOR 5.5"));
     const anchorBefore = Number(peakText?.getAttribute("x"));
-    clickSeasonRow(host, "2021-22");
+    clickSeasonRow(host, "2018-19");
     await flush();
-    const peakTextAfter = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak 5.5"));
+    const peakTextAfter = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak RAPTOR 5.5"));
     assert.ok(peakTextAfter, "the peak callout survives selection changes");
     assert.equal(Number(peakTextAfter?.getAttribute("x")), anchorBefore, "the peak annotation never migrates onto the selected point");
-    const firstTiePoint = raptor.querySelector('.artifact-chart-point[data-point-index="1"] circle[fill]');
-    const firstTieCx = Number(firstTiePoint?.getAttribute("cx"));
-    assert.ok(Number.isFinite(firstTieCx), "the first tied season plots as a point");
-    assert.ok(Math.abs(anchorBefore - firstTieCx) < 40, "the peak callout anchors beside the first tied peak — never the later rounded-tie point");
+    const canonicalPoint = raptor.querySelector('.artifact-chart-point[data-point-index="3"] circle[fill]');
+    const canonicalCx = Number(canonicalPoint?.getAttribute("cx"));
+    assert.ok(Number.isFinite(canonicalCx), "the canonical tied season plots as a point");
+    assert.ok(Math.abs(anchorBefore - canonicalCx) < 40, "the peak callout anchors beside the canonical exact peak inside the rounded tie");
   } finally {
     await act(async () => root.unmount());
     restore();

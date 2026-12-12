@@ -42,7 +42,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
       <button
         type="button"
         data-testid="pin-season"
-        className="ml-auto text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
+        className="ml-auto rounded-sm text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         onClick={() => onPinChange({ player, season })}
       >
         Pin
@@ -56,7 +56,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         <button
           type="button"
           data-testid="compare-pair"
-          className="shrink-0 text-accent underline-offset-2 hover:underline"
+          className="shrink-0 rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => {
             const targetId = (comps?.player as { id?: number } | undefined)?.id;
             if (targetId == null || pinId == null || !pin) return;
@@ -76,7 +76,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         type="button"
         data-testid="unpin"
         aria-label="Unpin"
-        className="shrink-0 text-ink-3 hover:text-ink"
+        className="shrink-0 rounded-sm text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         onClick={() => onPinChange(null)}
       >
         <X size={12} aria-hidden="true" />
@@ -110,7 +110,7 @@ function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
               {i > 0 && " · "}
               <button
                 type="button"
-                className="text-meta text-ink-2 underline decoration-line underline-offset-2 transition-colors hover:text-ink"
+                className="rounded-sm text-meta text-ink-2 underline decoration-line underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 onClick={() => onSelectSeason(qualifyingSeason)}
               >
                 {qualifyingSeason}
@@ -178,20 +178,20 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
       <div className="flex items-center justify-between gap-2 text-ui">
         <button
           type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ink"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => onSelectComp(i)}
           aria-pressed={i === selectedComp}
         >
           <Headshot id={comp.PLAYER_ID} name={comp.PLAYER} size={26} />
-          <span className="min-w-0 truncate">
-            {comp.PLAYER}
-            <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
-              {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
+          <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center">
+            <span className="min-w-0 truncate">{comp.PLAYER}</span>
+            <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 sm:ml-1.5">
+              <span className="shrink-0">{comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}</span>
+              {comp.shared_archetype && comp.archetype && (
+                <span className="min-w-0 truncate rounded-full border border-line px-1.5">{comp.archetype}</span>
+              )}
             </span>
           </span>
-          {comp.shared_archetype && comp.archetype && (
-            <span className="ml-1.5 rounded-full border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
-          )}
         </button>
         <span className="w-12 shrink-0 text-right tabular-nums font-medium text-ink">
           {comp.similarity?.toFixed(1)}
@@ -199,7 +199,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
         <button
           type="button"
           data-testid={i === 0 ? "walk-comp" : undefined}
-          className="text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
+          className="rounded-sm text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => walkTo(comp.PLAYER, comp.season)}
         >
           Open
@@ -260,7 +260,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
         <button
           type="button"
           data-testid="window-clear"
-          className="text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
+          className="rounded-sm text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => { onWinStartChange(""); onWinEndChange(""); }}
         >
           Clear

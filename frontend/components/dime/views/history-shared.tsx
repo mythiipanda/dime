@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { playerHeadshotUrl } from "@/lib/team-colors";
+import { useEffect, useState } from "react";
+import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { playerInitials } from "@/lib/player-initials";
 import type { ViewContext } from "@/lib/view-context";
 
@@ -90,19 +90,65 @@ export function fmt(value: number | null | undefined, digits = 1): string {
   return value.toFixed(digits);
 }
 
-export function Headshot({ id, name, size = 30, crop = "landscape" }: { id: number | null | undefined; name?: string; size?: number; crop?: "landscape" | "square" }) {
+type CareerPeakMetric = "raptor" | "pts";
+
+function displayedTenth(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+export function metricPeak(rows: ArcSeason[], key: CareerPeakMetric): { index: number; indexes: number[]; value: number | null } {
+  let exactBest = -Infinity;
+  rows.forEach((row) => {
+    const value = row[key];
+    if (value != null) exactBest = Math.max(exactBest, value);
+  });
+  if (!Number.isFinite(exactBest)) return { index: -1, indexes: [], value: null };
+  const displayedBest = displayedTenth(exactBest);
+  const index = rows.findIndex((row) => row[key] === exactBest);
+  const indexes = rows.flatMap((row, rowIndex) => (
+    row[key] != null && displayedTenth(row[key] as number) === displayedBest ? [rowIndex] : []
+  ));
+  return { index, indexes, value: displayedBest };
+}
+
+export function careerPeak(rows: ArcSeason[]): { season: string; metric: CareerPeakMetric } | null {
+  for (const metric of ["raptor", "pts"] as const) {
+    const peak = metricPeak(rows, metric);
+    const season = peak.index >= 0 ? rows[peak.index]?.season : null;
+    if (season) return { season, metric };
+  }
+  return null;
+}
+
+export function Headshot({ id, name, size = 30, crop = "landscape", team, eager = false }: {
+  id: number | null | undefined;
+  name?: string;
+  size?: number;
+  crop?: "landscape" | "square";
+  team?: string;
+  eager?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
   const height = crop === "square" ? size : Math.round(size * 0.73);
   const rounded = crop === "square" ? "rounded-lg shadow-hairline" : "rounded";
   const box = { width: size, height };
   if (!url || failed) {
     const initials = name ? playerInitials(name) : "";
+    const color = teamColor(team);
     return (
       <span
         aria-hidden="true"
-        className={`flex shrink-0 items-center justify-center bg-inset font-head font-bold leading-none text-ink-3 ${rounded}`}
-        style={{ ...box, fontSize: Math.max(8, Math.round(size * 0.28)) }}
+        className={`flex shrink-0 items-center justify-center font-head font-extrabold leading-none tracking-[0.03em] text-ink ${rounded}`}
+        style={{
+          ...box,
+          fontSize: Math.max(8, Math.round(size * 0.36)),
+          backgroundColor: color ? `color-mix(in srgb, ${color} 16%, var(--inset))` : "var(--inset)",
+          border: color ? `1px solid color-mix(in srgb, ${color} 42%, var(--line))` : "1px solid var(--line)",
+        }}
       >
         {initials}
       </span>
@@ -112,7 +158,7 @@ export function Headshot({ id, name, size = 30, crop = "landscape" }: { id: numb
     <img
       src={url}
       alt=""
-      loading="lazy"
+      loading={eager ? "eager" : "lazy"}
       width={size}
       height={height}
       className={`relative shrink-0 bg-inset object-cover object-top ${rounded}`}

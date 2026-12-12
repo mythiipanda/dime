@@ -5,25 +5,10 @@ import { resolvePlayers } from "@/lib/api";
 import type { ViewContext } from "@/lib/view-context";
 import { historyApiUrl, useHistoryPopstate, useHistoryResource, useHistoryUrlMirror, usePinShape } from "./history-data";
 import type { CareerResponse, CompsResponse } from "./history-shared";
+import { careerPeak } from "./history-shared";
 import { CareerSection } from "./history-career";
 import { EraCompsSection } from "./history-comps";
 import { EraLeaderboard } from "./history-leaderboard";
-
-function peakSeasonOf(rows: NonNullable<CareerResponse["rows"]>): string | null {
-  let best: string | null = null;
-  let bestValue = -Infinity;
-  for (const key of ["raptor", "pts"] as const) {
-    for (const row of rows) {
-      const value = row[key];
-      if (value != null && value > bestValue) {
-        bestValue = value;
-        best = row.season;
-      }
-    }
-    if (best) return best;
-  }
-  return null;
-}
 
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -58,7 +43,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     "Career arc unavailable",
     (value) => {
       const pending = pendingSeason?.player === player ? pendingSeason.season : null;
-      setSelectedSeason(pending ?? peakSeasonOf(value?.rows ?? []));
+      setSelectedSeason(pending ?? careerPeak(value?.rows ?? [])?.season ?? null);
       setPendingSeason(null);
       setComps(null);
     },
@@ -101,7 +86,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const pinDiffers = pin != null && (pin.player !== player || pin.season !== selectedSeason);
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
-  const peakSeason = peakSeasonOf(career?.rows ?? []);
+  const peakSeason = careerPeak(career?.rows ?? [])?.season ?? null;
 
   return (
     <div className="w-full">
