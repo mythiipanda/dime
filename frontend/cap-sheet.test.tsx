@@ -687,10 +687,13 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
       popoverText.includes("amount unknown"),
       "unknown obligation reads as amount unknown, not a dash",
     );
-    assert.ok(
-      popoverText.includes("totals are a floor"),
+    assert.match(
+      popoverText,
+      /Totals are a floor/,
       "popover footnote discloses the floor",
     );
+    assert.match(popoverText, /1 obligation of unknown amount/, "singular unknown dead money count agrees with its noun");
+    assert.doesNotMatch(popoverText, /1 obligations/);
     assert.ok(
       popoverText.includes("partial"),
       "known component sums are labeled partial rather than exact",
@@ -698,6 +701,11 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     assert.ok(
       popoverText.includes("not declared"),
       "undeclared zero-valued components are not zero-filled as exact",
+    );
+    assert.equal(
+      popoverText.includes("- not declared"),
+      false,
+      "undeclared components do not borrow a floating dash as a value",
     );
     assert.ok(
       !popoverText.includes("waived_standard_contract"),
@@ -790,6 +798,11 @@ test("cap orientation is one integrated threshold instrument and money cells res
       (span) => span.getAttribute("style")?.includes("color-mix"),
     );
     assert.equal(bands.length, 4, "tonal zone bands fill the regions between and beyond the threshold ticks");
+    assert.ok(
+      bands.every((span) => span.className.includes("h-[5px]") && span.getAttribute("style")?.includes("var(--ink-3)")),
+      "the tier bands sit on the baseline as crisp neutral segments instead of a state-colored wash",
+    );
+    assert.match(text, /only \$2\.4M room/, "the threatened tax margin names its tightness at the tick");
     const tickMarks = [...axis.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
     );
@@ -942,6 +955,55 @@ test("cap orientation itemizes the additions when payroll diverges from committe
     assert.match(text, /\+\$4\.1M cap holds/);
     assert.match(text, /\+\$1\.2M roster charges/);
     assert.equal(text.includes("team options"), false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("cap orientation keeps payroll visible when threshold lines are unavailable", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const season = "2026-27";
+  const base = capSheetFixture.totals[season];
+  const totals = {
+    committed: base.committed,
+    rosterPayroll: base.roster_payroll,
+    pending: 0,
+    payroll: base.payroll,
+    base,
+  };
+  const { CapOrientation } = await import("./components/dime/views/cap-panels");
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  try {
+    await act(async () => root.render(
+      <CapOrientation
+        sheet={{ ...capSheetFixture, season }}
+        totals={totals}
+        lines={undefined}
+        state={null}
+        showStatus
+        includePending={false}
+      />,
+    ));
+    await flush();
+    const text = dom.window.document.body.textContent ?? "";
+    assert.match(text, /\$198\.0M/, "the payroll figure survives missing threshold data");
+    assert.match(text, /Payroll estimate · 2026-27/);
+    assert.match(text, /Cap thresholds and apron state unavailable\./, "the missing scale and state share one honest absence");
+    assert.equal((text.match(/unavailable\./g) ?? []).length, 1, "the two missing inputs never stack duplicate absence panels");
+    assert.equal(
+      dom.window.document.querySelector(".border-b-2.border-line-strong"),
+      null,
+      "no empty threshold track imitates data",
+    );
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
