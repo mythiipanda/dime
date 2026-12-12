@@ -12,7 +12,6 @@ import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { surfaceTeamColor, teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 import { FactorsComparison } from "./scout-factors";
-import { signedDataBar, signedDataTone } from "./scout-tones";
 
 const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
 
@@ -209,7 +208,7 @@ function EdgeEndpoint({ side }: { side: PackTeam }) {
         <TeamColorDot abbrev={side.abbrev} />
         {side.abbrev}
       </span>
-      <div className={cx("mt-1.5 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums", signedDataTone(side.net_rating))}>
+      <div className="mt-1.5 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
         {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
         {side.net_rank != null ? <span className="ml-1.5 align-baseline text-meta font-normal tracking-normal text-ink-3">#{side.net_rank}</span> : null}
       </div>
@@ -271,7 +270,7 @@ function EdgeTopUnits({ a, b }: { a: PackTeam; b: PackTeam }) {
               {unit.abbrev}
             </span>
             <span className="flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
-              <span className={cx("text-ui font-bold", signedDataTone(unit.per48))}>{formatSigned(unit.per48)}</span>
+              <span className="text-ui font-bold text-ink">{formatSigned(unit.per48)}</span>
               <span className="text-meta text-ink-3">{unit.minutes} min</span>
             </span>
           </div>
@@ -293,7 +292,7 @@ function RotationRow({ player }: { player: RotationPlayer }) {
       <th scope="row" className={cx(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
       <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
-      <td className={tableNumeric}><span className={signedDataTone(diff)}>{diff == null ? "-" : formatSigned(diff)}</span></td>
+      <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
   );
 }
@@ -435,14 +434,13 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
                   domain={domain}
                   signed
                   tone="ink"
-                  trackClassName="h-2 bg-line"
+                  trackClassName="h-1.5 bg-line"
                   baselineClassName="w-[2px] -translate-x-1/2"
                   labelPosition="hidden"
                   className="w-full"
-                  barClassName={cx("opacity-65", signedDataBar(lineup.plus_minus))}
                   ariaLabel={`Lineup plus-minus, ${formatSigned(lineup.plus_minus)} over ${Math.round(lineup.min)} minutes`}
                 />
-                <span className={cx("text-right", signedDataTone(lineup.plus_minus))}>{formatSigned(lineup.plus_minus)}</span>
+                <span className="text-right">{formatSigned(lineup.plus_minus)}</span>
               </span>
             </td>
             <td className={cx(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
@@ -518,8 +516,8 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
                     tone="team"
                     team={team}
                     color={surfaceTeamColor(team)}
-                    trackClassName="h-2 bg-line"
-                    barClassName="opacity-80"
+                    trackless
+                    trackClassName="h-2"
                     labelPosition="hidden"
                     className="w-full"
                     ariaLabel={`${zone.zone} share of attempts`}
@@ -790,7 +788,7 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className="mt-4 flex flex-wrap items-start gap-x-10 gap-y-5 sm:gap-x-14">
+      <div className="mt-4 grid items-start gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
         <EdgeDeltaFigure a={a} b={b} />
         <EdgeEndpoint side={a} />
         <EdgeEndpoint side={b} />
