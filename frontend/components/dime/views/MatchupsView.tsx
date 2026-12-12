@@ -7,7 +7,7 @@ import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
-import { FinalEvidenceAvailability, MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
+import { FinalEvidenceAvailability, FinalSeasonEdgeNote, MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { apiPath, rerunSql } from "@/lib/api";
 import { surfaceTeamColor, surfaceTeamColorPair } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -380,27 +380,25 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
                 <span className="mx-1 font-normal text-ink-3">–</span>
                 <span className={game.home_score! > game.away_score! ? "text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
-              <span className="mt-1.5 flex max-w-64 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
-                <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
-                {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
-              </span>
+              <span className="mt-1.5 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
             </>
           ) : (
             <>
               <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
                 {game.time}
               </span>
-              {game.network || isFinal ? (
-                <span className="mt-1 flex max-w-64 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
-                  {game.network ? <span className="hidden max-w-28 truncate sm:inline">{game.network}</span> : null}
-                  {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
-                </span>
-              ) : null}
+              {game.network ? <span className="mt-1 hidden max-w-28 truncate text-meta leading-snug text-ink-3 sm:inline">{game.network}</span> : null}
             </>
           )}
         </div>
         <MastheadTeam team={game.home} side="home" color={colors.home} />
       </div>
+      {isFinal ? (
+        <div className="mt-2 flex flex-col items-center gap-y-0.5 text-meta leading-snug text-ink-3">
+          <FinalSeasonEdgeNote game={game} />
+          <FinalEvidenceAvailability game={game} />
+        </div>
+      ) : null}
     </div>
   );
 }

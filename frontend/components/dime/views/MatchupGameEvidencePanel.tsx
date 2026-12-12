@@ -374,6 +374,17 @@ export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
   return <span className="whitespace-nowrap text-meta text-ink-3">Box score unavailable</span>;
 }
 
+export function FinalSeasonEdgeNote({ game }: { game: GameInput }) {
+  const { evidence, loading } = useGameEvidence(game);
+  const fact = seasonEdgeFact(game);
+  if (loading || evidencePresent(evidence) || !fact) return null;
+  return (
+    <span className="max-w-64 text-center text-meta leading-snug text-ink-3">
+      Season net-rating edge <span className="font-semibold tabular-nums text-ink-2">{fact.value}</span> per 100
+    </span>
+  );
+}
+
 function seasonEdgeFact(game: GameInput): DecidingFact | null {
   if (!finiteNumber(game.away.net_rating) || !finiteNumber(game.home.net_rating)) return null;
   const diff = game.away.net_rating - game.home.net_rating;
@@ -396,7 +407,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const hasEvidence = evidencePresent(evidence);
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
-  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length && !seasonFact) return null;
+  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) return null;
 
   return (
     <section aria-label="Final result against season expectation">
@@ -412,7 +423,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
       ) : null}
       {!loading ? (
         <>
-          {facts.length === 1 && facts[0] ? <CompactEdgeFact fact={facts[0]} /> : <VerdictBand facts={facts} />}
+          {facts.length === 1 && facts[0] ? (hasEvidence ? <CompactEdgeFact fact={facts[0]} /> : null) : <VerdictBand facts={facts} />}
           {comparisons.length ? (
             <>
               <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />

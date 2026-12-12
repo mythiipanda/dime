@@ -623,7 +623,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal((sectionText.match(/−7\.5/g) ?? []).length, 1, "the lower end tick labels the shared domain exactly once");
   assert.equal((sectionText.match(/\+7\.5/g) ?? []).length, 1, "the upper end tick labels the shared domain exactly once");
   assert.match(rows[0].className, /minmax\(0,1fr\)/, "lanes compose across the evidence width instead of leaving ruled empty space");
-  assert.match(sectionText, /AttackDefense/, "the season-rate rail declares its paired columns");
+  assert.match(sectionText, /AttackOpp defense/, "the season-rate rail declares its paired columns");
   dom.window.close();
   const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
   assert.match(partialHtml, /Matchup evidence is unavailable\./, "a one-sided factor snapshot never renders hollow comparison lanes");
@@ -803,7 +803,8 @@ test("Final matchup without detailed evidence demotes the gap to inline provenan
     const absenceNote = [...host.querySelectorAll("span")].find(node => node.textContent === "Box score unavailable");
     assert.ok(absenceNote);
     assert.match(absenceNote.className, /text-meta/, "the absence compresses to a quiet provenance chip");
-    assert.match(absenceNote.parentElement?.textContent ?? "", /Final/, "the chip rides beside the final status rather than owning the evidence band");
+    const finalMasthead = host.querySelector('[role="group"][aria-label="BOS Team at DET Team"]');
+    assert.ok(finalMasthead?.contains(absenceNote) ?? false, "the chip rides inside the masthead rather than owning the evidence band");
     assert.equal(absenceNote.parentElement?.className.includes("border-t") ?? false, false, "the notice carries no framing hairlines or section band");
     assert.equal(host.querySelector('section[aria-label="Final result against season expectation"]'), null, "the absent evidence band leaves no empty landmark behind");
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
