@@ -242,13 +242,13 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
     if (index === undefined || cx === undefined || cy === undefined) return <g />;
     if (typeof rows[index]?.[seriesKey] !== "number") return <g />;
     const isActive = index === activeIndex;
-    const radius = isActive ? 5 : 2.4;
+    const radius = isActive ? 5 : 3.6;
     const fill = isActive ? "var(--surface)" : color;
     const label = String(rows[index]?.label ?? "");
     if (!onPointClick) {
       return <g>
         {isActive ? <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.42} strokeWidth={1.8} /> : null}
-        <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 0.8} />
+        <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 1.6} />
       </g>;
     }
     const activate = () => onPointClick(index);
@@ -267,7 +267,7 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
       <circle cx={cx} cy={cy} r={12} fill="transparent" pointerEvents="all" />
       <circle className="artifact-chart-point-focus" cx={cx} cy={cy} r={radius + 7} fill="none" stroke="var(--accent-ink)" strokeWidth={2} opacity={0} />
       {isActive ? <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.42} strokeWidth={1.8} /> : null}
-      <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 0.8} />
+      <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 1.6} />
     </g>;
   };
 }
@@ -478,6 +478,13 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       ? [...numericValues, 0, ...(marks ?? []).map(mark => mark.value)]
       : null;
   const lineYScale = scaleValues ? planPaddedLineScale(scaleValues) : null;
+  const lineYTicks = (() => {
+    if (!lineYScale || !lineInlineMarkLabels) return lineYScale?.ticks;
+    const markValues = (marks ?? []).map(mark => mark.value);
+    if (!markValues.length) return lineYScale.ticks;
+    const filtered = lineYScale.ticks.filter(tick => !markValues.some(value => Math.abs(value - tick) < 1e-9));
+    return filtered.length ? filtered : lineYScale.ticks;
+  })();
   const lineYDomain = lineYScale?.domain ?? null;
   const lineMarginTop = anchoredAnnotations ? 24 : 8;
   const lineMarginBottom = xLabel ? 16 : 8;
@@ -618,7 +625,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
             } : undefined}>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
-              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYScale?.ticks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
+              <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => {
                 const baseline = m.value === 0;
