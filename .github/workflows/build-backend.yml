@@ -45,8 +45,10 @@ jobs:
             backend:
               - 'backend/**'
               - '.github/actions/fetch-warehouse/**'
+              - '.github/workflows/build-backend.yml'
             frontend:
               - 'frontend/**'
+              - '.github/workflows/build-backend.yml'
             analyst:
               - 'backend/analyst/**'
               - 'backend/shared/**'
@@ -122,6 +124,10 @@ jobs:
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -145,21 +151,23 @@ jobs:
         working-directory: frontend
       - name: Run the frontend test suite
         run: |
+          files=$(ls lib/*.test.ts lib/*.test.tsx *.test.tsx *.test.ts 2>/dev/null | awk -v shard="${{ matrix.shard }}" 'NR % 2 == shard')
+          echo "shard ${{ matrix.shard }}: $(echo $files | wc -w) files"
           start_ms=$(date +%s%3N)
           set +e
-          npm test
+          npx tsx --test $files
           code=$?
           set -e
           finished_ms=$(date +%s%3N)
-          python3 ../scripts/duration_record.py --path ../.telemetry/frontend-test.json --runner github-actions --kind suite --suite frontend-unit --subject npm-test --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
+          python3 ../scripts/duration_record.py --path ../.telemetry/frontend-test-shard-${{ matrix.shard }}.json --runner github-actions --kind suite --suite frontend-unit --subject shard-${{ matrix.shard }} --started-ms "$start_ms" --finished-ms "$finished_ms" --exit-code "$code" || echo "duration telemetry write failed"
           exit "$code"
         working-directory: frontend
       - name: Upload frontend test duration telemetry
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-test-duration-telemetry-${{ github.sha }}
-          path: .telemetry/frontend-test.json
+          name: frontend-test-duration-telemetry-${{ matrix.shard }}-${{ github.sha }}
+          path: .telemetry/frontend-test-shard-${{ matrix.shard }}.json
           if-no-files-found: ignore
           include-hidden-files: true
           retention-days: 14
