@@ -193,23 +193,24 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
-    assert.ok(leaderRow.className.includes("minmax(12rem,14rem)"), "the player column fits the longest identity instead of reserving a full-width dead band");
-    assert.ok(leaderRow.className.includes("minmax(20rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
+    assert.ok(leaderRow.className.includes("minmax(12rem,17rem)"), "the player column fits the longest identity instead of reserving a full-width dead band");
+    assert.ok(leaderRow.className.includes("minmax(18.75rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
+    assert.ok(leaderRow.className.includes("minmax(18.75rem,20rem)"), "the wide driver region is capped so slack cannot pull the numeric axes apart");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "a pool-best case already visible in the driver columns is not restated underneath the name");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the leader's pool-best value appears only in its evidence cell");
-    assert.match(leaderRow.textContent ?? "", /Weakest edge[\s\S]{0,24}TS% · pool average 58\.0%/, "the replacement case line carries the non-duplicative counter-evidence");
+    assert.match(leaderRow.textContent ?? "", /Weakest edge[\s\S]{0,24}TS%[\s\S]{0,12}pool average 58\.0%/, "the replacement case line carries the non-duplicative counter-evidence");
     assert.equal((leaderRow.textContent?.match(/62\.0%/g) ?? []).length, 1, "counter-evidence does not repeat a player value already visible in its driver column");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
     assert.equal(meter?.parentElement?.className.includes("flex-1"), false, "evidence meters no longer stretch away from their values across the composed evidence band");
-    assert.ok(meter?.parentElement?.className.includes("w-full"), "each evidence meter fills only its compact directional lane");
+    assert.ok(meter?.parentElement?.className.includes("w-full"), "each evidence meter fills its fixed signed lane beside the value");
     const meterCluster = meter?.parentElement?.parentElement?.parentElement;
-    assert.ok(meterCluster?.className.includes("w-[5rem]"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
-    assert.ok(!meter?.className.includes("bg-line"), "the meter lane drops the dominant gray track so fills carry the evidence alone");
+    assert.ok(meterCluster?.className.includes("w-[5.75rem]"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
+    assert.ok(meter?.className.includes("bg-inset"), "the meter lane keeps a faint full-domain track so very small divergences still read as evidence");
     const meterSpans = [...(meter?.querySelectorAll("span") ?? [])];
     const meterFill = meterSpans.find((node) => node.className.includes("inset-y-0"));
     assert.ok(meterFill, "the z-score fill is present in the lane");
-    assert.equal(meterSpans.some((node) => node.className.includes("w-px") && node.className.includes("bg-ink")), false, "the value itself anchors the bar instead of a center tick floating inside a long remainder");
+    assert.ok(meterSpans.some((node) => node.className.includes("w-px") && node.className.includes("bg-ink-3")), "the signed lane carries one fixed zero baseline inside its track");
     assert.equal(meterFill?.className.includes("opacity-55"), false, "the fill no longer washes out into a gray-on-gray progress-bar read");
     assert.ok(meterFill?.className.includes("bg-accent"), "a positive z-score fill reads as accent so magnitude comparisons survive the five-foot test");
     const allFills = [...host.querySelectorAll('[role="meter"]')].flatMap((node) => [...node.querySelectorAll("span")]).filter((node) => node.className.includes("inset-y-0") && !node.className.includes("w-px"));
@@ -233,9 +234,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const raceIndex = host.querySelector('[aria-label="Other award races"]');
     assert.ok(raceIndex, "the cross-award index is present");
     assert.ok(raceIndex.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
-    assert.equal(raceIndex.parentElement?.className.includes("xl:grid-cols-[minmax(0,1fr)_18rem]"), false, "the cross-award index no longer packs a separate right rail beside a vacant primary column");
+    const contextRail = host.querySelector('[aria-label="Award context"]');
+    assert.ok(contextRail?.contains(raceIndex), "a sparse award context pairs the cross-award index beside the ladder at wide width");
+    assert.ok(contextRail?.contains(winnersFooter ?? null), "the sparse rail pairs winner history in the same viewport instead of leaving the ladder alone");
     const raceIndexGrid = [...raceIndex.querySelectorAll("div")].find((node) => node.className.includes("grid-cols-1"));
-    assert.ok(raceIndexGrid?.className.includes("md:grid-cols-2"), "the cross-award index lays out in wider two-up cards so names are not squeezed into orphan wraps");
+    assert.ok(raceIndexGrid?.className.includes("md:grid-cols-2"), "the cross-award index keeps wider two-up cards before the container has room for a rail");
+    assert.ok(raceIndexGrid?.className.includes("@min-[81rem]:grid-cols-1"), "the sparse rail collapses the index to one readable column only when the container query has room");
     assert.equal(raceIndexGrid?.className.includes("xl:grid-cols-4"), false, "the cross-award index no longer forces four narrow columns on desktop");
     assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
@@ -277,7 +281,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(unitValue?.className.includes("font-semibold"), "the driver value carries glance weight inside its unit");
     assert.ok(unitValue?.className.includes("text-right"), "a positive driver right-aligns its value so the following bar starts at the digits");
     const negativeUnitValue = [...(runnerUpRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "60.0%" && node.children.length === 0);
-    assert.ok(negativeUnitValue?.className.includes("text-left"), "a negative driver left-aligns its value so the preceding bar ends at the digits");
+    assert.ok(negativeUnitValue?.className.includes("text-right"), "positive and negative driver values share one right-aligned numeric axis");
     const unitLabel = unitValue?.parentElement?.parentElement?.firstElementChild;
     assert.equal(unitLabel?.textContent, "WIN%", "the stat label shares one fixed-width line with its value so the two read as one coupled unit");
   } finally {
@@ -414,6 +418,8 @@ test("awards suppresses the no-clear-weakness fallback instead of repeating fill
     assert.equal(ladderHead?.textContent?.includes("Case"), false, "a board whose case fragments are sparse drops the labeled case column rather than heading a void");
     const ladderRow = ladder?.querySelector('[aria-label$="projection leader"]');
     assert.equal(ladderRow?.className.includes("minmax(10rem,1fr)"), false, "the dropped case column reserves no flexible track in the row grid");
+    const centeredMeasure = [...session.host.querySelectorAll("div")].find((node) => node.className.includes("max-w-[62rem]"));
+    assert.ok(centeredMeasure?.contains(ladder ?? null), "a board with no winners or peer races is constrained to a readable centered measure");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
@@ -484,7 +490,7 @@ test("awards renders an explicit dash for a missing case when the case column is
     assert.ok(absentNote, "a row whose case is already fully visible renders an explicit absence instead of a blank cell");
     const dashCell = absentNote?.parentElement;
     assert.ok(dashCell?.textContent?.includes("—"), "the absence reads as an honest em-dash in the case track");
-    assert.ok(dashCell?.className.includes("hidden") && dashCell.className.includes("xl:block"), "the dash appears only where the labeled case column exists");
+    assert.ok(dashCell?.className.includes("max-xl:hidden"), "the dash appears only where the labeled case column exists, without competing display utilities");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
