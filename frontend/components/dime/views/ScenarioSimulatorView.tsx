@@ -255,20 +255,10 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   </div>;
 }
 
-function BaselineOutlookFact({ label, value, detail, tone = "text-ink" }: { label: string; value: string; detail: string; tone?: string }) {
-  return <div className="min-w-0">
-    <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</div>
-    <div className={`mt-1 ds-data-lg ${tone}`}>{value}</div>
-    <div className="mt-1 text-meta font-medium leading-tight text-ink-3">{detail}</div>
-  </div>;
-}
-
 function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, seasons, baselineStatus, distribution, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; baselineStatus: "loading" | "ready" | "unavailable"; distribution?: ReactNode; rosterLedger: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 4);
-  const nextSeason = seasons.find(entry => entry.season !== BASE_SEASON && Number.isFinite(entry.pay_after)) ?? null;
-  const nextTaxMargin = nextSeason ? trajectoryMargin(nextSeason.pay_after, nextSeason.lines?.tax) : null;
-  const hasDetail = distribution != null || rosterLedger != null || trajectory.length > 0;
+  const hasDetail = distribution != null || rosterLedger != null;
   return <aside className="bg-material-inset px-5 py-5 sm:px-8 sm:py-6 xl:px-10" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
     {baselineStatus === "loading" ? <p role="status" className="mb-4 text-meta font-medium text-ink-3">Loading baseline payroll…</p> : null}
     {baselineStatus === "unavailable" ? <p role="status" className="mb-4 text-ui leading-relaxed text-ink-2">Baseline payroll data is unavailable for {teamDisplayName(team)} right now. Moves can still be drafted.</p> : null}
@@ -283,22 +273,16 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
         <div className="mt-1 text-meta font-medium leading-none text-ink-3">starting payroll</div>
       </section>
       {basePayroll != null && baseLines ? <div className="min-w-[16rem] flex-1 pb-1"><PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /></div> : null}
-      {nextSeason ? <div className="flex flex-wrap gap-x-8 gap-y-3 pb-0.5">
-        <BaselineOutlookFact label="Next payroll" value={formatMoneyCompact(nextSeason.pay_after)} detail={`${nextSeason.season} before moves`} />
-        {nextTaxMargin ? <BaselineOutlookFact label="Next tax margin" value={`${nextTaxMargin.amount} ${nextTaxMargin.direction}`} detail={`${nextSeason.season} ${nextSeason.lines_projected ? "projected " : ""}tax line`} tone={nextTaxMargin.direction === "over" ? "text-orange" : "text-ink"} /> : null}
-      </div> : null}
     </div>
-    {hasDetail ? <QuietDetails subtle label="Baseline detail">
-      <div className="grid gap-x-10 gap-y-6 pt-2 lg:grid-cols-2">
-        {distribution ? <div className="min-w-0">{distribution}</div> : null}
-        {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
-            <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
-          </div>
-          <TrajectoryPreview seasons={trajectory} />
-        </section> : null}
+    {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="mt-6 min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
+        <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
       </div>
+      <TrajectoryPreview seasons={trajectory} />
+    </section> : null}
+    {hasDetail ? <QuietDetails subtle label="Baseline detail">
+      {distribution ? <div className="min-w-0 pt-2">{distribution}</div> : null}
       {rosterLedger ? <div className="mt-6 min-w-0">
         <h3 className="text-ui font-semibold text-ink">Roster ledger</h3>
         <p className="mt-0.5 text-meta text-ink-3">every roster row, cap hold and dead-money charge</p>
@@ -652,11 +636,11 @@ export default function ScenarioSimulatorView() {
     return <div className="workspace-page flex min-h-full flex-col">
       <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <section aria-labelledby="scenario-resting-title" className="w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel">
-        <div className="px-5 py-7 sm:px-8 xl:px-10">
-          <div className="mb-6 max-w-xl">
-            <h2 id="scenario-resting-title" className="font-head text-title font-semibold tracking-tight text-ink">Move 1</h2>
-            <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each one.</p>
+      <section aria-labelledby="scenario-resting-title" className="mx-auto w-full max-w-[54rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel">
+        <div className="px-5 py-6 sm:px-8 xl:px-10">
+          <div className="mb-5">
+            <h2 id="scenario-resting-title" className="text-ui font-semibold text-ink">Move 1</h2>
+            <p className="mt-1 text-meta leading-relaxed text-ink-3">Up to three moves in order. Legality, roster, and payroll update after each.</p>
           </div>
           {builderFields}
         </div>
