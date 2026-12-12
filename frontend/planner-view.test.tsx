@@ -148,8 +148,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const exceptionHeaders = [...exceptionsRegion.querySelectorAll("thead th")].map((th) => th.textContent);
     assert.deepEqual(exceptionHeaders, ["Exception", "2026-27", "2027-28"], "seasons without exception data drop out of the exceptions table");
     assert.ok(exceptionsRegion.querySelector("thead th span")?.classList.contains("sr-only"), "the redundant visible entity header is accessibly preserved but visually removed");
-    assert.equal(exceptionsRegion.querySelector("table")?.style.width, "100%", "the exceptions table fills the rail so every module shares one alignment edge");
-    assert.equal(exceptionsRegion.querySelector("table")?.style.minWidth, "17.5rem", "the exceptions table keeps its compact financial-instrument floor");
+    const exceptionsTable = exceptionsRegion.querySelector("table")!;
+    assert.equal(exceptionsTable.style.width, "", "the exceptions table sizes to its content so values pair with labels");
+    assert.equal(exceptionsTable.style.minWidth, "", "the exceptions table carries no stretch floor that opens a dead middle gap");
+    assert.ok(!exceptionsTable.className.includes("table-fixed"), "season columns sit adjacent to their labels instead of distributing slack");
+    assert.equal(exceptionsTable.querySelector("colgroup"), null, "no fixed column geometry severs label-to-value pairing");
     const capHoldsGroup = host.querySelector('[role="group"][aria-label="Cap holds by season"]')!;
     assert.ok(capHoldsGroup, "cap holds keep an accessible group label");
     assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
@@ -200,8 +203,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(addSigning.disabled, true, "the composer submit stays unavailable until the required terms exist");
     const rowActions = [...payrollRegion.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')];
     assert.equal(rowActions.length, 4, "each payroll row exposes its action menu");
-    assert.ok(rowActions.every((button) => !button.parentElement?.className.includes("opacity-0")), "row actions stay visible at rest so the ledger reads as editable");
-    assert.ok(rowActions.every((button) => !button.parentElement?.className.includes("group-hover")), "row actions no longer depend on hover discovery");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("opacity-0")), "row actions rest invisible instead of tiling a permanent ellipsis column");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-hover:opacity-100")), "row actions reveal on row hover");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-focus-within:opacity-100")), "row actions reveal when keyboard focus enters the row");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("any-pointer-coarse:opacity-100")), "row actions stay visible on touch pointers without hover");
     assert.ok(rowActions.every((button) => button.getAttribute("aria-haspopup") === "dialog"), "row actions expose a keyboard-operable menu button");
     await act(async () => {
       playerInput.focus();
@@ -226,9 +231,15 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(host.querySelector('[aria-label="Cap, tax and apron legend"]'), null, "the redundant threshold legend is removed");
     const firstSeasonRow = meter.parentElement?.parentElement;
     const barColumn = meter.parentElement;
-    assert.match(barColumn?.textContent ?? "", /cap\s*\$165\.0M/, "the first season direct-labels its thresholds once on the shared scale");
-    assert.match(barColumn?.textContent ?? "", /tax\s*\$200\.4M/, "the tax line is direct-labeled rather than legend-delegated");
-    assert.match(barColumn?.textContent ?? "", /apron 1\s*\$209\.0M|apron 2\s*\$221\.7M/, "both aprons are direct-labeled once");
+    assert.equal((barColumn?.textContent ?? "").trim(), "", "the first season bar carries no cramped annotation pile");
+    const payrollCard = host.querySelector("h2")?.parentElement;
+    const cardText = payrollCard?.textContent ?? "";
+    for (const name of ["cap", "tax", "apron 1", "apron 2"]) {
+      assert.ok(cardText.includes(name), `the quiet legend names the ${name} threshold`);
+    }
+    const legendChips = payrollCard?.querySelectorAll("[class*='h-2.5'][class*='rounded-full']") ?? [];
+    assert.equal(legendChips.length, 4, "one quiet legend row keys the four threshold colors");
+    assert.doesNotMatch(cardText, /cap\s*\$165\.0M|tax\s*\$200\.4M/, "the legend carries threshold identity without duplicating dollar values");
     const meterLabel = meter.getAttribute("aria-label") ?? "";
     for (const pattern of [/\$165\.0M salary cap/, /\$200\.4M tax line/, /\$209\.0M first apron/, /\$221\.7M second apron/]) {
       assert.match(meterLabel, pattern, `the first season keeps ${pattern} in its accessible meter description`);
@@ -253,9 +264,11 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     }
     assert.equal((meters[1]?.parentElement?.textContent ?? "").trim(), "", "the second season also omits repeated threshold labels");
     assert.doesNotMatch(text, /vs prior season|\(\+\$11\.0M\)/, "year-over-year telemetry stays out of the threshold axis");
-    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 1, "the first season cap value is direct-labeled exactly once");
-    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 1, "the first season tax value is direct-labeled exactly once");
+    assert.equal((text.match(/cap\s*\$165\.0M/g) ?? []).length, 0, "threshold dollar values stay out of the visual annotation band");
+    assert.equal((text.match(/tax\s*\$200\.4M/g) ?? []).length, 0, "the tax value stays out of the visual annotation band");
     assert.equal((text.match(/cap\s*\$176\.0M/g) ?? []).length, 0, "the second season cap value stays out of repeated annotation");
+    assert.equal((text.match(/apron 1/g) ?? []).length, 1, "the apron 1 identity appears once in the shared legend");
+    assert.equal((text.match(/apron 2/g) ?? []).length, 1, "the apron 2 identity appears once in the shared legend");
     assert.doesNotMatch(text, /shared scale/i, "detached tactical scale furniture is removed");
     assert.ok(scenarioPanel.contains(signingTrigger), "the scenario tray owns the signing action");
     await act(async () => root.unmount());

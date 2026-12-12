@@ -6,7 +6,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { exactnessLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -14,6 +14,7 @@ export const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception",
 
 const EXCEPTION_LABELS: Record<string, string> = {
   cap_room: "cap room",
+  mle: "MLE",
   ntmle: "non-taxpayer MLE",
   tmle: "taxpayer MLE",
   bae: "bi-annual exception",
@@ -84,7 +85,7 @@ function payrollScaleTicks(domain: DataBarDomain, width: number): { value: numbe
   });
 }
 
-function PayrollThresholdBar({ block, domain, showLabels = false, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; showLabels?: boolean; className?: string }) {
+function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -130,14 +131,6 @@ function PayrollThresholdBar({ block, domain, showLabels = false, className = ""
           <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
         ))}
       </span>
-      {showLabels && (
-        <ThresholdPositionedLabels
-          ticks={ticks}
-          positionOf={pos}
-          format={formatMoneyCompact}
-          className="mt-1.5"
-        />
-      )}
     </div>
   );
 }
@@ -200,7 +193,7 @@ function BeyondCoverageSummary({ block, domain, separator, showCaption = true }:
   );
 }
 
-function SeasonSummary({ block, domain, separator, labelThresholds = false }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; labelThresholds?: boolean }) {
+function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   const capStatus = block.cap_room == null ? null : over ? `${formatMoneyCompact(Math.abs(block.cap_room))} over cap` : `${formatMoneyCompact(block.cap_room)} room`;
@@ -210,7 +203,7 @@ function SeasonSummary({ block, domain, separator, labelThresholds = false }: { 
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} />
-        {block.lines ? <PayrollThresholdBar block={block} domain={domain} showLabels={labelThresholds} /> : <span />}
+        {block.lines ? <PayrollThresholdBar block={block} domain={domain} /> : <span />}
         <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
       </div>
       {hasConstraintDetails && (
@@ -244,9 +237,21 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
   return (
     <div className="mt-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
       <h2 className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
+      {covered.length > 0 && (
+        <div className={`${SUMMARY_GRID} pt-1`}>
+          <div className="col-span-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 md:col-span-1 md:col-start-2">
+            {THRESHOLD_LINES.map((line) => (
+              <span key={line.key} title={line.fullName} className="inline-flex items-center gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3">
+                <span aria-hidden="true" className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: line.color }} />
+                {line.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
-          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} labelThresholds={index === 0} />
+          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
         ))}
         {beyond.map((block, index) => (
           <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} showCaption={index === 0} />
