@@ -6,7 +6,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { exactnessNote } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -42,13 +42,11 @@ function formatPayrollScale(value: number): string {
   return `$${Math.round(value / 1_000_000)}M`;
 }
 
-function makeThresholdFormat(ticks: readonly { value: number }[]): (value: number) => string {
-  const decimals = ticks.some((tick) => Math.round((tick.value / 1_000_000) * 10) % 10 !== 0) ? 1 : 0;
-  return (value: number) => `$${(value / 1_000_000).toFixed(decimals)}M`;
+function formatThresholdValue(value: number): string {
+  return `$${(value / 1_000_000).toFixed(1)}M`;
 }
 
-const TICK_MARK_COLOR = "color-mix(in srgb, var(--ink) 22%, transparent)";
-const LEADER_COLOR = "color-mix(in srgb, var(--ink) 45%, transparent)";
+const TICK_MARK_COLOR = "color-mix(in srgb, var(--ink) 55%, transparent)";
 
 function numberLineTicks(lines: ProjectionSeason["lines"]) {
   return thresholdTicks(lines ?? {});
@@ -58,8 +56,19 @@ function PayrollEndpointMark({ leftPercent, color }: { leftPercent: number; colo
   return (
     <span
       aria-hidden="true"
-      className="absolute top-[8px] size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+      className="absolute top-[8px] size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
       style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1.5px var(--page)" }}
+    />
+  );
+}
+
+function PayrollMagnitudeTrack({ leftPercent, color }: { leftPercent: number; color: string }) {
+  if (leftPercent <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute left-0 top-[7px] h-[2px] rounded-full"
+      style={{ width: `${leftPercent}%`, backgroundColor: `color-mix(in srgb, ${color} 55%, transparent)` }}
     />
   );
 }
@@ -74,7 +83,7 @@ function NumberLineBaseline() {
   );
 }
 
-const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center";
+const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_14rem] md:items-center";
 
 function scaleGridValues(domain: DataBarDomain): number[] {
   const span = domain[1] - domain[0];
@@ -117,7 +126,7 @@ function payrollScaleTicks(domain: DataBarDomain, width: number): { value: numbe
   });
 }
 
-function PayrollThresholdBar({ block, domain, labelThresholds = false, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; labelThresholds?: boolean; className?: string }) {
+function PayrollThresholdBar({ block, domain, className = "" }: { block: ProjectionSeason; domain: DataBarDomain; className?: string }) {
   const lines = block.lines;
   if (!lines) return null;
   const span = domain[1] - domain[0];
@@ -128,7 +137,6 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
   const overCap = block.pay_after > lines.cap;
   const endpointColor = violation ? "var(--red)" : overCap ? "var(--orange)" : "var(--ink)";
   const ticks = numberLineTicks(lines);
-  const labelTicks = ticks.map((tick) => ({ ...tick, color: LEADER_COLOR }));
   return (
     <div className={`col-span-2 row-start-2 min-w-0 self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
@@ -140,15 +148,27 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
         <NumberLineBaseline />
+        <PayrollMagnitudeTrack leftPercent={payPos} color={endpointColor} />
         {ticks.map((tick) => (
           <ThresholdTickMark key={tick.key} color={TICK_MARK_COLOR} leftPercent={pos(tick.value)} hairline />
         ))}
         <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
       </span>
-      {labelThresholds && (
-        <ThresholdPositionedLabels ticks={labelTicks} positionOf={pos} format={makeThresholdFormat(ticks)} overflow="stagger" className="mt-[7px]" />
-      )}
     </div>
+  );
+}
+
+function ThresholdValueLines({ lines }: { lines: NonNullable<ProjectionSeason["lines"]> }) {
+  const ticks = numberLineTicks(lines);
+  if (ticks.length === 0) return null;
+  return (
+    <span className="mt-0.5 flex flex-wrap items-baseline justify-end gap-x-3 gap-y-0.5 text-right text-meta leading-4 text-ink-3 md:mt-1">
+      {ticks.map((tick) => (
+        <span key={tick.key} className="whitespace-nowrap tabular-nums">
+          {tick.name} {formatThresholdValue(tick.value)}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -167,8 +187,10 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
         aria-valuenow={Math.min(domain[1], Math.max(domain[0], block.pay_after))}
       >
         <NumberLineBaseline />
+        <PayrollMagnitudeTrack leftPercent={payPos} color="var(--ink)" />
         <PayrollEndpointMark leftPercent={payPos} color="var(--ink)" />
       </span>
+      <span className="mt-[7px] block text-meta leading-none text-ink-3">figures not yet published</span>
     </div>
   );
 }
@@ -181,11 +203,14 @@ function SeasonIdentityLine({ season }: { season: string }) {
   );
 }
 
-function PayrollHeroLine({ value, status, tone = "text-ink-3" }: { value: number; status?: string | null; tone?: string }) {
+function PayrollHeroLine({ value, status, tone = "text-ink-3", children }: { value: number; status?: string | null; tone?: string; children?: React.ReactNode }) {
   return (
-    <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:grid md:w-full md:grid-cols-[minmax(0,1fr)_4.9rem] md:items-center md:gap-x-3 md:justify-self-auto md:text-right">
-      <span className={`order-2 whitespace-nowrap text-meta font-semibold md:order-1 md:min-w-0 md:self-center ${status ? tone : "hidden md:block"}`}>{status ?? ""}</span>
-      <span className="ds-data-lg order-1 whitespace-nowrap text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
+    <div className="col-start-2 row-start-1 flex min-w-0 flex-col items-end self-center justify-self-end leading-5 md:col-start-auto md:row-auto md:justify-self-auto md:text-right">
+      <div className="flex min-w-0 flex-col items-end md:grid md:w-full md:grid-cols-[minmax(0,1fr)_4.9rem] md:items-center md:gap-x-3">
+        <span className={`order-2 whitespace-nowrap text-meta font-semibold md:order-1 md:min-w-0 md:self-center ${status ? tone : "hidden md:block"}`}>{status ?? ""}</span>
+        <span className="ds-data-lg order-1 whitespace-nowrap text-ink md:order-2 md:text-right">{formatMoneyCompact(value)}</span>
+      </div>
+      {children}
     </div>
   );
 }
@@ -202,7 +227,7 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
   );
 }
 
-function SeasonSummary({ block, domain, separator, labelThresholds = false }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean; labelThresholds?: boolean }) {
+function SeasonSummary({ block, domain, separator }: { block: ProjectionSeason; domain: DataBarDomain; separator?: boolean }) {
   const over = (block.cap_room ?? 0) < 0;
   const violation = Boolean(block.hard_cap_violation) || (block.lines != null && block.pay_after > block.lines.apron2);
   const capStatus = block.cap_room == null ? null : over ? `${formatMoneyCompact(Math.abs(block.cap_room))} over cap` : `${formatMoneyCompact(block.cap_room)} room`;
@@ -212,8 +237,10 @@ function SeasonSummary({ block, domain, separator, labelThresholds = false }: { 
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
         <SeasonIdentityLine season={block.season} />
-        {block.lines ? <PayrollThresholdBar block={block} domain={domain} labelThresholds={labelThresholds} /> : <span />}
-        <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone} />
+        {block.lines ? <PayrollThresholdBar block={block} domain={domain} /> : <span />}
+        <PayrollHeroLine value={block.pay_after} status={capStatus} tone={capStatusTone}>
+          {block.lines ? <ThresholdValueLines lines={block.lines} /> : null}
+        </PayrollHeroLine>
       </div>
       {hasConstraintDetails && (
         <div className="flex flex-wrap gap-1 pb-1.5 md:pl-[7.5rem]">
@@ -243,16 +270,13 @@ function SeasonSummary({ block, domain, separator, labelThresholds = false }: { 
 export function SeasonSummaries({ covered, beyond, domain }: { covered: ProjectionSeason[]; beyond: ProjectionSeason[]; domain: DataBarDomain }) {
   const [scaleRef, scaleWidth] = useMeasuredWidth();
   const hasProjected = covered.some((block) => block.lines_projected);
-  const provenance = [
-    hasProjected ? "projected figures are estimates" : null,
-    beyond.length > 0 ? "cap and tax figures not yet published for later seasons" : null,
-  ].filter(Boolean).join(" · ");
+  const provenance = hasProjected ? "projected figures are estimates" : null;
   return (
     <section aria-labelledby="multi-season-payroll-title">
       <h2 id="multi-season-payroll-title" className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
-          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} labelThresholds={index === 0} />
+          <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
         ))}
         {beyond.map((block, index) => (
           <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
@@ -260,7 +284,7 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
       </div>
       {covered.length > 0 && (
         <div className="mt-1 border-t border-line/70 pt-1.5">
-          <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center">
+          <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_14rem] md:items-center">
             <div ref={scaleRef} className="col-span-2 min-w-0 self-start md:col-span-1 md:col-start-2 md:row-start-1">
               <DataBarScale domain={domain} format={formatPayrollScale} showMidpoint={false} scaleTicks={payrollScaleTicks(domain, scaleWidth)} className="w-full [&>span]:text-ink-2" />
               {provenance && <div className="mt-1 text-right text-meta leading-4 text-ink-3">{provenance}</div>}
