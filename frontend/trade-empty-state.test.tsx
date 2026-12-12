@@ -64,14 +64,13 @@ test("empty trades surface teaches package construction and legible draft capita
     const composerText = composer.textContent ?? "";
     const hint = "Click players or picks in a roster, or drag them onto a team";
     assert.equal(composerText.includes(hint), false, "the old detached composer hint remains removed");
-    assert.match(composerText, /Dallas sends/, "the first empty slot names its outgoing package");
-    assert.match(composerText, /New York sends/, "the second empty slot names its outgoing package");
+    assert.equal((composerText.match(/Outgoing package/g) ?? []).length, 2, "each side labels its outgoing package once without repeating team identity");
     assert.equal((composerText.match(/0 players/g) ?? []).length, 0, "empty slots do not impersonate package measurements");
     assert.equal((composerText.match(/out\s+\$0/g) ?? []).length, 0, "empty packages suppress the zero outgoing total instead of reading as instrumented telemetry");
     assert.equal((composerText.match(/out\s+\$/g) ?? []).length, 0, "empty packages suppress outgoing money totals instead of reading as instrumented telemetry");
-    assert.match(composerText, /out — · in —/, "the resting package shows the salary-matching shape with honest missing values");
-    assert.match(composerText, /Roster salary/, "the resting package anchors the roster-salary before state in real roster data");
-    assert.match(composerText, /After the trade/, "the resting package reserves the post-trade payroll output position");
+    assert.equal(composerText.includes("out — · in —"), false, "the resting package does not draw a malformed salary-matching equation");
+    assert.equal(composerText.includes("Roster salary"), false, "the empty package does not perform a before-after payroll measurement");
+    assert.equal(composerText.includes("After the trade"), false, "the empty package reserves blank space instead of a placeholder post-trade value");
     assert.equal((composerText.match(/Click or drag players and picks here to build the package\./g) ?? []).length, 0, "the duplicated per-slot instruction copy is gone");
     assert.equal((composerText.match(/Click or drag players and picks from the rosters below to build the packages\./g) ?? []).length, 0, "the detached centered instruction strip is gone");
     assert.equal((composerText.match(/Click or drag from the roster below/g) ?? []).length, 0, "the duplicated per-slot caption is gone");
@@ -83,12 +82,13 @@ test("empty trades surface teaches package construction and legible draft capita
     const workspace = host.querySelector("section[aria-labelledby='trade-builder-title']");
     assert.match(workspace?.getAttribute("class") ?? "", /\bbg-material-panel\b/, "the first-run workspace uses the material panel tier");
     assert.match(workspace?.getAttribute("class") ?? "", /\bshadow-material-panel\b/, "the first-run workspace carries the material workspace elevation");
-    assert.match(host.textContent ?? "", /Build a trade with its consequences in view/, "the resting state leads with an editorial working title");
-    assert.match(host.textContent ?? "", /Legality, salary matching, payroll change, and roster impact resolve as assets move\./, "the resting state names the outputs the composer will resolve");
-    assert.match(composerText, /Legality/, "the result-shape strip includes the legality verdict");
-    assert.match(composerText, /pending all sides/, "the result-shape strip stays truthful for two-team and multi-team compositions");
-    assert.match(composerText, /Salary match/, "the result-shape strip includes salary matching");
-    assert.match(composerText, /Roster impact/, "the result-shape strip includes roster impact");
+    assert.match(host.textContent ?? "", /Trade builder/, "the compact tool header names the instrument");
+    assert.equal(host.textContent?.includes("Build a trade with its consequences in view"), false, "the editorial landing-page hero is removed");
+    assert.equal(host.textContent?.includes("Legality, salary matching, payroll change, and roster impact resolve as assets move."), false, "the hero explainer is removed");
+    assert.match(composerText, /Add players or picks to evaluate matching\./, "one explicit pending statement orients the first run");
+    assert.equal(composerText.includes("pending all sides"), false, "the placeholder legality cell is removed");
+    assert.equal(composerText.includes("Salary match"), false, "the placeholder salary-match cell is removed");
+    assert.equal(composerText.includes("Roster impact"), false, "the placeholder roster-impact cell is removed");
     const exampleCta = [...composer.querySelectorAll("button")].find((button) => button.textContent?.includes("Try a sample trade"));
     assert.equal(exampleCta, undefined, "the arbitrary sample-trade generator is removed");
     assert.equal(composerText.includes("Use an example"), false, "the quiet demoted example button is gone");
@@ -116,18 +116,19 @@ test("empty trades surface teaches package construction and legible draft capita
     ]) assert.equal(text.includes(deadCopy), false, `${deadCopy} is removed`);
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Select below or drag here")), [true, true], "each empty slot carries its concise selection placeholder");
-    assert.match(dropZones[0]?.textContent ?? "", /Dallas sends/, "the first slot carries its package label");
-    assert.match(dropZones[1]?.textContent ?? "", /New York sends/, "the second slot carries its package label");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Select below or drag here")), [false, false], "empty slots no longer repeat selection instructions");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Outgoing package")), [true, true], "each slot carries its package subregion label");
+    assert.equal(dropZones[0]?.textContent?.includes("Dallas"), false, "the first slot does not duplicate the team identity above it");
+    assert.equal(dropZones[1]?.textContent?.includes("New York"), false, "the second slot does not duplicate the team identity above it");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border-dashed"), false, "the slots use a quiet solid treatment, not prototype dashed boxes");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag players and picks here"), false, "slots drop the repeated guidance — the composer states it once");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border"), false, "the slots lose their boxed inset outline in favor of tonal elevation");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("or click them in the roster below"), false, "the click-path narration is gone — the roster rows are visibly buttons");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("bg-material-inset"), false, "each empty slot is an open ledger region rather than another inset rectangle");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bmin-h-40\b/, "empty slots have enough height to compose identity, payroll and matching shape");
+    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bmin-h-16\b/, "empty slots reserve compact functional drop space without telemetry furniture");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("shadow-inset-field"), false, "empty slots drop inset box shadow at rest");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("rounded-2xl"), false, "empty slots have no resting box outline or radius");
-    for (const zone of dropZones) assert.match(zone.textContent ?? "", /1 → —/, "empty slots demonstrate roster before-after shape without inventing the after count");
+    for (const zone of dropZones) assert.equal(/—|→/.test(zone.textContent ?? ""), false, "empty slots do not imitate before-after arithmetic");
     for (const zone of dropZones) assert.equal(zone.querySelector("svg"), null, "the fake plus picker hint is gone — no icon promises an action the well does not perform");
     assert.equal(text.includes("inventory"), false, "schema-language inventory labels are gone");
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
@@ -181,29 +182,31 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(firstRound?.getAttribute("style") ?? "", "", "resting first-round picks stay neutral — team tint is reserved for the pressed state");
     assert.equal(secondRound?.getAttribute("style") ?? "", "", "resting second-round picks stay neutral");
     assert.equal((pickStrips[0]?.textContent ?? "").includes("·"), false, "the detached count summary is folded into the round rows");
-    for (const [side, abbr, name, count] of [[0, "DAL", "Dallas Mavericks", "1 player · 12 picks"], [1, "NYK", "New York Knicks", "1 player · 1 pick"]] as const) {
+    for (const [side, abbr, name, picks] of [[0, "DAL", "Dallas Mavericks", 12], [1, "NYK", "New York Knicks", 1]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
       assert.equal(select.getAttribute("aria-label"), `Team ${side + 1}`);
       assert.match(select.textContent ?? "", new RegExp(name), "the selector speaks in the real team object name");
-      assert.equal(select.parentElement?.textContent?.includes(count), false, "the team header drops roster counts — identity only, the count lives where filtering changes it");
       assert.match(select.className, /font-bold/, "the integrated header reads as a header");
       assert.match(select.className, /\bw-fit\b/, "the trigger sizes to the team name");
+      const column = host.querySelector(`[data-team-column='${abbr}']`) as HTMLElement | null;
+      assert.ok(column, "each team renders as one continuous column");
+      const header = column.querySelector("[data-team-header]") as HTMLElement | null;
+      assert.ok(header, "each column opens with its persistent team header");
+      assert.match(header.getAttribute("class") ?? "", /\bshrink-0\b/, "the team header stays fixed while the inventory rail scrolls");
+      assert.match(header.textContent ?? "", new RegExp(name), "the persistent header carries team identity");
+      assert.match(header.textContent ?? "", new RegExp(`Picks\\s*${picks}`), "the persistent header carries the pick count");
+      assert.equal((column.textContent?.match(new RegExp(name, "g")) ?? []).length, 1, "team identity appears once in the continuous column");
+      assert.equal(header.textContent?.includes("$"), false, "the empty state does not invent a payroll total in the team header");
+      assert.ok(header.querySelector("span[style*='background-color']"), "the persistent header carries the team color");
     }
     assert.equal(host.querySelectorAll("[data-salary-scale]").length, 0, "the redundant floating salary scale legend is removed — rows print exact salaries");
     const rosterRegions = [...host.querySelectorAll("[role='region']")].filter((el) => el.getAttribute("aria-label")?.includes("roster"));
     assert.equal(rosterRegions.length, 2, "each roster column renders");
-    for (const [index, name] of ["Dallas Mavericks", "New York Knicks"].entries()) {
-      const header = rosterRegions[index]?.firstElementChild as HTMLElement | null;
-      assert.ok(header, "each roster opens with its team-asset header");
-      assert.match(header.textContent ?? "", new RegExp(name), "the roster inventory carries its own team identity");
-      assert.match(header.getAttribute("class") ?? "", /\bshrink-0\b/, "the team-asset header stays fixed above the inventory rail while rows scroll");
-      assert.equal(header.textContent?.includes("Payroll"), false, "the roster header does not duplicate the payroll figure composed into the transaction ledger");
-      assert.match(header.textContent ?? "", /Picks/, "pick count is explicitly labeled");
+    for (const region of rosterRegions) {
+      assert.equal(region.firstElementChild?.textContent?.includes("Dallas Mavericks"), false, "the roster no longer opens with duplicated team chrome");
+      assert.equal(region.firstElementChild?.textContent?.includes("New York Knicks"), false, "the roster no longer opens with duplicated team chrome");
     }
-    assert.equal(rosterRegions[0]?.firstElementChild?.textContent?.includes("$39.5M"), false, "the payroll total appears once in the transaction ledger, not again in the roster header");
-    assert.match(composerText, /\$39\.5M/, "the transaction ledger anchors payroll in the loaded roster total");
-    assert.match(rosterRegions[0]?.firstElementChild?.textContent ?? "", /12/, "the header keeps the draft capital count");
     const rosterRail = rosterRegions[0]?.parentElement;
     assert.equal((rosterRail?.getAttribute("class") ?? "").includes("shadow-card"), false, "the roster rail drops nested card chrome inside the material workspace");
     assert.match(rosterRegions[0]?.getAttribute("class") ?? "", /\bmin-h-0\b/, "the roster region participates in the composed fixed-frame rail layout");
@@ -213,7 +216,7 @@ test("empty trades surface teaches package construction and legible draft capita
       assert.match(region.textContent ?? "", /Available players/, "each roster names its player section");
       assert.ok(region.querySelector("input[aria-label*='Filter']"), "each roster carries a player filter");
       assert.ok(region.querySelector("button[aria-label*='Sort']"), "each roster carries a sort control");
-      assert.match(region.children[1]?.getAttribute("class") ?? "", /lg:overflow-y-auto/, "desktop players use equal-height inventory rails with intentional overflow");
+      assert.match(region.firstElementChild?.getAttribute("class") ?? "", /lg:overflow-y-auto/, "desktop players use equal-height inventory rails with intentional overflow");
     }
     assert.doesNotMatch(host.textContent ?? "", /\d+ more players?/, "no hidden-row continuation count remains");
     const row = host.querySelector("[data-roster-row]")!;
@@ -233,8 +236,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
     assert.match(row.getAttribute("class") ?? "", /\bhover:bg-material-panel\b/, "the row itself lifts on hover");
     assert.equal(row.getAttribute("aria-pressed"), "false", "the row exposes its selection state");
-    const swap = host.querySelector("button[aria-label='Swap teams']") as HTMLButtonElement | null;
-    assert.ok(swap, "the seam control is a real swap action");
+    await act(async () => menuTrigger.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+    const swap = [...dom.window.document.querySelectorAll("[data-radix-popper-content-wrapper] button")].find((button) => button.textContent?.includes("Swap teams")) as HTMLButtonElement | undefined;
+    assert.ok(swap, "the workspace actions carry one real swap action");
     await act(async () => swap.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     const swapped = host.querySelector("section[aria-label='Trade transaction']")?.textContent ?? "";
