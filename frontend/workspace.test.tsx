@@ -998,9 +998,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
     assert.equal(host.querySelector("#draft-fit-headline")?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
     assert.doesNotMatch(host.textContent!, /\bTeam fit\b/, "the inventory label is replaced by the decision claim");
-    const constraintLine = [...host.querySelectorAll("#draft-fit-headline ~ p")].find(element => element.textContent?.includes("Room after holds"))!;
-    assert.ok(constraintLine, "the cap constraint sits directly under the claim");
-    assert.match(constraintLine.textContent!, /Room after holds −\$32\.0M · 2028-29/);
+    const fitCard = host.querySelector("#draft-fit-headline")!.closest(".rounded-3xl")!;
+    const bottomLineMentions = (fitCard.textContent!.match(/−\$32\.0M/g) || []).length;
+    assert.equal(bottomLineMentions, 1, "the room-after-holds figure has one home in the fit card");
+    assert.ok(![...host.querySelectorAll("#draft-fit-headline ~ p")].some(element => element.textContent?.includes("Room after holds")), "the claim is not pre-spoiled by a duplicated constraint line");
     assert.match(host.textContent!, /Big board · 2027-28/);
     assert.doesNotMatch(host.textContent!, /stats matched/);
     assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
@@ -1084,9 +1085,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: auto;\s*max-width: 100%/, "the fit table takes a natural measure so numeric columns scan beside the player");
-    assert.doesNotMatch(host.textContent!, /table-layout: fixed/, "no fixed layout stretches a dead channel between identity and evidence");
-    assert.match(host.textContent!, /\.draft-fit-player \{[^}]*max-width: 21rem/, "the identity column is capped against worst-case names");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%/, "the fit table spans its panel edge-to-edge instead of leaving a dead void");
+    assert.match(host.textContent!, /table-layout: fixed/, "the fixed layout widens the identity column while numeric columns stay compact");
+    assert.doesNotMatch(host.textContent!, /\.draft-fit-player \{[^}]*max-width/, "truncation replaces the width cap as the worst-case-name guard");
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
