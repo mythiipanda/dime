@@ -809,7 +809,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
     const payrollCallout = instrument.querySelector(".text-title");
     assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value headlines the instrument at display scale");
-    assert.match(text, /Payroll estimate · 2026-27/, "the headline carries its caption naming the metric and season");
+    assert.match(text, /Payroll estimate \(partial\) · 2026-27/, "the headline caption carries the same partial qualifier the grid totals admit");
     const needle = [...instrument.querySelectorAll("span")].filter(
       (span) => span.className.includes("-inset-y-[3px]") && span.className.includes("w-[3px]"),
     );
@@ -886,7 +886,16 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
-    assert.doesNotMatch(gridSection?.textContent ?? "", /—/, "empty season cells render without floating dashes");
+    assert.doesNotMatch(gridSection?.textContent ?? "", /—/, "empty season cells render without floating em dashes");
+    const outOfContractCell = [...mounted.host.querySelectorAll("td")].find(
+      (cell) => cell.querySelector("span.sr-only")?.textContent === "not under contract",
+    );
+    assert.ok(outOfContractCell, "seasons beyond a contract end carry an explicit not-under-contract treatment instead of a blank hole");
+    const contractEndGlyph = [...outOfContractCell.querySelectorAll("span")].find(
+      (span) => span.getAttribute("aria-hidden") === "true" && span.textContent?.trim() === "–",
+    );
+    assert.ok(contractEndGlyph, "the contract-end cell carries a quiet en dash glyph");
+    assert.ok(contractEndGlyph.className.includes("text-ink-3/45"), "the en dash rests at very quiet emphasis");
     const keyList = gridSection?.querySelector("ul");
     assert.ok(keyList, "the annotation key renders as its own row aligned to the grid");
     const keyItems = [...(keyList?.querySelectorAll("li") ?? [])].map((item) => item.textContent ?? "");
@@ -897,6 +906,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
         "PO player option",
         "TO team option",
         "EX excluded",
+        "– not under contract",
         "amber within $10M of the line",
       ],
       "the key pairs each encoded glyph with its meaning",
@@ -996,7 +1006,7 @@ test("cap orientation keeps payroll visible when threshold lines are unavailable
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /\$198\.0M/, "the payroll figure survives missing threshold data");
-    assert.match(text, /Payroll estimate · 2026-27/);
+    assert.match(text, /Payroll estimate \(partial\) · 2026-27/);
     assert.match(text, /Cap thresholds and apron state unavailable\./, "the missing scale and state share one honest absence");
     assert.equal((text.match(/unavailable\./g) ?? []).length, 1, "the two missing inputs never stack duplicate absence panels");
     assert.equal(
@@ -1369,8 +1379,8 @@ test("a player row menu adds a waiver to the scenario", async () => {
     );
     assert.ok(trigger, "the player row exposes scenario actions");
     const actionResting = trigger.parentElement?.className ?? "";
-    assert.ok(actionResting.includes("ds-row-action"), "the row action rests as a quiet persistent affordance instead of striping the identity column");
-    assert.ok(actionResting.includes("group-hover:opacity-100"), "hovering the row reveals the action");
+    assert.ok(actionResting.includes("opacity-45"), "the row action stays visible at rest at low emphasis so scenario editing is discoverable without hover");
+    assert.ok(actionResting.includes("group-hover:opacity-100"), "hovering the row raises the action to full emphasis");
     assert.ok(actionResting.includes("group-focus-within:opacity-100"), "keyboard focus into the row reveals the action");
     assert.ok(actionResting.includes("any-pointer-coarse:opacity-100"), "touch devices keep the action visible without a hover path");
     await click(trigger);
