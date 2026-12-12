@@ -909,10 +909,10 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
-    assert.equal(compareButton?.textContent, "Pick two players", "the disabled action carries the progress copy");
-    assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action uses the quiet neutral treatment, not a tinted accent");
-    assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
+    assert.equal(compareButton, null, "no dead disabled control occupies the action position before two picks exist");
+    const helperCopy = [...host.querySelectorAll("p")].find(paragraph => paragraph.textContent === "Pick two players");
+    assert.ok(helperCopy, "the instruction reads as small helper copy adjacent to the slots");
+    assert.equal(helperCopy?.closest("button"), null, "the instruction is not dressed as a button");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
