@@ -80,14 +80,14 @@ function capShare(amount: number | null, cap: number | null): string {
 
 export function PayrollHeader() {
   return <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
-    <span className="text-meta font-semibold uppercase tracking-wide text-ink-3">Player</span>
-    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Salary</span>
-    <span className="text-right text-meta font-semibold uppercase tracking-wide text-ink-3">Cap %</span>
+    <span className="text-meta font-semibold text-ink-3">Player</span>
+    <span className="text-right text-meta font-semibold text-ink-3">Salary</span>
+    <span className="text-right text-meta font-semibold text-ink-3">Cap %</span>
   </div>;
 }
 
 export function PayrollSection({ label }: { label: string }) {
-  return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-meta font-semibold uppercase tracking-wide text-ink-3">{label}</span></div>;
+  return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-meta font-semibold text-ink-3">{label}</span></div>;
 }
 
 export function PayrollRow({ name, amount, cap, note, muted = false }: { name: string; amount: number | null; cap: number | null; note?: string; muted?: boolean }) {
@@ -98,7 +98,7 @@ export function PayrollRow({ name, amount, cap, note, muted = false }: { name: s
   </div>;
 }
 
-export function PayrollDistribution({ players, payroll, limit = 5 }: { players: { player: string; salary: number }[]; payroll: number | null; limit?: number }) {
+export function PayrollDistribution({ players, payroll, limit = 5, showHeading = true }: { players: { player: string; salary: number }[]; payroll: number | null; limit?: number; showHeading?: boolean }) {
   if (!players.length || payroll == null || !Number.isFinite(payroll) || payroll <= 0) return null;
   const top = players.slice(0, limit);
   const rest = players.slice(limit);
@@ -109,10 +109,10 @@ export function PayrollDistribution({ players, payroll, limit = 5 }: { players: 
   const scaleEnd = Math.min(100, Math.max(20, Math.ceil(largestShare / 5) * 5));
   const scaleEndAmount = payroll * (scaleEnd / 100);
   return <section aria-label="Payroll concentration">
-    <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+    {showHeading ? <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <h3 className="text-ui font-semibold text-ink">Payroll concentration</h3>
       <span className="text-meta text-ink-3">team payroll before moves</span>
-    </div>
+    </div> : null}
     <ul className="grid w-full grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
       {rows.map(row => {
         const share = (row.amount / payroll) * 100;

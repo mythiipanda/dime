@@ -67,14 +67,14 @@ export function Headline({ text, playerIds }: { text: string; playerIds: Record<
 }
 
 function PlayerIdentity({ name, id }: { name: string; id?: number }) {
-  return <span className="inline-flex items-center gap-2">
+  return <span className="inline-flex min-w-0 max-w-full items-center gap-2">
     <HeadshotImg id={id} name={name} boxClass="size-8" fontSize="10px" />
-    <span className="whitespace-nowrap font-head text-body font-bold tracking-[-0.01em] text-ink">{name}</span>
+    <span className="min-w-0 font-head text-body font-bold tracking-[-0.01em] text-ink">{name}</span>
   </span>;
 }
 
 export function PlayerSide({ names, playerIds }: { names: string[]; playerIds: Record<string, number> }) {
-  return <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5">
+  return <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5">
     {names.map(name => <PlayerIdentity key={name} name={name} id={playerIds[name]} />)}
   </span>;
 }

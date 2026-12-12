@@ -110,15 +110,15 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     const laneGroup = host.querySelector("[aria-label='Team trade lane']")!;
-    const laneShell = laneGroup.firstElementChild!;
-    assert.match(laneShell.className, /rounded-xl/, "each trade lane is one rounded object rather than separate floating controls");
-    assert.match(laneShell.className, /border/, "the composed lane carries the enclosing object boundary");
-    assert.ok(laneShell.querySelector("button[aria-label='Team']"), "the compact team picker sits inside the lane object");
-    assert.ok(laneShell.querySelector("#scenario-outgoing-search"), "the player composer sits inside the same lane object");
-    const populatedWell = host.querySelector("[aria-label='Team trade lane'] .bg-material-inset")!;
-    const composer = [...populatedWell.querySelectorAll("div")].find(element => element.className.includes("border-t") && element.querySelector("#scenario-outgoing-search"));
-    assert.ok(composer, "a populated lane seats its search as a bottom composer separated by a hairline");
-    assert.ok(populatedWell.textContent?.includes("Nikola Jokic"), "the asset rows sit above the composer inside the well");
+    const laneHeader = laneGroup.firstElementChild!;
+    assert.match(laneHeader.className, /border-b/, "each trade lane is separated by a hairline rather than boxed as a card");
+    assert.doesNotMatch(laneHeader.className, /rounded-xl|bg-surface/, "the lane header is flat inside the panel");
+    assert.equal(laneGroup.querySelector(".bg-material-inset"), null, "the lane does not nest an inset search well");
+    assert.ok(laneHeader.querySelector("button[aria-label='Team']"), "the compact team picker sits in the lane heading");
+    const outgoingComposer = laneGroup.querySelector("#scenario-outgoing-search")!;
+    assert.ok(outgoingComposer, "the player composer sits directly inside the lane");
+    const assetRemove = [...laneGroup.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Remove Nikola Jokic")!;
+    assert.ok(assetRemove.compareDocumentPosition(outgoingComposer) & 4, "the asset rows sit above the composer");
     const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
     await act(async () => {
       swap.click();
@@ -237,9 +237,10 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.equal(lanePair.className.includes("border"), false, "the exchange is not nested inside another bordered card");
     assert.equal(lanePair.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
     assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"), true, "wider layouts sit the lanes beside a real swap control");
-    const outgoingWell = outgoingLane.querySelector(".bg-material-inset")!;
-    assert.equal(outgoingWell.className.includes("min-h-"), false, "an empty lane collapses to its composer instead of holding a fixed-height void");
-    assert.ok(outgoingWell.contains(outgoingSearch), "the player search composes inside the asset well it fills");
+    assert.equal(outgoingLane.querySelector(".bg-material-inset"), null, "an empty lane has no nested inset well");
+    assert.equal(outgoingLane.className.includes("min-h-"), false, "an empty lane collapses to its composer instead of holding a fixed-height void");
+    assert.ok(outgoingLane.contains(outgoingSearch), "the player search composes directly inside the lane");
+    assert.ok(outgoingSearch.closest(".bg-field"), "the flat lane still gives the search control its own field affordance");
     assert.match(outgoingLane.textContent!, /Send/, "the outgoing lane carries its direction in the lane header");
     assert.match(incomingLane.textContent!, /Receive/, "the incoming lane carries its direction in the lane header");
     const swapSeat = [...lanePair.children].find(child => child.querySelector("[aria-label='Swap teams']"))!;
@@ -504,8 +505,8 @@ test("scenario simulator keeps uncovered projection seasons as full rows with al
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const headers = [...host.querySelectorAll("table thead th")].map(cell => cell.textContent ?? "");
     assert.ok(headers.includes("Payroll"));
-    assert.ok(headers.includes("Luxury tax line"));
-    assert.ok(headers.includes("Roster slots"));
+    assert.ok(headers.includes("Tax"));
+    assert.ok(headers.includes("Roster"));
     assert.equal(host.querySelectorAll("table tbody tr").length, 4);
     const rowHeaders = [...host.querySelectorAll("table tbody th")].map(cell => cell.textContent ?? "");
     assert.ok(rowHeaders.some(text => text.includes("2026-27") && text.includes("official lines")));
@@ -634,7 +635,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
           effects: [],
           moves_in_season: 0,
           ordering_notes: [],
-          lines: { cap: 160_000_000, tax: 204_000_000, apron1: 212_000_000, apron2: 224_000_000 },
+          lines: { cap: 160_000_000, tax: 198_000_000, apron1: 212_000_000, apron2: 224_000_000 },
           lines_projected: true,
           cap_hold_details: [],
           dead_money_players: [],
@@ -656,7 +657,8 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     const restingComposition = host.querySelector("section[aria-labelledby='scenario-resting-title']")!;
     assert.doesNotMatch(restingComposition.className, /min-h-\[calc\(100dvh/, "the resting composition sizes to its content instead of forcing a viewport-height void");
     assert.doesNotMatch(restingComposition.className, /grid/, "the resting composition is a horizontal stack, not a stretched column grid that opens a dead void beside the builder");
-    assert.ok(restingComposition.className.includes("mx-auto") && restingComposition.className.includes("max-w-"), "the resting composition caps its working measure and centers instead of stretching the full surface width");
+    assert.ok(restingComposition.className.includes("mx-auto") && restingComposition.className.includes("my-auto") && restingComposition.className.includes("max-w-"), "the resting composition caps its working measure and centers instead of stretching the full surface width");
+    assert.match(host.querySelector("#scenario-resting-title")!.className, /text-meta/, "the move ordinal is demoted to section-label scale");
     const baselineStrip = restingComposition.querySelector("aside")!;
     assert.ok(baselineStrip.className.includes("bg-material-inset"), "the baseline strip fills the composition width as an inset band instead of a floating card");
     assert.ok(restingComposition.compareDocumentPosition(baselineStrip) & Node.DOCUMENT_POSITION_FOLLOWING, "the baseline strip sits beneath the builder so neither column can stretch a void into the other");
@@ -667,8 +669,15 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(restingTrajectory, "the payroll trajectory anchors the baseline strip in the open, bridging the current scale frame to the forward seasons");
     assert.equal(restingTrajectory.closest("details"), null, "the trajectory is visible at rest rather than buried inside the detail disclosure");
     assert.match(restingTrajectory.textContent!, /2027-28\$198\.0M/, "the trajectory rows carry each forward season's payroll in place");
+    assert.doesNotMatch(restingTrajectory.textContent!, /2026-27\$190\.0M/, "the current season stays in the starting-position cluster instead of repeating inside the forward-season table");
+    assert.match(restingTrajectory.textContent!, /\$0\s*even/, "an exact line match is even rather than falsely below the line");
+    const ledgerSection = baselineStrip.querySelector("section[aria-label='Roster ledger before moves']")!;
+    assert.ok(ledgerSection, "the roster ledger is visible baseline evidence rather than buried in the baseline detail disclosure");
+    assert.equal(ledgerSection.closest("details"), null, "the roster ledger section itself is open at rest");
+    assert.match(ledgerSection.textContent!, /Jayson Tatum/, "real roster rows fill the pre-input surface");
+    assert.match(ledgerSection.textContent!, /Show 1 more rows/, "long ledgers compress behind a local row-count disclosure");
     const baselineDetail = [...baselineStrip.querySelectorAll("details")].find(element => element.textContent?.includes("Payroll concentration"))!;
-    assert.ok(baselineDetail, "concentration and ledger move into one progressive disclosure");
+    assert.ok(baselineDetail, "payroll concentration stays available as progressive detail");
     assert.equal(baselineDetail.open, false, "baseline detail is collapsed until asked for so the strip stays compact");
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
@@ -680,7 +689,6 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(distribution.textContent!, /0%30%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
     assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
     assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
-    assert.match(baselineDetail.textContent!, /Roster ledger/, "the roster ledger sits inside the same baseline detail disclosure");
     await act(async () => {
       baselineDetail!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -692,7 +700,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
     const trajectoryRegion = host.querySelector("[aria-label='Baseline payroll trajectory']")!;
-    const taxMarginCell = [...trajectoryRegion.querySelectorAll("tbody td")].find(cell => cell.textContent?.includes("$3.0M"))!;
+    const taxMarginCell = [...trajectoryRegion.querySelectorAll("tbody tr")][0].querySelectorAll("td")[1];
     assert.match(taxMarginCell.querySelector("span")!.className, /whitespace-nowrap/, "trajectory margins never wrap their numeric value and qualifier into ragged lines");
     assert.match(taxMarginCell.className, /px-2/, "numeric trajectory columns carry explicit gutters");
     assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label detached from the marker position");
