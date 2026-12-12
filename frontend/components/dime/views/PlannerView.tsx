@@ -165,7 +165,7 @@ export default function PlannerView() {
   };
 
   return (
-    <div className={`mx-auto w-full max-w-7xl px-6 py-6 ${failed && !loading ? "flex flex-col" : ""}`}>
+    <div className={`workspace-page mx-auto w-full px-6 py-6 ${failed && !loading ? "flex flex-col" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="font-head text-title font-bold leading-none tracking-tight text-ink">Cap planner</h1>
@@ -231,10 +231,9 @@ export default function PlannerView() {
 
           <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
-          <h2 className="mt-4 font-head text-xl font-semibold tracking-tight text-ink">Payroll ledger</h2>
-
-          <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start xl:gap-x-5">
+          <section aria-labelledby="payroll-ledger-title" className="mt-8 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-x-7">
             <div className="min-w-0">
+              <h2 id="payroll-ledger-title" className="font-head text-xl font-semibold tracking-tight text-ink">Payroll ledger</h2>
               <PayrollGrid team={team} seasons={projection.seasons} rows={gridRows} editing={editing} onAddMove={addMove} onExtend={selectExtensionTarget} />
 
               {extendTarget && (
@@ -247,16 +246,18 @@ export default function PlannerView() {
               )}
             </div>
 
-            <div className="min-w-0">
-              <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
+            <aside aria-label="Scenario and cap availability" className="mt-7 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
+              <div className="xl:sticky xl:top-5">
+                <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
-              <ExceptionsTable seasons={projection.seasons} />
+                <ExceptionsTable seasons={projection.seasons} />
 
-              <CapHoldsSection seasons={projection.seasons} editing={editing} onAddMove={addMove} />
+                <CapHoldsSection seasons={projection.seasons} editing={editing} onAddMove={addMove} />
 
-              <EffectsSection seasons={projection.seasons} />
-            </div>
-          </div>
+                <EffectsSection seasons={projection.seasons} />
+              </div>
+            </aside>
+          </section>
 
           {projection.disclosures.length > 0 && (
             <ul className="mt-5 space-y-1">
