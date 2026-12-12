@@ -10,7 +10,28 @@ export function fmtDate(iso: string | null): string {
   if (!iso) return "Not recorded";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(ms);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+}
+
+export function fmtDateTime(iso: string | null): string {
+  if (!iso) return "Not recorded";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "Not recorded";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
+}
+
+export function fmtRelativeAge(iso: string | null): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const days = Math.floor((Date.now() - ms) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return months === 1 ? "1 month ago" : `${months} months ago`;
+  const years = Math.floor(days / 365);
+  return years === 1 ? "1 year ago" : `${years} years ago`;
 }
 
 export function fmtCell(value: unknown, decimals?: number | null): string {
