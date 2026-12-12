@@ -236,14 +236,14 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       )}
       <div aria-live="polite" className="min-h-[18px] text-meta">
         {loading && data && <span role="status" className="text-ink-3">Updating the comparison…</span>}
-        {error && data && !loading && <span role="alert" className="text-red">{error}. Showing the last completed comparison; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        {error && data && !loading && <span role="alert" className="text-red">{error}. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
       {error && !loading && !data && (
         <ErrorSurface
           compact
           level={2}
           title="The comparison couldn't be loaded"
-          detail="Dime couldn't pull the season lines for these players right now. Your picks are unchanged — retrying reloads the same comparison."
+          detail="Dime couldn't pull the season lines for these players right now. Your picks are unchanged. Retrying reloads the same comparison."
           onRetry={() => setAttempt(current => current + 1)}
         />
       )}
