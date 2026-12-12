@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataState } from "@/components/ds/DataState";
@@ -279,6 +280,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
               <span>{payload.season}</span>
               {!dirty && objectId ? <span> · saved</span> : null}
               {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
+              <span aria-hidden className="text-ink-3"> ·</span>
             </p>
             <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"} className="mt-0 min-w-0 open:w-full">
               <div className="rounded-control bg-material-inset px-3 py-2.5">
@@ -297,7 +299,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
         </div>
         <div className="flex items-center gap-1.5">
           <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} />
-          <OverflowMenu label="Matchup actions">
+          <OverflowMenu label="Matchup actions" trigger={<span className="inline-flex items-center gap-1">Save &amp; share<ChevronDown width={12} height={12} strokeWidth={2.2} aria-hidden className="text-ink-3" /></span>}>
             <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
             <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>

@@ -477,8 +477,8 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.match(first.querySelector("thead")!.textContent!, /FactorBOS attackDET defenseDET attackBOS defenseEdge/, "one header names every rate column with stable team roles");
   const firstRowCells = [...first.querySelectorAll("tbody tr:nth-child(1) td")].map(node => node.textContent);
   assert.deepEqual(firstRowCells.slice(0, 4), ["56.5%", "55.2%", "54.8%", "53.1%"], "each row carries both attacks and both defenses exactly once");
-  assert.match(firstRowCells[4] ?? "", /BOS attackingBOS \+1\.3/, "the first edge meter pairs the first attack with the opposing defense");
-  assert.match(firstRowCells[4] ?? "", /DET attackingDET \+1\.7/, "the second edge meter pairs the reverse attack with the opposing defense");
+  assert.match(firstRowCells[4] ?? "", /BOS \+1\.3 \(BOS attacking\)/, "the upper edge value pairs the first attack with the opposing defense");
+  assert.match(firstRowCells[4] ?? "", /DET \+1\.7 \(DET attacking\)/, "the lower edge value pairs the reverse attack with the opposing defense");
   const secondRowCells = [...first.querySelectorAll("tbody tr:nth-child(2) td")].map(node => node.textContent);
   assert.match(secondRowCells[4] ?? "", /DET \+1\.2/, "turnover edges invert because lower is better for the attack");
   assert.equal(first.querySelectorAll("tbody tr").length, 4, "each factor renders exactly once");
@@ -486,15 +486,17 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.doesNotMatch(first.className, /table-fixed/, "numeric columns cluster instead of stretching across fixed percentage tracks");
   assert.equal(document.querySelectorAll("tbody tr.odd\\:bg-inset").length, 0, "four factors uses quiet rules rather than zebra rows");
   assert.match(document.querySelector("tbody td")!.className, /text-body/, "primary factor evidence uses body-size type");
-  assert.equal(document.querySelectorAll('tbody [role="meter"]').length, 8, "each factor edge carries a visible diverging meter");
+  assert.equal(document.querySelectorAll('tbody td div[class*="h-[15px]"]').length, 4, "each factor carries one shared diverging lane");
+  assert.equal(document.querySelectorAll('tbody td span[class*="w-[2px]"]').length, 4, "each lane carries a visible center spine");
   assert.equal(document.querySelectorAll("[data-zero-tick]").length, 0, "no detached scale legend floats away from the bars it measures");
-  const meters = [...document.querySelectorAll('tbody [role="meter"]')];
-  assert.match(meters[0]?.getAttribute("aria-label") ?? "", /Effective field goal % edge, BOS attacking: 1\.3 percentage points favoring BOS/);
-  const fills = meters.map(meter => meter.querySelector("[style*='background-color']")?.getAttribute("style") ?? "");
-  const efgFills = fills.slice(0, 2);
-  assert.notEqual(efgFills[0], "", "the winning team's edge meter carries its color");
-  assert.notEqual(efgFills[1], "", "the reverse direction's winning meter carries its color");
+  const firstLane = document.querySelector('tbody td div[class*="h-[15px]"]')!;
+  const laneBars = [...firstLane.querySelectorAll('span[class*="h-[4.5px]"]')];
+  assert.equal(laneBars.length, 2, "both directions share the lane as back-to-back bars");
+  const efgFills = laneBars.map(bar => bar.getAttribute("style") ?? "");
+  assert.notEqual(efgFills[0], "", "the winning team's edge bar carries its color");
+  assert.notEqual(efgFills[1], "", "the reverse direction's winning bar carries its color");
   assert.notEqual(efgFills[0], efgFills[1], "the two teams keep distinct colors across both directions");
+  assert.match(document.querySelector('[role="region"]')?.previousElementSibling?.textContent ?? "", /Upper bar BOS attacking · lower bar DET attacking · right of center favors the attacking team · lanes span −\d/, "a visible legend states the lane directions and shared domain");
   dom.window.close();
 });
 
