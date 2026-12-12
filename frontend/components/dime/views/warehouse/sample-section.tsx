@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Calendar, Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
+import { Checkbox } from "@/components/ds/Checkbox";
+import { Tooltip } from "@/components/motion/tooltip";
 import { fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT, sourceLabel } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { SchemaTable } from "./schema-disclosure";
-import { countFittingColumns, lowSampleLegend, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
+import { countFittingColumns, splitSmallSamples, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 import { detailComplete, rowsTarget } from "./use-detail-rows";
 
 function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
@@ -23,6 +25,14 @@ function ColumnToggle({ checked, label, onToggle }: { checked: boolean; label: s
 
 function seasonOptions(seasons: string[]) {
   return [{ value: "", label: "All seasons" }, ...seasons.map(value => ({ value, label: value }))];
+}
+
+function SmallSampleToggle({ checked, legend, onChange }: { checked: boolean; legend: string; onChange: (checked: boolean) => void }) {
+  const control = <label className="group order-4 flex h-8 touch-manipulation cursor-pointer items-center gap-2 rounded-control px-2 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink md:order-3">
+    <Checkbox checked={checked} onChange={event => onChange(event.target.checked)} />
+    <span>Include small samples</span>
+  </label>;
+  return <Tooltip content={`Small samples have ${legend}.`} side="bottom" align="start" sideOffset={5}>{control}</Tooltip>;
 }
 
 function fmtDateOrRaw(value: string): string {
@@ -67,7 +77,6 @@ function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: 
     {rows.loading ? <span role="status" className="sr-only">{rows.detailText}</span> : null}
     <Popover>
       <PopoverTrigger asChild><button type="button" aria-label={`Table data provenance: ${triggerLabel}`} className="ds-field group order-3 ml-auto flex h-8 w-auto max-w-full touch-manipulation items-center gap-2 px-2.5 text-left text-ui md:order-4">
-        <span className="shrink-0 text-meta text-ink-3">Data</span>
         <span className="shrink-0 font-medium tabular-nums text-ink">{rows.text}</span>
         {sourceText ? <span className="hidden min-w-0 truncate text-ink-3 lg:inline">· {sourceText}</span> : null}
         {dataThrough ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· through {dataThrough}</span> : fetched ? <span className={`hidden min-w-0 truncate md:inline ${stale ? "text-orange" : "text-ink-3"}`}>· fetched {fmtDate(fetched)}</span> : null}
@@ -125,17 +134,20 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
     return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, PRIORITY_COLUMN_COUNT));
   }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
-  const sampleLegend = useMemo(() => lowSampleLegend(gridColumns, detail.rows), [gridColumns, detail.rows]);
+  const sampleSplit = useMemo(() => splitSmallSamples(detail.columns, detail.rows), [detail.columns, detail.rows]);
+  const [includeSmallSamples, setIncludeSmallSamples] = useState(true);
+  const visibleRows = includeSmallSamples ? detail.rows : sampleSplit.standard;
   const hiddenColumnCount = sampleColumns.length - gridColumns.length;
   const defaultHiddenCount = detail.columns.length - sampleColumns.length;
   const filtering = Boolean(query.trim());
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const sortable = detailComplete(detail);
+  const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
   return <section ref={sectionRef} aria-label="Table rows">
     <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length ? <div className="relative w-48 min-w-36">
-        <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-full px-2.5 pl-[3.625rem]" contentClassName="min-w-36" />
-        <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Season</span>
+      {detail.seasons.length ? <div className="relative w-44 min-w-36">
+        <Select aria-label="Filter rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-full px-2.5 pl-8" contentClassName="min-w-36" />
+        <Calendar aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
       </div> : null}
       <Popover>
         <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2.5 px-2.5 text-left text-ui">
@@ -157,9 +169,9 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
           <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
         </PopoverContent>
       </Popover>
-      {sampleLegend ? <p className="order-4 min-w-0 flex-1 basis-56 text-meta leading-5 text-ink-3 md:order-3">Dimmed rows: {sampleLegend} (small sample)</p> : null}
+      {sampleSplit.legend ? <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} onChange={setIncludeSmallSamples} /> : null}
       <ProvenanceControl detail={detail} settled={settled} />
     </div>
-    {detail.rows.length ? <WarehouseSampleGrid columns={gridColumns} rows={detail.rows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} tableName={detail.table} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
+    {detail.rows.length ? visibleRows.length ? sampleGrid : <DataState tone="absent" label="All rows are small samples" detail="They are hidden by the sample filter." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
   </section>;
 }
