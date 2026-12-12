@@ -67,7 +67,7 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
           Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
         </InfoNote>
       </dt>
-      <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+      <dd className="mt-1 ds-data-hero text-ink">
         {signed(raptorMean)}
       </dd>
     </dl>

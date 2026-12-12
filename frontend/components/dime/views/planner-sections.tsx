@@ -237,7 +237,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                   <span className="min-w-0 truncate">{row.player}</span>
                   {row.context && <span className="ml-auto shrink-0 pl-2 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
-                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:bg-surface-2 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none [&_button]:text-ink-3">
+                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-surface pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-surface-2 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none [&_button]:text-ink-3">
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -553,7 +553,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   {row.faTypes.length > 0 && <p className="mt-0.5 break-words text-meta text-ink-3">{row.faTypes.join(" · ")}</p>}
                 </div>
                 {renounceable.length > 0 && (
-                  <span className="shrink-0 pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+                  <span className="shrink-0 pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
                     <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
                       {renounceable.map((entry) => (
                         <OverflowMenuItem
