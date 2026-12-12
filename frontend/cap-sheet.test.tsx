@@ -895,7 +895,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
   }
 });
 
-test("cap status keeps exact apron detail rows in the all-clear state", async () => {
+test("cap status collapses to the verdict line in the all-clear state", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
   Object.assign(globalThis, {
     window: dom.window,
@@ -928,9 +928,9 @@ test("cap status keeps exact apron detail rows in the all-clear state", async ()
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /Under tax and both aprons/);
-    assert.match(text, /Tax\$2\.4M room/);
-    assert.match(text, /First apron\$11\.0M room/);
-    assert.match(text, /Second apron\$23\.7M room/);
+    assert.doesNotMatch(text, /Tax\$2\.4M room/, "the scale owns distance-to-line figures; the card does not repeat them");
+    assert.doesNotMatch(text, /First apron\$11\.0M room/);
+    assert.doesNotMatch(text, /Second apron\$23\.7M room/);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
