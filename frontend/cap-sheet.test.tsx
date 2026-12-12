@@ -789,16 +789,16 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const bands = [...axis.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("color-mix"),
     );
-    assert.equal(bands.length, 0, "faint zone fills are removed in favor of the precise threshold ladder");
+    assert.equal(bands.length, 4, "tonal zone bands fill the regions between and beyond the threshold ticks");
     const tickMarks = [...axis.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
     );
     assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
-    const payrollCallout = instrument.querySelector(".ds-data-hero");
-    assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value is called out at the needle");
-    assert.match(text, /Payroll estimate · 2026-27/, "the needle figure carries its caption naming the metric and season");
+    const payrollCallout = instrument.querySelector(".text-title");
+    assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value headlines the instrument at display scale");
+    assert.match(text, /Payroll estimate · 2026-27/, "the headline carries its caption naming the metric and season");
     const needle = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.className.includes("top-[40px]") && span.className.includes("w-1"),
+      (span) => span.className.includes("-inset-y-[3px]") && span.className.includes("w-[3px]"),
     );
     assert.equal(needle.length, 1, "payroll carries the tallest direct needle through the scale");
     assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll needle owns the accent");
@@ -1006,7 +1006,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
   }
 });
 
-test("cap status owns the resting margin ledger", async () => {
+test("cap orientation carries the verdict beside the hero figure and margins live only on the scale", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
   Object.assign(globalThis, {
     window: dom.window,
@@ -1025,33 +1025,31 @@ test("cap status owns the resting margin ledger", async () => {
     payroll: base.payroll,
     base,
   };
-  const { CapStatusPanel } = await import("./components/dime/views/cap-panels");
+  const { CapOrientation } = await import("./components/dime/views/cap-panels");
   const root = createRoot(dom.window.document.getElementById("root")!);
   try {
     await act(async () => root.render(
-      <CapStatusPanel
+      <CapOrientation
         sheet={{ ...capSheetFixture, season }}
         totals={totals}
+        lines={capSheetFixture.lines[season]}
         state={{ over_tax: false, over_apron1: false, over_apron2: false }}
-        scenario={null}
+        showStatus
+        includePending={false}
       />,
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.match(text, /Under tax and both aprons/);
-    const roomHeader = [...dom.window.document.querySelectorAll("span")].find(
-      (span) => span.textContent?.trim() === "Room",
+    assert.match(text, /Under tax and both aprons/, "the verdict sits in the orientation instrument");
+    assert.equal(text.includes("Room"), false, "no right-aligned room ledger duplicates the scale margins");
+    assert.equal((text.match(/\$11\.0M/g) ?? []).length, 1, "the first apron margin renders once, on the scale");
+    assert.equal((text.match(/\$23\.7M/g) ?? []).length, 1, "the second apron margin renders once, on the scale");
+    const hero = dom.window.document.querySelector(".text-title");
+    assert.ok(hero, "the payroll figure headlines at display scale");
+    const verdict = [...dom.window.document.querySelectorAll("span")].find(
+      (span) => span.textContent?.trim() === "Under tax and both aprons",
     );
-    assert.ok(roomHeader, "room is hoisted into the status-list column header");
-    const taxValue = [...dom.window.document.querySelectorAll<HTMLElement>("span")].find(
-      (span) => span.firstChild?.textContent?.trim() === "$2.4M",
-    );
-    assert.ok(taxValue, "the resting state quantifies tax room");
-    assert.equal(taxValue?.firstChild?.textContent?.trim(), "$2.4M", "the visible value drops the repeated room suffix");
-    assert.equal(taxValue?.textContent, "$2.4M room", "assistive text keeps the hoisted room unit");
-    assert.match(text, /First apron\$11\.0M/);
-    assert.match(text, /Second apron\$23\.7M/);
-    assert.equal(taxValue?.style.color, "var(--orange)", "razor-thin tax room carries the threatened-state hue");
+    assert.ok(verdict, "the verdict renders next to the payroll figure");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
