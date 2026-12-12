@@ -104,8 +104,8 @@ test("planner owns its title instead of repeating the shell tab label", async ()
     await act(async () => root.render(<DimeShell />));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
-    assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null, "a roomy desktop keeps the data-surface rail expanded by default");
-    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner", "the expanded rail labels the active planner destination");
+    assert.ok(host.querySelector(".dime-sidebar.is-collapsed"), "a data surface without recents keeps the rail collapsed so the workspace keeps its room");
+    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.getAttribute("aria-label"), "Planner", "the collapsed rail still exposes the active planner destination");
     assert.match(host.textContent ?? "", /Cap planner/);
   } finally {
     await act(async () => root.unmount());
