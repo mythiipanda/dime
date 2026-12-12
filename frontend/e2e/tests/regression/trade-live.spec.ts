@@ -47,7 +47,7 @@ test("live trade builder constructs a warehouse-backed two-team trade", async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await page.goto("/?tab=trades");
-  await expect(page.getByRole("heading", { name: "Build a trade with its consequences in view" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Trade builder" })).toBeVisible({ timeout: 30_000 });
   async function chooseTeam(index: number, teamName: string) {
     const trigger = page.locator(`button#trade-team-${index}`);
     if ((await trigger.textContent())?.includes(teamName)) return;
