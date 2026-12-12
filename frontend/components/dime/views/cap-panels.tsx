@@ -11,6 +11,7 @@ import {
   ThresholdTickMark,
   thresholdTicks,
   type ThresholdTick,
+  type ThresholdTickDetail,
 } from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
@@ -83,9 +84,11 @@ export function thresholdStateColor(state: ThresholdMarginState): string {
 function PayrollNeedle({
   leftPercent,
   payroll,
+  caption,
 }: {
   leftPercent: number;
   payroll: number;
+  caption: string;
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   const [shift, setShift] = useState(0);
@@ -118,7 +121,7 @@ function PayrollNeedle({
     <>
       <span
         ref={labelRef}
-        className="absolute top-0 z-20 flex w-max flex-col whitespace-nowrap"
+        className="absolute top-0 z-20 flex w-max flex-col items-center whitespace-nowrap"
         style={{
           left: `${leftPercent}%`,
           transform: `translateX(calc(-50% + ${shift}px))`,
@@ -127,10 +130,11 @@ function PayrollNeedle({
         <span className="ds-data-hero text-ink">
           {formatMoneyCompact(payroll)}
         </span>
+        <span className="mt-0.5 text-meta leading-3 text-ink-3">{caption}</span>
       </span>
       <span
         aria-hidden="true"
-        className="absolute -bottom-[4px] top-[26px] z-10 w-1 -translate-x-1/2 rounded-full"
+        className="absolute -bottom-[4px] top-[40px] z-10 w-1 -translate-x-1/2 rounded-full"
         style={{ left: `${leftPercent}%`, backgroundColor: "var(--accent)" }}
       />
     </>
@@ -160,15 +164,32 @@ export function thresholdPresentationState(
   return estimate;
 }
 
+function scaleRoomDetail(
+  tick: ThresholdTick,
+  payroll: number,
+): ThresholdTickDetail {
+  const margin = tick.value - payroll;
+  if (!Number.isFinite(margin)) return null;
+  if (margin === 0) return { text: "at the line" };
+  const risk = thresholdMarginState(tick.key, payroll, tick.value);
+  const color =
+    risk === "breached" || risk === "threatened"
+      ? thresholdStateColor(risk)
+      : undefined;
+  return { text: deltaCopy(margin), color };
+}
+
 function ThresholdScale({
   payroll,
   lines,
   state,
+  season,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
+  season: string;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
@@ -180,10 +201,10 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative pt-9">
+      <div className="relative pt-11">
         <span
           aria-hidden="true"
-          className="relative z-0 block h-5 border-b-2 border-line-strong"
+          className="relative z-0 block h-4 border-b-2 border-line-strong"
         >
           {ticks.map((tick) => (
             <ThresholdTickMark
@@ -197,6 +218,7 @@ function ThresholdScale({
         <PayrollNeedle
           leftPercent={payrollPosition}
           payroll={payroll}
+          caption={`Payroll estimate · ${season}`}
         />
       </div>
       <ThresholdPositionedLabels
@@ -204,6 +226,7 @@ function ThresholdScale({
         ticks={ticks}
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
+        detailOf={(tick) => scaleRoomDetail(tick, payroll)}
         spacious
       />
     </div>
@@ -246,6 +269,7 @@ export function CapOrientation({
             payroll={totals.payroll}
             lines={lines}
             state={state}
+            season={cur}
             className="min-w-0"
           />
           {payrollDiverges && (
