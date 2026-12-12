@@ -602,14 +602,16 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         })}
       </div>
       <div className="mt-1 border-t border-line-strong pt-2.5">
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-          {withHolds.map((block) => (
-            <div key={block.season} className="min-w-0">
-              <p className="text-meta text-ink-3">{block.season} total</p>
-              <p className="ds-data-sm mt-0.5 font-semibold text-ink">
-                {block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}
-              </p>
-            </div>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="text-meta text-ink-3">Total</span>
+          {capHoldRuns(
+            withHolds.map((block) => (block.cap_holds != null ? { amount: block.cap_holds, fa_type: "" } : null)),
+            withHolds,
+          ).map((run) => (
+            <span key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta">
+              <span className="ds-data-sm font-semibold text-ink">{capHoldAmountLabel(run)}</span>
+              <span className="text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
+            </span>
           ))}
         </div>
         {capHoldTotalsNote(withHolds) && <p className="mt-2 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}
