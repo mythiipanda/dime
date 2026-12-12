@@ -3,7 +3,7 @@
 import { SourceLine } from "@/components/ds/SourceLine";
 import { ChevronDown } from "lucide-react";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -70,9 +70,18 @@ function formatGapValue(gap: Gap) {
   return `${scaled.toFixed(1)} ${measure.unit}`;
 }
 
+const RATINGS_POOL_TEAM_SEASONS = 360;
+const RATINGS_POOL_SPAN = "2015-16–2026-27";
+
+function gapPoolDescription(count: number) {
+  return count === RATINGS_POOL_TEAM_SEASONS
+    ? `${count} team-seasons, ${RATINGS_POOL_SPAN}`
+    : `${count} team-seasons`;
+}
+
 function gapEvidenceText(gap: Gap) {
   const value = formatGapValue(gap);
-  const standing = `${ordinal(Math.max(1, gap.rank))} of ${gap.of} NBA teams`;
+  const standing = `${ordinal(Math.max(1, gap.rank))} among ${gapPoolDescription(gap.of)}`;
   return [gap.season ?? null, value, standing].filter(Boolean).join(" · ");
 }
 
@@ -95,13 +104,22 @@ function impliedCapCeiling(cap: FitCap) {
 
 function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
+  if (final) {
+    return (
+      <div className="border-t border-line-soft py-2.5">
+        <span className="flex items-baseline gap-2.5">
+          <span aria-hidden="true" className="font-head text-2xl font-semibold leading-none text-ink-3">{operator}</span>
+          <span className="min-w-0 text-ui font-semibold leading-5 text-ink">{label}</span>
+        </span>
+        <span className={`mt-1 block whitespace-nowrap text-right font-head font-bold tabular-nums leading-none tracking-tight text-[clamp(2rem,3vw,2.7rem)] ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
+      </div>
+    );
+  }
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className={`text-meta leading-4 ${final ? "font-semibold text-ink-2" : "text-ink-3"}`}>{label}</span>
-      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-        <span aria-hidden="true" className={`font-head font-semibold leading-none text-ink ${final ? "text-3xl" : "text-xl"}`}>{operator}</span>
-        <span className={`font-head font-semibold tabular-nums leading-none tracking-tight ${final ? "text-[clamp(2rem,3vw,2.7rem)] font-bold" : "text-xl"} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
-      </span>
+    <div className="grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t border-line-soft py-2">
+      <span aria-hidden="true" className="font-head text-lg font-semibold leading-none text-ink-3">{operator}</span>
+      <span className="min-w-0 text-ui leading-5 text-ink-2">{label}</span>
+      <span className="whitespace-nowrap font-head text-lg font-semibold tabular-nums leading-none tracking-tight text-ink">{money(value)}</span>
     </div>
   );
 }
@@ -114,13 +132,11 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h3 className="font-head text-title font-semibold tracking-tight text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
-        {cap.option_salary != null && cap.option_salary > 0 ? (
-          <p className="max-w-xl text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
-        ) : null}
-      </div>
-      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="mt-3 flex max-w-full flex-wrap items-end gap-x-7 gap-y-4">
+      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
+      {cap.option_salary != null && cap.option_salary > 0 ? (
+        <p className="mt-1 text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
+      ) : null}
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="mt-2 border-b border-line-soft">
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
         {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
@@ -139,15 +155,18 @@ function gapBottomShare(gap: Gap) {
   return Math.max(1, Math.ceil(((of - rank + 1) / of) * 100));
 }
 
+function GapPoolLabel({ count }: { count: number }) {
+  if (count !== RATINGS_POOL_TEAM_SEASONS) return <>Ranked across {count} team-seasons</>;
+  return <>Ranked across {count} team-seasons, <span className="whitespace-nowrap">{RATINGS_POOL_SPAN}</span></>;
+}
+
 function FitGapLedger({ gaps }: { gaps: Gap[] }) {
   if (!gaps.length) return null;
   const uniformOf = gaps.every(gap => gap.of === gaps[0].of) ? gaps[0].of : null;
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="font-head text-title font-semibold tracking-tight text-ink">Measured roster gaps</h3>
-        {uniformOf ? <p className="text-meta leading-4 text-ink-3">Ranked across {uniformOf} NBA teams</p> : null}
-      </div>
+      <h3 className="text-ui font-semibold leading-5 text-ink">Measured roster gaps</h3>
+      {uniformOf ? <p className="mt-1 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
       <div className="mt-3 border-b border-line-soft">
         {gaps.map(gap => (
           <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-baseline gap-x-4 border-t border-line-soft py-3">
@@ -159,7 +178,7 @@ function FitGapLedger({ gaps }: { gaps: Gap[] }) {
               <p className="whitespace-nowrap font-head text-lg font-semibold leading-none tracking-tight text-ink tabular-nums">{formatGapValue(gap)}</p>
               <p className="mt-1 whitespace-nowrap text-meta leading-4">
                 <span className="font-medium text-ink-2">bottom {gapBottomShare(gap)}%</span>
-                <span className="text-ink-3"> · {ordinal(Math.max(1, gap.rank))}{uniformOf ? "" : ` of ${gap.of}`}</span>
+                <span className="text-ink-3"> · {ordinal(Math.max(1, gap.rank))}{uniformOf ? "" : ` of ${gap.of} team-seasons`}</span>
               </p>
             </div>
           </div>
@@ -255,52 +274,22 @@ function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown
   return "unknown";
 }
 
-function useHiddenRowCount(scrollRef: React.RefObject<HTMLDivElement | null>, grouping: FitGrouping) {
-  const [hidden, setHidden] = useState(0);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const measure = () => {
-      const bottom = el.getBoundingClientRect().bottom;
-      if (!bottom) { setHidden(0); return; }
-      let count = 0;
-      el.querySelectorAll("tbody tr").forEach(row => {
-        if (row.getBoundingClientRect().bottom > bottom + 4) count += 1;
-      });
-      setHidden(count);
-    };
-    measure();
-    el.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(el);
-    return () => {
-      el.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
-  }, [scrollRef, grouping]);
-  return hidden;
-}
-
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
   const visibleGroups = groups.filter(group => group.rows.length);
   const unaddressed = groups.filter(group => !group.rows.length && group.gap);
   const optionPending = targets.filter(row => capHoldKind(row) === "option");
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const hiddenRows = useHiddenRowCount(scrollRef, grouping);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll max-h-[32rem] min-h-0 w-full max-w-full flex-1 overflow-x-auto overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <div>
+      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         {!visibleGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked target groups are available.</p> : null}
         {visibleGroups.length ? (
         <div className="draft-fit-groups">
         {visibleGroups.map(group => {
           return (
             <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-              <header className="sticky top-0 z-10 flex items-baseline justify-between gap-3 border-b border-line-soft bg-material-inset pb-2.5 pt-1">
-                <h4 className="font-head text-title font-semibold tracking-tight text-ink">{group.gap?.label ?? "Target pool"}</h4>
+              <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
                 <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p>
               </header>
               <table className="draft-fit-table text-left text-ui">
@@ -319,7 +308,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                     const holdKind = capHoldKind(row);
                     const holdNote = holdKind === "uncounted" ? "not currently counted" : holdKind === "unknown" ? "status unavailable" : null;
                     return (
-                      <tr key={row.name} className="group transition-colors duration-150 hover:bg-material-panel/70">
+                      <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}{context ? ` · ${context}` : ""}</span></span>
@@ -343,8 +332,6 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         </div>
         ) : null}
       </div>
-      {hiddenRows > 0 ? <div aria-hidden="true" className="pointer-events-none relative z-10 -mt-10 h-10 bg-gradient-to-t from-material-inset to-transparent" /> : null}
-      {hiddenRows > 0 ? <p className="mt-2 text-meta leading-4 text-ink-3">{hiddenRows} more target{hiddenRows === 1 ? "" : "s"} below</p> : null}
       {unaddressed.map(group => <p key={group.gap!.factor} className="mt-3 text-meta leading-5 text-ink-3">No targets are ranked for {group.gap!.label}.</p>)}
       {optionPending.length ? <p className="mt-3 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
@@ -406,7 +393,7 @@ const draftWorkspaceCss = `
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 47%; position: sticky; left: 0; z-index: 1; background: var(--material-inset); }
+.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 47%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
 .draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 16%; }
 .draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 19%; }
 .draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 18%; }
@@ -708,39 +695,37 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <section aria-labelledby="draft-fit-headline" className="draft-section overflow-hidden rounded-3xl bg-material-panel shadow-material-panel sm:col-span-2 lg:flex lg:max-h-[calc(100dvh-8.5rem)] lg:min-h-[34rem] lg:flex-col">
-            <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
-              <div className="flex min-h-0 min-w-0 flex-col px-5 py-6 sm:px-7 lg:px-8 lg:py-7">
-                <p className="text-meta leading-4 text-ink-3">{teamName}{fitCapSeason ? ` · ${fitCapSeason} cap projection` : ""}</p>
-                <h2 id="draft-fit-headline" className="mt-1.5 font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
-                {leadGap ? (
-                  <p className="mt-1 text-ui leading-5 text-ink-2">
-                    {leadGap.label} is the lead gap{formatGapValue(leadGap) ? ` · ${formatGapValue(leadGap)}` : ""} · bottom {gapBottomShare(leadGap)}%
-                  </p>
-                ) : null}
-                <div className="mt-5">
-                  <FitGapLedger gaps={fit?.gaps ?? []} />
-                </div>
+          <section aria-labelledby="draft-fit-headline" className="draft-section grid items-start gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
+            <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
+              <p className="text-meta leading-4 text-ink-3">{teamName}{fitCapSeason ? ` · ${fitCapSeason} cap projection` : ""}</p>
+              <h2 id="draft-fit-headline" className="mt-1.5 font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
+              {leadGap ? (
+                <p className="mt-1 text-ui leading-5 text-ink-2">
+                  {leadGap.label} is the lead gap{formatGapValue(leadGap) ? `: ${formatGapValue(leadGap)}` : ""}, bottom {gapBottomShare(leadGap)}%
+                </p>
+              ) : null}
+              <div className="mt-5">
+                <FitGapLedger gaps={fit?.gaps ?? []} />
               </div>
-              <div className="flex min-h-0 min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0">
-                <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
-                  <div className="min-w-0">
-                    <h3 className="font-head text-title font-semibold tracking-tight text-ink">Target evidence</h3>
-                    <p className="mt-1 text-meta leading-4 text-ink-3">{fitTargetSummary}</p>
-                  </div>
-                  {fit?.targets.length ? <span className="draft-pin-action shrink-0"><PinButton artifact={fitPin()} /></span> : null}
+              {fitCap ? <div className="mt-6 border-t border-line-soft pt-5"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
+            </div>
+            <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
+              <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
+                <div className="min-w-0">
+                  <h3 className="font-head text-lg font-semibold tracking-tight text-ink">Target evidence</h3>
+                  <p className="mt-1 text-meta leading-4 text-ink-3">{fitTargetSummary}</p>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 sm:px-6">
-                  {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : null}
-                  {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
-                </div>
-                <div className="mt-auto border-t border-line-soft px-5 py-3 sm:px-6">
-                  {Boolean(fit?.errors.length) && <p className="mb-1 text-meta leading-5 text-ink-3">{fit!.errors.join(" · ")}</p>}
-                  <SourceLine table={fit?.provenance?.table} asOf={fit?.provenance?.as_of ? String(fit.provenance.as_of) : null} className="mt-0! pt-0!" />
-                </div>
+                {fit?.targets.length ? <span className="draft-pin-action shrink-0"><PinButton artifact={fitPin()} /></span> : null}
+              </div>
+              <div className="px-5 pb-5 sm:px-6">
+                {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : null}
+                {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
               </div>
             </div>
-            {fitCap ? <div className="shrink-0 border-t border-line-soft px-5 py-4 sm:px-7 lg:px-8"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
+            <div className="px-1 lg:col-span-2">
+              {Boolean(fit?.errors.length) && <p className="mb-1 text-meta leading-5 text-ink-3">{fit!.errors.join(" · ")}</p>}
+              <SourceLine table={fit?.provenance?.table} asOf={fit?.provenance?.as_of ? String(fit.provenance.as_of) : null} className="mt-0! pt-0!" />
+            </div>
           </section>
 
           <Section
