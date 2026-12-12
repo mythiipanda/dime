@@ -306,6 +306,11 @@ test("same-season option-only scenarios derive the future option season", async 
       ),
     );
     assert.match(mounted.host.textContent!, /Evaluation season 2029-30/);
+    assert.match(mounted.host.textContent!, /Projected 2029-30 payroll/, "the hero instrument atomically follows the evaluated scenario season");
+    const scenarioSection = mounted.host.querySelector("section[aria-labelledby='cap-scenario-title']");
+    const statusSection = mounted.host.querySelector("section[aria-label='Cap status']");
+    assert.match(scenarioSection?.textContent ?? "", /Would trigger/, "scenario restrictions live in the horizontal scenario workspace");
+    assert.doesNotMatch(statusSection?.textContent ?? "", /Would trigger/, "the compact status ledger no longer stretches around restriction prose");
   } finally {
     await mounted.cleanup();
   }
@@ -615,8 +620,8 @@ test("per-season non-standard cells disclose their exclusion without dimming", a
       "at least one non-standard season cell carries the disclosure title",
     );
     assert.ok(
-      quieted.every((cell) => (cell.textContent ?? "").includes("excl.")),
-      "non-standard cells carry the explicit exclusion tag",
+      quieted.every((cell) => (cell.textContent ?? "").includes("EX")),
+      "non-standard cells carry the quiet exclusion marker",
     );
     assert.ok(
       quieted.every((cell) => !cell.className.includes("decoration-dashed") && !cell.querySelector(".decoration-dashed")),
@@ -733,7 +738,7 @@ test("trailing seasons with no contracts or holds are clipped from the horizon",
   }
 });
 
-test("cap orientation is one integrated threshold instrument and money cells reserve the option gutter", async () => {
+test("cap orientation is one integrated threshold instrument and money cells reserve a quiet marker lane", async () => {
   const mounted = await mountCapSheet();
   try {
     const group = mounted.host.querySelector('[role="group"][aria-label*="payroll compared with cap thresholds"]');
@@ -765,7 +770,18 @@ test("cap orientation is one integrated threshold instrument and money cells res
       (span) => span.className.includes("top-[43px]") && span.className.includes("w-[3px]"),
     );
     assert.equal(needle.length, 1, "payroll carries one direct needle through the scale");
-    assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
+    assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll needle owns the accent");
+    assert.equal(
+      tickMarks.filter((span) => (span as HTMLElement).style.backgroundColor === "var(--accent)").length,
+      0,
+      "no threshold tick borrows the payroll accent at rest",
+    );
+    assert.equal(
+      tickMarks.filter((span) => (span as HTMLElement).style.backgroundColor === "var(--red)").length,
+      1,
+      "only the breached tax threshold carries the breach hue",
+    );
+    assert.doesNotMatch(text, /\$2\.4M room/, "the scale does not duplicate the margin ledger");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
     assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the instrument");
@@ -798,31 +814,31 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const optionCell = tatumRow.querySelectorAll("td")[3];
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
-    assert.equal(optionGutter?.textContent?.trim(), "PO", "the same gutter carries the explicit option code");
-    const optionMark = optionGutter?.querySelector("span");
-    assert.ok(optionMark?.className.includes("border-control-edge"), "interactive options carry a persistent control boundary at rest");
-    assert.ok(optionMark?.className.includes("rounded-full"), "the option marker reads as a compact control rather than bare metadata");
+    assert.match(optionGutter?.textContent?.trim() ?? "", /PO/, "the same gutter carries the explicit option code");
+    assert.ok(optionGutter?.className.includes("group-hover/cell:text-accent-ink"), "interactive options brighten on the cell hover affordance");
+    assert.equal(optionGutter?.querySelector(".rounded-full"), null, "the option marker is typographic rather than a pill");
+    assert.ok(!optionGutter?.className.includes("border-control-edge"), "the quiet marker carries no control box at rest");
     const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
     assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
     const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
     assert.equal(guaranteedFigure?.querySelector("sup"), null, "guaranteed salary carries no caveat marker");
     assert.equal(guaranteedFigure?.querySelector(".decoration-dashed"), null, "guaranteed salary carries no underline");
     const caveatedCell = tatumRow.querySelectorAll("td")[4] as HTMLElement | undefined;
-    const caveatMarker = caveatedCell?.querySelector(".flex-1 sup");
-    assert.ok(caveatMarker, "not-fully-guaranteed salary carries a single footnote marker");
-    assert.equal(caveatMarker?.textContent?.trim(), "*", "the caveat marker is one confident glyph");
+    const caveatMarker = [...(caveatedCell?.querySelectorAll("span") ?? [])].find(
+      (span) => span.className.includes("w-[var(--table-marker-width)]"),
+    );
+    assert.ok(caveatMarker, "not-fully-guaranteed salary uses the shared marker lane");
+    assert.match(caveatMarker?.textContent?.trim() ?? "", /\*/, "the caveat marker is one confident glyph");
     assert.equal(caveatedCell?.querySelector(".decoration-dashed"), null, "the dashed underline channel is gone");
     assert.ok(caveatedCell?.className.includes("text-ink"), "caveated salary stays at full ink strength");
     assert.ok(!caveatedCell?.className.includes("text-ink-3"), "annotated salary is never dimmed like disabled data");
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
-    const gridText = gridSection?.textContent ?? "";
-    assert.match(gridText, /PO\s+player option/, "the persistent grid legend keys the player-option code");
-    assert.match(gridText, /TO\s+team option/, "the persistent grid legend keys the team-option code");
-    assert.doesNotMatch(gridText, /select the cell to exercise or decline/, "the legend decodes marks without substituting instructions for affordance");
-    assert.match(gridText, /salary not fully guaranteed/, "the persistent legend decodes the footnote marker");
-    assert.match(gridText, /excluded from roster payroll/, "the persistent legend keys the exclusion tag");
+    const visibleLegend = [...(gridSection?.querySelectorAll("p") ?? [])].find(
+      (entry) => entry.textContent?.includes("player option ·"),
+    );
+    assert.equal(visibleLegend, undefined, "the grid no longer ships a persistent glyph legend");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -915,7 +931,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
         sheet={{ ...capSheetFixture, season }}
         totals={totals}
         lines={lines}
-        state={capSheetFixture.state}
+        state={{ over_tax: false, over_apron1: false, over_apron2: true }}
         showStatus={false}
         includePending={false}
       />,
@@ -929,14 +945,18 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     assert.ok(apronName, "the second apron label renders on the scale");
     const apronLabel = apronName.closest("span[class*='absolute']");
     assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
-    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the delta renders as the label detail line");
+    assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the scale leaves exact deltas to the margin ledger");
+    const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
+      (span) => span.className.includes("-inset-y-[5px]") && span.style.backgroundColor === "var(--red)",
+    );
+    assert.ok(breachedTicks.length > 0, "breached threshold ticks carry the shared breach hue");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
   }
 });
 
-test("cap status collapses to the verdict line in the all-clear state", async () => {
+test("cap status owns the resting margin ledger", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
   Object.assign(globalThis, {
     window: dom.window,
@@ -969,9 +989,13 @@ test("cap status collapses to the verdict line in the all-clear state", async ()
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /Under tax and both aprons/);
-    assert.doesNotMatch(text, /Tax\$2\.4M room/, "the scale owns distance-to-line figures; the card does not repeat them");
-    assert.doesNotMatch(text, /First apron\$11\.0M room/);
-    assert.doesNotMatch(text, /Second apron\$23\.7M room/);
+    assert.match(text, /Tax\$2\.4M room/, "the resting state quantifies tax room");
+    assert.match(text, /First apron\$11\.0M room/);
+    assert.match(text, /Second apron\$23\.7M room/);
+    const taxValue = [...dom.window.document.querySelectorAll<HTMLElement>("span")].find(
+      (span) => span.textContent?.trim() === "$2.4M room",
+    );
+    assert.equal(taxValue?.style.color, "var(--orange)", "razor-thin tax room carries the threatened-state hue");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -1173,25 +1197,23 @@ test("option toggle naming follows the action activation performs", async () => 
   }
 });
 
-test("the scenario rail keeps signing behind one action until valid terms exist", async () => {
+test("the cap workspace keeps signing behind one action until valid terms exist", async () => {
   const mounted = await mountCapSheet();
   try {
     const trigger = [...mounted.host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Sign a free agent")) as HTMLButtonElement;
-    assert.ok(trigger, "the resting rail offers one signing action");
+    assert.ok(trigger, "the header offers one signing action");
     assert.equal(trigger.getAttribute("aria-expanded"), "false", "the signing composer starts closed");
     assert.equal(trigger.getAttribute("aria-controls"), null, "the closed action does not point at an unmounted form");
     assert.equal(mounted.host.querySelector("#cap-signing-composer"), null, "blank signing fields stay hidden before intent");
-    const rail = mounted.host.querySelector("aside");
-    const railText = rail?.textContent ?? "";
-    assert.ok(railText.indexOf("Over the tax") >= 0 && railText.indexOf("Over the tax") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
-    assert.ok(railText.indexOf("Scenario") < railText.indexOf("Payroll vs tax"), "the scenario workspace precedes the secondary season ledger");
-    const ledger = [...(rail?.querySelectorAll("details") ?? [])].find((entry) => entry.textContent?.includes("Payroll vs tax"));
-    assert.equal(ledger, undefined, "the season ledger renders persistently rather than collapsing behind a disclosure");
-    assert.match(railText, /Payroll vs tax/, "the payroll-versus-tax ledger is part of the resting rail");
-    assert.match(railText, /No moves yet\. Option decisions, waives, and trades start in the grid/, "one concise cue points at the grid editing model");
+    assert.equal(mounted.host.querySelector("aside"), null, "the surface no longer reserves a peripheral rail");
+    const restingText = mounted.host.textContent ?? "";
+    assert.match(restingText, /Over the tax/, "the cap-status verdict stays in the instrument strip");
+    assert.doesNotMatch(restingText, /Payroll vs tax/, "the derived season ledger is subsumed by the payroll and threshold rows");
+    assert.doesNotMatch(restingText, /No moves yet|Option decisions, waives, and trades start in the grid/, "the resting surface carries no empty scenario furniture");
     await click(trigger);
     const form = mounted.host.querySelector("#cap-signing-composer");
     assert.ok(form, "the action reveals the signing composer");
+    assert.match(mounted.host.textContent ?? "", /Scenario/, "the contextual scenario workspace appears with intent");
     assert.equal(trigger.getAttribute("aria-expanded"), "true");
     assert.equal(trigger.getAttribute("aria-controls"), "cap-signing-composer");
     const inputs = [...form.querySelectorAll("input")] as HTMLInputElement[];
@@ -1199,12 +1221,12 @@ test("the scenario rail keeps signing behind one action until valid terms exist"
     assert.equal(inputs.length, 2, "the composer keeps only player and salary fields");
     assert.equal(mounted.host.ownerDocument.activeElement, nameInput, "opening the composer moves keyboard focus into its first field");
     assert.match(nameInput.closest("label")?.textContent ?? "", /Player/);
-    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary \(millions of dollars per year\)/, "the salary label carries the unit in language");
+    assert.match(amountInput.closest("label")?.textContent ?? "", /Salary \(\$M per year\)/, "the salary label carries the unit in language");
     assert.equal(amountInput.placeholder, "", "no placeholder masquerades as a prefilled salary");
     const button = [...form.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Add signing")) as HTMLButtonElement;
     assert.ok(button, "the composer exposes its submit action");
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
-    assert.equal(button.getAttribute("data-variant"), "secondary", "the unavailable submit is subdued instead of the loudest accent on the rail");
+    assert.equal(button.getAttribute("data-variant"), "secondary", "the unavailable submit is subdued instead of the loudest accent in the workspace");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
     assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");
