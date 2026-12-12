@@ -268,6 +268,90 @@ _COLUMN_SUFFIXES = ("_PTS", "_REB", "_AST", "_STL", "_BLK", "_TOV", "_MIN")
 _PROVENANCE_PREFIXES = ("_PROV_",)
 
 
+_IMPACT_UNITS = {
+    "FLOORPRINT": (
+        "points_per_100_vs_average",
+        "floorprint impact: points added per 100 possessions versus an "
+        "average player, blending lineup outcomes with box-score evidence; "
+        "a player-season without a row is unavailable, never zero",
+    ),
+    "FLOORPRINT_OFFENSE": (
+        "points_per_100_vs_average",
+        "offensive floorprint component in points per 100 possessions "
+        "versus an average player",
+    ),
+    "FLOORPRINT_DEFENSE": (
+        "points_per_100_vs_average",
+        "defensive floorprint component in points per 100 possessions "
+        "versus an average player; positive defense is good",
+    ),
+    "FLOORPRINT_BOX": (
+        "points_per_100_vs_average",
+        "box-score evidence component of floorprint in points per 100 "
+        "possessions versus an average player",
+    ),
+    "FLOORPRINT_BOX_OFFENSE": (
+        "points_per_100_vs_average",
+        "offensive box-score evidence component of floorprint in points "
+        "per 100 possessions versus an average player",
+    ),
+    "FLOORPRINT_BOX_DEFENSE": (
+        "points_per_100_vs_average",
+        "defensive box-score evidence component of floorprint in points "
+        "per 100 possessions versus an average player; positive defense is good",
+    ),
+    "PRIOR_FLOORPRINT": (
+        "points_per_100_vs_average",
+        "prior-season floorprint the current estimate regresses toward at "
+        "low reliability, in points per 100 possessions versus an average player",
+    ),
+    "BOX_RELIABILITY": (
+        "fraction_0_1",
+        "0-1 shrinkage reliability of the box-score component; low values "
+        "regress toward the prior",
+    ),
+    "MINUTES_RELIABILITY": (
+        "fraction_0_1",
+        "0-1 sample-size reliability from minutes; low values mean small-sample context",
+    ),
+    "FLOORPRINT_LINEUP": (
+        "points_per_100_vs_average",
+        "lineup-outcome component of floorprint in points per 100 "
+        "possessions versus an average player",
+    ),
+    "LINEUP_RELIABILITY": (
+        "fraction_0_1",
+        "0-1 shrinkage reliability of the lineup component; low reliability "
+        "or few minutes regresses toward the prior, so caveat small samples "
+        "instead of treating the estimate as settled",
+    ),
+    "MINUTES": (
+        "total_minutes",
+        "total minutes played across the season; the floorprint sample-size context",
+    ),
+}
+
+
+_HIST_SEASON_TOTALS_UNITS = {
+    "PTS_TOTAL": (
+        "total_points",
+        "cumulative season points from upstream sportsdataverse totals slice",
+    ),
+    "REB_TOTAL": (
+        "total_rebounds",
+        "cumulative season rebounds from upstream sportsdataverse totals slice",
+    ),
+    "AST_TOTAL": (
+        "total_assists",
+        "cumulative season assists from upstream sportsdataverse totals slice",
+    ),
+    "GP_TOTAL": (
+        "games",
+        "games played associated with upstream sportsdataverse totals slice",
+    ),
+}
+
+
 def _column_semantics(table: str, name: str) -> tuple[str, str]:
     table_key = str(table or "").lower()
     upper = str(name or "").upper()
@@ -310,91 +394,11 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
             "usage rate in percentage points on a 0-100 scale, not a 0-1 fraction",
         )
     if table_key == "silver_player_impact":
-        impact_units = {
-            "FLOORPRINT": (
-                "points_per_100_vs_average",
-                "floorprint impact: points added per 100 possessions versus an "
-                "average player, blending lineup outcomes with box-score evidence; "
-                "a player-season without a row is unavailable, never zero",
-            ),
-            "FLOORPRINT_OFFENSE": (
-                "points_per_100_vs_average",
-                "offensive floorprint component in points per 100 possessions "
-                "versus an average player",
-            ),
-            "FLOORPRINT_DEFENSE": (
-                "points_per_100_vs_average",
-                "defensive floorprint component in points per 100 possessions "
-                "versus an average player; positive defense is good",
-            ),
-            "FLOORPRINT_BOX": (
-                "points_per_100_vs_average",
-                "box-score evidence component of floorprint in points per 100 "
-                "possessions versus an average player",
-            ),
-            "FLOORPRINT_BOX_OFFENSE": (
-                "points_per_100_vs_average",
-                "offensive box-score evidence component of floorprint in points "
-                "per 100 possessions versus an average player",
-            ),
-            "FLOORPRINT_BOX_DEFENSE": (
-                "points_per_100_vs_average",
-                "defensive box-score evidence component of floorprint in points "
-                "per 100 possessions versus an average player; positive defense is good",
-            ),
-            "PRIOR_FLOORPRINT": (
-                "points_per_100_vs_average",
-                "prior-season floorprint the current estimate regresses toward at "
-                "low reliability, in points per 100 possessions versus an average player",
-            ),
-            "BOX_RELIABILITY": (
-                "fraction_0_1",
-                "0-1 shrinkage reliability of the box-score component; low values "
-                "regress toward the prior",
-            ),
-            "MINUTES_RELIABILITY": (
-                "fraction_0_1",
-                "0-1 sample-size reliability from minutes; low values mean small-sample context",
-            ),
-            "FLOORPRINT_LINEUP": (
-                "points_per_100_vs_average",
-                "lineup-outcome component of floorprint in points per 100 "
-                "possessions versus an average player",
-            ),
-            "LINEUP_RELIABILITY": (
-                "fraction_0_1",
-                "0-1 shrinkage reliability of the lineup component; low reliability "
-                "or few minutes regresses toward the prior, so caveat small samples "
-                "instead of treating the estimate as settled",
-            ),
-            "MINUTES": (
-                "total_minutes",
-                "total minutes played across the season; the floorprint sample-size context",
-            ),
-        }
-        if upper in impact_units:
-            return impact_units[upper]
+        if upper in _IMPACT_UNITS:
+            return _IMPACT_UNITS[upper]
     if table_key == "silver_hist_player_seasons":
-        totals_units = {
-            "PTS_TOTAL": (
-                "total_points",
-                "cumulative season points from upstream sportsdataverse totals slice",
-            ),
-            "REB_TOTAL": (
-                "total_rebounds",
-                "cumulative season rebounds from upstream sportsdataverse totals slice",
-            ),
-            "AST_TOTAL": (
-                "total_assists",
-                "cumulative season assists from upstream sportsdataverse totals slice",
-            ),
-            "GP_TOTAL": (
-                "games",
-                "games played associated with upstream sportsdataverse totals slice",
-            ),
-        }
-        if upper in totals_units:
-            return totals_units[upper]
+        if upper in _HIST_SEASON_TOTALS_UNITS:
+            return _HIST_SEASON_TOTALS_UNITS[upper]
         per_game_units = {
             "PTS": (
                 "points_per_game",
