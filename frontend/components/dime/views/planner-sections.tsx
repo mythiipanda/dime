@@ -20,7 +20,7 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
-function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
+function SigningForm({ onAdd, onClose, bare }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void; bare?: boolean }) {
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
   const [signYears, setSignYears] = useState("1");
@@ -43,7 +43,7 @@ function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; 
     onClose?.();
   };
   return (
-    <div className="mt-3 grid gap-2.5 rounded-lg bg-inset p-3">
+    <div className={bare ? "mt-2.5 grid gap-2.5" : "mt-3 grid gap-2.5 rounded-lg bg-inset p-3"}>
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
         <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -161,9 +161,9 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
 
 function LedgerAmount({ value, option }: { value: number | null; option?: string | null }) {
   return (
-    <span className="grid grid-cols-[3.5rem_1.5rem] items-center justify-end gap-x-1">
-      <span className="text-right">{value == null ? "-" : formatLedgerAmount(value)}</span>
-      <span className="flex h-4 items-center justify-center">
+    <span className="flex items-center justify-end whitespace-nowrap">
+      <span className="min-w-0 text-right">{value == null ? "-" : formatLedgerAmount(value)}</span>
+      <span className="ml-1 flex w-7 shrink-0 items-center justify-center">
         {option ? <span className="rounded bg-surface-2 px-1 py-px text-meta font-medium leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
       </span>
     </span>
@@ -207,7 +207,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
   const displaySeasons = seasons.map((block) => ({ ...block, pay_after: ledgerAmount(block.pay_after) }));
   const edgeLine = overflowX ? "border-line-strong" : "border-line/60";
   return (
-    <div className="mt-2 w-fit max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
+    <div className="mt-2 w-full max-w-full overflow-hidden rounded-control bg-surface shadow-hairline xl:mt-4">
       <div
         ref={scrollRef}
         role="region"
@@ -215,12 +215,12 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         tabIndex={0}
         className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <table className="table-fixed border-collapse text-ui" style={{ width: `${tableWidth}px` }}>
+        <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
               <th scope="col" className={`sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-surface px-3 py-2 text-ui font-medium text-ink-3`}>Player</th>
               {seasons.map((block) => (
-                <th key={block.season} scope="col" className="sticky top-0 z-20 w-[104px] border-b border-line/70 bg-surface px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
+                <th key={block.season} scope="col" className="sticky top-0 z-20 border-b border-line/70 bg-surface px-2 py-2 text-right text-ui font-medium tabular-nums text-ink-3">
                   {block.season}
                 </th>
               ))}
@@ -320,33 +320,37 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
 
+  const signingInline = editing && moves.length === 0;
+
   return (
-    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-ui font-bold text-ink">Scenario</h2>
         {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
-      {moves.length === 0 ? (
+      {moves.length === 0 && !editing && (
         <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">No moves yet. The projection reflects the current roster.</p>
-      ) : (
+      )}
+      {moves.length > 0 && (
         <div className="mt-2 space-y-1.5">
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
         </div>
       )}
-      {editing && (
+      {editing && moves.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
             Sign a free agent
             <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 text-ink-3 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
           </Button>
-          {moves.length > 0 && (share.phase !== "minted" || shareChanged) && (
+          {(share.phase !== "minted" || shareChanged) && (
             <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
               {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
             </Button>
           )}
         </div>
       )}
-      {editing && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
+      {signingInline && <SigningForm bare onAdd={addMove} />}
+      {editing && !signingInline && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
       {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink
