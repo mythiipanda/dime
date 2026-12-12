@@ -83,6 +83,8 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
       await act(async () => button!.click());
     };
     assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /through Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
+    const initialHeaders = [...host.querySelectorAll("thead th")].map(header => header.textContent ?? "");
+    assert.ok(initialHeaders.findIndex(text => text.includes("GP")) < initialHeaders.findIndex(text => text.includes("Net Rating")), "context columns precede the rating group");
     assert.match(host.textContent!, /3 rows/, "the toolbar keeps a persistent row-count anchor after loading finishes");
     const dataTrigger = host.querySelector<HTMLElement>('button[aria-label*="Show source and freshness details"]');
     assert.ok(dataTrigger, "provenance detail lives behind one quiet disclosure trigger");
@@ -109,7 +111,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     await openColumns();
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
     assert.match(document.body.textContent!, /DECIMAL\(10,2\)/);
-    assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
+    assert.equal(host.querySelector("h1")?.textContent, "Player impact"); assert.match(host.textContent!, /Advanced/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
     assert.equal(host.querySelector('[aria-label="Back to all warehouse tables"]'), null, "the table switcher owns table escape without a duplicate header back-link");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
@@ -140,7 +142,8 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.ok(region.style.maxHeight, "sample grid owns a viewport-bounded vertical scrollport");
     assert.ok(region.className.includes("overflow-auto"), "sample grid scrolls vertically inside the region");
     const cells = [...host.querySelectorAll("tbody tr:first-child td")];
-    assert.equal(cells.length, 8);
+    assert.equal(cells.length, 9);
+    assert.equal(cells[0]?.textContent, "1", "the grid carries a persistent ordinal position");
     assert.equal(cells.at(-1)?.textContent, "value-7");
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
@@ -166,8 +169,9 @@ test("Warehouse expanded sample grid keeps identity width tight and leaves trail
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>(["TEAM"]) }} fitted={false} width={900} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const widths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
     const total = widths.reduce((sum, width) => sum + width, 0);
-    assert.ok(widths[0] <= 176, `identity column stays capped near long-name content width (got ${widths[0]})`);
-    assert.ok(widths[1] < 100, `team column does not absorb numeric slack (got ${widths[1]})`);
+    assert.equal(widths[0], 40, "the ordinal column stays compact");
+    assert.ok(widths[1] <= 176, `identity column stays capped near long-name content width (got ${widths[1]})`);
+    assert.ok(widths[2] < 100, `team column does not absorb numeric slack (got ${widths[2]})`);
     assert.ok(total < 600, `unneeded width remains at the trailing edge instead of opening interior moats (got ${total})`);
   });
 });
@@ -211,7 +215,7 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
     return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} version={1} sorting={sorting} onSortingChange={setSorting} sortable />;
   }
   await mount(<Harness />, async () => Response.json({}), async host => {
-    const firstColumnValues = () => [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
+    const firstColumnValues = () => [...host.querySelectorAll("tbody tr td:nth-child(2)")].map(cell => cell.textContent);
     assert.deepEqual(firstColumnValues(), ["Alpha Wing", "Bravo Guard", "Charlie Big"]);
     const ratingHeader = [...host.querySelectorAll<HTMLElement>("thead th button")].find(button => button.textContent?.includes("Net Rating"));
     assert.ok(ratingHeader, "numeric header renders a sort control");
@@ -229,7 +233,7 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
   });
 });
 
-test("Warehouse sample grid applies full metric scales and keeps uniform numeric pitch", async () => {
+test("Warehouse sample grid applies full metric scales with analytical width hierarchy", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "GP", type: "INTEGER", unit: "games_played", note: null, nullable: true },
@@ -250,12 +254,15 @@ test("Warehouse sample grid applies full metric scales and keeps uniform numeric
     assert.equal(minHeader?.querySelector("button")?.getAttribute("aria-label"), "Minutes per game", "accessible labels do not repeat a scale already inside the metric name");
     assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
     assert.ok(!host.querySelector("thead .break-words"), "header labels stay on one line above their unit");
-    const numericWidths = [1, 2, 3].map(index => Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[index]?.style.width ?? "0"));
-    assert.ok(numericWidths[0] === numericWidths[1] && numericWidths[1] === numericWidths[2], `counting-stat columns share one uniform pitch (got ${numericWidths})`);
     const allWidths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
-    const playerWidth = allWidths[0];
+    const playerWidth = allWidths[1];
+    const gpWidth = allWidths[2];
+    const minutesWidth = allWidths[3];
+    const pointsWidth = allWidths[4];
+    const ratingWidth = allWidths[5];
+    assert.ok(gpWidth < 62 && minutesWidth <= 68, `context columns stay compact (got GP ${gpWidth}, MIN ${minutesWidth})`);
+    assert.ok(ratingWidth >= 100 && ratingWidth > pointsWidth + 20, `the key rating column carries more analytical territory than production counts (got PTS ${pointsWidth}, NET ${ratingWidth})`);
     assert.ok(playerWidth < 130, `player column stays near its content width instead of absorbing surplus (got ${playerWidth})`);
-    assert.ok(numericWidths[0] > 68, `numeric pitch rises toward its cap when the container has slack (got ${numericWidths[0]})`);
   });
 });
 
@@ -268,9 +275,9 @@ test("Warehouse compressed grid surrenders text slack before numeric pitch", asy
   columns.slice(1).forEach(column => { row[column.name] = 4.1; });
   await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={680} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const widths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
-    assert.ok(widths[0] <= 152.5, `the identity column yields its slack first under compression (got ${widths[0]})`);
-    assert.ok(Math.min(...widths.slice(1)) >= 72, `numeric columns keep their scanning floor (got ${widths.slice(1)})`);
-    assert.ok(Math.max(...widths.slice(1)) < 78, `numeric columns compress as one rhythm after text slack is spent (got ${widths.slice(1)})`);
+    assert.ok(widths[1] <= 152.5, `the identity column yields its slack first under compression (got ${widths[1]})`);
+    assert.ok(Math.min(...widths.slice(2)) >= 56, `numeric columns keep their scanning floor (got ${widths.slice(2)})`);
+    assert.ok(Math.max(...widths.slice(2)) < 78, `numeric columns compress as one rhythm after text slack is spent (got ${widths.slice(2)})`);
   });
 });
 
@@ -1537,7 +1544,7 @@ test("Warehouse sample grid dims low-minute noise below qualified rows on stabil
     return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} version={1} sorting={sorting} onSortingChange={setSorting} sortable stabilizedDefault />;
   }
   await mount(<Harness />, async () => Response.json({}), async host => {
-    const names = [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
+    const names = [...host.querySelectorAll("tbody tr td:nth-child(2)")].map(cell => cell.textContent);
     assert.deepEqual(names, ["Rotation Wing", "Koa Peat", "Malevy Leons"], "players under 150 total minutes sort below qualified rows even with gaudy ratings");
     const smallSamples = splitSmallSamples(columns, rows);
     assert.equal(smallSamples.legend, "fewer than 150 total minutes", "the sample filter names the minutes floor honestly");

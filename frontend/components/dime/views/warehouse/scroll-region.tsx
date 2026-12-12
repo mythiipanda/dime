@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useOverflowEdges } from "./use-overflow";
 
-export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, snapRows = false, bottomReserve = 20, children }: { label: string; maxHeight: string; version?: unknown; fadeStart?: number; snapRows?: boolean; bottomReserve?: number; children: React.ReactNode }) {
+export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, compact = false, bottomReserve = 20, children }: { label: string; maxHeight: string; version?: unknown; fadeStart?: number; compact?: boolean; bottomReserve?: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
   const edges = useOverflowEdges(ref, version);
@@ -12,25 +12,12 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
     if (!el) return undefined;
     const measure = () => {
       const top = el.getBoundingClientRect().top;
-      const available = Math.max(snapRows ? 128 : 320, Math.floor(window.innerHeight - top - bottomReserve));
-      if (!snapRows) {
-        setFillHeight(available);
-        return;
-      }
-      const headerRect = el.querySelector("thead")?.getBoundingClientRect();
-      const rowHeight = el.querySelector("tbody tr")?.getBoundingClientRect().height ?? 0;
-      if (!headerRect?.height || !rowHeight) {
-        setFillHeight(available);
-        return;
-      }
-      const borderOffset = headerRect.top - el.getBoundingClientRect().top;
-      const rowsVisible = Math.max(3, Math.floor((available - borderOffset - headerRect.height) / rowHeight));
-      setFillHeight(Math.floor(borderOffset + headerRect.height + rowsVisible * rowHeight));
+      setFillHeight(Math.max(compact ? 128 : 320, Math.floor(window.innerHeight - top - bottomReserve)));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [version, snapRows, bottomReserve, edges.maxScroll, edges.maxScrollY]);
+  }, [version, compact, bottomReserve]);
   const keyboardStep = Math.max(1, Math.round(edges.clientWidth / 4));
   const scrollHorizontal = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
