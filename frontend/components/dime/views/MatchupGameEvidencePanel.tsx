@@ -210,14 +210,17 @@ function decidingFacts(evidence: MatchupGameEvidence, away: string, home: string
   return facts;
 }
 
-type ComparisonRead = "held" | "flipped" | "new" | "erased" | "even";
+type VerdictEntry = {
+  label: string;
+  value: string;
+  detail?: string;
+};
 
 type ExpectationComparison = {
   label: string;
   season: string;
   final: string;
-  read: ComparisonRead;
-  readLabel: string;
+  edgeTest?: VerdictEntry | null;
 };
 
 function finiteNumber(value: number | null | undefined): value is number {
@@ -236,13 +239,24 @@ function edgeText(diff: number, away: string, home: string, suffix = "") {
   return `${team} +${Math.abs(diff).toFixed(1)}${suffix}`;
 }
 
-function comparisonRead(seasonDiff: number, finalDiff: number): Pick<ExpectationComparison, "read" | "readLabel"> {
+function seasonEdgeTest(seasonDiff: number, finalDiff: number, away: string, home: string): VerdictEntry | null {
   const seasonSide = direction(seasonDiff);
+  if (!seasonSide) return null;
+  const edgeTeam = seasonSide > 0 ? away : home;
   const finalSide = direction(finalDiff);
-  if (!seasonSide && !finalSide) return { read: "even", readLabel: "Even" };
-  if (!seasonSide) return { read: "new", readLabel: "New edge" };
-  if (!finalSide) return { read: "erased", readLabel: "Edge erased" };
-  return seasonSide === finalSide ? { read: "held", readLabel: "Same direction" } : { read: "flipped", readLabel: "Opposite direction" };
+  if (!finalSide) return { label: "Margin vs season edge", value: "Even", detail: `${edgeTeam}'s season edge was erased` };
+  const winner = finalSide > 0 ? away : home;
+  if (seasonSide !== finalSide) {
+    const swing = Math.abs(seasonDiff) + Math.abs(finalDiff);
+    return { label: "Margin vs season edge", value: formatSignedNumber(-swing, 1), detail: `${winner} overturned ${edgeTeam}'s season edge` };
+  }
+  const delta = Math.abs(finalDiff) - Math.abs(seasonDiff);
+  if (Math.abs(delta) < 0.05) return { label: "Margin vs season edge", value: "Even", detail: `${winner} matched its season edge` };
+  return {
+    label: "Margin vs season edge",
+    value: formatSignedNumber(delta, 1),
+    detail: delta > 0 ? `${winner} beat its season edge` : `${winner} fell short of its season edge`,
+  };
 }
 
 function outcomeComparison(game: GameInput): ExpectationComparison | null {
@@ -255,7 +269,7 @@ function outcomeComparison(game: GameInput): ExpectationComparison | null {
     label: "Game result",
     season: edgeText(seasonDiff, game.away.abbr, game.home.abbr),
     final: winner ? `${winner} by ${Math.abs(finalDiff).toFixed(0)}` : "Even",
-    ...comparisonRead(seasonDiff, finalDiff),
+    edgeTest: seasonEdgeTest(seasonDiff, finalDiff, game.away.abbr, game.home.abbr),
   };
 }
 
@@ -267,7 +281,6 @@ function shootingComparison(label: string, seasonAway: number | null | undefined
     label,
     season: edgeText(seasonDiff, away, home),
     final: edgeText(finalDiff, away, home),
-    ...comparisonRead(seasonDiff, finalDiff),
   };
 }
 
@@ -295,17 +308,11 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
   return rows;
 }
 
-type VerdictEntry = {
-  label: string;
-  value: string;
-  detail?: string;
-};
-
 function VerdictBand({ row, facts, absenceDetail }: { row: ExpectationComparison | undefined; facts: DecidingFact[]; absenceDetail: string | null }) {
   const entries: VerdictEntry[] = row ? [
     { label: "Season net edge", value: row.season, detail: "per 100 possessions" },
     { label: "Final margin", value: row.final },
-    { label: "Expectation", value: row.readLabel },
+    ...(row.edgeTest ? [row.edgeTest] : []),
     ...facts,
   ] : facts;
   if (!entries.length && !absenceDetail) return null;
@@ -335,20 +342,18 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   return (
     <div className="mt-3">
       <div className="overflow-x-auto" role="region" aria-label="Final evidence against season expectation" tabIndex={0}>
-        <table className="w-auto min-w-[470px] table-fixed border-collapse">
+        <table className="w-auto min-w-[390px] table-fixed border-collapse">
           <caption className="sr-only">Final evidence against season expectation for {away} and {home}</caption>
           <colgroup>
             <col className="w-[150px]" />
             <col className="w-[112px]" />
-            <col className="w-[120px]" />
-            <col className="w-[88px]" />
+            <col className="w-[128px]" />
           </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
               <th scope="col" className="py-2 pr-2 font-medium sm:pr-4">Evidence</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">Season edge</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">Final edge</th>
-              <th scope="col" className="py-2 pl-2 text-right font-medium">Read</th>
             </tr>
           </thead>
           <tbody>
@@ -357,7 +362,6 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
                 <th scope="row" className="py-2.5 pr-2 text-left text-body font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
                 <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
                 <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-head font-bold tabular-nums leading-snug text-ink">{row.final}</td>
-                <td className="whitespace-nowrap py-2.5 pl-2 text-right text-body font-bold tabular-nums leading-snug text-ink-2">{row.readLabel}</td>
               </tr>
             ))}
           </tbody>
