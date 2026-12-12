@@ -20,7 +20,7 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
-function SigningForm({ onAdd, onClose, bare }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void; bare?: boolean }) {
+function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
   const [signYears, setSignYears] = useState("1");
@@ -43,7 +43,7 @@ function SigningForm({ onAdd, onClose, bare }: { onAdd: (move: ScenarioMove) => 
     onClose?.();
   };
   return (
-    <div className={bare ? "mt-2.5 grid gap-2.5" : "mt-3 grid gap-2.5 rounded-lg bg-inset p-3"}>
+    <div className="mt-2.5 grid gap-2.5 rounded-lg bg-inset p-3">
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
         <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -51,7 +51,7 @@ function SigningForm({ onAdd, onClose, bare }: { onAdd: (move: ScenarioMove) => 
       <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
         <label>
           <span className="mb-1 block text-meta font-semibold text-ink-2">Salary ($M/yr)</span>
-          <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" placeholder="12" className="w-full" />
+          <TextField value={signAmount} onChange={(event) => setSignAmount(event.target.value)} inputMode="decimal" className="w-full" />
         </label>
         <label>
           <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
@@ -162,10 +162,8 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
 function LedgerAmount({ value, option }: { value: number | null; option?: string | null }) {
   return (
     <span className="flex items-center justify-end whitespace-nowrap">
+      {option ? <span className="mr-1 shrink-0 rounded bg-surface-2 px-1 py-px text-meta font-medium leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
       <span className="min-w-0 text-right">{value == null ? "-" : formatLedgerAmount(value)}</span>
-      <span className="ml-1 flex w-7 shrink-0 items-center justify-center">
-        {option ? <span className="rounded bg-surface-2 px-1 py-px text-meta font-medium leading-none text-ink-3">{option === "team" ? "TO" : "PO"}</span> : null}
-      </span>
     </span>
   );
 }
@@ -320,14 +318,15 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
 
-  const signingInline = editing && moves.length === 0;
-
   return (
     <div className="mt-4 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-ui font-bold text-ink">Scenario</h2>
         {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
+      {moves.length === 0 && editing && (
+        <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">Project signings, waivers and extensions against the cap before they happen.</p>
+      )}
       {moves.length === 0 && !editing && (
         <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">No moves yet. The projection reflects the current roster.</p>
       )}
@@ -349,8 +348,8 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           )}
         </div>
       )}
-      {signingInline && <SigningForm bare onAdd={addMove} />}
-      {editing && !signingInline && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
+      {editing && moves.length === 0 && <SigningForm onAdd={addMove} />}
+      {editing && moves.length > 0 && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
       {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink

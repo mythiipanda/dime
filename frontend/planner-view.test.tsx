@@ -123,7 +123,8 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.match(text, /\$14\.0M room/);
     assert.equal((text.match(/lines not projected/g) ?? []).length, 0, "the backend shorthand fragment is gone from beyond-coverage rows");
     assert.doesNotMatch(text, /Published|Projected(?!\w)|Payroll only/, "the coverage taxonomy eyebrow bands are removed");
-    assert.match(text, /payroll only/, "payroll-only seasons carry inline provenance");
+    assert.match(text, /cap and tax figures not yet published/, "beyond-coverage rows annotate the uncovered region inline");
+    assert.doesNotMatch(text, /payroll only/, "the telegraphic provenance sublabel is replaced by the inline coverage annotation");
     assert.match(text, /projected figures are estimates/, "one concise legend annotation covers projected coverage");
     assert.doesNotMatch(text, /Cap, tax and apron figures are estimated for projected seasons/, "the long coverage explanation sentence is collapsed");
     assert.doesNotMatch(text, /Beyond published league figures|Projected league figures|Salary cap, luxury tax and apron amounts/, "coverage labels no longer interrupt the rows with explanatory blocks");
@@ -185,7 +186,9 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.equal(initialSigningTrigger, undefined, "the zero state needs no disclosure toggle because the composer is already open");
     const playerInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
-    const salaryInput = host.querySelector<HTMLInputElement>('input[placeholder="12"]');
+    const salaryInput = scenarioPanel.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
+    assert.ok(scenarioPanel.querySelector('input[placeholder="12"]') == null, "the salary field carries no placeholder masquerading as a prefilled value");
+    assert.match(scenarioPanel.textContent ?? "", /Project signings, waivers and extensions against the cap before they happen\./, "the zero state leads with what a scenario does");
     assert.ok(playerInput && scenarioPanel.contains(playerInput), "the zero state is the signing composer itself");
     assert.ok(salaryInput && scenarioPanel.contains(salaryInput), "the composer keeps salary entry in the scenario tray");
     const addSigning = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Add signing"));

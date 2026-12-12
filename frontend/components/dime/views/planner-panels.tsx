@@ -161,6 +161,9 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
     <div className={`col-span-2 row-start-2 flex min-w-0 flex-col self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
         className="relative block h-3 bg-inset"
+        style={{
+          backgroundImage: "repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ink) 12%, transparent) 0, color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1px, transparent 6px)",
+        }}
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}. Salary cap, luxury tax and apron amounts are unavailable for this season`}
         aria-valuemin={domain[0]}
@@ -178,6 +181,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
         )}
         <ScaleGridLines domain={domain} />
       </span>
+      <span className="mt-1 self-end whitespace-nowrap text-meta leading-4 text-ink-3">cap and tax figures not yet published</span>
     </div>
   );
 }
@@ -204,7 +208,7 @@ function BeyondCoverageSummary({ block, domain, separator }: { block: Projection
   return (
     <div className={separator ? "border-t border-line/70" : ""}>
       <div className={`${SUMMARY_GRID} py-1.5`}>
-        <SeasonIdentityLine season={block.season} provenance="payroll only" />
+        <SeasonIdentityLine season={block.season} />
         <PayrollContinuationRail block={block} domain={domain} />
         <PayrollHeroLine value={block.pay_after} />
       </div>
