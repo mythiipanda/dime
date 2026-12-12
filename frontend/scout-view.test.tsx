@@ -361,3 +361,65 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     dom.window.close();
   }
 });
+
+test("scout fatal failure renders a compact inline alert coupled to the header", async () => {
+  const dom = installDom();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const { default: ScoutView } = await import("./components/dime/views/ScoutView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScoutView />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const alert = host.querySelector('[role="alert"]');
+    assert.ok(alert, "the fatal failure renders an inline alert");
+    assert.match(alert?.textContent ?? "", /The BOS vs NYK report isn't available/, "the alert names the requested matchup");
+    assert.match(alert?.textContent ?? "", /never reached the report service/, "a network failure says the request never arrived");
+    assert.match(alert?.textContent ?? "", /Failed at \d{1,2}:\d{2}/, "the failure carries a timestamp");
+    assert.doesNotMatch(alert?.textContent ?? "", /selection is unchanged/i, "no first-load copy references a selection that never existed");
+    const alertBox = alert?.closest("section");
+    assert.ok(!(alertBox?.className.includes("min-h-") ?? false), "the alert is compact rather than a viewport-height void");
+    assert.equal(host.querySelector(".min-h-\\[55vh\\]"), null, "the dead-void full-height error surface is gone");
+    const retryButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Try again");
+    const matchupButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Choose another matchup");
+    assert.ok(retryButton, "retry is one explicit recovery path");
+    assert.ok(matchupButton, "changing the matchup is a separate explicit recovery path");
+    await act(async () => matchupButton?.click());
+    assert.equal(dom.window.document.activeElement?.id, "scout-opponent", "choosing another matchup moves focus into the opponent selector");
+    const caption = Array.from(host.querySelectorAll("p")).find((el) => el.textContent?.startsWith("Rotation, lineups and tendencies"));
+    assert.equal(caption, undefined, "the header no longer promises a dossier that failed to load");
+    assert.equal(host.querySelector("h1")?.textContent, "BOS vs NYK", "the requested matchup still names the page");
+    assert.equal(host.textContent?.includes("The scouting report couldn't be assembled"), false, "template-grade copy is gone");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});
+
+test("scout fatal failure filters machine noise from server errors", async () => {
+  const dom = installDom();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "duckdb IOException: warehouse_runtime payload traceback" }), { status: 500 });
+  const { default: ScoutView } = await import("./components/dime/views/ScoutView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ScoutView />));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const alert = host.querySelector('[role="alert"]');
+    assert.doesNotMatch(alert?.textContent ?? "", /duckdb|warehouse_runtime|traceback/i, "raw backend noise never reaches the surface");
+    assert.match(alert?.textContent ?? "", /failed without saying why/, "noise degrades to an honest unexplained failure");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});

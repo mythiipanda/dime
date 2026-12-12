@@ -49,11 +49,13 @@ export function readScoutModel(data: Dossier) {
 
 export type ScoutModel = ReturnType<typeof readScoutModel>;
 
+export type ScoutFailure = { message: string; network: boolean; at: number };
+
 export function useScoutDossier() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [opponent, setOpponent] = useState(() => initialTeamParam() === "NYK" ? "BOS" : "NYK");
   const [completed, setCompleted] = useState<{ data: Dossier; team: string; opponent: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ScoutFailure | null>(null);
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -72,13 +74,14 @@ export function useScoutDossier() {
       try {
         const response = await fetch(`${BACKEND}${apiPath(`/scout-dossier?team=${encodeURIComponent(team)}&opponent=${encodeURIComponent(opponent)}`)}`);
         const value = await response.json().catch(() => null) as Dossier | null;
-        if (!response.ok) throw new Error(value?.error || "the opponent report could not be loaded");
+        if (!response.ok) throw new Error(value?.error || "the report service returned an error");
         if (cancelled) return;
         if (value) setCompleted({ data: value, team, opponent });
-        else setError("the opponent report is unavailable");
+        else setError({ message: "the report service returned no data", network: false, at: Date.now() });
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof TypeError ? "the opponent report could not be loaded" : err instanceof Error ? err.message : "the opponent report is unavailable");
+        if (err instanceof TypeError) setError({ message: "the report service could not be reached", network: true, at: Date.now() });
+        else setError({ message: err instanceof Error ? err.message : "the report service returned no data", network: false, at: Date.now() });
       }
       if (!cancelled) setLoading(false);
     }
