@@ -10,17 +10,18 @@ export function CompareHeadshot({ id, name, team, className, slotIndex }: { id: 
   const slotColor = slotIndex != null ? playerSlotColor(slotIndex) : null;
   const wash = color ?? slotColor;
   const washStyle = wash ? { backgroundColor: `color-mix(in srgb, ${wash} 16%, var(--inset))` } : undefined;
+  const frameStyle = slotColor ? { ...washStyle, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${slotColor} 68%, transparent)` } : washStyle;
   const frameClass = `shrink-0 overflow-hidden bg-inset ${className}`;
   if (!url || failed) {
     return (
       <span
         aria-hidden="true"
         className={`${frameClass} flex items-center justify-center font-head text-meta font-bold leading-none text-ink`}
-        style={washStyle}
+        style={frameStyle}
       >
         {playerInitials(name)}
       </span>
     );
   }
-  return <img src={url} alt="" loading="lazy" width={104} height={76} className={`${frameClass} object-cover object-top`} style={washStyle} onError={() => setFailed(true)} />;
+  return <img src={url} alt="" loading="lazy" width={104} height={76} className={`${frameClass} object-cover object-top`} style={frameStyle} onError={() => setFailed(true)} />;
 }

@@ -94,7 +94,7 @@ function PairedMetricBars({
   const numericValues = metricNumericValues(entries);
   const signed = domain[0] < 0;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,5rem)_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,4.5rem)_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-1.5 sm:grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_auto_auto]">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const playerName = playerNames[index] ?? `Player ${index + 1}`;

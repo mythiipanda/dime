@@ -19,6 +19,7 @@ import MatchupsView from "./components/dime/views/MatchupsView";
 import { MatchupDossierSections } from "./components/dime/views/MatchupDossierSections";
 import CompareView from "./components/dime/views/CompareView";
 import { CompareEmptyState } from "./components/dime/views/compare-starter";
+import { shortPlayerName } from "./components/dime/views/compare-slots";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
@@ -823,6 +824,12 @@ const compareFixture = {
   ],
 };
 
+test("compare short names preserve generational suffixes", () => {
+  assert.equal(shortPlayerName("Jaren Jackson Jr."), "Jackson Jr.");
+  assert.equal(shortPlayerName("Gary Payton II"), "Payton II");
+  assert.equal(shortPlayerName("Shai Gilgeous-Alexander"), "Gilgeous-Alexander");
+});
+
 test("Compare view renders cited sections for two players", async () => {
   const picks = [
     { id: 2544, name: "LeBron James", season: "2025-26" },
@@ -871,25 +878,28 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const title = host.querySelector("#compare-composer-title");
     assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
+    assert.match(host.textContent!, /Season lines, impact, contracts, shooting zones, and age curves for two to four players\./);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
     const rail = host.querySelector("[aria-labelledby='compare-examples-title']");
     assert.equal(rail?.querySelectorAll("button").length, 4);
     assert.match(host.textContent!, /Jokić/);
     assert.match(host.textContent!, /Embiid/);
+    assert.match(host.textContent!, /Wembanyama/);
+    assert.match(host.textContent!, /Gilgeous-Alexander/);
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 4);
-    assert.equal(firstExample?.children[1]?.textContent, "27.7", "the left player's PTS sits in the first adjacent numeric column");
-    assert.equal(firstExample?.children[2]?.textContent, "26.9", "the right player's PTS sits in the second adjacent numeric column");
-    assert.doesNotMatch(firstExample?.textContent ?? "", /\bvs\b/i, "the repeated versus furniture is removed once the matchup concept is established");
+    assert.equal(firstExample?.children.length, 3);
+    assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić27\.7$/, "the left player's PTS travels inside the left player's half");
+    assert.equal(firstExample?.children[1]?.textContent, "vs", "the two values are separated by an explicit versus position");
+    assert.match(firstExample?.children[2]?.textContent ?? "", /^26\.9Embiid/, "the right player's PTS travels inside the right player's half");
+    const leaderValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "27.7");
+    const trailingValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "26.9");
+    assert.match(leaderValue?.className ?? "", /font-bold text-ink/, "the leading teaser value carries the stronger emphasis");
+    assert.match(trailingValue?.className ?? "", /font-medium text-ink-2/, "the trailing teaser value stays quieter");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
-    assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /27\.7/, "the statistic no longer rides under the player name");
-    assert.match(firstExample?.children[3]?.textContent ?? "", /PHI/);
-    assert.doesNotMatch(firstExample?.children[3]?.textContent ?? "", /26\.9/, "the statistic no longer rides under the player name");
-    assert.match(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/);
+    assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/, "the rail uses the intentionally short athlete form");
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
     assert.equal(firstExample?.querySelector("svg"), null, "no decorative chevron column — the row itself is the clickable button");
