@@ -98,10 +98,9 @@ function clickSeasonRow(host: ParentNode, season: string) {
   const rows = Array.from(host.querySelectorAll("tr")) as Element[];
   const row = rows.find((r: Element) => (r.textContent ?? "").startsWith(season) && r.className.includes("cursor-pointer"));
   assert.ok(row, `season row ${season} should render in the arc table`);
-  const toggle = row.querySelector("button[aria-pressed]");
-  assert.ok(toggle, "season rows expose a native button — keyboard-operable, pressed state exposed");
+  assert.equal(row.getAttribute("tabindex"), "0", "the row itself is the single keyboard-operable selection affordance");
   act(() => {
-    (toggle as HTMLElement).click();
+    row.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
 }
 
@@ -116,13 +115,13 @@ async function chooseSelectOption(host: Element, triggerSelector: string, option
   await flush();
 }
 
-async function boot(compsFor: (season: string) => unknown) {
+async function boot(compsFor: (season: string) => unknown, careerFixture: unknown = careerPayload) {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=history" });
   installDomGlobals(dom);
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
-    if (url.includes("/history/career")) return Response.json(careerPayload);
+    if (url.includes("/history/career")) return Response.json(careerFixture);
     if (url.includes("/history/era-comps")) {
       const season = new URL(url).searchParams.get("season") ?? "";
       return Response.json(compsFor(season));
@@ -194,14 +193,27 @@ test("history unqualified season renders the server-disclosed honest-empty, no c
     clickSeasonRow(host, "2009-10");
     await flush();
     const text = host.textContent ?? "";
-    assert.match(text, /does not meet the era comps qualification/i);
-    assert.match(text, /gp>=25 and gp\*min>=500/);
-    assert.match(text, /1 gp/);
-    assert.ok(text.includes("0 total minutes") || text.includes("minutes unavailable") === false);
+    assert.match(text, /does not qualify for era comparisons/i);
+    assert.match(text, /at least 25 games and 500 total minutes/);
+    assert.match(text, /1 game and 0 total minutes/);
+    assert.doesNotMatch(text, /gp>=25|gp\*min/, "the server rule is translated instead of leaking machine syntax");
     assert.match(text, /Qualifying seasons/);
     assert.match(text, /1996-97/);
     assert.doesNotMatch(text, /Kobe Bryant/);
     assert.ok(!text.includes("No substitute data is shown"), "server-disclosed shortfall must not render the generic error state");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("a qualified-but-empty comp pool renders an honest empty state instead of a dead void", async () => {
+  const emptyComps = { ...compsPayload, rows: [] };
+  const { host, root, HistoryView, restore } = await boot(() => emptyComps);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    assert.match(host.textContent ?? "", /No era neighbors in this pool/);
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -442,6 +454,24 @@ test("career header leads with identity facts — no aggregate KPI tile duplicat
   }
 });
 
+test("a one-season career states singular facts once without a self-spanning tenure", async () => {
+  const oneSeasonCareer = {
+    ...careerPayload,
+    rows: [careerPayload.rows[0]],
+  };
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload, oneSeasonCareer);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const header = host.querySelector("header")?.textContent ?? "";
+    assert.match(header, /1 season · 80 games · 1996-97/);
+    assert.doesNotMatch(header, /1 seasons|80 games · 1996-97 → 1996-97/);
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
 test("era leaderboard defaults to the player's own peak season and follows the selected season", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   const leaderSeasons: string[] = [];
@@ -449,8 +479,10 @@ test("era leaderboard defaults to the player's own peak season and follows the s
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/history/leaders")) {
-      leaderSeasons.push(new URL(url).searchParams.get("season") ?? "");
-      return Response.json({ ok: true, rows: [{ rank: 1, player_id: 893, player: "Michael Jordan", value: 28.2, z: 1.9 }], meta: { source: "warehouse:silver_hist", pool: 200, normalization: "z" } });
+      const params = new URL(url).searchParams;
+      leaderSeasons.push(params.get("season") ?? "");
+      const percentage = params.get("category") === "ts_pct";
+      return Response.json({ ok: true, rows: [{ rank: 1, player_id: 893, player: "Michael Jordan", value: percentage ? 0.625 : 28.2, z: 1.9 }], meta: { source: "warehouse:silver_hist_player_seasons", pool: 200, normalization: "z" } });
     }
     return previousFetch(input);
   };
@@ -460,6 +492,8 @@ test("era leaderboard defaults to the player's own peak season and follows the s
     assert.ok(leaderSeasons.includes("1996-97"), `the leaderboard defaults to the player's peak season, got: ${leaderSeasons.join(",")}`);
     const text = host.textContent ?? "";
     assert.match(text, /League-wide context for Michael Jordan\u2019s 1996-97 season|League-wide context for Michael Jordan’s 1996-97 season/, "a one-line tie-in frames the module as part of the subject");
+    assert.match(text, /Historical player seasons · 200 players/, "the source line is translated rather than leaking the warehouse identifier");
+    assert.doesNotMatch(text, /Warehouse:silver|silver_hist_player_seasons · 200/, "the visible source line carries no machine identifier");
     const seasonTrigger = host.querySelector("button[aria-label='Leaderboard season']");
     assert.match(seasonTrigger?.textContent ?? "", /1996-97/, "the season control reflects the tied default");
     const rows = Array.from(host.querySelectorAll("section div")).filter((node) => node.textContent?.includes("Michael Jordan") && node.textContent?.includes("28.2"));
@@ -470,6 +504,9 @@ test("era leaderboard defaults to the player's own peak season and follows the s
     await chooseSelectOption(host, "button[aria-label='Leaderboard season']", "2010-11");
     assert.ok(leaderSeasons.includes("2010-11"), "a manual season choice wins over the tie-in");
     assert.doesNotMatch(host.textContent ?? "", /League-wide context/, "the tie-in line disappears once the user owns the season choice");
+    await chooseSelectOption(host, "button[aria-label='Leaderboard category']", "True shooting");
+    assert.match(host.textContent ?? "", /62\.5%/, "percentage categories render as percentages rather than raw fractions");
+    assert.doesNotMatch(host.textContent ?? "", /0\.625/, "the raw fraction does not leak into the leaderboard");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -505,9 +542,12 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     assert.ok(picker, "the picker renders inside the era-comps section once a season is chosen");
     assert.match(picker?.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
     assert.ok(picker?.closest("section#era-comps"), "the picker is co-located with the era-comps section it controls");
-    const selectedToggle = Array.from(host.querySelectorAll("tr button[aria-pressed='true']")).find((node) => node.textContent === "1996-97");
-    assert.ok(selectedToggle, "the season log row exposes the same pressed selection");
-    assert.match((selectedToggle as HTMLElement).className, /accent-ink/, "the selected row's season reads in the accent ink, not weight alone");
+    const selectedRow = Array.from(host.querySelectorAll("tbody tr[aria-current='true']")).find((node) => (node.textContent ?? "").startsWith("1996-97"));
+    assert.ok(selectedRow, "the season log row exposes the same selected state");
+    const seasonText = selectedRow.querySelector("td span");
+    assert.ok(seasonText, "the season renders as text inside the clickable row");
+    assert.doesNotMatch((seasonText as HTMLElement).className, /accent-ink|underline/, "the season is plain ink text, not a second link-styled affordance");
+    assert.match((selectedRow.querySelector("td") as HTMLElement).className, /border-l-\[var\(--accent-ink\)\]/, "selection is carried by the row's accent edge");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -588,6 +628,19 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak 5\.1/, "the impact peak is a crisp point-anchored callout");
+    const svgText = (root: Element, text: string) => Array.from(root.querySelectorAll("svg text")).find((node) => node.textContent === text);
+    const averageLabel = svgText(scoring, "Career average 14.1");
+    assert.equal(averageLabel?.getAttribute("font-weight"), "400", "reference labels stay at metadata weight");
+    assert.equal(averageLabel?.getAttribute("fill"), "var(--ink-3)", "reference labels sit below data ink");
+    const peakLabel = svgText(scoring, "Career-high 28.2");
+    assert.equal(peakLabel?.getAttribute("font-weight"), "400", "peak metadata stays quiet");
+    assert.equal(peakLabel?.getAttribute("fill"), "var(--ink-3)", "peak metadata sits below data ink");
+    const peakValue = peakLabel?.querySelector("tspan:last-child");
+    assert.equal(peakValue?.getAttribute("font-weight"), "600", "only the numeric peak value carries extra weight");
+    assert.equal(peakValue?.getAttribute("fill"), "var(--ink-2)", "the numeric peak remains below the data line");
+    const leagueLabel = svgText(raptor, "League average");
+    assert.equal(leagueLabel?.getAttribute("font-weight"), "400", "the league-average reference is metadata, not a headline");
+    assert.equal(leagueLabel?.getAttribute("fill"), "var(--ink-3)", "the league-average reference stays subordinate to the series");
     assert.doesNotMatch(raptorSvg, /through 1996-97/, "the peak callout does not repeat the coverage caveat");
     assert.doesNotMatch(raptorSvg, /Career-high/, "partial RAPTOR coverage never wears the career-high claim");
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
@@ -611,14 +664,15 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero keeps player switching in a compact popover beside one clear primary action", async () => {
+test("career hero keeps actions at one quiet weight beside the identity", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
     await flush();
     assert.ok(!host.querySelector("#history-player-search"), "no persistent search field crowds the identity masthead");
     const switcher = host.querySelector("button[aria-label='Switch player']");
-    assert.ok(switcher, "player switching collapses to a compact icon-button beside the actions");
+    assert.ok(switcher, "player switching renders as a labeled control beside the actions");
+    assert.equal((switcher?.textContent ?? "").trim(), "Switch", "the switcher names its action instead of sitting as orphan icon furniture");
     assert.match((switcher as HTMLElement).className, /h-8/, "the switcher shares the control cluster's small height");
     act(() => {
       (switcher as HTMLElement).click();
@@ -631,9 +685,9 @@ test("career hero keeps player switching in a compact popover beside one clear p
     assert.match(actionGroup?.className ?? "", /ml-auto/, "the action group anchors to the header's trailing edge — the whitespace beside the identity block is deliberate tension, not a dead void");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc is the surface's one obvious primary action");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc is demoted from saturated primary emphasis");
     const primaries = Array.from(host.querySelectorAll("header button[data-variant='primary']"));
-    assert.equal(primaries.length, 1, "the header carries exactly one primary action — no competing weights");
+    assert.equal(primaries.length, 0, "the reading-surface header spends no saturated primary color budget");
     assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");

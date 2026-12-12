@@ -61,9 +61,10 @@ function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
           size="sm"
           aria-label="Switch player"
           title="Switch player"
-          className="h-8 w-8 px-0 max-md:h-11 max-md:w-11"
+          className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2"
         >
-          <UserRoundSearch size={15} aria-hidden="true" />
+          <UserRoundSearch size={14} aria-hidden="true" />
+          Switch
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
@@ -93,11 +94,11 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
 }) {
   const firstSeason = arc[0]?.season ?? "";
   const lastSeason = arc[arc.length - 1]?.season ?? "";
-  const tenure = firstSeason && lastSeason ? `${firstSeason} → ${lastSeason}` : firstSeason;
+  const tenure = firstSeason && lastSeason && firstSeason !== lastSeason ? `${firstSeason} → ${lastSeason}` : firstSeason;
   const totalGames = arc.reduce((sum, row) => sum + (row.gp ?? 0), 0);
   const careerFacts = [
-    arc.length ? `${arc.length} seasons` : "",
-    totalGames ? `${totalGames.toLocaleString("en-US")} games` : "",
+    arc.length ? `${arc.length} ${arc.length === 1 ? "season" : "seasons"}` : "",
+    totalGames ? `${totalGames.toLocaleString("en-US")} ${totalGames === 1 ? "game" : "games"}` : "",
     tenure,
   ].filter(Boolean);
   const analyzeArc = () => {
@@ -119,7 +120,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         <Headshot id={headshotId} size={72} crop="square" />
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
-            <span className="truncate">{career?.meta?.player ?? player}</span>
+            <span className="min-w-0 truncate">{career?.meta?.player ?? player}</span>
             {team && <TeamPill team={team} />}
           </p>
           {careerFacts.length > 0 && (
@@ -135,11 +136,11 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
           {onAsk && (
-            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
+            <Button variant="secondary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
               Analyze arc
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 max-md:h-11 max-md:flex-1">
+          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
             Shot chart
           </Button>
           <PlayerSwitch onPlayer={onPlayer} />
@@ -287,9 +288,9 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
             fitYDomain
             flush
             includeDataTable={false}
+            metadataLabels
             activeIndex={ptsActiveIndex}
             onPointClick={selectPtsPoint}
-            emphasizedLabels
             marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
             annotations={ptsAnnotations}
           />
@@ -316,9 +317,9 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               fitYDomain
               flush
               includeDataTable={false}
+              metadataLabels
               activeIndex={raptorActiveIndex}
               onPointClick={selectRaptorPoint}
-              emphasizedLabels
               marks={[{ value: 0, label: "League average" }]}
               annotations={raptorAnnotations}
             />
@@ -377,7 +378,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           role="region"
           aria-label={`${player} career season table`}
           tabIndex={0}
-          className="overflow-auto overscroll-y-contain pb-1 [scrollbar-width:thin] [scrollbar-color:var(--ink-2)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ink-3 [&::-webkit-scrollbar-thumb:hover]:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          className="overflow-auto overscroll-y-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           style={{ maxHeight: seasonLogMaxH ?? 288 }}
         >
         <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-ui">
@@ -388,7 +389,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           <thead>
             <tr>
               {["Season", "Team", "GP", "MIN", "PTS", "REB", "AST", "FG%", "3P%", "RAPTOR"].map((h) => (
-                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 z-[5] border-b border-line bg-surface px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
+                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 ${h === "Season" ? "left-0 z-[10]" : "z-[5]"} border-b border-line bg-surface px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
               ))}
             </tr>
           </thead>
@@ -396,18 +397,21 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
             {arc.map((row, rowIndex) => (
               <tr
                 key={row.season}
-                className={`cursor-pointer hover:bg-field [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent-tint" : ""}`}
+                tabIndex={0}
+                aria-current={selectedSeason === row.season ? "true" : undefined}
+                className={`group cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&>td]:border-b [&>td]:border-line/40 ${selectedSeason === row.season ? "bg-accent-tint" : "hover:bg-field"}`}
                 onClick={() => onSelectSeason(row.season)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onSelectSeason(row.season);
+                }}
               >
-                <EvidenceTd className={` whitespace-nowrap px-2 py-1.5 text-ink ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}>
-                  <button
-                    type="button"
-                    className={`rounded-sm font-semibold text-[var(--accent-ink)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent ${selectedSeason === row.season ? "underline" : ""}`}
-                    aria-pressed={selectedSeason === row.season}
-                    onClick={() => onSelectSeason(row.season)}
-                  >
-                    {row.season}
-                  </button>
+                <EvidenceTd
+                  className={`sticky left-0 z-[4] whitespace-nowrap bg-surface px-2 py-1.5 text-ink transition-colors duration-150 motion-reduce:transition-none group-hover:bg-field ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}
+                  style={selectedSeason === row.season ? { backgroundColor: "var(--surface)", backgroundImage: "linear-gradient(var(--accent-tint), var(--accent-tint))" } : undefined}
+                >
+                  <span className="font-semibold">{row.season}</span>
                 </EvidenceTd>
                 <EvidenceTd className="whitespace-nowrap px-2 py-1.5">
                   {row.team_abbreviation ? (

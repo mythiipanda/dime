@@ -37,7 +37,7 @@ export function ShapeChart({ target, comp, features, labels, compName, targetNam
           {compName}
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-[170px_minmax(0,1fr)] gap-2 text-meta tabular-nums leading-none text-ink-3">
+      <div className="mt-2 grid grid-cols-[128px_minmax(0,1fr)] gap-2 text-meta tabular-nums leading-none text-ink-3 sm:grid-cols-[170px_minmax(0,1fr)]">
         <span className="text-right">z-score</span>
         <span className="relative block h-3">
           <span className="absolute left-0">-3</span>
@@ -50,8 +50,8 @@ export function ShapeChart({ target, comp, features, labels, compName, targetNam
           const tz = target[feat] ?? 0;
           const cz = comp[feat] ?? 0;
           return (
-            <div key={feat} className="grid grid-cols-[170px_minmax(0,1fr)] items-center gap-2">
-              <span className="truncate text-right text-meta text-ink-3">{labels[feat] ?? feat}</span>
+            <div key={feat} className="grid grid-cols-[128px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[170px_minmax(0,1fr)]">
+              <span className="min-w-0 break-words text-right text-meta leading-tight text-ink-3 sm:truncate">{labels[feat] ?? feat}</span>
               <div className="relative h-[10px]">
                 <div className="absolute left-1/2 top-0 h-full w-px bg-line" />
                 <div

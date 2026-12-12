@@ -224,7 +224,14 @@ function PercentileTick({ x = 0, y = 0, payload, maxChars = 15 }: { x?: number; 
   </g>;
 }
 
-function renderAnnotationMarker(text?: string, containerWidth = 640, placement: "middle" | "end" = "middle", color = "var(--ink)", emphasized = false) {
+function splitTrailingValue(text: string): { label: string; value: string | null } {
+  const match = text.match(/^(.*?)(-?\d+(?:\.\d+)?%?)$/);
+  if (!match) return { label: text, value: null };
+  return { label: match[1], value: match[2] };
+}
+
+function renderAnnotationMarker(text?: string, containerWidth = 640, placement: "middle" | "end" = "middle", color = "var(--ink)", metadata = false) {
+  const parts = metadata && text ? splitTrailingValue(text) : null;
   return function AnnotationMarker(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
@@ -249,8 +256,11 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
     }
     return <g pointerEvents="none">
       <circle cx={cx} cy={cy} r={text ? 4 : 5} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
-      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={emphasized ? 12.5 : 11} fontWeight={emphasized ? 700 : 600} fill={emphasized ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
-        {text}
+      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 600} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
+        {metadata && parts?.value ? <>
+          {parts.label ? <tspan>{parts.label}</tspan> : null}
+          <tspan fontWeight={600} fill="var(--ink-2)">{parts.value}</tspan>
+        </> : text}
       </text> : null}
     </g>;
   };
@@ -375,11 +385,11 @@ type InlineReferenceLabelProps = {
   viewBox?: { x?: number; y?: number; width?: number };
 };
 
-function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false, emphasized = false) {
+function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false, metadata = false) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
     const x = insidePlot ? viewBox.x + viewBox.width - 4 : viewBox.x + viewBox.width + 8;
-    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={emphasized ? 12 : 11} fontWeight={emphasized ? 650 : 500} fill={emphasized ? "var(--ink)" : "var(--ink-2)"} stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
+    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
       {text}
     </text>;
   };
@@ -420,7 +430,7 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   return offsets;
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false, emphasizedLabels = false }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false, metadataLabels = false }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -444,7 +454,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   onPointClick?: (index: number) => void;
   includeDataTable?: boolean;
   flush?: boolean;
-  emphasizedLabels?: boolean;
+  metadataLabels?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -479,7 +489,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const compactLineMarkLabels = lineInlineMarkLabels && containerWidth < 400;
   const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
   const longestMarkLabelChars = lineInlineMarkLabels && !compactLineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
-  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * (emphasizedLabels ? 6.8 : 6.1) + 16 : 0;
+  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * 6.1 + 16 : 0;
   const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, markGutterMargin) : 42;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
@@ -651,7 +661,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels, emphasizedLabels) : undefined} />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels, metadataLabels) : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
@@ -670,7 +680,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
                 const placement = a.index === lastLineDataIndex ? "end" : "middle";
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth, placement, onPointClick ? toneColor[series[0]?.tone ?? "ink"] : "var(--ink)", emphasizedLabels)} />;
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth, placement, onPointClick ? toneColor[series[0]?.tone ?? "ink"] : "var(--ink)", metadataLabels)} />;
               })}
             </LineChart>}
     </ResponsiveContainer>
