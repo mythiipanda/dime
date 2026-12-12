@@ -8,8 +8,8 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, defaultSortColumn, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, splitMetricVariants, TEAM_RE } from "./format";
-import { tableDisplayName, tableDomainLabel } from "./table-identity";
+import { analyticalColumnGroupRank, analyticalRank, defaultSortColumn, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, splitMetricVariants, TEAM_RE } from "./format";
+import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SampleSection } from "./sample-section";
 
@@ -46,7 +46,7 @@ function CopyTableName({ name }: { name: string }) {
       setCopied(false);
     }
   };
-  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none">
+  return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 transition-colors duration-150 hover:text-ink motion-reduce:transition-none">
     {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
   </Button>;
 }
@@ -58,15 +58,14 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
     </div>;
   }
-  const displayName = tableDisplayName(summary);
   const domain = tableDomainLabel(summary);
-  return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+  return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <div className="flex min-w-0 shrink-0 flex-col">
-      <div className="flex min-w-0 items-center gap-2">
-        <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} /></h1>
+      <h1 className="ds-page-title min-w-0 truncate font-head text-ink">{domain}</h1>
+      <div className="-ml-1 flex min-w-0 items-center gap-1 text-meta leading-5 text-ink-3">
+        <WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} />
         <CopyTableName name={summary.name} />
       </div>
-      {domain !== displayName ? <p className="-mt-0.5 min-w-0 truncate text-meta leading-4 text-ink-3">{domain}</p> : null}
     </div>
   </div>;
 }
@@ -96,6 +95,8 @@ function orderSampleColumns(columns: WarehouseColumn[], rows: Record<string, unk
   const variantCount = keptBody.length - visibleBody.length;
   const indexed = visibleBody.map((column, index) => ({ column, index }));
   indexed.sort((a, b) => {
+    const groupDelta = analyticalColumnGroupRank(a.column.name) - analyticalColumnGroupRank(b.column.name);
+    if (groupDelta) return groupDelta;
     const rankDelta = analyticalRank(a.column.name) - analyticalRank(b.column.name);
     return rankDelta || a.index - b.index;
   });

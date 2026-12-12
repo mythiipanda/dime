@@ -101,6 +101,11 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.match(headerText, /EFG\s*%/);
     assert.match(headerText, /USG\s*%/);
     assert.equal((headerText.match(/per 100/g) ?? []).length, 2, "adjacent ratings each state the shared unit");
+    const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
+    assert.match(headerNamed("GP")?.className ?? "", /border-l/, "context metrics open their own column group");
+    assert.match(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key carries persistent column emphasis");
+    assert.match(headerNamed("TS")?.className ?? "", /border-l/, "shooting metrics are grouped after ratings");
+    assert.equal(host.querySelector("tbody tr:first-child td:first-child")?.textContent, "1", "rows carry ordinal positions");
   } finally {
     await act(async () => root.unmount());
     host.remove();

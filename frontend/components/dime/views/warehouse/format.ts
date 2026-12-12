@@ -132,6 +132,26 @@ const PRIORITY_INDEX = new Map(ANALYTICAL_PRIORITY.map((name, index) => [name, i
 export function analyticalRank(name: string): number {
   return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
 }
+
+export type WarehouseColumnGroup = "context" | "rating" | "shooting" | "production" | "other";
+
+const CONTEXT_GROUP_RE = /^(gp|g|gs|games|games_played|games_started|min|mpg|minutes|minutes_per_game|age|w|l|wins|losses)$/i;
+const RATING_GROUP_RE = /^(e_|sp_work_)?((off|def|net)(_rating|rtg)|(o|d)?rtg|(offensive|defensive)_rating|pie|per|obpm|dbpm|bpm|vorp|rapm)$/i;
+const SHOOTING_GROUP_RE = /^(e_|sp_work_)?(ts|efg|fg|fg2|fg3|ft|usg)(_pct|_percent)?$/i;
+const PRODUCTION_GROUP_RE = /^(pts|points|ppg|reb|rpg|rebounds|ast|apg|assists|stl|spg|steals|blk|bpg|blocks|tov|to|turnovers)$/i;
+
+export function analyticalColumnGroup(name: string): WarehouseColumnGroup {
+  if (CONTEXT_GROUP_RE.test(name)) return "context";
+  if (RATING_GROUP_RE.test(name)) return "rating";
+  if (SHOOTING_GROUP_RE.test(name)) return "shooting";
+  if (PRODUCTION_GROUP_RE.test(name)) return "production";
+  return "other";
+}
+
+export function analyticalColumnGroupRank(name: string): number {
+  return { context: 0, rating: 1, shooting: 2, production: 3, other: 4 }[analyticalColumnGroup(name)];
+}
+
 const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses|min|mpg|minutes|minutes_per_game)$/i;
 
 export function defaultSortColumn(columns: WarehouseColumn[]): string | null {
