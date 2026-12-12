@@ -11,8 +11,16 @@ function colorLightness(color: string): number {
   throw new Error(`unsupported computed color ${color}`);
 }
 
-async function openStubbed(page: Page, url = "/?tab=chat") {
+async function openStubbed(page: Page, url = "/?tab=chat", threadCount = 0) {
   await installBackendStub(page);
+  if (threadCount) await page.route("**/api/threads**", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ threads: Array.from({ length: threadCount }, (_, index) => ({ id: `thread-${index + 1}`, title: `Conversation ${index + 1}`, updated: "2026-01-01T00:00:00Z", turns: 1 })) }),
+    });
+  });
   await page.goto(url);
 }
 
@@ -48,10 +56,10 @@ test("keyboard focus renders a visible computed focus ring", async ({ page }) =>
   expect(ring.bottom).toBeLessThanOrEqual(900);
 });
 
-test("desktop sidebar preserves chat search while grouped destinations fit the primary nav", async ({ page }) => {
+test("desktop sidebar preserves populated chat search while grouped destinations fit the primary nav", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await openStubbed(page);
+  await openStubbed(page, "/?tab=chat", 4);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Trades" })).toHaveCount(0);
   await page.getByRole("button", { name: "Tools", exact: true }).click();
