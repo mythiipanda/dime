@@ -725,13 +725,13 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
     const rail = host.querySelector("[aria-labelledby='compare-examples-title']");
-    assert.equal(rail?.querySelectorAll("button").length, 6);
+    assert.equal(rail?.querySelectorAll("button").length, 4);
     assert.match(host.textContent!, /Jokić/);
     assert.match(host.textContent!, /Embiid/);
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 5);
+    assert.equal(firstExample?.children.length, 6);
     assert.equal(firstExample?.children[2]?.textContent, "vs");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
@@ -740,7 +740,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(firstExample?.children[3]?.textContent ?? "", /26\.9/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
-    assert.equal(firstExample?.querySelector("svg"), null);
+    assert.ok(firstExample?.children[5]?.querySelector("svg"), "each example row carries a persistent trailing cue");
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "First player…");
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
@@ -750,7 +750,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(compareButton?.disabled, true);
     assert.equal(compareButton?.getAttribute("data-variant"), "secondary");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
-    assert.equal(compareCalls.length, 3);
+    assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
       assert.ok(players.length >= 2 && players.length <= 4, "teaser requests stay within the compare endpoint contract");
