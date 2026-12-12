@@ -5,7 +5,7 @@ import * as RadioGroup from "@radix-ui/react-radio-group";
 import { Info } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { DataBar, DataBarScale } from "@/components/ds/DataBar";
+import { DataBar } from "@/components/ds/DataBar";
 import { AskAction } from "../AskAction";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
@@ -17,7 +17,6 @@ import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 type Driver = { stat: string; value: number; z: number };
-type EvidenceDatum = { stat: string; value?: string; z?: number; driver: boolean };
 type Candidate = {
   rank: number;
   player: string;
@@ -157,26 +156,6 @@ function driverParts(driver: Driver): { value: string; label: string } {
   return { value: formatMetricValue(driver.stat, driver.value), label: displayStatLabel(driver.stat) };
 }
 
-function statKey(stat: string): string {
-  return stat.trim().toLowerCase();
-}
-
-function evidenceByStat(candidate: Candidate): Map<string, EvidenceDatum> {
-  const evidence = new Map<string, EvidenceDatum>();
-  const drivers = Array.isArray(candidate.drivers) ? candidate.drivers : [];
-  for (const driver of drivers) {
-    const key = statKey(driver.stat ?? "");
-    if (!key) continue;
-    evidence.set(key, {
-      stat: driver.stat,
-      value: formatMetricValue(driver.stat, driver.value),
-      z: typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : undefined,
-      driver: true,
-    });
-  }
-  return evidence;
-}
-
 function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null; name: string; team: string; size: number }) {
   const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(playerId);
@@ -287,29 +266,7 @@ function ScoreValue({ score }: { score: number }) {
   );
 }
 
-const LADDER_GRID_THREE = "lg:grid-cols-[1.25rem_3.5rem_minmax(9.5rem,15rem)_minmax(6.5rem,1fr)_minmax(6.5rem,1fr)_minmax(6.5rem,1fr)_4.5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_5rem]";
-const LADDER_GRID_FOUR = "lg:grid-cols-[1.25rem_3.5rem_minmax(10rem,15rem)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_minmax(5.5rem,1fr)_5rem] xl:grid-cols-[1.25rem_3.5rem_minmax(13rem,15rem)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5.5rem]";
-
-function ladderGridClass(evidenceCount: number) {
-  return evidenceCount === 4 ? LADDER_GRID_FOUR : LADDER_GRID_THREE;
-}
-
-function useEvidenceColumnCount() {
-  const query = "(min-width: 1360px)";
-  const [count, setCount] = useState(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return 4;
-    return window.matchMedia(query).matches ? 4 : 3;
-  });
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia(query);
-    const update = () => setCount(media.matches ? 4 : 3);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [query]);
-  return count;
-}
+const LADDER_GRID = "lg:grid-cols-[1.25rem_3.5rem_minmax(9rem,13rem)_minmax(0,1fr)_4.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z >= 0 ? "above" : "below";
@@ -320,25 +277,24 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       signed
       tone="ink"
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-16 flex-none lg:w-full"
-      trackClassName="h-1"
+      className="w-full"
+      trackless
+      trackClassName="h-1 bg-line"
       barClassName="opacity-70"
     />
   );
 }
 
-function DriverEvidence({ evidence, stat }: { evidence?: EvidenceDatum; stat: string }) {
-  const label = displayStatLabel(stat);
-  if (!evidence) {
-    return <span aria-hidden="true" className="hidden lg:block lg:min-h-9 lg:w-full lg:min-w-0 lg:self-center" />;
-  }
+function DriverUnit({ driver }: { driver: Driver }) {
+  const label = displayStatLabel(driver.stat);
+  const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
-    <span className="flex items-baseline gap-2 whitespace-nowrap lg:block lg:w-full lg:min-w-0">
-      <span className="text-meta text-ink-3 lg:hidden">{label}</span>
-      <span className="flex flex-col items-start gap-0.5 whitespace-nowrap lg:w-full lg:items-end lg:gap-1">
-        <span className="tabular-nums text-ui font-semibold text-ink-2 lg:text-right">{evidence.value ?? "—"}</span>
-        {typeof evidence.z === "number" ? <DriverMagnitude z={evidence.z} label={label} /> : null}
+    <span className="flex min-w-0 flex-col gap-1.5 lg:w-full lg:max-w-[9.5rem] lg:min-w-[5.5rem] lg:flex-1 xl:max-w-[10.5rem]">
+      <span className="flex min-w-0 items-baseline justify-between gap-1.5 whitespace-nowrap">
+        <span className="min-w-0 truncate text-meta leading-none text-ink-3">{label}</span>
+        <span className="shrink-0 tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       </span>
+      {z !== null ? <DriverMagnitude z={z} label={label} /> : null}
     </span>
   );
 }
@@ -404,49 +360,16 @@ function CaseLine({ candidate, columns = [], className = "" }: { candidate: Cand
   );
 }
 
-function evidenceColumns(board: AwardBoard, columnCount: number): string[] {
-  const counts = new Map<string, number>();
-  const names = new Map<string, string>();
-  const firstSeen = new Map<string, number>();
-  let order = 0;
-  for (const candidate of rankedCandidates(board)) {
-    for (const datum of evidenceByStat(candidate).values()) {
-      const key = statKey(datum.stat ?? "");
-      if (!key) continue;
-      if (datum.driver) counts.set(key, (counts.get(key) ?? 0) + 1);
-      if (!names.has(key)) names.set(key, datum.stat);
-      if (!firstSeen.has(key)) firstSeen.set(key, order++);
-    }
-  }
-  const leader = rankedCandidates(board)[0];
-  if (!leader) return [];
-  const leaderOrder = new Map(
-    [...evidenceByStat(leader).values()].map((datum, index) => [statKey(datum.stat), index]),
-  );
-  return [...names.keys()]
-    .sort((a, b) => {
-      const countGap = (counts.get(b) ?? 0) - (counts.get(a) ?? 0);
-      if (countGap) return countGap;
-      const leaderGap = (leaderOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (leaderOrder.get(b) ?? Number.MAX_SAFE_INTEGER);
-      return leaderGap || (firstSeen.get(a) ?? 0) - (firstSeen.get(b) ?? 0);
-    })
-    .slice(0, columnCount)
-    .map((key) => names.get(key) ?? key);
-}
-
-function LadderRow({ candidate, columns, leader, displayRank }: {
+function LadderRow({ candidate, leader, displayRank }: {
   candidate: Candidate;
-  columns: string[];
   leader?: boolean;
   displayRank?: number;
 }) {
-  const evidence = evidenceByStat(candidate);
-  const cells = columns.map((stat) => ({ stat, evidence: evidence.get(statKey(stat)) }));
-  const shownStats = cells.filter((cell) => cell.evidence).map((cell) => cell.stat);
-  const fourColumns = columns.length === 4;
+  const drivers = (Array.isArray(candidate.drivers) ? candidate.drivers : []).slice(0, 3);
+  const shownStats = drivers.map((driver) => driver.stat);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-line px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${ladderGridClass(columns.length)} lg:gap-x-3`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-line px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
@@ -456,19 +379,15 @@ function LadderRow({ candidate, columns, leader, displayRank }: {
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className={`col-start-4 row-start-1 ${fourColumns ? "lg:col-start-8" : "lg:col-start-7"} lg:row-start-1 lg:self-center`}>
+      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
         <ScoreValue score={candidate.score} />
       </div>
-      <div className={`col-span-full row-start-2 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pt-0.5 ${fourColumns ? "lg:col-span-4 lg:grid-cols-4" : "lg:col-span-3 lg:grid-cols-3"} lg:col-start-4 lg:row-start-1 lg:grid lg:gap-x-3 lg:self-center lg:pt-0`}>
-        {cells.map((cell) => (
-          <DriverEvidence
-            key={cell.stat}
-            stat={cell.stat}
-            evidence={cell.evidence}
-          />
+      <div className="col-span-full row-start-2 flex flex-wrap items-end gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:flex-nowrap lg:justify-between lg:gap-x-3 lg:self-center lg:pt-0 xl:gap-x-4">
+        {drivers.map((driver) => (
+          <DriverUnit key={driver.stat} driver={driver} />
         ))}
       </div>
-      <CaseLine candidate={candidate} columns={shownStats} className={`col-span-full row-start-3 lg:col-start-3 ${fourColumns ? "lg:col-end-9" : "lg:col-end-8"} lg:row-start-2 xl:mt-0`} />
+      <CaseLine candidate={candidate} columns={shownStats} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
     </div>
   );
 }
@@ -556,7 +475,7 @@ function LadderInfoPopover() {
           Each bar is a z-score: how far that stat sits from the pool average, in standard deviations, on a −3σ to +3σ scale. The center tick marks the pool average.
         </p>
         <p className="text-ink-2">
-          Columns are the pool's leading driver stats. A blank cell means the stat is not one of that player's three strongest drivers.
+          Only each player's three strongest drivers are shown, strongest first.
         </p>
         <p className="text-ink-2">
           The index combines the drivers into one number, rounded to one decimal. Candidates level at that precision share a rank.
@@ -572,7 +491,6 @@ function displayWinnerSource(source: string): string {
 }
 
 function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
-  const evidenceColumnCount = useEvidenceColumnCount();
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
@@ -583,34 +501,17 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const ranked = rankedCandidates(board);
   const leader = ranked[0];
   const chase = ranked.slice(1);
-  const columns = evidenceColumns(board, evidenceColumnCount);
-  const fourColumns = columns.length === 4;
   const presentation = scorePresentation(ranked);
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <div className={`hidden ${ladderGridClass(columns.length)} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid xl:gap-x-3`}>
+          <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className={`${fourColumns ? "col-span-4 grid-cols-4" : "col-span-3 grid-cols-3"} col-start-4 grid gap-x-3`} aria-label="Evidence">
-              {columns.map((stat) => (
-                <span key={stat} className="min-w-0">
-                  <span className="block truncate text-right text-meta font-bold text-ink-2">
-                    {displayStatLabel(stat)}
-                  </span>
-                  <DataBarScale
-                    domain={[-3, 3]}
-                    signed
-                    showMidpoint={false}
-                    showScaleLabels={false}
-                    className="mt-0.5"
-                  />
-                </span>
-              ))}
-            </span>
-            <span className={`${fourColumns ? "col-start-8" : "col-start-7"} flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2`}>
+            <span className="self-end text-right text-meta font-bold text-ink-2">Top drivers</span>
+            <span className="flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2">
               Index
               <LadderInfoPopover />
             </span>
@@ -620,7 +521,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
           </div>
           <LadderRow
             candidate={leader}
-            columns={columns}
             leader
             displayRank={presentation.rankFor(leader)}
           />
@@ -629,7 +529,6 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               <LadderRow
                 key={candidate.player}
                 candidate={candidate}
-                columns={columns}
                 leader={presentation.rankFor(candidate) === presentation.rankFor(leader)}
                 displayRank={presentation.rankFor(candidate)}
               />
