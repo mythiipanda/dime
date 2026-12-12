@@ -88,23 +88,11 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   );
 }
 
-function EntityTag({ abbrev }: { abbrev: string }) {
-  return (
-    <span className="inline-flex shrink-0 translate-y-[-1px] items-center gap-1.5 text-meta font-bold leading-none text-ink-3">
-      <TeamColorDot abbrev={abbrev} />
-      {abbrev}
-    </span>
-  );
-}
-
-function SectionShell({ title, entity, asOf, stale, failure, children, className }: { title: string; entity?: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
+function SectionShell({ title, asOf, stale, failure, children, className }: { title: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
   return (
     <section className={cx("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
-        <div className="flex min-w-0 items-baseline gap-2.5">
-          {entity ? <EntityTag abbrev={entity} /> : null}
-          <h2 className="font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
-        </div>
+        <h2 className="min-w-0 font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
         <FreshnessNote asOf={asOf} stale={stale} />
       </div>
       {failure ? (
@@ -243,13 +231,13 @@ function EdgeEndpoint({ side }: { side: PackTeam }) {
   );
 }
 
-function EdgeDeltaFigure({ a, b, className }: { a: PackTeam; b: PackTeam; className?: string }) {
+function EdgeDeltaFigure({ a, b }: { a: PackTeam; b: PackTeam }) {
   const edge = edgeLeader(a, b);
   if (!edge) return null;
   const leader = edge.tied ? null : edge.leader;
   const label = leader?.abbrev ? `${leader.abbrev} ${formatSigned(edge.delta)}` : leader ? formatSigned(edge.delta) : "Even";
   return (
-    <div className={cx("min-w-0", className)}>
+    <div className="min-w-0">
       <div className="flex items-center gap-2">
         {leader?.abbrev ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
         <span className="whitespace-nowrap font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink sm:text-title">{label}</span>
@@ -269,11 +257,11 @@ function topUnitStats(side: PackTeam): TopUnitStats | null {
   return { abbrev: side.abbrev, per48: (plusMinus / minutes) * 48, minutes };
 }
 
-function EdgeTopUnits({ a, b, className }: { a: PackTeam; b: PackTeam; className?: string }) {
+function EdgeTopUnits({ a, b }: { a: PackTeam; b: PackTeam }) {
   const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
   if (topUnits.length === 0) return null;
   return (
-    <div className={cx("min-w-0", className)}>
+    <div className="min-w-0">
       <h3 className="text-meta font-bold leading-none text-ink-3">Top unit per 48</h3>
       <div className="mt-2.5 space-y-2">
         {topUnits.map((unit) => (
@@ -485,46 +473,21 @@ function zoneShotValue(zone: string) {
   return lower.includes("3") || lower.includes("corner") || lower.includes("break") || lower.includes("backcourt") ? 3 : 2;
 }
 
-function zoneEfficiencyBenchmark(zones: ShotZone[]) {
-  let attempts = 0;
-  let points = 0;
-  for (const zone of zones) {
-    if (!Number.isFinite(zone.fga) || zone.fga <= 0 || !Number.isFinite(zone.fg_pct)) continue;
-    attempts += zone.fga;
-    points += zone.fg_pct * zoneShotValue(zone.zone) * zone.fga;
-  }
-  return attempts > 0 ? points / attempts : null;
-}
-
-function zoneEfficiencyDelta(zone: ShotZone, benchmark: number | null) {
-  if (benchmark == null || !Number.isFinite(zone.fg_pct)) return null;
-  return zone.fg_pct * zoneShotValue(zone.zone) - benchmark;
-}
-
-function zoneEfficiencyTone(delta: number | null) {
-  if (delta == null) return "text-ink";
-  if (delta >= 0.04) return "text-accent-ink";
-  if (delta <= -0.04) return "text-orange";
-  return "text-ink";
-}
-
-function zoneEfficiencyDetail(delta: number | null) {
-  if (delta == null) return null;
-  if (delta >= 0.04) return "Efficient relative to this team's shot mix";
-  if (delta <= -0.04) return "Inefficient relative to this team's shot mix";
-  return null;
+function zonePointsPerShot(zone: ShotZone) {
+  if (!Number.isFinite(zone.fg_pct)) return null;
+  return zone.fg_pct * zoneShotValue(zone.zone);
 }
 
 function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
   const shareScale = (value: number) => `${Math.round(value * 100)}%`;
   const shareDomain = shareDomainFor(zones);
-  const efficiencyBenchmark = zoneEfficiencyBenchmark(zones);
   return (
-    <DataTable label="Shot zones by frequency and accuracy" className="min-w-[22rem] table-fixed">
+    <DataTable label="Shot zones by frequency and accuracy" className="min-w-[24rem] table-fixed">
       <colgroup>
         <col className="w-32 sm:w-36" />
         <col />
         <col className="w-16 sm:w-20" />
+        <col className="w-16 sm:w-[4.5rem]" />
       </colgroup>
       <thead>
         <tr>
@@ -536,11 +499,14 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
             </span>
           </th>
           <th scope="col" className={tableHeadNumeric}>FG%</th>
+          <th scope="col" className={tableHeadNumeric}>
+            <span className="block whitespace-nowrap">Pts/shot</span>
+          </th>
         </tr>
       </thead>
       <tbody>
         {zones.map((zone) => {
-          const efficiencyDelta = zoneEfficiencyDelta(zone, efficiencyBenchmark);
+          const pointsPerShot = zonePointsPerShot(zone);
           return (
             <tr key={zone.zone}>
               <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
@@ -562,8 +528,11 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
                 </span>
               </td>
               <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>
-                <span className={cx("block font-bold leading-5", zoneEfficiencyTone(efficiencyDelta))} title={zoneEfficiencyDetail(efficiencyDelta) ?? undefined}>{pct1(zone.fg_pct)}</span>
+                <span className="block font-bold leading-5 text-ink">{pct1(zone.fg_pct)}</span>
                 <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
+              </td>
+              <td className={cx(tableNumeric, "align-top")}>
+                <span className="block leading-5 text-ink">{pointsPerShot == null ? "-" : pointsPerShot.toFixed(2)}</span>
               </td>
             </tr>
           );
@@ -726,16 +695,13 @@ function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
   );
 }
 
-function CompactInjuryStatus({ injuries, asOf, stale, team }: { injuries: ScoutModel["injuries"]; asOf?: string; stale?: boolean; team?: string }) {
+function CompactInjuryStatus({ injuries, asOf, stale }: { injuries: ScoutModel["injuries"]; asOf?: string; stale?: boolean }) {
   const { stale: earlier } = prepareInjuries(injuries);
   return (
     <section aria-label="Injury report" className="py-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="flex items-baseline gap-2">
-            {team ? <EntityTag abbrev={team} /> : null}
-            <h2 className="text-ui font-bold text-ink">Injury report</h2>
-          </span>
+          <h2 className="text-ui font-bold text-ink">Injury report</h2>
           <p className="text-ui text-ink-3">No current injuries listed</p>
         </div>
         <FreshnessNote asOf={asOf} stale={stale} />
@@ -818,18 +784,17 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 }
 
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
-  const hasTopUnits = Boolean(topUnitStats(a) || topUnitStats(b));
   return (
     <div className="w-full min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className={cx("mt-4 grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-x-6", hasTopUnits ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
-        <EdgeDeltaFigure a={a} b={b} className={hasTopUnits ? "col-span-2 sm:col-span-1" : "col-span-2 xl:col-span-1"} />
+      <div className="mt-4 flex flex-wrap items-start gap-x-10 gap-y-5 sm:gap-x-14">
+        <EdgeDeltaFigure a={a} b={b} />
         <EdgeEndpoint side={a} />
         <EdgeEndpoint side={b} />
-        <EdgeTopUnits a={a} b={b} className="col-span-2 sm:col-span-1" />
+        <EdgeTopUnits a={a} b={b} />
       </div>
     </div>
   );
@@ -886,34 +851,34 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell title="Rotation shape" entity={shownOpponent} {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
+        <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
         </SectionShell>
 
-        <SectionShell title="Top lineups" entity={shownOpponent} {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
+        <SectionShell title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
         </SectionShell>
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-6">
         {injuryExpanded ? (
-          <SectionShell title="Injury report" entity={shownOpponent} {...injuryFreshness} failure={injuryFailure}>
+          <SectionShell title="Injury report" {...injuryFreshness} failure={injuryFailure}>
             <InjuryList injuries={model.injuries} />
           </SectionShell>
         ) : null}
 
-        <SectionShell title="Shot profile" entity={shownOpponent} {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} team={shownOpponent} />
         </SectionShell>
 
-        <SectionShell title="Four factors" entity={shownOpponent} {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
+        <SectionShell title="Four factors" {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
           {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
         </SectionShell>
 
-        {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} team={shownOpponent} {...injuryFreshness} /> : null}
+        {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
       </div>
 
-      <SectionShell className="xl:col-span-6" title="Recent form" entity={shownOpponent} {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -926,7 +891,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" title="Season series" entity={shownOpponent} {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>
