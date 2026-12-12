@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { playerHeadshotUrl } from "@/lib/team-colors";
+import { playerInitials } from "@/lib/player-initials";
 import type { ViewContext } from "@/lib/view-context";
 
 export type ArcSeason = {
@@ -88,10 +90,24 @@ export function fmt(value: number | null | undefined, digits = 1): string {
   return value.toFixed(digits);
 }
 
-export function Headshot({ id, size = 30, crop = "landscape" }: { id: number | null | undefined; size?: number; crop?: "landscape" | "square" }) {
+export function Headshot({ id, name, size = 30, crop = "landscape" }: { id: number | null | undefined; name?: string; size?: number; crop?: "landscape" | "square" }) {
+  const [failed, setFailed] = useState(false);
   const url = playerHeadshotUrl(id);
-  if (!url) return null;
   const height = crop === "square" ? size : Math.round(size * 0.73);
+  const rounded = crop === "square" ? "rounded-lg shadow-hairline" : "rounded";
+  const box = { width: size, height };
+  if (!url || failed) {
+    const initials = name ? playerInitials(name) : "";
+    return (
+      <span
+        aria-hidden="true"
+        className={`flex shrink-0 items-center justify-center bg-inset font-head font-bold leading-none text-ink-3 ${rounded}`}
+        style={{ ...box, fontSize: Math.max(8, Math.round(size * 0.28)) }}
+      >
+        {initials}
+      </span>
+    );
+  }
   return (
     <img
       src={url}
@@ -99,9 +115,9 @@ export function Headshot({ id, size = 30, crop = "landscape" }: { id: number | n
       loading="lazy"
       width={size}
       height={height}
-      className={`relative shrink-0 bg-inset object-cover object-top ${crop === "square" ? "rounded-lg shadow-hairline" : "rounded"}`}
-      style={{ width: size, height }}
-      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+      className={`relative shrink-0 bg-inset object-cover object-top ${rounded}`}
+      style={box}
+      onError={() => setFailed(true)}
     />
   );
 }
