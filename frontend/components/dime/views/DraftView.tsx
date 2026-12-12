@@ -63,11 +63,16 @@ const GAP_MEASURES: Record<string, { unit: string; percent?: boolean }> = {
   ball_security: { unit: "TOV%", percent: true },
 };
 
-function formatGapValue(gap: Gap) {
+function gapValueParts(gap: Gap) {
   const measure = GAP_MEASURES[gap.factor];
   if (!measure || !Number.isFinite(gap.value)) return null;
   const scaled = measure.percent ? gap.value * 100 : gap.value;
-  return `${scaled.toFixed(1)} ${measure.unit}`;
+  return { numeral: scaled.toFixed(1), unit: measure.unit };
+}
+
+function formatGapValue(gap: Gap) {
+  const parts = gapValueParts(gap);
+  return parts ? `${parts.numeral} ${parts.unit}` : null;
 }
 
 const RATINGS_POOL_TEAM_SEASONS = 360;
@@ -156,12 +161,6 @@ function gapsBySeverity(gaps: Gap[]) {
   return [...gaps].sort((a, b) => gapSeverity(b) - gapSeverity(a));
 }
 
-function gapBottomShare(gap: Gap) {
-  const of = Math.max(1, gap.of);
-  const rank = Math.min(Math.max(1, gap.rank), of);
-  return Math.max(1, Math.ceil(((of - rank + 1) / of) * 100));
-}
-
 function GapPoolLabel({ count }: { count: number }) {
   if (count !== RATINGS_POOL_TEAM_SEASONS) return <>Ranked across {count} team-seasons</>;
   return <>Ranked across {count} team-seasons, <span className="whitespace-nowrap">{RATINGS_POOL_SPAN}</span></>;
@@ -176,21 +175,26 @@ function FitGapLedger({ gaps }: { gaps: Gap[] }) {
       <h3 className="text-ui font-medium leading-5 text-ink">Measured roster gaps</h3>
       {uniformOf ? <p className="mt-0.5 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
       <div className="mt-3 border-b border-line-soft">
-        {orderedGaps.map(gap => (
-          <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-baseline gap-x-4 border-t border-line-soft py-3">
-            <div className="min-w-0">
-              <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
-              {gap.season ? <p className="mt-0.5 whitespace-nowrap text-meta leading-4 text-ink-3">{gap.season}</p> : null}
+        {orderedGaps.map(gap => {
+          const parts = gapValueParts(gap);
+          return (
+            <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-baseline gap-x-4 border-t border-line-soft py-3">
+              <div className="min-w-0">
+                <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
+                {gap.season ? <p className="mt-0.5 whitespace-nowrap text-meta leading-4 text-ink-3">{gap.season}</p> : null}
+              </div>
+              <div className="text-right">
+                {parts ? (
+                  <p className="flex items-baseline justify-end gap-1 whitespace-nowrap leading-none">
+                    <span className="font-head text-lg font-semibold tracking-tight text-ink tabular-nums">{parts.numeral}</span>
+                    <span className="text-meta text-ink-3">{parts.unit}</span>
+                  </p>
+                ) : null}
+                <p className="mt-1 whitespace-nowrap text-meta leading-4 text-ink-3">{ordinal(Math.max(1, gap.rank))} of {gap.of}</p>
+              </div>
             </div>
-            <div className="text-right">
-              <p className="whitespace-nowrap font-head text-lg font-semibold leading-none tracking-tight text-ink tabular-nums">{formatGapValue(gap)}</p>
-              <p className="mt-1 whitespace-nowrap text-meta leading-4">
-                <span className="font-medium text-ink-2">bottom {gapBottomShare(gap)}%</span>
-                <span className="text-ink-3"> · {ordinal(Math.max(1, gap.rank))}{uniformOf ? "" : ` of ${gap.of} team-seasons`}</span>
-              </p>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -373,19 +377,19 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                               ) : null}
                             </EvidenceTd>
                             {contextStats.map(stat => (
-                              <EvidenceTd key={stat.key} numeric className="draft-fit-ctx border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                                <span className="block text-ink-2">{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
+                              <EvidenceTd key={stat.key} numeric className="draft-fit-ctx border-b border-line-soft py-2.5 pr-2 align-top tabular-nums">
+                                <span className="block leading-5 text-ink-2">{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
                               </EvidenceTd>
                             ))}
-                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                              <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-top tabular-nums">
+                              <span className="block font-semibold leading-5 text-ink">{formatFitStat(group.key, keyValue)}</span>
                             </EvidenceTd>
-                            <EvidenceTd className="draft-fit-contract border-b border-line-soft py-2.5 pl-3 pr-2 align-middle" title={contract}>
+                            <EvidenceTd className="draft-fit-contract border-b border-line-soft py-2.5 pl-3 pr-2 align-top" title={contract}>
                               <span className="block truncate text-meta leading-5 text-ink-2">{contract}</span>
                             </EvidenceTd>
-                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                              <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
-                              {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
+                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-top tabular-nums">
+                              <span className="block font-medium leading-5 text-ink-2">{money(row.cap_hold)}</span>
+                              {holdNote ? <span className="draft-fit-holdnote mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
                             </EvidenceTd>
                           </tr>
                         );
@@ -499,15 +503,14 @@ const draftWorkspaceCss = `
   border-collapse: collapse;
 }
 .draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th.draft-fit-player { width: 15rem; }
 .draft-fit-table th.draft-fit-ctx { width: 4.5rem; }
 .draft-fit-table th.draft-fit-key { width: 5rem; }
+.draft-fit-table th.draft-fit-contract { width: 11rem; }
 .draft-fit-table th.draft-fit-hold { width: 6.25rem; }
 .draft-fit-profile-inline { display: none; }
 @container (max-width: 34rem) {
-  .draft-fit-ctx, .draft-fit-contract { display: none; }
+  .draft-fit-ctx, .draft-fit-contract, .draft-fit-holdnote { display: none; }
   .draft-fit-profile-inline { display: flex; }
-  .draft-fit-table th.draft-fit-player { width: 9rem; }
   .draft-fit-table th.draft-fit-key { width: 4.5rem; }
   .draft-fit-table th.draft-fit-hold { width: 4.5rem; }
 }
