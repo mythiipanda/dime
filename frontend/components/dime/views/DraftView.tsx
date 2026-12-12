@@ -305,78 +305,106 @@ function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown
   return "unknown";
 }
 
+function contractEvidence(row: Target) {
+  return [faTypeLabel(row.fa_type), row.prior_salary != null ? `prior ${money(row.prior_salary)}` : null].filter(Boolean).join(" · ");
+}
+
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
   const visibleGroups = groups.filter(group => group.rows.length);
   const optionPending = targets.filter(row => capHoldKind(row) === "option");
+  const [showAllTargets, setShowAllTargets] = useState(false);
+  const previewLimit = visibleGroups.length > 1 ? FIT_TARGET_GROUP_PREVIEW_ROWS : FIT_TARGET_PREVIEW_ROWS;
+  const totalRows = visibleGroups.reduce((sum, group) => sum + group.rows.length, 0);
+  const previewRows = visibleGroups.reduce((sum, group) => sum + Math.min(group.rows.length, previewLimit), 0);
+  const displayGroups = visibleGroups.map(group => ({
+    ...group,
+    totalCount: group.rows.length,
+    allRows: group.rows,
+    rows: showAllTargets ? group.rows : group.rows.slice(0, previewLimit),
+  }));
+  const expandable = totalRows > previewRows;
   return (
     <div>
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className="draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        {!visibleGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
-        {visibleGroups.length ? (
-        <div className="draft-fit-groups">
-        {visibleGroups.map(group => {
-          const contextStats = fitContextStats(group.rows, group.key);
-          return (
-            <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-              {visibleGroups.length > 1 ? (
-                <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
-                  <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                  <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
-                </header>
-              ) : null}
-              <table className="draft-fit-table text-left text-ui">
-                <thead className="text-meta text-ink-3">
-                  <tr>
-                    <EvidenceTh className="draft-fit-player pb-2 pr-2 font-normal">Player</EvidenceTh>
-                    {contextStats.map(stat => (
-                      <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
-                    ))}
-                    <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.rows.map(row => {
-                    const keyValue = fitKeyStatValue(row, group.key);
-                    const profileItems = contextStats.map(stat => fitContextText(stat, fitKeyStatValue(row, stat.key))).filter((value): value is string => Boolean(value));
-                    const profile = profileItems.join(" · ");
-                    const holdKind = capHoldKind(row);
-                    const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
-                    return (
-                      <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
-                        <EvidenceTd className="draft-fit-player truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
-                          <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
-                          <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}{row.gp != null ? ` · ${row.gp} GP` : ""}</span>
-                          {profileItems.length ? (
-                            <span title={profile} className="draft-fit-profile-inline mt-0.5 flex-wrap gap-x-2.5 text-meta leading-4 text-ink-3">
-                              {profileItems.map(item => <span key={item} className="whitespace-nowrap">{item}</span>)}
-                            </span>
-                          ) : null}
-                        </EvidenceTd>
+        {!displayGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
+        {displayGroups.length ? (
+          <div className="draft-fit-groups">
+            {displayGroups.map(group => {
+              const contextStats = fitContextStats(group.allRows, group.key);
+              return (
+                <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
+                  {displayGroups.length > 1 ? (
+                    <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                      <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
+                      <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
+                    </header>
+                  ) : null}
+                  <table className="draft-fit-table text-left text-ui">
+                    <thead className="text-meta text-ink-3">
+                      <tr>
+                        <EvidenceTh className="draft-fit-player pb-2 pr-2 font-normal">Player</EvidenceTh>
                         {contextStats.map(stat => (
-                          <EvidenceTd key={stat.key} numeric className="draft-fit-ctx border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                            <span className="block text-ink-2">{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
-                          </EvidenceTd>
+                          <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
                         ))}
-                        <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                          <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
-                        </EvidenceTd>
-                        <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
-                          <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
-                          {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
-                        </EvidenceTd>
+                        <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                        <EvidenceTh className="draft-fit-contract whitespace-nowrap pb-2 pl-3 pr-2 font-normal">Contract</EvidenceTh>
+                        <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </article>
-          );
-        })}
-        </div>
+                    </thead>
+                    <tbody>
+                      {group.rows.map(row => {
+                        const keyValue = fitKeyStatValue(row, group.key);
+                        const statProfileItems = contextStats.map(stat => fitContextText(stat, fitKeyStatValue(row, stat.key))).filter((value): value is string => Boolean(value));
+                        const profileItems = [faTypeLabel(row.fa_type), row.prior_salary != null ? `prior ${money(row.prior_salary)}` : null, ...statProfileItems].filter((value): value is string => Boolean(value));
+                        const profile = profileItems.join(" · ");
+                        const holdKind = capHoldKind(row);
+                        const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
+                        const contract = contractEvidence(row);
+                        return (
+                          <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
+                            <EvidenceTd className="draft-fit-player truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
+                              <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
+                              <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team}{row.gp != null ? ` · ${row.gp} GP` : ""}</span>
+                              {profileItems.length ? (
+                                <span title={profile} className="draft-fit-profile-inline mt-0.5 flex-wrap gap-x-2.5 text-meta leading-4 text-ink-3">
+                                  {profileItems.map(item => <span key={item} className="whitespace-nowrap">{item}</span>)}
+                                </span>
+                              ) : null}
+                            </EvidenceTd>
+                            {contextStats.map(stat => (
+                              <EvidenceTd key={stat.key} numeric className="draft-fit-ctx border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
+                                <span className="block text-ink-2">{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
+                              </EvidenceTd>
+                            ))}
+                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
+                              <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
+                            </EvidenceTd>
+                            <EvidenceTd className="draft-fit-contract border-b border-line-soft py-2.5 pl-3 pr-2 align-middle" title={contract}>
+                              <span className="block truncate text-meta leading-5 text-ink-2">{contract}</span>
+                            </EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
+                              <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
+                              {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
+                            </EvidenceTd>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </article>
+              );
+            })}
+          </div>
         ) : null}
       </div>
+      {expandable ? (
+        <div className="mt-1 flex justify-end px-1">
+          <button type="button" onClick={() => setShowAllTargets(current => !current)} className="min-h-11 px-2 text-meta font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent md:min-h-8">
+            {showAllTargets ? "Show fewer targets" : `Show all ${totalRows} targets`}
+          </button>
+        </div>
+      ) : null}
       {optionPending.length ? <p className="mt-3 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? "" : "s"} can't be ranked: the ranking statistics ({keyLabels.join(", ")}) are unavailable.</p> : null}
     </div>
@@ -399,20 +427,18 @@ function naturalList(items: string[]) {
   return `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
 }
 
-function fitLeadText(gaps: Gap[], grouping: FitGrouping | null) {
+function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: string; detail: string | null } | null {
   const ordered = gapsBySeverity(gaps);
   if (!ordered.length) return null;
   const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
   const lead = ordered.find(gap => rankedFactors.has(gap.factor));
-  if (!lead) return `No viable ${naturalList(ordered.map(gap => gap.label.toLowerCase()))} targets are available.`;
+  if (!lead) return { headline: "Target pool unavailable", detail: `No viable ${naturalList(ordered.map(gap => gap.label.toLowerCase()))} targets are available.` };
   const unaddressed = ordered.filter(gap => !rankedFactors.has(gap.factor));
-  if (!unaddressed.length) return `${lead.label} is the most actionable weakness.`;
-  const gap = unaddressed[0];
   const missing = naturalList(unaddressed.map(item => item.label.toLowerCase()));
-  if (gapSeverity(gap) > gapSeverity(lead)) {
-    return `No viable ${missing} targets are available; ${lead.label.toLowerCase()} is the most actionable weakness.`;
-  }
-  return `${lead.label} is the most actionable weakness. No viable ${missing} targets are available.`;
+  return {
+    headline: `${lead.label} is the actionable weakness`,
+    detail: unaddressed.length ? `No viable ${missing} targets are available.` : null,
+  };
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -449,6 +475,9 @@ type Draft = {
   };
 };
 
+const FIT_TARGET_PREVIEW_ROWS = 8;
+const FIT_TARGET_GROUP_PREVIEW_ROWS = 4;
+
 const draftWorkspaceCss = `
 .tools-view > .draft-workspace {
   min-height: max-content;
@@ -470,16 +499,17 @@ const draftWorkspaceCss = `
   border-collapse: collapse;
 }
 .draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-table th.draft-fit-player { width: 15rem; }
 .draft-fit-table th.draft-fit-ctx { width: 4.5rem; }
 .draft-fit-table th.draft-fit-key { width: 5rem; }
 .draft-fit-table th.draft-fit-hold { width: 6.25rem; }
 .draft-fit-profile-inline { display: none; }
 @container (max-width: 34rem) {
-  .draft-fit-ctx { display: none; }
+  .draft-fit-ctx, .draft-fit-contract { display: none; }
   .draft-fit-profile-inline { display: flex; }
-}
-@container (max-width: 17.5rem) {
-  .draft-fit-table { min-width: 20rem; }
+  .draft-fit-table th.draft-fit-player { width: 9rem; }
+  .draft-fit-table th.draft-fit-key { width: 4.5rem; }
+  .draft-fit-table th.draft-fit-hold { width: 4.5rem; }
 }
 .draft-pin-action {
   opacity: 0;
@@ -774,7 +804,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
           <section aria-labelledby="draft-fit-headline" className="draft-section grid items-start gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
-              <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead ?? "Team fit"}</h2>
+              <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead?.headline ?? "Team fit"}</h2>
+              {fitLead?.detail ? <p className="mt-2 max-w-[26rem] text-meta leading-5 text-ink-3">{fitLead.detail}</p> : null}
               {!fitLead && !fitCap && fit ? <BlockError block={fit} empty="No fit coverage is available." /> : null}
               <div className="mt-6">
                 <FitGapLedger gaps={fit?.gaps ?? []} />
@@ -791,7 +822,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               </div>
               <div className="px-5 pb-5 sm:px-6">
                 {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit coverage is available." /> : null}
-                {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
+                {fit?.targets.length && fitGrouping ? <FitTargets key={fit.team} teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
               </div>
             </div>
             <div className="px-1 lg:col-span-2">

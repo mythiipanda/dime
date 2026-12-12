@@ -1003,9 +1003,12 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     const sectionTitles = [...host.querySelectorAll(".draft-workspace section h2")].map(title => title.textContent);
-    const fitHeadline = "Ball security is the most actionable weakness. No viable shooting targets are available.";
+    const fitHeadline = "Ball security is the actionable weakness";
     assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
-    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
+    const fitLead = host.querySelector("#draft-fit-headline");
+    assert.equal(fitLead?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
+    assert.equal(fitLead?.nextElementSibling?.tagName, "P", "the coverage caveat is a supporting line rather than part of the headline");
+    assert.equal(fitLead?.nextElementSibling?.textContent, "No viable shooting targets are available.");
     assert.doesNotMatch(host.textContent!, /\bTeam fit\b/, "the inventory label is replaced by the decision claim");
     const fitCard = host.querySelector("#draft-fit-headline")!.closest(".rounded-3xl")!;
     const bottomLineMentions = (fitCard.textContent!.match(/−\$32\.0M/g) || []).length;
@@ -1068,7 +1071,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
     assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
     assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
-    assert.match(host.textContent!, /Ball security is the most actionable weakness\. No viable shooting targets are available\./, "the lead claim carries its coverage caveat");
+    assert.doesNotMatch(host.textContent!, /most actionable weakness|No viable shooting targets are available;/, "the lead claim is concise and positive rather than a semicolon-joined caveat");
     assert.doesNotMatch(host.textContent!, /most actionable weakness: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
@@ -1100,9 +1103,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
-    const leadCopy = [...host.querySelectorAll("h2")].find(element => element.textContent?.includes("No viable shooting targets"))!;
-    assert.ok(leadCopy, "the unrepresented shooting gap is disclosed without a fake table");
-    assert.equal(leadCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
+    const caveatCopy = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable shooting targets are available.")!;
+    assert.ok(caveatCopy, "the unrepresented shooting gap is disclosed without a fake table");
+    assert.equal(caveatCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
     assert.equal(fitRegion.querySelectorAll(".draft-fit-group").length, 1, "only populated groups claim grid columns");
     for (const header of fitRegion.querySelectorAll("th")) assert.doesNotMatch(header.className, /w-\[\d+%\]|\bw-24\b|w-\[5\.75rem\]|\bw-11\b/);
     assert.match(fitRegion.querySelector(".draft-fit-groups")?.className ?? "", /draft-fit-groups/);
@@ -1113,15 +1116,16 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
     const fitHeaders = [...(targetRow?.closest("table")?.querySelectorAll("th") ?? [])].map(column => column.textContent);
-    assert.deepEqual(fitHeaders, ["Player", "PPG", "3P", "APG", "Cap hold"], "context statistics are named compact columns beside the keyed cluster");
+    assert.deepEqual(fitHeaders, ["Player", "PPG", "3P", "APG", "Contract", "Cap hold"], "production, contract context and cap consequence sit beside the player identity");
     assert.equal(fitCells?.[1]?.textContent, "25.4", "the first context column carries the compact PPG value");
     assert.equal(fitCells?.[2]?.textContent, "35.4%", "the second context column carries the compact 3P value");
     assert.match(fitCells?.[0]?.textContent ?? "", /76 GP/, "games played moves into the player metadata");
     assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /76 GP/, "the context columns stay single compact values");
     assert.equal(fitCells?.[3]?.textContent, "11.2", "the keyed statistic stays compact in its numeric column");
     assert.equal(fitCells?.[0]?.querySelector("[class*='team-dot']"), null, "team color is not duplicated beside the team abbreviation");
-    assert.equal([...fitRegion.querySelectorAll("th")].some(column => column.textContent === "Prior salary"), false, "the fit table does not duplicate the market table's prior-salary column");
-    assert.equal(fitCells?.[4]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
+    assert.equal([...fitRegion.querySelectorAll("th")].some(column => column.textContent === "Prior salary"), false, "contract evidence stays in one compact column rather than a separate salary column");
+    assert.equal(fitCells?.[4]?.textContent, "unrestricted · prior $46.0M", "the contract column carries free-agent type and prior salary evidence");
+    assert.equal(fitCells?.[5]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
     assert.doesNotMatch(host.textContent!, /against ATL's cap/);
     assert.equal([...fitRegion.querySelectorAll("th")].at(-1)?.textContent, "Cap hold", "the numeric evidence ends at the cap consequence");
     assert.match(host.textContent!, /silver_draft_boards/);
@@ -1142,7 +1146,8 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.match(host.textContent!, /No viable shooting targets are available; offense is the most actionable weakness\./);
+    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the actionable weakness");
+    assert.equal(host.querySelector("#draft-fit-headline")?.nextElementSibling?.textContent, "No viable shooting targets are available.");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!;
     assert.ok((ledger.textContent ?? "").indexOf("Shooting") < (ledger.textContent ?? "").indexOf("Offense"), "the ledger orders gaps by measured severity");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the caveat is not detached below the evidence");
@@ -1177,7 +1182,8 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     const primaryRow = [...fitRegion.querySelectorAll("tr")].find(row => row.textContent?.includes("Primary Wing"))!;
     const cells = primaryRow.querySelectorAll("td");
-    assert.ok(cells[0].textContent?.startsWith("Primary WingATL · unrestricted"), "the player cell leads with identity and contract context");
+    assert.equal(cells[0].querySelector("span")?.textContent, "Primary Wing", "the player cell leads with identity");
+    assert.match(cells[0].textContent ?? "", /ATL · 70 GP/, "team and games played stay in the player metadata");
     assert.equal(cells[1].textContent, "38.0%", "the 3P context column carries the compact value");
     assert.match(cells[0].textContent ?? "", /70 GP/, "games played moves into the player metadata");
     assert.doesNotMatch(cells[1].textContent ?? "", /70 GP/, "the context columns stay single compact values");
@@ -1346,7 +1352,7 @@ test("Draft fit diagnoses carry measured values, units and league cohort standin
   });
 });
 
-test("Draft fit keeps the full target list visible when one gap dominates", async () => {
+test("Draft fit reveals the full target list progressively when one gap dominates", async () => {
   const targets = Array.from({ length: 12 }, (_, index) => ({
     name: `Target ${index + 1}`, team: "ATL", fa_type: "ufa", prior_salary: 10000000 + index * 1000000, cap_hold: 12000000,
     ppg: 18, rpg: 4, apg: 11 - index * 0.5, spg: 1, bpg: 0, fg3_pct: 0.34, gp: 70,
@@ -1359,9 +1365,15 @@ test("Draft fit keeps the full target list visible when one gap dominates", asyn
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    assert.equal(fitRegion.querySelectorAll("tbody tr").length, 8, "the resting table previews enough rows without monopolizing the first screen");
+    const expand = [...host.querySelectorAll("button")].find(button => button.textContent === "Show all 12 targets")!;
+    assert.ok(expand, "the complete target population remains one explicit disclosure away");
+    await act(async () => { expand.click(); });
     assert.equal(fitRegion.querySelectorAll("tbody tr").length, 12);
-    assert.equal(fitRegion.querySelector("button"), null);
-    assert.doesNotMatch(host.textContent!, /\d+ more|Show fewer/);
+    const collapse = [...host.querySelectorAll("button")].find(button => button.textContent === "Show fewer targets")!;
+    assert.ok(collapse);
+    await act(async () => { collapse.click(); });
+    assert.equal(fitRegion.querySelectorAll("tbody tr").length, 8);
   });
 });
 
