@@ -192,44 +192,47 @@ function LegendDot({ color }: { color: string | null }) {
   return <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]" style={laneColorStyle(color)} />;
 }
 
-function FactorEdgeValue({ edge, className }: { edge: number | null; className: string }) {
+function TeamFactorLane({ edge, color, domain, abbr }: { edge: number | null; color: string | null; domain: readonly [number, number]; abbr: string }) {
+  const bar = laneBar(edge, domain);
   const label = edgeLabel(edge);
   return (
-    <span aria-hidden className={`${className} text-right text-body font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>
-      {label.text}
-    </span>
+    <div className="flex h-5 items-center gap-3">
+      <span className="flex w-24 shrink-0 items-center justify-end gap-1.5">
+        <LegendDot color={color} />
+        <span className="text-meta font-medium leading-none text-ink-3">{abbr}</span>
+        <span className={`text-body font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>{label.text}</span>
+      </span>
+      <span className="relative h-full min-w-0 flex-1">
+        <span className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink-3/40" style={{ left: `${zeroPercent(domain)}%` }} />
+        {bar ? (
+          <span
+            className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
+            style={laneColorStyle(color, bar.left, bar.width)}
+          />
+        ) : null}
+      </span>
+    </div>
   );
 }
 
-function FactorEdgeBar({ edge, color, domain, upper }: { edge: number | null; color: string | null; domain: readonly [number, number]; upper: boolean }) {
-  const bar = laneBar(edge, domain);
-  if (!bar) return null;
-  return (
-    <span
-      className={`absolute h-2 rounded-full bg-[var(--lane-color)] opacity-95 dark:bg-[var(--lane-color-dark)] ${upper ? "top-[7px]" : "bottom-[7px]"}`}
-      style={laneColorStyle(color, bar.left, bar.width)}
-    />
-  );
-}
-
-function SharedFactorLane({ edgeA, edgeB, colorA, colorB, domain, className }: {
+function FactorEdgeLanes({ edgeA, edgeB, colorA, colorB, domain, abbrA, abbrB }: {
   edgeA: number | null;
   edgeB: number | null;
   colorA: string | null;
   colorB: string | null;
   domain: readonly [number, number];
-  className: string;
+  abbrA: string;
+  abbrB: string;
 }) {
   return (
-    <div aria-hidden className={`${className} relative h-8 overflow-hidden rounded-full bg-inset shadow-hairline`}>
-      <FactorEdgeBar edge={edgeA} color={colorA} domain={domain} upper />
-      <FactorEdgeBar edge={edgeB} color={colorB} domain={domain} upper={false} />
-      <span className="absolute inset-y-1 z-10 w-[2px] -translate-x-1/2 rounded-full bg-ink-2" style={{ left: `${zeroPercent(domain)}%` }} />
+    <div aria-hidden>
+      <TeamFactorLane edge={edgeA} color={colorA} domain={domain} abbr={abbrA} />
+      <TeamFactorLane edge={edgeB} color={colorB} domain={domain} abbr={abbrB} />
     </div>
   );
 }
 
-const factorGridClasses = "grid grid-cols-[minmax(0,1fr)_3rem_3rem] gap-x-3 lg:grid-cols-[minmax(150px,0.55fr)_minmax(220px,1.45fr)_3rem_3rem] lg:gap-x-4";
+const factorGridClasses = "grid grid-cols-1 gap-y-1.5 lg:grid-cols-[minmax(150px,0.55fr)_minmax(220px,1.45fr)] lg:items-center lg:gap-x-4";
 
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
@@ -244,33 +247,24 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   return (
     <SectionShell title="Four factors" subtitle="Season rates. Each bar measures how far the attack beats the opposing defense, in percentage points." unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
-        <div>
-          <div className={`${factorGridClasses} pb-2`}>
-            <span aria-hidden className="hidden lg:col-span-2 lg:block" />
-            <span className="col-start-2 inline-flex items-center justify-end gap-1.5 text-meta font-medium text-ink-2 lg:col-start-3"><LegendDot color={colors.away} />{payload.team_a}<span className="sr-only"> attack edge</span></span>
-            <span className="col-start-3 inline-flex items-center justify-end gap-1.5 text-meta font-medium text-ink-2 lg:col-start-4"><LegendDot color={colors.home} />{payload.team_b}<span className="sr-only"> attack edge</span></span>
-          </div>
-          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="divide-y divide-line">
-            {FACTORS.map(([key, label]) => {
-              const edgeA = factorEdge(a, b, key);
-              const edgeB = factorEdge(b, a, key);
-              const attackA = factorValue(a, "offense", key);
-              const defenseA = factorValue(b, "defense", key);
-              const attackB = factorValue(b, "offense", key);
-              const defenseB = factorValue(a, "defense", key);
-              return (
-                <div key={key} role="listitem" className={`${factorGridClasses} py-3 lg:items-center`}>
-                  <h3 className="col-start-1 row-start-1 self-center text-body font-medium leading-snug text-ink-2">{label}</h3>
-                  <FactorEdgeValue edge={edgeA} className="col-start-2 row-start-1 self-center lg:col-start-3" />
-                  <FactorEdgeValue edge={edgeB} className="col-start-3 row-start-1 self-center lg:col-start-4" />
-                  <SharedFactorLane edgeA={edgeA} edgeB={edgeB} colorA={colors.away} colorB={colors.home} domain={domain} className="col-span-full row-start-2 mt-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mt-0" />
-                  <span className="sr-only">
-                    {payload.team_a} attack {attackA}, {payload.team_b} defense {defenseA}, edge {accessibleEdge(edgeA)}. {payload.team_b} attack {attackB}, {payload.team_a} defense {defenseB}, edge {accessibleEdge(edgeB)}.
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+        <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="divide-y divide-line">
+          {FACTORS.map(([key, label]) => {
+            const edgeA = factorEdge(a, b, key);
+            const edgeB = factorEdge(b, a, key);
+            const attackA = factorValue(a, "offense", key);
+            const defenseA = factorValue(b, "defense", key);
+            const attackB = factorValue(b, "offense", key);
+            const defenseB = factorValue(a, "defense", key);
+            return (
+              <div key={key} role="listitem" className={`${factorGridClasses} py-3`}>
+                <h3 className="self-center text-body font-medium leading-snug text-ink-2">{label}</h3>
+                <FactorEdgeLanes edgeA={edgeA} edgeB={edgeB} colorA={colors.away} colorB={colors.home} domain={domain} abbrA={payload.team_a} abbrB={payload.team_b} />
+                <span className="sr-only">
+                  {payload.team_a} attack {attackA}, {payload.team_b} defense {defenseA}, edge {accessibleEdge(edgeA)}. {payload.team_b} attack {attackB}, {payload.team_a} defense {defenseB}, edge {accessibleEdge(edgeB)}.
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </SectionShell>

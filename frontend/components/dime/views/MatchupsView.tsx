@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
@@ -376,22 +376,6 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
   );
 }
 
-function ContinuousMatchupDossier({ game, children }: { game: MatchupGame; children: ReactNode }) {
-  return (
-    <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
-      <div className="border-b border-material-line px-4 py-3 sm:px-5">
-        <MatchupMasthead game={game} />
-      </div>
-      <div className="px-4 py-3 sm:px-5">
-        <MatchupEvidenceContext key={game.id} game={game} />
-      </div>
-      <div className="border-t border-material-line px-4 py-4 sm:px-5">
-        {children}
-      </div>
-    </article>
-  );
-}
-
 function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" | "home"; color: string | null }) {
   const away = side === "away";
   return (
@@ -472,23 +456,18 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
   );
 }
 
-function SlateHeader({ data, loading, gameCount }: { data: MatchupsResponse | null; loading: boolean; gameCount: number }) {
+function SlateHeader({ data }: { data: MatchupsResponse | null }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <p className="text-meta text-ink-3">
-        {data?.season && <span>{data.season}</span>}
-        {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
-        {data?.live && data.fetched_at
-          ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
-          : ""}
-        {data?.date && !data?.live && slateDaysAgo(data.date) && (
-          <span> · {slateDaysAgo(data.date)} days ago</span>
-        )}
-      </p>
-      <span className="text-meta tabular-nums text-ink-3">
-        {loading ? "" : `${gameCount} ${gameCount === 1 ? "game" : "games"}`}
-      </span>
-    </div>
+    <p className="text-meta text-ink-3">
+      {data?.season && <span>{data.season}</span>}
+      {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
+      {data?.live && data.fetched_at
+        ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
+        : ""}
+      {data?.date && !data?.live && slateDaysAgo(data.date) && (
+        <span> · {slateDaysAgo(data.date)} days ago</span>
+      )}
+    </p>
   );
 }
 
@@ -622,6 +601,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       initialSeason={seasonForGameDate(active?.date)}
       initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
       selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
+      masthead={active ? <MatchupMasthead game={active} /> : undefined}
+      evidence={active ? <MatchupEvidenceContext key={active.id} game={active} /> : undefined}
       onAsk={onAsk}
     />
   );
@@ -629,7 +610,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   return (
     <div className="min-h-full w-full bg-material-canvas px-4 py-6 sm:px-8">
       <div className="mx-auto w-full max-w-[1120px]" style={{ minHeight: "max-content" }}>
-      <SlateHeader data={data} loading={loading} gameCount={games.length} />
+      <SlateHeader data={data} />
 
       {loading && <SlateLoading />}
 
@@ -642,9 +623,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       {!loading && !error && active && (
         <div className="mt-4">
           <GameSwitcher games={games} activeId={active.id} onSelect={setActiveId} />
-          <ContinuousMatchupDossier game={active}>
-            {dossierWorkspace}
-          </ContinuousMatchupDossier>
+          {dossierWorkspace}
         </div>
       )}
 
