@@ -298,7 +298,7 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
   const directZones = [data.teamA, data.teamB].flatMap(source => h2hZoneRows(source).slice(0, 5).map(zone => [source.team, zone.zone.replaceAll("_", " "), String(zone.att), fmtPct(zone.pct, false)]));
   const availability = [data.teamA, data.teamB].flatMap(source => {
     const rows = injuryRows(source).slice(0, 5);
-    if (!rows.length) return [`${source.team}: no injury rows returned`];
+    if (!rows.length) return [`${source.team}: no injury information available`];
     return rows.map(row => {
       const player = row.player ?? row.PLAYER ?? row.name;
       const status = row.status ?? row.STATUS ?? row.note ?? row.injury;
@@ -316,9 +316,9 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
     generated: new Date().toISOString(),
     blocks: [
       { heading: "Four factors", table: { columns: ["Metric", `${payload.team_a} offense`, `${payload.team_b} offense`, `${payload.team_a} defense`, `${payload.team_b} defense`], rows: factorRows } },
-      { heading: "Lineups and rotation", table: { columns: ["Team", "Lineup", "Minutes", "Plus/minus"], rows: lineups }, lines: lineups.length ? [] : ["No lineup rows returned for either team."] },
+      { heading: "Lineups and rotation", table: { columns: ["Team", "Lineup", "Minutes", "Plus/minus"], rows: lineups }, lines: lineups.length ? [] : ["No lineup information is available for either team."] },
       { heading: "Shot-zone profile", table: { columns: ["Zone", `${payload.team_a} share`, `${payload.team_a} FG%`, `${payload.team_b} share`, `${payload.team_b} FG%`], rows: zones } },
-      { heading: "Direct head-to-head zones", table: { columns: ["Team", "Zone", "Attempts", "FG%"], rows: directZones }, lines: directZones.length ? [] : ["No direct head-to-head shot rows returned."] },
+      { heading: "Direct head-to-head zones", table: { columns: ["Team", "Zone", "Attempts", "FG%"], rows: directZones }, lines: directZones.length ? [] : ["No direct head-to-head shot-zone evidence is available."] },
       { heading: "Key players", table: { columns: ["Team", "Player", "MPG", "PPG", "On/off diff"], rows: players } },
       { heading: "Availability", lines: availability },
       { heading: "Sources", lines: provenance.length ? provenance : ["Source coverage unavailable for this export."] },
