@@ -62,9 +62,9 @@ test("desktop sidebar preserves populated chat search while grouped destinations
   await openStubbed(page, "/?tab=chat", 4);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Trades" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await page.getByRole("button", { name: "Cap & roster", exact: true }).click();
   await expect(page.getByRole("button", { name: "Trades" })).toBeVisible();
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await page.getByRole("button", { name: "Cap & roster", exact: true }).click();
   const layout = await page.evaluate(() => {
     const aside = document.querySelector(".dime-sidebar");
     const nav = document.querySelector('nav[aria-label="Main navigation"]');

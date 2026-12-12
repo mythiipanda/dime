@@ -64,6 +64,57 @@ test("the collapsed rail exposes the active destination and one grouped navigati
   }
 });
 
+test("the expanded rail keeps tool families quiet at rest and anchors workspace utilities", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  let palette = 0;
+  let theme = 0;
+  try {
+    await act(async () => root.render(<SidebarNav workspace="Dime" items={[
+      { id: "chat", label: "Ask", icon: <span /> },
+      { id: "planner", label: "Planner", group: "Cap & roster", icon: <span /> },
+      { id: "cap", label: "Cap", group: "Cap & roster", icon: <span /> },
+    ]} activeNav="chat" recents={[]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} onToggleTheme={() => { theme += 1; }} dark={false} />));
+    assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "Ask");
+    assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
+    assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
+    assert.match(host.textContent!, /Cap & roster/);
+    assert.match(host.textContent!, /Local workspace/);
+    assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
+    assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Search")!.click());
+    assert.equal(palette, 1);
+    await act(async () => host.querySelector<HTMLButtonElement>(".sidebar-family-toggle")!.click());
+    assert.ok(host.querySelector(".sidebar-tool-list"));
+    assert.match(host.textContent!, /Planner/);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Switch to dark theme"]')!.click());
+    assert.equal(theme, 1);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("the mobile rail closes through its bottom rail control", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  let closed = 0;
+  try {
+    await act(async () => root.render(<SidebarNav workspace="Dime" items={[{ id: "chat", label: "Ask", icon: <span /> }]} activeNav="chat" recents={[]} mobileOpen onMobileClose={() => { closed += 1; }} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
+    const close = host.querySelector<HTMLButtonElement>('[aria-label="Close sidebar"]');
+    assert.ok(close, "the open mobile rail exposes a real close action");
+    await act(async () => close.click());
+    assert.equal(closed, 1);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("board recents stay out of the rail until boards exist and search waits for a small collection", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
@@ -306,16 +357,17 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const root = createRoot(dom.window.document.getElementById("root")!);
   const host = dom.window.document.getElementById("root")!;
   const click = async (label: string) => act(async () => { const button = [...host.querySelectorAll("button")].find(item => item.textContent?.trim() === label || item.getAttribute("aria-label") === label); assert.ok(button, label); button.click(); });
+  const clickFamily = async (label: string) => act(async () => { const button = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-family-toggle")].find(item => item.textContent?.startsWith(label)); assert.ok(button, label); button.click(); });
   try {
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
     assert.doesNotMatch(host.textContent!, /Trades/);
-    await click("Tools"); assert.match(host.textContent!, /Trades/);
-    await click("Tools"); assert.doesNotMatch(host.textContent!, /Trades/);
+    await clickFamily("Cap & roster"); assert.match(host.textContent!, /Trades/);
+    await clickFamily("Cap & roster"); assert.doesNotMatch(host.textContent!, /Trades/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
-    await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
+    await click("Switch to dark theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);
     await click("Real saved research"); assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "saved-thread");
     await act(async () => { dom.window.history.pushState({}, "", "/?tab=chat&thread=history-thread"); dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")); });
