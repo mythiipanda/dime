@@ -25,20 +25,12 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
       data-drop-target
       className={`px-1 py-2 transition-colors duration-150 ${active ? "rounded-2xl outline outline-2 -outline-offset-2 outline-accent" : ""}`}
     >
-      <div className="flex items-baseline justify-between gap-2 pb-1.5">
-        <h2 className="font-head text-ui font-bold leading-none text-ink">Outgoing package</h2>
-        {active && (
-          <span className="text-ui font-medium leading-tight text-accent-ink">
-            Release to add
-          </span>
-        )}
-      </div>
       <div
-        className={`flex h-9 items-center justify-center rounded-control border bg-material-inset text-meta transition-colors duration-150 ${
-          active ? "border-accent text-accent-ink" : "border-material-line text-ink-3"
+        className={`flex h-7 items-center justify-center rounded-control border bg-material-inset text-meta transition-colors duration-150 ${
+          active ? "border-solid border-accent text-accent-ink" : "border-dashed border-material-line"
         }`}
       >
-        Drop players or picks here
+        {active ? "Release to add" : null}
       </div>
     </div>
   );
@@ -63,8 +55,7 @@ export function TradePackage({
       aria-label={`${abbr} outgoing package`}
       className={`px-1 py-2 transition-colors duration-150 ${active ? "rounded-2xl outline outline-2 -outline-offset-2 outline-accent" : ""}`}
     >
-      <div className="flex items-baseline justify-between gap-2 pb-2.5">
-        <h2 className="font-head text-ui font-bold text-ink">Outgoing package</h2>
+      <div className="flex pb-1.5">
         <span className="shrink-0 text-meta tabular-nums text-ink-3">{playerCount} · {pickCount}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">

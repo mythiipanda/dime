@@ -35,7 +35,7 @@ test("empty trades surface teaches package construction and legible draft capita
         ? [{ year: 2028, round: 1, orig: "NYK" }]
         : [
             { year: 2027, round: 1, orig: "DAL" },
-            { year: 2027, round: 1, orig: "DAL", protection: "top-3 protected" },
+            { year: 2027, round: 1, orig: "DAL", protection: "top-3 protected", conditional: true },
             { year: 2028, round: 1, orig: "DAL" },
             { year: 2029, round: 1, orig: "DAL" },
             { year: 2030, round: 1, orig: "DAL" },
@@ -48,6 +48,21 @@ test("empty trades surface teaches package construction and legible draft capita
             { year: 2032, round: 1, orig: "DAL" },
           ];
       return Response.json({ ok: true, team: abbr, season: "2026-27", players, picks, meta: { source: "salary_records", season: "2026-27" } });
+    }
+    if (url.includes("/cap/sheet")) {
+      const abbr = new URL(url, "http://x").searchParams.get("team") ?? "DAL";
+      const player = abbr === "NYK" ? "Josh Hart" : "Kyrie Irving";
+      const salary = abbr === "NYK" ? 20_900_000 : 39_500_000;
+      return Response.json({
+        ok: true,
+        players: [{
+          player,
+          years: [
+            { season: "2026-27", salary, option: null, guaranteed: true },
+            { season: "2027-28", salary: salary + 1_100_000, option: null, guaranteed: true },
+          ],
+        }],
+      });
     }
     if (url.includes("/resolve") || url.includes("players")) return Response.json({ ok: true, rows: [] });
     return Response.json({ ok: false }, { status: 422 });
@@ -64,7 +79,7 @@ test("empty trades surface teaches package construction and legible draft capita
     const composerText = composer.textContent ?? "";
     const hint = "Click players or picks in a roster, or drag them onto a team";
     assert.equal(composerText.includes(hint), false, "the old detached composer hint remains removed");
-    assert.equal((composerText.match(/Outgoing package/g) ?? []).length, 2, "each side labels its outgoing package once without repeating team identity");
+    assert.equal((composerText.match(/Outgoing package/g) ?? []).length, 0, "the resting columns do not repeat identical package headings");
     assert.equal((composerText.match(/0 players/g) ?? []).length, 0, "empty slots do not impersonate package measurements");
     assert.equal((composerText.match(/out\s+\$0/g) ?? []).length, 0, "empty packages suppress the zero outgoing total instead of reading as instrumented telemetry");
     assert.equal((composerText.match(/out\s+\$/g) ?? []).length, 0, "empty packages suppress outgoing money totals instead of reading as instrumented telemetry");
@@ -85,7 +100,8 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(host.textContent ?? "", /Trade builder/, "the compact tool header names the instrument");
     assert.equal(host.textContent?.includes("Build a trade with its consequences in view"), false, "the editorial landing-page hero is removed");
     assert.equal(host.textContent?.includes("Legality, salary matching, payroll change, and roster impact resolve as assets move."), false, "the hero explainer is removed");
-    assert.match(composerText, /Add players or picks to evaluate matching\./, "one explicit pending statement orients the first run");
+    assert.match(composerText, /Select players or picks in a roster, or drag them into a team column\./, "one explicit instruction orients the first run");
+    assert.equal((composerText.match(/Select players or picks in a roster, or drag them into a team column\./g) ?? []).length, 1, "the resting instruction appears once");
     assert.equal(composerText.includes("pending all sides"), false, "the placeholder legality cell is removed");
     assert.equal(composerText.includes("Salary match"), false, "the placeholder salary-match cell is removed");
     assert.equal(composerText.includes("Roster impact"), false, "the placeholder roster-impact cell is removed");
@@ -117,20 +133,19 @@ test("empty trades surface teaches package construction and legible draft capita
     const dropZones = [...host.querySelectorAll("[role='group']")].filter((el) => el.getAttribute("aria-label")?.includes("outgoing package"));
     assert.equal(dropZones.length, 2);
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Select below or drag here")), [false, false], "empty slots no longer repeat selection instructions");
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Outgoing package")), [true, true], "each slot carries its package subregion label");
+    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("Outgoing package")), [false, false], "empty slots do not repeat identical package labels");
     assert.equal(dropZones[0]?.textContent?.includes("Dallas"), false, "the first slot does not duplicate the team identity above it");
     assert.equal(dropZones[1]?.textContent?.includes("New York"), false, "the second slot does not duplicate the team identity above it");
-    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border-dashed"), false, "the slots use a quiet solid treatment, not prototype dashed boxes");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag players and picks here"), false, "slots drop the repeated guidance — the composer states it once");
-    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border"), false, "the slots lose their boxed inset outline in favor of tonal elevation");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("or click them in the roster below"), false, "the click-path narration is gone — the roster rows are visibly buttons");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-"), false, "empty slots carry no tall minimum-height void at rest");
-    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Drop players or picks here/, "each empty slot is a compact receiving tray that names its purpose");
+    for (const zone of dropZones) assert.equal((zone.textContent ?? "").trim(), "", "empty slots stay blank beneath the single composer instruction");
     for (const zone of dropZones) {
       const tray = zone.lastElementChild;
       assert.ok(tray, "the empty slot renders a compact receiving tray instead of blank space");
-      assert.match(tray?.getAttribute("class") ?? "", /\bh-9\b/, "the receiving tray stays compact rather than a tall void");
+      assert.match(tray?.getAttribute("class") ?? "", /\bh-7\b/, "the receiving tray stays slim rather than a tall void");
       assert.match(tray?.getAttribute("class") ?? "", /\bbg-material-inset\b/, "the receiving tray reads as a quiet inset surface");
+      assert.match(tray?.getAttribute("class") ?? "", /\bborder-dashed\b/, "the receiving tray reads as a slim dashed drop strip");
     }
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("shadow-inset-field"), false, "empty slots drop inset box shadow at rest");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("rounded-2xl"), false, "empty slots have no resting box outline or radius");
@@ -172,17 +187,22 @@ test("empty trades surface teaches package construction and legible draft capita
     const protectedChip = [...firstRoundRowChips].find((chip) => chip.textContent?.includes("top-3"));
     assert.ok(protectedChip, "protection is visible on the chip itself, not relegated to hover copy");
     assert.match(protectedChip?.getAttribute("aria-label") ?? "", /top-3 protected/, "the protected chip keeps its full asset description for assistive technology");
+    assert.match(protectedChip?.getAttribute("aria-label") ?? "", /conditional/, "the protected chip exposes its conditionality to assistive technology");
     assert.equal(protectedChip?.querySelector(".rounded-sm"), null, "protection no longer wears a second pill inside the chip");
     assert.equal(protectedChip?.querySelector(".italic"), null, "no italic token styling survives inside the pick chips");
     const protectionNote = [...(protectedChip?.querySelectorAll("span") ?? [])].find((el) => el.textContent?.includes("top-3"));
-    assert.match(protectionNote?.getAttribute("class") ?? "", /\btext-ink-3\b/, "protection prints in one consistent quiet secondary marker");
-    assert.equal((protectedChip?.textContent?.match(/·/g) ?? []).length, 0, "a protection-only chip needs no separator furniture");
+    assert.match(protectionNote?.getAttribute("class") ?? "", /\btext-ink-2\b/, "protection prints as legible decision data rather than tertiary microtext");
+    assert.match(protectionNote?.getAttribute("class") ?? "", /\bfont-medium\b/, "protection carries the same reading weight as the asset metadata");
+    assert.ok(protectedChip?.querySelector(".line-through"), "the protected year carries the contingent strikethrough treatment");
+    assert.match(protectedChip?.getAttribute("class") ?? "", /\bborder-dashed\b/, "protected firsts use a distinct dashed edge");
+    assert.match(protectedChip?.textContent ?? "", /top-3 · conditional/, "protection and conditionality stay visible together");
     const unprotectedTwin = [...firstRoundRowChips].filter((chip) => chip.textContent?.startsWith("2027"));
     assert.equal(unprotectedTwin.length, 2, "the protected and unprotected 2027 firsts never flatten into one lookalike pill");
     for (const chip of unprotectedTwin) assert.equal(chip.querySelector(".rounded-full"), null, "no count badge merges materially different assets");
     for (const chip of firstRoundRowChips) assert.equal(chip.textContent?.includes("DAL"), false, "a pick's own origin is implicit — only foreign origins print on the chip");
     assert.match(firstRoundRowChips[0]?.textContent ?? "", /^2027/, "chips carry their full year");
     assert.match(roundRows[0]?.getAttribute("class") ?? "", /\bitems-start\b/, "round rows align as a stable grid");
+    assert.ok([...(roundRows[0]?.querySelectorAll("div") ?? [])].some((el) => el.className.includes("grid-cols-[repeat(auto-fill,7.25rem)]")), "pick chips sit on fixed chronological grid tracks");
     assert.match(pickStrips[0]?.querySelector("[data-pick-chip]")?.getAttribute("class") ?? "", /\bh-8\b/, "pick chips have real hit targets");
     const firstRound = pickStrips[0]?.querySelector("[data-pick-chip][data-round='1']");
     const secondRound = pickStrips[0]?.querySelector("[data-pick-chip][data-round='2']");
@@ -192,7 +212,7 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(secondRound?.getAttribute("class") ?? "", /\bbg-material-panel\b/, "second-round picks stay one material step quieter");
     assert.equal(firstRound?.getAttribute("style") ?? "", "", "resting first-round picks stay neutral — team tint is reserved for the pressed state");
     assert.equal(secondRound?.getAttribute("style") ?? "", "", "resting second-round picks stay neutral");
-    assert.equal((pickStrips[0]?.textContent ?? "").includes("·"), false, "the detached count summary is folded into the round rows");
+    assert.doesNotMatch(pickStrips[0]?.textContent ?? "", /\b\d+ picks\b/, "the detached count summary is folded into the round rows");
     for (const [side, abbr, name, picks] of [[0, "DAL", "Dallas Mavericks", 12], [1, "NYK", "New York Knicks", 1]] as const) {
       const select = host.querySelector(`#trade-team-${side}`) as HTMLButtonElement | null;
       assert.ok(select, "team selector present");
@@ -236,6 +256,9 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal([...row.querySelectorAll("[style]")].some((el) => /width:\s*[\d.]+%/.test(el.getAttribute("style") ?? "")), false, "no pseudo-data width encoding survives in the row");
     const hartRow = [...host.querySelectorAll("[data-roster-row]")].find((el) => el.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
+    assert.match(hartRow.textContent ?? "", /2 yr · \$42\.9M/, "the row carries compact contract years and money in its middle band");
+    const rosterText = rosterRegions[1]?.textContent ?? "";
+    assert.match(rosterText, /Player\s*Contract\s*Salary/, "the roster rows sit under labeled player, contract and salary columns");
     const affordance = [...row.querySelectorAll("span")].find((el) => el.getAttribute("class")?.includes("border-line-soft") && el.getAttribute("class")?.includes("opacity-40"));
     assert.equal(affordance, undefined, "the per-row plus pseudo-button is gone — the whole row is the control");
     const plusIcon = row.querySelector("svg");
@@ -246,7 +269,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.match(plusIcon.getAttribute("class") ?? "", /\btext-accent-ink\b/, "the revealed plus reads as an action, not a gray stripe");
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
     assert.match(row.getAttribute("class") ?? "", /\bhover:bg-material-panel\b/, "the row itself lifts on hover");
+    assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable button");
     assert.equal(row.getAttribute("aria-pressed"), "false", "the row exposes its selection state");
+    await act(async () => (row as HTMLButtonElement).click());
+    assert.equal(host.querySelector("[data-roster-row]")?.getAttribute("aria-pressed"), "true", "activating the row selects it into the package");
     await act(async () => menuTrigger.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     const swap = [...dom.window.document.querySelectorAll("[data-radix-popper-content-wrapper] button")].find((button) => button.textContent?.includes("Swap teams")) as HTMLButtonElement | undefined;

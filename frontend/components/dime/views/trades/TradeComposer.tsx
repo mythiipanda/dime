@@ -60,7 +60,7 @@ export function TradeComposer({
     <section aria-label="Trade transaction" className="flex min-h-0 flex-1 flex-col">
       {resting && (
         <div className="shrink-0 border-b border-material-line px-5 py-2 text-meta leading-snug text-ink-2">
-          Add players or picks to evaluate matching.
+          Select players or picks in a roster, or drag them into a team column.
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
