@@ -65,8 +65,14 @@ test("scout rotation renders per-game points rather than season totals", async (
                   { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7 },
                   { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0 },
                 ],
-                bench: [],
-                fringe: [],
+                bench: [
+                  { PLAYER: "Payton Pritchard", PLAYER_ID: 1630202, MPG: 24.2, PPG: 12.4 },
+                  { PLAYER: "Derrick White", PLAYER_ID: 1628401, MPG: 28.1, PPG: 13.2 },
+                  { PLAYER: "Jrue Holiday", PLAYER_ID: 201950, MPG: 27.6, PPG: 11.1 },
+                ],
+                fringe: [
+                  { PLAYER: "Sam Hauser", PLAYER_ID: 1630573, MPG: 14.8, PPG: 6.3 },
+                ],
               },
             },
           },
@@ -103,17 +109,31 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /Net edge/, "the comparison leads with the derived net edge");
     assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
     assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
-    assert.match(host.textContent!, /NetOffenseDefense/, "the comparison keeps net, offense, and defense on one fixed grid");
-    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once in the comparison table instead of repeating beside redundant bars");
+    const netEdgeSection = Array.from(host.querySelectorAll("section")).find((section) => section.textContent?.includes("Net edge"));
+    assert.ok(netEdgeSection, "the net edge band renders");
+    assert.match(netEdgeSection?.textContent ?? "", /119\.4 off · 113\.6 def/, "each endpoint carries its offense and defense context");
+    assert.match(netEdgeSection?.textContent ?? "", /117\.8 off · 113\.9 def/, "the opponent endpoint carries its offense and defense context");
+    const scale = netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating per 100 possessions on a shared scale"]');
+    assert.ok(scale, "endpoints and delta share one comparative scale");
+    assert.match(scale?.getAttribute("aria-label") ?? "", /BOS \+5\.8/, "the scale locates the team endpoint");
+    assert.match(scale?.getAttribute("aria-label") ?? "", /NYK \+3\.9/, "the scale locates the opponent endpoint");
+    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once at its endpoint instead of repeating in a competing table");
     assert.equal(host.querySelector('[role="group"][aria-label*="Net rating comparison"]'), null, "the edge leads with the delta figure rather than a paired-bar group");
     assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "absolute net ratings no longer render as same-shaped magnitude bars");
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
     assert.match(host.textContent!, /Recent form/);
-    assert.doesNotMatch(host.textContent!, /NYK rotation shape/i);
-    assert.doesNotMatch(host.textContent!, /NYK four factors/i);
-    assert.doesNotMatch(host.textContent!, /NYK shot profile/i);
+    for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
+      const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);
+      const headerRow = heading?.parentElement;
+      assert.match(headerRow?.textContent ?? "", /NYK/, `${title} carries the opponent identity in its section header`);
+      assert.ok(headerRow?.querySelector("[style*='background-color']"), `${title} carries the opponent color tick`);
+    }
+    const rotationSection = Array.from(host.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Rotation shape");
+    const minuteShape = rotationSection?.querySelector('[role="img"][aria-label*="share of rotation minutes by player"]');
+    assert.ok(minuteShape, "rotation leads with a minute-distribution shape rather than a bare table");
+    assert.match(minuteShape?.getAttribute("aria-label") ?? "", /Jaylen Brown/, "the minute distribution names real rotation players");
     assert.equal(host.querySelector("tfoot"), null, "provenance no longer shares a table footer with the decision readout");
     assert.match(host.textContent!, /Last 10: 7-3/, "recent form owns the last-ten record");
     assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
