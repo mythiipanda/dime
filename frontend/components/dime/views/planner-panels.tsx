@@ -42,6 +42,11 @@ function formatPayrollScale(value: number): string {
   return `$${Math.round(value / 1_000_000)}M`;
 }
 
+function formatThresholdCompact(value: number): string {
+  const millions = Math.round((value / 1_000_000) * 10) / 10;
+  return `$${millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)}M`;
+}
+
 const SUMMARY_GRID = "grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_13rem] md:items-center";
 
 function scaleGridValues(domain: DataBarDomain): number[] {
@@ -132,7 +137,7 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
         ))}
       </span>
       {labelThresholds && (
-        <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={formatMoneyCompact} className="mt-0.5" />
+        <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={formatThresholdCompact} overflow="drop" className="mt-0.5" />
       )}
     </div>
   );

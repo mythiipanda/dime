@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -296,7 +295,20 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
 
 export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" };
 
-export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
+function baselineHeadroom(seasons: ProjectionSeason[]): string | null {
+  const first = seasons.find((block) => block.lines != null);
+  if (!first?.lines) return null;
+  const pay = first.pay_after;
+  const { cap, tax, apron1, apron2 } = first.lines;
+  if (pay < cap) return `${formatMoneyCompact(cap - pay)} in cap room`;
+  if (pay < tax) return `${formatMoneyCompact(tax - pay)} below the luxury tax`;
+  if (pay < apron1) return `${formatMoneyCompact(apron1 - pay)} below the first apron`;
+  if (pay < apron2) return `${formatMoneyCompact(apron2 - pay)} below the second apron`;
+  if (pay > apron2) return `${formatMoneyCompact(pay - apron2)} over the second apron`;
+  return null;
+}
+
+export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; seasons: ProjectionSeason[]; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
   const [signingOpen, setSigningOpen] = useState(false);
   const signingTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -334,6 +346,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   }
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
+  const headroom = moves.length === 0 ? baselineHeadroom(seasons) : null;
 
   return (
     <section aria-labelledby="planner-scenario-title" className="min-w-0">
@@ -343,20 +356,12 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
         </div>
         {editing && (
-          <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
             Sign a free agent
-            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
           </Button>
         )}
       </div>
-      {moves.length === 0 && (
-        <div className="mt-2 flex min-h-10 items-center rounded-control bg-material-inset px-3 py-1.5">
-          <div className="min-w-0">
-            <span className="block truncate text-ui font-medium text-ink">Current roster</span>
-            <span className="block text-meta leading-4 text-ink-3">baseline projection</span>
-          </div>
-        </div>
-      )}
+      {headroom != null && <p className="mt-2 text-meta leading-5 text-ink-3">{headroom} before the first move.</p>}
       {moves.length > 0 && (
         <div className="mt-2 space-y-1.5">
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
