@@ -163,27 +163,26 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
   return overflowing;
 }
 
-function LedgerAmount({ value, option, fixedMarker = false, amountClassName = "" }: { value: number | null; option?: string | null; fixedMarker?: boolean; amountClassName?: string }) {
-  const amount = <span className={`ds-data-cell min-w-0 text-right ${amountClassName}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>;
-  if (!fixedMarker) return <span className="flex items-center justify-end whitespace-nowrap">{amount}</span>;
+function LedgerAmount({ value, option, amountClassName = "" }: { value: number | null; option?: string | null; amountClassName?: string }) {
+  const amount = <span className={`ds-data-cell min-w-0 flex-1 text-right ${amountClassName}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>;
   return (
-    <>
-      {option ? (
-        <span className="absolute left-[var(--table-cell-x)] top-1/2 flex w-[var(--table-marker-width)] -translate-y-1/2 items-center justify-start">
-          <span className="flex h-4 w-full items-center justify-center rounded-full border border-line bg-surface text-meta font-semibold leading-none text-ink-3">
-            {option === "team" ? "TO" : "PO"}
-          </span>
-        </span>
-      ) : null}
+    <span className="flex w-full items-baseline justify-end whitespace-nowrap">
       {amount}
-    </>
+      <span
+        aria-hidden="true"
+        className="ml-[var(--table-marker-gap)] flex w-[var(--table-marker-width)] shrink-0 items-baseline justify-start whitespace-nowrap text-[0.64em] font-bold uppercase leading-none tracking-[0.05em] text-ink-3"
+      >
+        {option ? (option === "team" ? "TO" : "PO") : ""}
+      </span>
+      {option ? <span className="sr-only">{option} option</span> : null}
+    </span>
   );
 }
 
 function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
   return (
-    <td className={`relative py-1.5 pl-[var(--table-numeric-inset)] pr-[var(--table-cell-x)] text-right ${cell ? "text-ink" : "text-ink-3"}`}>
-      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} fixedMarker />
+    <td className={`py-1.5 pl-[var(--table-cell-x)] pr-[var(--table-cell-x)] text-right ${cell ? "text-ink" : "text-ink-3"}`}>
+      <LedgerAmount value={cell?.salary ?? null} option={cell?.option} />
     </td>
   );
 }
@@ -338,21 +337,24 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
 
   return (
     <section aria-labelledby="planner-scenario-title" className="min-w-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 id="planner-scenario-title" className="text-ui font-semibold text-ink">Scenario</h3>
-        {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <h3 id="planner-scenario-title" className="text-ui font-semibold text-ink">Scenario</h3>
+          {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
+        </div>
+        {editing && (
+          <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+            Sign a free agent
+            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {moves.length === 0 && (
-        <div className="mt-2 grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-control bg-material-inset px-3 py-1.5">
+        <div className="mt-2 flex min-h-10 items-center rounded-control bg-material-inset px-3 py-1.5">
           <div className="min-w-0">
             <span className="block truncate text-ui font-medium text-ink">Current roster</span>
             <span className="block text-meta leading-4 text-ink-3">baseline projection</span>
           </div>
-          {editing && !signingOpen && (
-            <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
-              Sign a free agent
-            </Button>
-          )}
         </div>
       )}
       {moves.length > 0 && (
@@ -360,17 +362,11 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
         </div>
       )}
-      {editing && moves.length > 0 && (
+      {editing && moves.length > 0 && (share.phase !== "minted" || shareChanged) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
-            Sign a free agent
-            <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 text-ink-3 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+          <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
+            {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
           </Button>
-          {(share.phase !== "minted" || shareChanged) && (
-            <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
-              {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
-            </Button>
-          )}
         </div>
       )}
       {editing && signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
