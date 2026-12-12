@@ -102,13 +102,25 @@ function impliedCapCeiling(cap: FitCap) {
   return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
 }
 
+function capOperandMoney(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "-";
+  const absolute = Math.abs(value);
+  if (absolute >= 1_000_000 || Math.round(absolute / 1_000) >= 1_000) return `${value < 0 ? "−" : ""}${(absolute / 1_000_000).toFixed(1)}`;
+  return formatMoneyCompact(value);
+}
+
 function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
   return (
-    <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t border-line-soft ${final ? "py-2.5" : "py-2"}`}>
-      <span aria-hidden="true" className={`font-head font-semibold leading-none text-ink-3 ${final ? "text-xl" : "text-lg"}`}>{operator}</span>
-      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-2"}`}>{label}</span>
-      <span className={`whitespace-nowrap font-head font-semibold tabular-nums leading-none tracking-tight ${final ? "text-xl" : "text-lg"} ${negative ? "text-red" : "text-ink"}`}>{money(value)}</span>
+    <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t ${final ? "border-line py-2.5" : "border-line-soft py-1.5"}`}>
+      <span aria-hidden="true" className={`leading-none text-ink-3 ${final ? "font-head text-lg font-semibold" : "text-ui"}`}>{operator}</span>
+      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}</span>
+      <span
+        title={final ? undefined : money(value)}
+        className={final
+          ? `whitespace-nowrap font-head text-xl font-semibold tabular-nums leading-none tracking-tight ${negative ? "text-red" : "text-ink"}`
+          : "whitespace-nowrap text-ui tabular-nums leading-5 text-ink-2"}
+      >{final ? money(value) : capOperandMoney(value)}</span>
     </div>
   );
 }
@@ -121,7 +133,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div className="min-w-0">
-      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
+      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}<span className="ml-2 whitespace-nowrap text-meta font-normal text-ink-3">$ millions</span></h3>
       {cap.option_salary != null && cap.option_salary > 0 ? (
         <p className="mt-1 text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
       ) : null}
@@ -329,8 +341,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                 <tbody>
                   {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
-                    const contextItems = contextStats.map(stat => fitContextText(stat, fitKeyStatValue(row, stat.key))).filter((value): value is string => Boolean(value));
-                    const profileItems = [...contextItems, ...(row.gp != null ? [`${row.gp} GP`] : [])];
+                    const profileItems = contextStats.map(stat => fitContextText(stat, fitKeyStatValue(row, stat.key))).filter((value): value is string => Boolean(value));
                     const profile = profileItems.join(" · ");
                     const holdKind = capHoldKind(row);
                     const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
@@ -338,19 +349,15 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
-                          <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}</span>
+                          <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}{row.gp != null ? ` · ${row.gp} GP` : ""}</span>
                           {profileItems.length ? (
                             <span title={profile} className="draft-fit-profile-inline mt-0.5 flex-wrap gap-x-2.5 text-meta leading-4 text-ink-3">
                               {profileItems.map(item => <span key={item} className="whitespace-nowrap">{item}</span>)}
                             </span>
                           ) : null}
                         </EvidenceTd>
-                        <EvidenceTd className="border-b border-line-soft py-2.5 pr-2 align-middle text-ink-2" title={profile || undefined}>
-                          {profileItems.length ? (
-                            <span className="flex min-w-0 items-center justify-between gap-5 text-meta leading-5">
-                              {profileItems.map(item => <span key={item} className="min-w-0 truncate whitespace-nowrap">{item}</span>)}
-                            </span>
-                          ) : "-"}
+                        <EvidenceTd className="border-b border-line-soft py-2.5 pr-2 align-middle" title={profile || undefined}>
+                          {profile ? <span className="block truncate text-meta leading-5 text-ink-2">{profile}</span> : <span className="text-meta text-ink-3">-</span>}
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
                           <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
@@ -397,15 +404,15 @@ function fitLeadText(gaps: Gap[], grouping: FitGrouping | null) {
   if (!ordered.length) return null;
   const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
   const lead = ordered.find(gap => rankedFactors.has(gap.factor));
-  if (!lead) return `${ordered[0].label} is the most severe measured gap. No targets are ranked for ${naturalList(ordered.map(gap => gap.label.toLowerCase()))}.`;
+  if (!lead) return `${ordered[0].label} is the largest measured weakness, but this pool has no viable targets for ${naturalList(ordered.map(gap => gap.label.toLowerCase()))}.`;
   const unaddressed = ordered.filter(gap => !rankedFactors.has(gap.factor));
   if (!unaddressed.length) return `${lead.label} is the lead gap.`;
   const gap = unaddressed[0];
   const missing = naturalList(unaddressed.map(item => item.label.toLowerCase()));
   if (gapSeverity(gap) > gapSeverity(lead)) {
-    return `${lead.label} is the lead addressable gap. ${gap.label} is worse, but no targets are ranked for ${missing}.`;
+    return `${gap.label} is the larger weakness, but this pool has no viable ${missing} targets. ${lead.label} is the best addressable gap.`;
   }
-  return `${lead.label} is the lead addressable gap. No targets are ranked for ${missing}.`;
+  return `${lead.label} is the best addressable gap. This pool has no viable ${missing} targets.`;
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
