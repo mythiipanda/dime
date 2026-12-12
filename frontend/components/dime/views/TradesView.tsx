@@ -173,7 +173,7 @@ export default function TradesView({
       <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-0" aria-labelledby="trade-builder-title">
         <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-material-line px-5 py-3 sm:px-7 lg:px-8">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 id="trade-builder-title" className="font-head text-title font-bold leading-none tracking-tight text-ink">Trade builder</h1>
+            <h1 id="trade-builder-title" className="ds-page-title font-head text-ink">Trade builder</h1>
             <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
             <p className="text-meta leading-none text-ink-3 max-sm:hidden">2–4 teams</p>
           </div>

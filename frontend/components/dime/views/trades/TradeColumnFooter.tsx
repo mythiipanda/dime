@@ -31,8 +31,37 @@ export function TradeColumnFooter({
   const hasExceptionWorkspace = inventory.some((row) => row.team === abbr) || entry;
   const hasIdleExceptionAction = tradeActive && !inventory.some((row) => row.team === abbr) && !entry;
   if (!hasExceptionWorkspace && !hasIdleExceptionAction && !showCapHandoff) return null;
+  if (!hasExceptionWorkspace) {
+    return (
+      <div className="shrink-0 border-t border-material-line px-4 py-1.5">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {hasIdleExceptionAction ? (
+            <Button
+              size="xs"
+              variant="quiet"
+              className="px-1 text-ink-3"
+              onClick={() => setManualEntry({ side, amount: "" })}
+              title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
+            >
+              Add exception
+            </Button>
+          ) : <span />}
+          {showCapHandoff && (
+            <Button
+              size="xs"
+              variant="quiet"
+              className="px-1 text-accent-ink"
+              onClick={() => sendToCapSheet(side)}
+            >
+              Send {abbr} to the cap sheet
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="mt-auto shrink-0 space-y-2 border-t border-material-line px-4 py-3">
+    <div className="shrink-0 space-y-2 border-t border-material-line px-4 py-2">
       {(inventory.some((row) => row.team === abbr) || entry) && (
         <div className="px-1 py-1 text-meta">
           <div className="flex items-baseline justify-between gap-2">
@@ -140,26 +169,17 @@ export function TradeColumnFooter({
           </div>
         </div>
       )}
-      {tradeActive && !inventory.some((row) => row.team === abbr) && !entry && (
-        <div className="flex flex-wrap items-center gap-2 px-1">
+      {showCapHandoff && (
+        <div className="flex justify-end">
           <Button
             size="xs"
             variant="quiet"
-            className="text-ink-3"
-            onClick={() => setManualEntry({ side, amount: "" })}
-            title="Exceptions use your own constructions or manual entry; the warehouse cannot derive them"
+            className="px-1 text-accent-ink"
+            onClick={() => sendToCapSheet(side)}
           >
-            Add exception
+            Send {abbr} to the cap sheet
           </Button>
         </div>
-      )}
-      {showCapHandoff && (
-        <button
-          className="w-full rounded-full border border-material-line bg-material-raised px-3.5 py-2 text-left text-meta font-medium text-ink-2 shadow-hairline transition-colors duration-150 hover:bg-material-panel"
-          onClick={() => sendToCapSheet(side)}
-        >
-          Send {abbr} to the cap sheet with the trade applied
-        </button>
       )}
     </div>
   );
