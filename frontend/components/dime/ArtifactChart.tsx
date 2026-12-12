@@ -224,7 +224,7 @@ function PercentileTick({ x = 0, y = 0, payload, maxChars = 15 }: { x?: number; 
   </g>;
 }
 
-function renderAnnotationMarker(text?: string, containerWidth = 640, placement: "middle" | "end" = "middle", color = "var(--ink)") {
+function renderAnnotationMarker(text?: string, containerWidth = 640, placement: "middle" | "end" = "middle", color = "var(--ink)", emphasized = false) {
   return function AnnotationMarker(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
@@ -249,7 +249,7 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
     }
     return <g pointerEvents="none">
       <circle cx={cx} cy={cy} r={text ? 4 : 5} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
-      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={600} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
+      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={emphasized ? 12.5 : 11} fontWeight={emphasized ? 700 : 600} fill={emphasized ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
         {text}
       </text> : null}
     </g>;
@@ -265,12 +265,12 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
     if (typeof rows[index]?.[seriesKey] !== "number") return <g />;
     const isActive = index === activeIndex;
     const radius = isActive ? 5 : 3.6;
-    const fill = isActive ? "var(--surface)" : color;
+    const fill = isActive ? "var(--accent-ink)" : color;
     const label = String(rows[index]?.label ?? "");
     if (!onPointClick) {
       return <g>
         {isActive ? <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.42} strokeWidth={1.8} /> : null}
-        <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 1.6} />
+        <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={isActive ? 2.2 : 1.6} />
       </g>;
     }
     const activate = () => onPointClick(index);
@@ -289,7 +289,7 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
       <circle cx={cx} cy={cy} r={12} fill="transparent" pointerEvents="all" />
       <circle className="artifact-chart-point-focus" cx={cx} cy={cy} r={radius + 7} fill="none" stroke="var(--accent-ink)" strokeWidth={2} opacity={0} />
       {isActive ? <circle cx={cx} cy={cy} r={radius + 4} fill="none" stroke="var(--accent-ink)" strokeOpacity={0.42} strokeWidth={1.8} /> : null}
-      <circle cx={cx} cy={cy} r={radius} fill={fill} stroke={isActive ? "var(--accent-ink)" : "var(--surface)"} strokeWidth={isActive ? 2.2 : 1.6} />
+      <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={isActive ? 2.2 : 1.6} />
     </g>;
   };
 }
@@ -375,11 +375,11 @@ type InlineReferenceLabelProps = {
   viewBox?: { x?: number; y?: number; width?: number };
 };
 
-function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false) {
+function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false, emphasized = false) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
     const x = insidePlot ? viewBox.x + viewBox.width - 4 : viewBox.x + viewBox.width + 8;
-    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={11} fontWeight={500} fill="var(--ink-2)" stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
+    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={emphasized ? 12 : 11} fontWeight={emphasized ? 650 : 500} fill={emphasized ? "var(--ink)" : "var(--ink-2)"} stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
       {text}
     </text>;
   };
@@ -420,7 +420,7 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   return offsets;
 }
 
-export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false }: {
+export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false, emphasizedLabels = false }: {
   series: ChartSeries[];
   height?: number;
   footnote?: string;
@@ -444,6 +444,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   onPointClick?: (index: number) => void;
   includeDataTable?: boolean;
   flush?: boolean;
+  emphasizedLabels?: boolean;
 }) {
   const count = Math.max(0, ...series.map(s => s.values.length));
   const percentile = variant === "percentile";
@@ -478,7 +479,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const compactLineMarkLabels = lineInlineMarkLabels && containerWidth < 400;
   const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
   const longestMarkLabelChars = lineInlineMarkLabels && !compactLineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
-  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * 6.1 + 16 : 0;
+  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * (emphasizedLabels ? 6.8 : 6.1) + 16 : 0;
   const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, markGutterMargin) : 42;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
@@ -602,7 +603,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const evidenceHasContent = includeDataTable || missingCount > 0 || Boolean(footnote);
 
   return <figure ref={containerRef} className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title} onClick={onPointClick ? selectPointFromEvent : undefined}>
-    <style>{`.artifact-chart-point:focus-visible .artifact-chart-point-focus { opacity: 1; }`}</style>
+    <style>{`.artifact-chart-point:focus-visible .artifact-chart-point-focus { opacity: 1; } .artifact-chart-point:hover .artifact-chart-point-focus { opacity: 0.45; }`}</style>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     {captionHasContent && <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words"><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")], borderTopStyle: i % 2 ? "dashed" : "solid" }} />{s.name}{s.unit ? <span className="text-ink-3">({s.unit})</span> : null}</span>)}
@@ -650,7 +651,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels) : undefined} />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels, emphasizedLabels) : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
@@ -669,7 +670,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 const value = annotationValue(a.index);
                 const label = rows[a.index]?.label;
                 const placement = a.index === lastLineDataIndex ? "end" : "middle";
-                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth, placement, onPointClick ? toneColor[series[0]?.tone ?? "ink"] : "var(--ink)")} />;
+                return value === undefined || label === undefined ? null : <ReferenceDot key={`annotation-${i}`} x={label} y={value} shape={renderAnnotationMarker(anchoredAnnotations ? a.text : undefined, containerWidth, placement, onPointClick ? toneColor[series[0]?.tone ?? "ink"] : "var(--ink)", emphasizedLabels)} />;
               })}
             </LineChart>}
     </ResponsiveContainer>
