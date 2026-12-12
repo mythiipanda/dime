@@ -21,12 +21,16 @@ type GridRow = {
 };
 
 function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
+  const nameRef = useRef<HTMLInputElement>(null);
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
   const [signYears, setSignYears] = useState("1");
   const [signException, setSignException] = useState<string>("cap_room");
   const amount = Number(signAmount) * 1_000_000;
   const canAdd = signName.trim().length > 0 && Number.isFinite(amount) && amount > 0;
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
   const submit = () => {
     if (!canAdd) return;
     const years = Math.max(1, Math.min(4, Number(signYears) || 1));
@@ -43,10 +47,10 @@ function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; 
     onClose?.();
   };
   return (
-    <div className="mt-2.5 grid gap-2.5 rounded-lg bg-inset p-3">
+    <div id="signing-form" className="mt-3 grid gap-2.5 border-t border-line/70 pt-3">
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
-        <TextField value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
+        <TextField ref={nameRef} value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
       </label>
       <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
         <label>
@@ -74,7 +78,7 @@ function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; 
             Cancel
           </Button>
         )}
-        <Button variant={canAdd ? "accent" : "secondary"} size="sm" onClick={submit} disabled={!canAdd}>
+        <Button variant="accent" size="sm" onClick={submit} disabled={!canAdd}>
           Add signing
         </Button>
       </div>
@@ -287,6 +291,12 @@ export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "mi
 
 export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
   const [signingOpen, setSigningOpen] = useState(false);
+  const signingTriggerRef = useRef<HTMLButtonElement>(null);
+
+  function closeSigningForm() {
+    setSigningOpen(false);
+    window.setTimeout(() => signingTriggerRef.current?.focus(), 0);
+  }
 
   function addMove(move: ScenarioMove) {
     onChange([...moves, move]);
@@ -324,11 +334,15 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
         <h2 className="text-ui font-bold text-ink">Scenario</h2>
         {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
       </div>
-      {moves.length === 0 && editing && (
-        <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">Project signings, waivers and extensions against the cap before they happen.</p>
-      )}
-      {moves.length === 0 && !editing && (
+      {moves.length === 0 && (
         <p className="mt-1.5 text-meta leading-[1.45] text-ink-3">No moves yet. The projection reflects the current roster.</p>
+      )}
+      {editing && moves.length === 0 && !signingOpen && (
+        <div className="mt-3">
+          <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded="false" aria-controls="signing-form" onClick={() => setSigningOpen(true)}>
+            Sign a free agent
+          </Button>
+        </div>
       )}
       {moves.length > 0 && (
         <div className="mt-2 space-y-1.5">
@@ -337,7 +351,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
       )}
       {editing && moves.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" aria-expanded={signingOpen} onClick={() => setSigningOpen((open) => !open)}>
+          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
             Sign a free agent
             <ChevronDown width={13} height={13} strokeWidth={2.2} className={`transition-transform duration-150 text-ink-3 ${signingOpen ? "rotate-180" : ""}`} aria-hidden="true" />
           </Button>
@@ -348,8 +362,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           )}
         </div>
       )}
-      {editing && moves.length === 0 && <SigningForm onAdd={addMove} />}
-      {editing && moves.length > 0 && signingOpen && <SigningForm onAdd={addMove} onClose={() => setSigningOpen(false)} />}
+      {editing && signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
       {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink

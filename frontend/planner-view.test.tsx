@@ -182,14 +182,18 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const scenarioHeading = [...host.querySelectorAll("h2")].find((heading) => heading.textContent === "Scenario");
     const scenarioPanel = scenarioHeading?.parentElement?.parentElement;
     assert.ok(scenarioPanel, "the scenario tray renders with zero moves");
-    assert.doesNotMatch(scenarioPanel.textContent ?? "", /No moves yet|Baseline projection|The current roster is unchanged|0 moves/, "the editing zero state drops filler copy because the composer is self-evident");
+    assert.match(scenarioPanel.textContent ?? "", /No moves yet\. The projection reflects the current roster\./, "the zero state states the baseline plainly");
+    assert.doesNotMatch(scenarioPanel.textContent ?? "", /Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
-    assert.equal(initialSigningTrigger, undefined, "the zero state needs no disclosure toggle because the composer is already open");
+    assert.ok(initialSigningTrigger, "the zero state offers one signing action");
+    assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing composer starts closed");
+    assert.equal(scenarioPanel.querySelector('input[placeholder="Free agent name"]'), null, "blank signing fields stay hidden before intent");
+    await act(async () => initialSigningTrigger.click());
     const playerInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
     const salaryInput = scenarioPanel.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
     assert.ok(scenarioPanel.querySelector('input[placeholder="12"]') == null, "the salary field carries no placeholder masquerading as a prefilled value");
-    assert.match(scenarioPanel.textContent ?? "", /Project signings, waivers and extensions against the cap before they happen\./, "the zero state leads with what a scenario does");
-    assert.ok(playerInput && scenarioPanel.contains(playerInput), "the zero state is the signing composer itself");
+    assert.ok(playerInput && scenarioPanel.contains(playerInput), "the signing action reveals player entry in the scenario tray");
+    assert.equal(dom.window.document.activeElement, playerInput, "opening the composer moves keyboard focus into its first field");
     assert.ok(salaryInput && scenarioPanel.contains(salaryInput), "the composer keeps salary entry in the scenario tray");
     const addSigning = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Add signing"));
     assert.ok(addSigning, "the composer exposes its submit action");
@@ -209,9 +213,13 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     await act(async () => addSigning.click());
     assert.match(scenarioPanel.textContent ?? "", /1 move/, "submitting the composer advances the persistent scenario count");
     assert.match(scenarioPanel.textContent ?? "", /Harness Wing/, "the submitted signing joins the scenario tray");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     const signingTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(signingTrigger, "a signing action remains available after the first move");
     assert.equal(signingTrigger.getAttribute("aria-expanded"), "false", "additional signing entry starts collapsed");
+    assert.equal(dom.window.document.activeElement, signingTrigger, "closing the composer returns keyboard focus to its trigger");
     assert.equal(payrollRegion.querySelectorAll('span[style*="width"]').length, 0, "unscaled in-cell proportional fills are removed");
     const meter = host.querySelector('[role="meter"][aria-label*="salary cap"]');
     assert.ok(meter, "payroll meters declare the salary-cap reference");
