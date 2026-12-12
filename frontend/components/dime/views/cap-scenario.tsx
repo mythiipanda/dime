@@ -54,6 +54,7 @@ function SigningForm({
             ref={nameInputRef}
             value={vm.signingLabel}
             onChange={(e) => vm.setSigningLabel(e.target.value)}
+            aria-label="Signing name"
             className="w-full"
           />
         </label>
@@ -64,6 +65,7 @@ function SigningForm({
           <TextField
             value={vm.signingAmount}
             onChange={(e) => vm.setSigningAmount(e.target.value)}
+            aria-label="Signing amount in millions of dollars per year"
             inputMode="decimal"
             className="w-full tabular-nums"
           />
@@ -73,6 +75,7 @@ function SigningForm({
             type="submit"
             size="sm"
             variant={vm.canAddSigning ? "accent" : "secondary"}
+            aria-label="Add signing"
             disabled={!vm.canAddSigning}
             className="justify-center whitespace-nowrap"
           >
