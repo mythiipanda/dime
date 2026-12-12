@@ -134,6 +134,23 @@ season, as-of and SQL when declared. `metrics` selects numbers (finite or null);
   ]
 }
 ```
+Floorprint impact on a `player_card`: when the ask is about impact — how much a
+player moves team outcomes, who is really driving wins, award or all-league
+cases grounded in impact — select `floorprint` (label it `Floorprint`) from a
+`silver_player_impact` query row, with `floorprint_offense`/`floorprint_defense`
+as the split when the ask cares about direction. Floorprint is points added per
+100 possessions versus an average player, blending lineup outcomes with
+box-score evidence; positive defense is good. Filter `_season` to the requested
+season — current-season rows and historical rows live in the same table, so a
+missing filter mixes seasons. If the table has no row for the requested
+player-season the metric is unavailable: omit it or leave it null, never zero
+and never a fabricated number. Caveat small samples in the prose rather than
+overclaiming: low `lineup_reliability` (0-1 shrinkage) or low `minutes` means
+the estimate regresses toward the prior, and current-season `onoff_proxy`
+lineup inputs are noisier than `possession_rapm` ones. Floorprint is a stretch
+or impact-metric choice — for pure scoring, shooting or playmaking asks the box
+metrics stay the right selection.
+
 Never output JSX, HTML, CSS, executable scripts, component imports or arbitrary
 OpenUI programs. Dime's allowlisted components render in the existing answer
 stream; choose only the components that make this question clearer, not every

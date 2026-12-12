@@ -1327,6 +1327,35 @@ test("player cards resolve identity, exact values and declared units from one so
   assert.deepEqual(input, original);
 });
 
+test("player cards resolve floorprint metrics with exact signed values, declared units and absent-null discipline", () => {
+  const source = makeSourceRecord("impact-source", { rows: [{ player: "Alex Example", team: "Fixture City", floorprint: 4.429065293338363, floorprint_offense: 3.7537322883938593, floorprint_defense: 0.6753330049445044, floorprint_lineup: null, lineup_reliability: 0.32 }] });
+  source.response.structuredContent.declared_column_semantics = {
+    floorprint: { unit: "points_per_100_vs_average" },
+    floorprint_offense: { unit: "points_per_100_vs_average" },
+    floorprint_defense: { unit: "points_per_100_vs_average" },
+    floorprint_lineup: { unit: "points_per_100_vs_average" },
+    lineup_reliability: { unit: "fraction_0_1" },
+  };
+  source.response.structuredContent.meta = { source: "warehouse", dataset: "warehouse", warehouse_id: "fixture-warehouse", season: "2024-25" };
+  const input = { kind: "player_card", title: "Player snapshot", ref: "impact-source", row: 0, nameColumn: "player", teamColumn: "team",
+    metrics: [
+      { column: "floorprint", label: "Floorprint" },
+      { column: "floorprint_offense", label: "Offense" },
+      { column: "floorprint_defense", label: "Defense" },
+      { column: "floorprint_lineup", label: "Lineup component" },
+      { column: "lineup_reliability", label: "Lineup reliability" },
+    ] };
+  const card = validateAnswerSubmission({ blocks: [{ text: "Fixture only" }], artifacts: [input] }, ref => ref === source.ref ? source : undefined).artifacts[0];
+  assert.equal(card.metrics[0].value, 4.429065293338363);
+  assert.equal(card.metrics[0].unit, "points_per_100_vs_average");
+  assert.equal(card.metrics[2].value, 0.6753330049445044);
+  assert.equal(card.metrics[3].value, null);
+  assert.equal(card.metrics[3].unit, "points_per_100_vs_average");
+  assert.equal(card.metrics[4].value, 0.32);
+  assert.equal(card.provenance.origin, "warehouse");
+  assert.equal(card.provenance.season, "2024-25");
+});
+
 test("player card provenance resolves warehouse, live and undeclared metadata honestly", () => {
   const validate = source => validateAnswerSubmission({ blocks: [{ text: "Fixture" }], artifacts: [playerCardInput()] }, () => source).artifacts[0].provenance;
   const warehouse = playerCardSource();
