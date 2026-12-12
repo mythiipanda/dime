@@ -222,7 +222,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
         ) : null}
       </span>
       <span className="hidden grid-cols-2 gap-x-2 text-right text-meta leading-none tabular-nums lg:grid">
-        <span className="text-ink-2">{lane.attack}</span>
+        <span className="inline-flex items-center justify-end gap-1.5 text-ink-2"><LegendDot color={lane.color} />{lane.attack}</span>
         <span className="text-ink-3">{lane.defense}</span>
       </span>
     </div>
@@ -255,7 +255,7 @@ function FactorRateHeadings() {
         <span />
         <span className="grid grid-cols-2 gap-x-2 text-right text-meta font-medium leading-none text-ink-3">
           <span>Attack</span>
-          <span>Defense</span>
+          <span>Opp defense</span>
         </span>
       </div>
     </div>

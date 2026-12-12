@@ -489,7 +489,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
           </div>
           <div className="px-4 pb-4 pt-3 sm:px-5">
             {evidence}
-            <div className="mt-4 border-t border-line pt-4">
+            <div className="mt-5">
               {header}
               {notices}
               {content}
