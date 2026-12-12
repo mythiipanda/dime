@@ -270,6 +270,44 @@ _PROVENANCE_PREFIXES = ("_PROV_",)
 def _column_semantics(table: str, name: str) -> tuple[str, str]:
     table_key = str(table or "").lower()
     upper = str(name or "").upper()
+    if table_key == "silver_hist_shots":
+        shot_semantics = {
+            "X_LEGACY": (
+                "court_tenths_of_feet",
+                "horizontal court position in tenths of a foot, hoop at origin; "
+                "the paint is the rectangle ABS(x_legacy)<=80 AND y_legacy<=140 "
+                "(16ft wide, 14ft deep), the rim/restricted zone is "
+                "shot_distance<=4, midrange two-pointers are shot_value=2 with "
+                "shot_distance>4 outside that paint rectangle",
+            ),
+            "Y_LEGACY": (
+                "court_tenths_of_feet",
+                "depth court position in tenths of a foot from the hoop; "
+                "corner threes sit where ABS(x_legacy)>=220 AND y_legacy<=92.5",
+            ),
+            "SHOT_DISTANCE": (
+                "feet",
+                "shot distance in feet; rim attempts are shot_distance<=4",
+            ),
+            "SHOT_VALUE": (
+                "points",
+                "2 or 3 point shot value; midrange is shot_value=2 beyond 4 "
+                "feet outside the paint rectangle",
+            ),
+            "SEASON_TYPE_ID": (
+                "season_type_code",
+                "2 is regular season, 4 is playoffs; regular season can also "
+                "be filtered as SUBSTR(game_id,1,3)='002'",
+            ),
+        }
+        if upper in shot_semantics:
+            return shot_semantics[upper]
+    if table_key == "silver_boxscores" and upper == "POSITION":
+        return (
+            "position_code",
+            "per-game positional listing 'G'/'F'/'C' (empty for most bench "
+            "rows); a player counts as a guard when their rows carry 'G'",
+        )
     if table_key == "silver_salaries":
         if upper == "SALARY":
             return (
