@@ -739,9 +739,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "quiet");
-    assert.equal(compareButton?.className.includes("bg-inset"), false);
-    assert.equal(compareButton?.className.includes("bg-ink"), false);
+    assert.equal(compareButton?.getAttribute("data-variant"), "primary");
+    assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 3);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
