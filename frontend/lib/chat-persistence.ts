@@ -146,6 +146,7 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
       } catch {  }
     }
     const stream = new DimeStream();
+    if (run.reasoning) stream.handle("reasoning", { text: run.reasoning });
     stream.handle("custom_data", { tables: run.tables });
     stream.handle("final_answer", { text: run.answer, tables: run.tables, suggestions: run.suggestions, carry });
     stream.handle("suggestions", { items: run.suggestions });

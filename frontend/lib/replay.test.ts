@@ -5,12 +5,13 @@ import { DimeStream } from "./dime-stream";
 import { loadChatRuns } from "./chat-persistence";
 process.env.DIME_REPLAY_PACE_MS = "0";
 
-test("saved runs without snapshots restore follow-up suggestions through DimeStream", async () => {
+test("saved runs without snapshots restore reasoning and follow-up suggestions through DimeStream", async () => {
   const previous = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ runs: [{ question: "Question", answer: "Saved answer", tables: [], suggestions: ["Next question", "", 42, "Another question"] }] });
+  globalThis.fetch = async () => Response.json({ runs: [{ question: "Question", answer: "Saved answer", tables: [], suggestions: ["Next question", "", 42, "Another question"], reasoning: "Stored reasoning trace" }] });
   try {
     const runs = await loadChatRuns("restored-followups");
     assert.equal(runs[0].snapshot.text, "Saved answer");
+    assert.equal(runs[0].snapshot.reasoning, "Stored reasoning trace");
     assert.deepEqual(runs[0].snapshot.suggestions, ["Next question", "Another question"]);
     globalThis.fetch = async () => Response.json({ runs: [{ question: "Question", answer: "No follow-ups", tables: [] }] });
     assert.deepEqual((await loadChatRuns("restored-no-followups"))[0].snapshot.suggestions, []);

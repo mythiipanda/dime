@@ -18,6 +18,13 @@ def test_run_without_id_omits_id_field(monkeypatch, tmp_path):
     runs = store.list_runs("thread", "owner")
     assert "id" not in runs[0]
 
+
+def test_save_and_list_reasoning_round_trip(monkeypatch, tmp_path):
+    store = _isolated_store(monkeypatch, tmp_path)
+    store.save_run("thread", "q", "a", [], [], owner="owner", reasoning="stored reasoning")
+    runs = store.list_runs("thread", "owner")
+    assert runs[0]["reasoning"] == "stored reasoning"
+
 def test_migration_adds_run_id_to_old_schema(monkeypatch, tmp_path):
     store = _isolated_store(monkeypatch, tmp_path)
     con = store.state_connect()
