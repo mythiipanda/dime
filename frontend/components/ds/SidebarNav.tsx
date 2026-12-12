@@ -9,6 +9,7 @@ import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/th
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
 export interface SidebarRecent { id: string; label: string; updated?: string }
+interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
 const RAIL_FONT = (weight: number) => `${weight} 12px "Inter Variable", "Inter", sans-serif`;
 const ROW_HORIZONTAL_PADDING = 20;
@@ -75,6 +76,11 @@ function SidebarCreateAction({ collapsed, onNewChat }: { collapsed: boolean; onN
   return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="New chat">{control}</Tooltip> : control;
 }
 
+function SidebarUtilityAction({ utility, collapsed }: { utility: SidebarUtility; collapsed: boolean }) {
+  const control = <button type="button" className="sidebar-row" aria-label={collapsed ? utility.label : undefined} onClick={utility.onSelect}>{utility.icon}<span className="sidebar-copy">{utility.label}</span></button>;
+  return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content={utility.label}>{control}</Tooltip> : control;
+}
+
 function ToolMenuItems({ items, activeNav, onNavigate }: { items: SidebarItem[]; activeNav: string; onNavigate: (id: string) => void }) {
   return <>{items.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}</>;
 }
@@ -112,11 +118,12 @@ function toolFamilies(items: SidebarItem[]): { title: string; items: SidebarItem
   return groups;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, onNavigate, onNewChat, onPick }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], onNavigate, onNewChat, onPick, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   mobileOpen?: boolean;
   defaultCollapsed?: boolean;
-  onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
+  utilities?: SidebarUtility[];
+  onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void; onCloseMobile?: () => void;
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
   useLayoutEffect(() => {
@@ -178,12 +185,15 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   useEffect(() => {
     if (activeTool && !collapsed) setToolsOpen(true);
   }, [activeTool, collapsed]);
+  const railUtilities = [...utilities, {
+    id: "collapse",
+    label: mobileOpen ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar",
+    icon: mobileOpen || !collapsed ? <PanelLeftClose width={17} height={17} strokeWidth={1.5} /> : <PanelLeftOpen width={17} height={17} strokeWidth={1.5} />,
+    onSelect: () => { if (mobileOpen) onCloseMobile?.(); else toggleCollapsed(!collapsed); },
+  }];
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="sidebar-brand-row">
-      {collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="Expand sidebar"><button type="button" className="icon-button" aria-label="Expand sidebar" onClick={() => toggleCollapsed(false)}><PanelLeftOpen width={16} height={16} strokeWidth={1.5} /></button></Tooltip> : <>
-        <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
-        <button type="button" className="icon-button sidebar-copy" aria-label="Collapse sidebar" onClick={() => toggleCollapsed(true)}><PanelLeftClose width={16} height={16} strokeWidth={1.5} /></button>
-      </>}
+      <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
     </div>
     <SidebarCreateAction collapsed={collapsed} onNewChat={onNewChat} />
     <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll" aria-label="Main navigation">
@@ -220,5 +230,8 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         {searchEnabled && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">{recentsCopy.noMatch}</p>}
       </div>
     </div>}
+    <div className="sidebar-utility-cluster">
+      {railUtilities.map(utility => <SidebarUtilityAction key={utility.id} utility={utility} collapsed={collapsed} />)}
+    </div>
   </aside>;
 }

@@ -54,12 +54,15 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: nu
 
 const NUMERIC_PITCH_CAP = 104;
 const NUMERIC_PITCH_MIN = 72;
+const NUMERIC_PITCH_BASE = 80;
 const NUMERIC_LABEL_CAP = 92;
 const IDENTITY_WIDTH_CAP = 176;
-const TEXT_WIDTH_CAP = 240;
+const IDENTITY_WIDTH_MIN = 152;
+const TEXT_WIDTH_CAP = 208;
+const TEXT_WIDTH_MIN = 72;
 
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
-  let pitch = NUMERIC_PITCH_MIN;
+  let pitch = NUMERIC_PITCH_BASE;
   columns.forEach(column => {
     if (!isNumericType(column.type)) return;
     const cellLength = cellContentLength(column, rows, precisionByColumn.get(column.name) ?? null);
@@ -78,18 +81,52 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
 function grownWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
   const widths = columns.map(column => content.get(column.name) ?? NUMERIC_PITCH_CAP);
   let surplus = available - widths.reduce((sum, width) => sum + width, 0);
-  for (let round = 0; round < 8 && surplus > 1; round += 1) {
+  for (let round = 0; round < 12 && surplus > 1; round += 1) {
     const eligible = columns.map((column, index) => index).filter(index => index !== 0 && isNumericType(columns[index].type) && widths[index] < NUMERIC_PITCH_CAP - 0.5);
     if (!eligible.length) break;
-    const share = surplus / eligible.length;
+    const lowest = Math.min(...eligible.map(index => widths[index]));
+    const lowestIndexes = eligible.filter(index => widths[index] <= lowest + 0.5);
+    const higher = eligible.map(index => widths[index]).filter(width => width > lowest + 0.5);
+    const nextLevel = higher.length ? Math.min(...higher) : NUMERIC_PITCH_CAP;
+    const added = Math.min(nextLevel - lowest, surplus / lowestIndexes.length);
+    if (added <= 0.05) break;
+    lowestIndexes.forEach(index => { widths[index] += added; });
+    surplus -= added * lowestIndexes.length;
+  }
+  return new Map(columns.map((column, index) => [column.name, widths[index]]));
+}
+
+function reduceTowardFloor(widths: number[], indexes: number[], floor: number, amount: number): number {
+  let remaining = amount;
+  for (let round = 0; round < 8 && remaining > 0.5; round += 1) {
+    const eligible = indexes.filter(index => widths[index] > floor + 0.5);
+    const excess = eligible.reduce((sum, index) => sum + widths[index] - floor, 0);
+    if (!eligible.length || excess <= 0) break;
+    const needed = remaining;
     let consumed = 0;
     eligible.forEach(index => {
-      const added = Math.min(NUMERIC_PITCH_CAP - widths[index], share);
-      widths[index] += added;
-      consumed += added;
+      const reduction = Math.min(widths[index] - floor, needed * ((widths[index] - floor) / excess));
+      widths[index] -= reduction;
+      consumed += reduction;
     });
-    surplus -= consumed;
+    remaining -= consumed;
     if (consumed <= 0.5) break;
+  }
+  return remaining;
+}
+
+function shrunkWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
+  const widths = columns.map(column => content.get(column.name) ?? 96);
+  let deficit = widths.reduce((sum, width) => sum + width, 0) - available;
+  const textIndexes = columns.map((column, index) => index).filter(index => !isNumericType(columns[index].type));
+  const numericIndexes = columns.map((column, index) => index).filter(index => isNumericType(columns[index].type));
+  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index !== 0), TEXT_WIDTH_MIN, deficit);
+  deficit = reduceTowardFloor(widths, textIndexes.filter(index => index === 0), IDENTITY_WIDTH_MIN, deficit);
+  deficit = reduceTowardFloor(widths, numericIndexes, NUMERIC_PITCH_MIN, deficit);
+  if (deficit > 0.5) {
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    const scale = Math.max(0, available / total);
+    columns.forEach((column, index) => { widths[index] = Math.max(64, widths[index] * scale); });
   }
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
@@ -102,8 +139,7 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availabl
   const available = Math.max(320, availableWidth - 1);
   if (totalNeed < available) return grownWidths(columns, content, available);
   if (totalNeed === available) return content;
-  const scale = available / totalNeed;
-  return new Map(columns.map((column, index) => [column.name, Math.max(64, widths[index] * scale)]));
+  return shrunkWidths(columns, content, available);
 }
 
 export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], width: number, minimum: number): number {
@@ -436,7 +472,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       })}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => {
         const lowSample = rowIsLowSample(row.original, sampleKey);
-        return <tr key={row.id} className="transition-colors motion-reduce:transition-none hover:bg-hover">{row.getAllCells().map((cell, columnIndex) => {
+        return <tr key={row.id} className="group transition-colors motion-reduce:transition-none hover:bg-hover">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
         const numeric = meta?.numeric ?? false;
@@ -446,7 +482,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
         const emphasized = sortable && sorting.some(entry => entry.id === column.name);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap px-2 py-2 ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample, emphasized)}</span>
         </td>;
       })}</tr>;

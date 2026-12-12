@@ -314,8 +314,10 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await click("Tools"); assert.doesNotMatch(host.textContent!, /Trades/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
+    await click("Open navigation"); assert.ok(host.querySelector(".is-mobile-open"));
+    await click("Close navigation"); assert.equal(host.querySelector(".is-mobile-open"), null);
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
-    await click("Toggle theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
+    await click("Dark mode"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);
     await click("Real saved research"); assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "saved-thread");
     await act(async () => { dom.window.history.pushState({}, "", "/?tab=chat&thread=history-thread"); dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")); });
