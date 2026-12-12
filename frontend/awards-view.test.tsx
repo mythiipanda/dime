@@ -116,7 +116,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     await flush();
     const text = host.textContent ?? "";
     assert.match(text, /2026-27/);
-    assert.match(text, /Team win rate[\s\S]{0,8}78\.0%/);
+    assert.match(text, /WIN%[\s\S]{0,8}78\.0%/);
     assert.match(text, /TS%[\s\S]{0,8}62\.0%/);
     assert.doesNotMatch(text, /best in pool/, "raw backend pool phrasing does not leak into each row");
     assert.doesNotMatch(text, /nearest pool average/, "a non-weakness renders no case-against fragment at all");
@@ -135,7 +135,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(leaderUnits, "the leader row is present before unit assertions");
     const leaderText = leaderUnits?.textContent ?? "";
     assert.ok(
-      leaderText.indexOf("Team win rate") < leaderText.indexOf("TS%") && leaderText.indexOf("TS%") < leaderText.indexOf("PPG"),
+      leaderText.indexOf("WIN%") < leaderText.indexOf("TS%") && leaderText.indexOf("TS%") < leaderText.indexOf("PPG"),
       "driver units render strongest first in payload order",
     );
     assert.equal((leaderText.match(/PPG/g) ?? []).length, 1, "each driver stat labels its own compact unit exactly once");
@@ -153,19 +153,25 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
     assert.equal(playerName?.classList.contains("truncate"), false, "player names stay untruncated while horizontal room exists");
     const askButton = [...host.querySelectorAll("button")].find((node) => node.textContent?.includes("Analyze race"));
-    const winnersFooter = host.querySelector('[aria-label="Historical award reference"]');
+    const winnersFooter = host.querySelector('[aria-label="Season and historical award reference"]');
     const selectorShell = host.querySelector('[role="region"][aria-label="Award race selector"]')?.parentElement;
     assert.ok(askButton && selectorShell?.contains(askButton), "the analyze action sits in the race-level header beside the active award selector");
     assert.equal(winnersFooter?.contains(askButton), false, "the winners provenance no longer doubles as an action shelf");
     assert.equal(winnersFooter?.className.includes("justify-end"), false, "the provenance footer stays a quiet full-width citation line");
     assert.equal(askButton?.getAttribute("data-variant"), "secondary", "the analyze action carries real button weight rather than footer-microcopy weight");
-    const seasonChip = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
-    assert.ok(seasonChip?.className.includes("whitespace-nowrap"), "the season chip never wraps its season label");
-    assert.ok(seasonChip?.className.includes("text-meta"), "the season reads as quiet page meta rather than a peer of the bold award tabs");
+    assert.equal([...(selectorShell?.querySelectorAll("span") ?? [])].some((node) => node.textContent?.trim() === "2026-27"), false, "the passive season stamp leaves the toolbar action cluster");
+    const seasonValue = [...host.querySelectorAll("span")].find((node) => node.textContent?.trim() === "2026-27");
+    assert.ok(seasonValue?.className.includes("tabular-nums"), "the season value keeps numeric alignment in the provenance line");
+    assert.ok(winnersFooter?.contains(seasonValue ?? null), "the season context lives in the provenance line rather than the action cluster");
     const leaderRow = host.querySelector<HTMLElement>('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderRow, "the projection leader anchors the ladder as its first row");
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
     assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
+    const evidenceGrid = leaderRow.children[4] as HTMLElement | undefined;
+    assert.ok(evidenceGrid?.className.includes("lg:grid-cols-3"), "desktop driver evidence uses three stable column tracks");
+    assert.ok(evidenceGrid?.className.includes("repeat(auto-fit"), "narrow driver evidence keeps the same columnar grid instead of width-dependent packing");
+    const firstDriverLabel = evidenceGrid?.querySelector("span span");
+    assert.ok(firstDriverLabel?.className.includes("w-[3.25rem]"), "driver labels share one fixed measure across rows");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
     const runnerUpRow = playerLine.parentElement?.parentElement;
@@ -178,7 +184,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "the leader row drops the case fragment that duplicates a visible evidence column");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Relative weakness/, "the leader row drops the templated weakness fragment that read as generated slop");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
-    assert.ok(meter?.parentElement?.className.includes("w-14"), "evidence meters carry one fixed width across chips so z magnitudes stay comparable");
+    assert.ok(meter?.parentElement?.className.includes("flex-1"), "evidence meters share their fixed column geometry while filling the composed evidence band");
     assert.ok(meter?.className.includes("bg-line"), "the meter track carries visible contrast instead of a near-invisible wash");
     assert.ok(meter?.className.includes("h-1.5"), "the meter track is tall enough to read signed direction at a glance");
     const meterFill = meter?.querySelector("span:nth-of-type(2)");
@@ -197,7 +203,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
     assert.ok(selectorRegion, "the horizontal award selector exposes a named scroll region");
     assert.equal(selectorRegion.getAttribute("tabindex"), "0", "the horizontal award selector is keyboard focusable");
-    assert.ok(seasonChip && !selectorRegion.contains(seasonChip), "the season context lives outside the tab strip so the strip holds only real choices");
+    assert.ok(seasonValue && !selectorRegion.contains(seasonValue), "the season context lives outside the tab strip so the strip holds only real choices");
     const raceIndex = host.querySelector('[aria-label="Other award races"]');
     assert.ok(raceIndex, "the cross-award index is present");
     assert.ok(raceIndex.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
@@ -213,7 +219,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /center tick = pool average/, "the pinned decoder legend is deleted; the track carries its own scale");
     assert.doesNotMatch(text, /blank = outside the top three/, "blank-cell meaning lives only in the methodology popover");
     assert.doesNotMatch(text, /Bars: z-score vs pool average/, "no persistent instruction strip sits above the ladder");
-    assert.ok(![...host.querySelectorAll("span")].some((node) => node.textContent === "Team win rate" && node.hasAttribute("title")), "no hover-only title attribute carries the methodology anymore");
+    assert.ok(![...host.querySelectorAll("span")].some((node) => node.textContent === "WIN%" && node.hasAttribute("title")), "no hover-only title attribute carries the methodology anymore");
     assert.equal(host.querySelector('[aria-label="How award evidence is scaled"]'), null, "the methodology is no longer hidden behind a hover-only icon");
     const infoButton = host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
     assert.ok(infoButton, "the full methodology lives behind one small info affordance");
@@ -240,7 +246,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const unitValue = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "78.0%");
     assert.ok(unitValue?.className.includes("font-semibold"), "the driver value carries glance weight inside its unit");
     const unitLabel = unitValue?.parentElement?.querySelector("span");
-    assert.equal(unitLabel?.textContent, "Team win rate", "the stat label shares one line with its value so the two read as one coupled unit");
+    assert.equal(unitLabel?.textContent, "WIN%", "the stat label shares one fixed-width line with its value so the two read as one coupled unit");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
