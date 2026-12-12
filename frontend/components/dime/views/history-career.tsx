@@ -255,20 +255,21 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   };
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
-        <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 gap-1.5 px-2 text-ink-2 hover:text-ink max-md:h-11">
-          <Download size={14} aria-hidden="true" />
-          PNG
-        </Button>
-      </div>
-      {selectedSeason && (
-        <div className="mt-2">
-          <a href="#era-comps" aria-live="polite" className="text-meta tabular-nums text-accent underline-offset-2 hover:underline">
-            {selectedSeason} era comparisons
-          </a>
+        <div className="flex items-center gap-2">
+          {selectedSeason ? (
+            <a href="#era-comps" aria-live="polite" className="text-meta tabular-nums text-accent underline-offset-2 hover:underline">
+              {selectedSeason} era comparisons
+            </a>
+          ) : (
+            <span className="text-meta text-ink-3">Select a season for era comparisons</span>
+          )}
+          <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 text-ink-3 hover:text-ink max-md:h-11 max-md:w-11">
+            <Download size={14} aria-hidden="true" />
+          </Button>
         </div>
-      )}
+      </div>
       <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
         <div className={CHART_LEGIBILITY}>
           <h3 className="text-ui font-semibold text-ink">
@@ -288,6 +289,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
             includeDataTable={false}
             activeIndex={ptsActiveIndex}
             onPointClick={selectPtsPoint}
+            emphasizedLabels
             marks={avgPts != null ? [{ value: Math.round(avgPts * 10) / 10, label: `Career average ${avgPts.toFixed(1)}` }] : []}
             annotations={ptsAnnotations}
           />
@@ -303,7 +305,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               </span>
             </h3>
             <ArtifactChart
-              series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10), tone: "accent" }]}
+              series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10), tone: "ink" }]}
               xLabels={raptorSeasons.map(compactSeasonLabel)}
               title="RAPTOR impact trajectory"
               height={216}
@@ -316,6 +318,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               includeDataTable={false}
               activeIndex={raptorActiveIndex}
               onPointClick={selectRaptorPoint}
+              emphasizedLabels
               marks={[{ value: 0, label: "League average" }]}
               annotations={raptorAnnotations}
             />
@@ -399,7 +402,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 <EvidenceTd className={` whitespace-nowrap px-2 py-1.5 text-ink ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}>
                   <button
                     type="button"
-                    className={`font-semibold underline-offset-2 hover:underline ${selectedSeason === row.season ? "text-[var(--accent-ink)]" : "text-ink"}`}
+                    className={`rounded-sm font-semibold text-[var(--accent-ink)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent ${selectedSeason === row.season ? "underline" : ""}`}
                     aria-pressed={selectedSeason === row.season}
                     onClick={() => onSelectSeason(row.season)}
                   >
