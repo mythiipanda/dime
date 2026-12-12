@@ -52,15 +52,20 @@ export function TradePackage({
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className={`flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 py-1 transition-colors duration-150 ${active ? "bg-accent-tint outline outline-2 -outline-offset-2 outline-accent" : ""}`}
+      className={`flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 py-1 transition-colors duration-150 ${active ? "bg-accent-tint" : ""}`}
     >
       <DirectionLabel abbr={abbr} side={side} />
       {isEmpty ? (
-        active ? (
-          <span className="text-meta font-medium text-accent-ink">Release to add</span>
-        ) : (
-          <span className="text-meta text-ink-3">No outgoing assets</span>
-        )
+        <span
+          data-empty-drop-target
+          className={`flex h-8 min-w-0 flex-1 items-center justify-center rounded-control border border-dashed px-3 text-center text-meta font-medium transition-colors duration-150 ${
+            active
+              ? "border-accent bg-material-panel text-accent-ink"
+              : "border-material-line-strong bg-material-inset text-ink-3"
+          }`}
+        >
+          {active ? "Release to add" : "Drop players or picks here"}
+        </span>
       ) : (
         <>
           <div
@@ -72,9 +77,11 @@ export function TradePackage({
               {pkg.players.map((name) => (
                 <button
                   key={name}
+                  type="button"
                   className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
                   onClick={() => removeItem(side, "player", name)}
-                  title="Remove"
+                  aria-label={`Remove ${name}`}
+                  title={`Remove ${name}`}
                 >
                   <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
                   {name}
@@ -89,8 +96,10 @@ export function TradePackage({
               {pkg.picks.map((id) => (
                 <button
                   key={id}
+                  type="button"
                   className={packageChip}
                   onClick={() => removeItem(side, "pick", id)}
+                  aria-label={`Remove ${pickIdLabel(id)}`}
                   title={pickIdLabel(id)}
                 >
                   {pickIdLabel(id)} ×

@@ -110,9 +110,10 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const zone of dropZones) {
       const className = zone.getAttribute("class") ?? "";
       assert.match(className, /\bmin-h-10\b/, "the resting package target is one slim ledger row");
-      assert.equal(className.includes("border-dashed"), false, "the resting package target is not an empty dashed rectangle");
-      assert.equal(className.includes("bg-material-inset"), false, "the resting package target does not carve out a void");
-      assert.match(zone.textContent ?? "", /No outgoing assets/, "the empty package lane states its status instead of rendering a void");
+      const emptyTarget = zone.querySelector("[data-empty-drop-target]");
+      assert.ok(emptyTarget, "the empty package lane carries a visible target treatment");
+      assert.match(emptyTarget.getAttribute("class") ?? "", /border-dashed/, "the empty target reads as a drop region");
+      assert.match(emptyTarget.textContent ?? "", /Drop players or picks here/, "the empty target states the available action");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
@@ -120,9 +121,15 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each team carries one draft-capital block");
     for (const strip of pickStrips) {
-      const className = strip.getAttribute("class") ?? "";
-      assert.match(className, /h-\[6\.5rem\]/, "draft capital has equal-height section scaffolding");
-      assert.match(className, /overflow-y-auto/, "exceptional draft inventory overflows inside the fixed scaffold");
+      assert.equal(strip.querySelectorAll("[data-pick-chip]").length, 0, "unengaged draft capital stays behind one compact disclosure");
+      assert.ok(strip.querySelector("[data-draft-capital-toggle]"), "each draft-capital block exposes its disclosure");
+    }
+    assert.match(pickStrips[0]!.textContent ?? "", /12 picks · 7 firsts · 5 seconds/, "the collapsed strip keeps the real inventory count visible");
+    const capitalToggle = pickStrips[0]!.querySelector("[data-draft-capital-toggle]") as HTMLButtonElement;
+    await act(async () => capitalToggle.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+    for (const strip of host.querySelectorAll("[data-draft-picks]")) {
+      assert.equal((strip.querySelector("[data-draft-capital-toggle]") as HTMLButtonElement).getAttribute("aria-expanded"), "true", "draft-capital disclosure stays aligned across compared columns");
     }
     const roundRows = [...pickStrips[0]!.querySelectorAll("[data-pick-round]")];
     assert.equal(roundRows.length, 2, "picks group into stable round lanes");
@@ -132,6 +139,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const chip of firstRoundChips) {
       const className = chip.getAttribute("class") ?? "";
       assert.match(className, /\bh-8\b/, "pick chips use one fixed height");
+      assert.match(className, /\bcursor-grab\b/, "pick chips expose their drag behavior");
       assert.equal(className.includes("flex-col"), false, "pick chips never stack two typography lines");
     }
     const protectedChip = firstRoundChips.find((chip) => chip.textContent?.includes("top-3 protected"));
@@ -161,10 +169,11 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
-      const addAffordance = row.querySelector(".opacity-0");
-      assert.ok(addAffordance, "the add affordance rests hidden until hover or focus");
-      assert.match(addAffordance.getAttribute("class") ?? "", /group-hover:opacity-100/, "hover reveals the add affordance");
-      assert.match(addAffordance.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "keyboard focus reveals the add affordance");
+      const addAffordance = row.querySelector(".opacity-60");
+      assert.ok(addAffordance, "the add affordance remains visible at rest");
+      assert.match(addAffordance.getAttribute("class") ?? "", /group-hover:opacity-100/, "hover strengthens the add affordance");
+      assert.match(addAffordance.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "keyboard focus strengthens the add affordance");
+      assert.match(row.getAttribute("class") ?? "", /cursor-grab/, "the row exposes its drag behavior");
     }
     const hartRow = rows.find((row) => row.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
@@ -212,8 +221,9 @@ test("an empty package slot exposes a direct drag-active state", async () => {
     })));
     const target = host.querySelector("[data-drop-target]")!;
     assert.match(target.textContent ?? "", /Release to add/, "the active target changes its instruction at the point of release");
-    assert.match(target.getAttribute("class") ?? "", /outline-accent/, "the active target carries an accent outline");
-    assert.equal((target.getAttribute("class") ?? "").includes("border-dashed"), false, "the active target does not regress to a dashed placeholder rectangle");
+    assert.match(target.getAttribute("class") ?? "", /bg-accent-tint/, "the active row acknowledges the drag state");
+    const emptyTarget = target.querySelector("[data-empty-drop-target]")!;
+    assert.match(emptyTarget.getAttribute("class") ?? "", /border-accent/, "the active target strengthens its drop-region edge");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

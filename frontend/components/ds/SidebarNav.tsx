@@ -97,6 +97,7 @@ function SidebarMenuSection({ title, items, activeNav, onNavigate }: { title: st
   );
 }
 
+
 function toolFamilies(items: SidebarItem[]): { title: string; items: SidebarItem[] }[] {
   const groups: { title: string; items: SidebarItem[] }[] = [];
   for (const item of items) {
@@ -187,10 +188,9 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   const activeItem = items.find(item => item.id === activeNav);
   const families = useMemo(() => toolFamilies(toolItems), [toolItems]);
   const [viewsOpen, setViewsOpen] = useState(false);
-  const [openFamily, setOpenFamily] = useState<string | null>(null);
-  useEffect(() => {
-    setOpenFamily(null);
-  }, [activeNav]);
+  const [familyOverrides, setFamilyOverrides] = useState<Record<string, boolean>>({});
+  const familyOpen = (family: { title: string; items: SidebarItem[] }) =>
+    familyOverrides[family.title] ?? family.items.some(item => item.id === activeNav);
   const themeLabel = dark ? "Switch to light theme" : "Switch to dark theme";
   const collapseLabel = mobileOpen ? "Close sidebar" : collapsed ? "Expand sidebar" : "Collapse sidebar";
   const collapseAction = mobileOpen ? onMobileClose : () => toggleCollapsed(!collapsed);
@@ -215,7 +215,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           </Popover>
         </> : <>
           {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
-          {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={openFamily === family.title} onToggle={() => setOpenFamily(current => current === family.title ? null : family.title)} onNavigate={onNavigate} />)}
+          {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}
         </>}
       </div>
     </nav>
