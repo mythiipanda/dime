@@ -82,7 +82,9 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     assert.match(host.textContent!, /10.3/); assert.match(host.textContent!, /data through/); assert.match(host.textContent!, /Apr 12/); assert.doesNotMatch(host.textContent!, /2026-04-12/);
     assert.match(host.textContent!, /3 rows/, "the toolbar keeps a persistent row-count anchor after loading finishes");
     const freshness = [...host.querySelectorAll<HTMLElement>("span")].find(span => span.textContent?.startsWith("fetched Apr 13, 2026"));
-    assert.ok(freshness?.className.includes("text-orange"), "stale fetch provenance carries the warm tone in the toolbar anchor");
+    assert.ok(freshness?.className.includes("text-orange"), "a fetch stale beyond the refresh cycle carries the warm tone in the toolbar anchor");
+    assert.ok(freshness?.title.includes("ago"), "relative age moves into the provenance tooltip");
+    assert.doesNotMatch(freshness?.textContent ?? "", /\(/, "the inline provenance drops the parenthetical age");
     assert.equal(host.querySelector('input[aria-label="Filter columns in this table"]'), null, "column filtering lives inside the columns popover rather than the toolbar");
     await openColumns();
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
@@ -223,13 +225,15 @@ test("Warehouse sample grid uses one uniform scale line instead of partial super
   await mount(<WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={1100} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "partial metric super-headers are removed rather than ornamental");
     const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
-    for (const label of ["Net Rating", "Off Rating", "Def Rating"]) assert.match(headerNamed(label)?.textContent ?? "", /per 100 poss/, `${label} carries its scale in the uniform hint line`);
+    assert.match(headerNamed("Net Rating")?.textContent ?? "", /per 100 poss/, "the first column of an adjacent run carries the shared scale once");
+    for (const label of ["Off Rating", "Def Rating"]) assert.equal(headerNamed(label)?.textContent, label, `${label} shares the run's scale without repeating the hint`);
+    assert.match(headerNamed("TS")?.textContent ?? "", /%/, "the first percent column of the run carries the percent scale");
     for (const label of ["TS", "EFG", "USG"]) {
       const header = headerNamed(label);
       assert.ok(header, `${label} header renders`);
       assert.equal(header?.querySelector("button > span:first-child > span:first-child > span:first-child")?.textContent, label, `${label} keeps the percent sign out of its label`);
-      assert.match(header?.textContent ?? "", /%/, `${label} carries percent in the uniform hint line`);
     }
+    for (const label of ["EFG", "USG"]) assert.equal(headerNamed(label)?.textContent, label, `${label} shares the percent run without repeating the hint`);
     assert.match(headerNamed("PIE")?.textContent ?? "", /0\u20131 share/, "PIE carries a persistent scale line instead of leaving fraction versus percent ambiguous");
     assert.equal(host.querySelector("thead tr")?.querySelector('th[scope="col"]') != null, true, "the first header row is the sortable label row");
   });
@@ -247,7 +251,9 @@ test("Warehouse sample grid keeps long unit metadata in tooltips rather than vis
   await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={520} tableName="silver_advanced" version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     assert.doesNotMatch(host.textContent!, /\u2026|&hellip;/, "no ellipsis anywhere in header microcopy");
     const possHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Poss"));
-    assert.equal(possHeader?.textContent, "Possper game");
+    assert.equal(possHeader?.textContent, "Poss", "an identical adjacent per-game hint is stated once on the run's first column");
+    const minHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("MIN"));
+    assert.match(minHeader?.textContent ?? "", /per game/, "the run's first column carries the shared per-game scale");
     assert.equal(possHeader?.title, "POSS (possessions_per_game)");
     assert.doesNotMatch(possHeader?.textContent ?? "", /possessions_per_game/, "the raw unit slug stays in schema metadata and tooltips, not the visible header");
   });

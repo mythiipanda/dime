@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Calendar, Check, ChevronDown, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Select } from "@/components/ds/Select";
@@ -31,10 +31,14 @@ function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean
   const fetchedValue = detail.freshness.last_fetch ?? detail.last_fetch;
   const fetched = fetchedValue && Number.isFinite(Date.parse(fetchedValue)) ? fetchedValue : null;
   const age = fmtRelativeAge(fetched);
-  const stale = fetched ? Date.now() - Date.parse(fetched) > 7 * 86400000 : false;
+  const stale = fetched ? Date.now() - Date.parse(fetched) > 30 * 86400000 : false;
+  const fetchedTip = fetched ? `Fetched ${fmtDateTime(fetched)}${age && age !== "today" ? ` · ${age}` : ""}` : undefined;
   return <p role={!settled && loaded < target ? "status" : undefined} className="ml-auto flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right text-meta tabular-nums leading-5 text-ink-3">
     <span className="text-ink-2">{rowsText}</span>
-    {fetched ? <span title={`Fetched ${fmtDateTime(fetched)}`} className={stale ? "text-orange" : undefined}>fetched {fmtDate(fetched)}{age && age !== "today" ? ` (${age})` : ""}</span> : null}
+    {fetched ? <span title={fetchedTip} className={`inline-flex items-baseline gap-1 ${stale ? "text-orange" : ""}`}>
+      <Calendar aria-hidden="true" width={10} height={10} className={`translate-y-px ${stale ? "" : "text-ink-3"}`} />
+      fetched {fmtDate(fetched)}
+    </span> : null}
   </p>;
 }
 
