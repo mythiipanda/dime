@@ -29,11 +29,15 @@ function seasonOptions(seasons: string[]) {
 }
 
 function SmallSampleToggle({ checked, legend, onChange }: { checked: boolean; legend: string; onChange: (checked: boolean) => void }) {
-  const control = <label className="group flex h-8 touch-manipulation cursor-pointer items-center gap-2 rounded-control bg-inset px-2.5 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover hover:text-ink">
+  const control = <label className="group flex h-8 touch-manipulation cursor-pointer items-center gap-2 rounded-control px-2 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover hover:text-ink">
     <Checkbox checked={checked} onChange={event => onChange(event.target.checked)} className="checked:border-ink-2 checked:bg-transparent checked:opacity-100 [&+svg]:text-ink" />
     <span>Include small samples</span>
   </label>;
   return <Tooltip content={`Small samples have ${legend}.`} side="bottom" align="start" sideOffset={5}>{control}</Tooltip>;
+}
+
+function FilterDivider() {
+  return <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-line-strong sm:block" />;
 }
 
 function fmtDateOrRaw(value: string): string {
@@ -148,28 +152,40 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sortable = detailComplete(detail);
   const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
   return <section ref={sectionRef}>
-    <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-2">
-      {detail.seasons.length ? <Select aria-label="Filter rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-40 min-w-36 border-transparent bg-inset px-2.5 font-normal text-ink-2 shadow-none hover:bg-hover" contentClassName="min-w-36" /> : null}
-      <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group h-8 gap-1.5 bg-inset px-2.5 font-normal text-ink-2 hover:bg-hover">
-          <span className="tabular-nums">{gridColumns.length} of {detail.columns.length} columns</span>
-          <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-        </Button></PopoverTrigger>
-        <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
-          <div className="relative">
-            <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-            <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
+    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-1 rounded-control bg-inset p-0.5">
+        {detail.seasons.length ? <>
+          <div className="flex h-8 min-w-0 items-center rounded-control text-ui text-ink-2">
+            <label htmlFor="warehouse-season-filter" className="shrink-0 pl-2 text-ink-3">Season</label>
+            <Select id="warehouse-season-filter" aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 min-w-24 border-transparent bg-transparent px-1.5 font-normal text-ink-2 shadow-none hover:bg-hover" contentClassName="min-w-36" />
           </div>
-          {!filtering && (hiddenColumnCount || defaultHiddenCount) ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} shown{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
-          {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
-            {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
-            {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
-            {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
-          </div> : null}
-          <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
-        </PopoverContent>
-      </Popover>
-      {sampleSplit.legend ? <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} onChange={setIncludeSmallSamples} /> : null}
+          <FilterDivider />
+        </> : null}
+        <Popover>
+          <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group h-8 gap-1.5 bg-transparent px-2 font-normal text-ink-2 hover:bg-hover">
+            <span className="text-ink-3">Columns</span>
+            <span className="tabular-nums">{gridColumns.length} of {detail.columns.length}</span>
+            <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+          </Button></PopoverTrigger>
+          <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
+            <div className="relative">
+              <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+              <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
+            </div>
+            {!filtering && (hiddenColumnCount || defaultHiddenCount) ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} shown{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
+            {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
+              {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
+              {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
+              {sampleNoise.size ? <ColumnToggle checked={showTechnical} label={`Technical columns (${sampleNoise.size})`} onToggle={onToggleTechnical} /> : null}
+            </div> : null}
+            <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
+          </PopoverContent>
+        </Popover>
+        {sampleSplit.legend ? <>
+          <FilterDivider />
+          <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} onChange={setIncludeSmallSamples} />
+        </> : null}
+      </div>
       <ProvenanceControl detail={detail} settled={settled} />
     </div>
     {detail.rows.length ? visibleRows.length ? sampleGrid : <DataState tone="absent" label="All rows are small samples" detail="They are hidden by the sample filter." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}

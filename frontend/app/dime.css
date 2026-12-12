@@ -19,8 +19,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 36px; width: 100%; border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--type-ui); white-space: nowrap; text-align: left; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .sidebar-row:not([aria-current=page]):hover { background: var(--hover); color: var(--ink); }
 .sidebar-row:active { transform: scale(0.98); }
-.sidebar-row[aria-current=page] { background: var(--hover-2); color: var(--ink); font-weight: 650; }
-.sidebar-row[aria-current=page]::before { position: absolute; left: 3px; top: 50%; width: 3px; height: 1.125rem; border-radius: 999rem; background: var(--accent-ink); transform: translateY(-50%); content: ""; }
+.sidebar-row[aria-current=page] { background: var(--hover); color: var(--ink); font-weight: 650; }
+.sidebar-row[aria-current=page]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 999px; background: var(--accent-ink); }
 .sidebar-tools-toggle[data-active] { color: var(--ink); font-weight: 650; }
 .sidebar-create-row { margin-block: 4px 12px; color: var(--ink-2); font-weight: 500; }
 .sidebar-nav-scroll { margin-top: 2px; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }

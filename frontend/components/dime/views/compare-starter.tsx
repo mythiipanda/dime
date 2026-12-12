@@ -219,9 +219,18 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
 }
 
 function compareStatus(count: number): string | null {
-  if (count === 0) return "Choose two players.";
-  if (count === 1) return "Choose one more player.";
+  if (count === 1) return "Pick one more player.";
   return null;
+}
+
+function VersusDivider() {
+  return (
+    <span aria-hidden="true" className="flex h-8 items-center justify-center sm:h-14">
+      <span className="relative h-px w-full bg-line-strong/60 sm:h-full sm:w-px">
+        <span className="absolute left-1/2 top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/60 bg-material-panel text-meta font-semibold uppercase leading-none tracking-[0.08em] text-ink-3">vs</span>
+      </span>
+    </span>
+  );
 }
 
 function teaserCaption(teasers: Record<string, TeaserLines | null | undefined>): string | null {
@@ -273,34 +282,33 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
       <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center-safe">
         <header className="w-full">
-          <h1 id="compare-composer-title" className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>Compare players</h1>
-          <p className="mt-1.5 max-w-[31rem] text-body leading-normal text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
+          <h1 id="compare-composer-title" className="ds-page-title font-head">Pick two players</h1>
         </header>
         <section
           aria-labelledby="compare-composer-title"
           className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,55%)_minmax(0,45%)]"
         >
           <div className="flex min-w-0 flex-col justify-center px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center lg:grid-cols-1">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
               {renderSlot(0)}
-              <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">vs</span>
+              <VersusDivider />
               {renderSlot(1)}
               {visibleSlots > 2 && (
-                <div className={`grid gap-3 sm:col-span-3 lg:col-span-1 ${visibleSlots === 3 ? "sm:grid-cols-1" : "sm:grid-cols-2"} lg:grid-cols-1`}>
+                <div className={`grid gap-3 sm:col-span-3 ${visibleSlots === 3 ? "sm:grid-cols-1" : "sm:grid-cols-2"}`}>
                   {Array.from({ length: visibleSlots - 2 }, (_, index) => renderSlot(index + 2))}
                 </div>
               )}
             </div>
-            <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-              {status && <p id="compare-composer-status" role="status" className="mr-auto text-ui font-medium text-ink-2">{status}</p>}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              {status && <p id="compare-composer-status" role="status" className="text-ui font-medium text-ink-2">{status}</p>}
               <Button
                 id="compare-composer-submit"
-                variant="primary"
+                variant="accent"
                 size="md"
                 onClick={onCompare}
                 disabled={!canCompare}
                 aria-describedby={status ? "compare-composer-status" : undefined}
-                className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6"
+                className="h-12 shrink-0 transition-[background-color,color,box-shadow,border-color,opacity] duration-200 max-sm:w-full sm:min-w-36 sm:px-6 data-[unavailable]:border-accent-ink/25! data-[unavailable]:bg-accent/10! data-[unavailable]:text-accent-ink!"
               >Compare</Button>
             </div>
             {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}

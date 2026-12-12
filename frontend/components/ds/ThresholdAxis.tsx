@@ -25,12 +25,22 @@ export function thresholdTicks(lines: Partial<Record<ThresholdKey, number | unde
   return THRESHOLD_LINES.map((line) => ({ ...line, value: lines[line.key] ?? Number.NaN })).filter((tick) => Number.isFinite(tick.value));
 }
 
-export function ThresholdTickMark({ color, leftPercent }: { color: string; leftPercent: number }) {
+export function ThresholdTickMark({
+  color,
+  leftPercent,
+  hairline = false,
+}: {
+  color: string;
+  leftPercent: number;
+  hairline?: boolean;
+}) {
   return (
     <span
       aria-hidden="true"
-      className="absolute -inset-y-[5px] w-[3px] -translate-x-1/2 rounded-full"
-      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1px var(--surface)" }}
+      className={hairline
+        ? "absolute bottom-[-3px] top-[7px] w-px -translate-x-1/2 rounded-full opacity-80"
+        : "absolute -inset-y-[5px] w-[3px] -translate-x-1/2 rounded-full"}
+      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: hairline ? undefined : "0 0 0 1px var(--surface)" }}
     />
   );
 }

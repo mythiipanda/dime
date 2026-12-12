@@ -38,9 +38,9 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
 }
 
 function headerTextNeed(column: WarehouseColumn, visibleHint: string | null): number {
-  const labelNeed = columnLabel(column).length * 7.4;
-  if (!visibleHint) return labelNeed + 15;
-  return labelNeed + visibleHint.length * 6.4 + 19;
+  const labelNeed = columnLabel(column).length * 7.4 + 15;
+  if (!visibleHint) return labelNeed;
+  return Math.max(labelNeed, visibleHint.length * 6.4);
 }
 
 function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null, visibleHint: string | null): number {
@@ -55,19 +55,8 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: nu
 const NUMERIC_PITCH_CAP = 104;
 const NUMERIC_PITCH_MIN = 72;
 const NUMERIC_LABEL_CAP = 92;
-const NUMERIC_UNIT_LABEL_CAP = 124;
 const IDENTITY_WIDTH_CAP = 176;
 const TEXT_WIDTH_CAP = 240;
-
-function compactScaleHint(hint: string): string {
-  if (hint === "per 100") return "/100";
-  if (hint === "per game") return "/game";
-  return hint;
-}
-
-function visibleScaleHints(hints: Array<string | null>): Array<string | null> {
-  return hints.map((hint, index) => hint && hint !== hints[index - 1] ? compactScaleHint(hint) : null);
-}
 
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
   let pitch = NUMERIC_PITCH_MIN;
@@ -76,12 +65,11 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
     const cellLength = cellContentLength(column, rows, precisionByColumn.get(column.name) ?? null);
     pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 8.1 + 26));
   });
-  const hints = visibleScaleHints(columns.map(column => columnScaleHint(column)));
+  const hints = columns.map(column => columnScaleHint(column));
   const widths = columns.map((column, index) => {
     const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hints[index]);
     if (!isNumericType(column.type)) return Math.min(index === 0 ? IDENTITY_WIDTH_CAP : TEXT_WIDTH_CAP, need);
-    const labelCap = hints[index] ? NUMERIC_UNIT_LABEL_CAP : NUMERIC_LABEL_CAP;
-    const headerNeed = Math.min(labelCap, headerTextNeed(column, hints[index]) + 26);
+    const headerNeed = Math.min(NUMERIC_LABEL_CAP, headerTextNeed(column, hints[index]) + 26);
     return headerNeed > pitch + 6 ? headerNeed : pitch;
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
@@ -359,21 +347,26 @@ function scaleDescription(hint: string): string {
   return hint;
 }
 
+function scaleIsInExpansion(expansion: string | null, hint: string | null): boolean {
+  return Boolean(expansion && hint?.startsWith("per ") && expansion.toLowerCase().endsWith(hint));
+}
+
 function headerTooltip(column: WarehouseColumn): string | null {
   const expansion = metricExpansion(column);
   const label = columnLabel(column);
   const hint = columnScaleHint(column);
   const expandsLabel = expansion != null && expansion.toLowerCase() !== label.toLowerCase();
-  if (!expandsLabel && !column.note && !hint) return null;
+  const scaleText = scaleIsInExpansion(expansion, hint) ? null : hint;
+  if (!expandsLabel && !column.note && !scaleText) return null;
   const parts = [expansion ?? label];
-  if (hint) parts.push(scaleDescription(hint));
+  if (scaleText) parts.push(scaleDescription(scaleText));
   if (column.note) parts.push(column.note);
   return parts.join(" · ");
 }
 
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
-  if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
-  return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-ink" />;
+  if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
+  return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
 }
 
 function HoverSortHint({ numeric }: { numeric: boolean }) {
@@ -403,7 +396,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   const scaleHints = useMemo(() => columns.map(column => columnScaleHint(column)), [columns]);
-  const visibleHints = useMemo(() => visibleScaleHints(scaleHints), [scaleHints]);
+  const hasScaleHints = scaleHints.some(Boolean);
   return <>
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
     <div className="pb-5">
@@ -419,27 +412,31 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
         const hint = scaleHints[columnIndex];
-        const visibleHint = visibleHints[columnIndex];
-        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
+        const labelContent = hasScaleHints ? <span className={`flex w-full min-w-0 flex-col whitespace-nowrap leading-4 ${numeric ? "items-end text-right" : "items-start text-left"}`}>
+          <span className="flex min-w-0 max-w-full items-center gap-1">
+            <span className="min-w-0 truncate">{columnLabel(column)}</span>
+            {sortable && sorted ? <SortCaret direction={sorted} /> : null}
+          </span>
+          <span className="block min-h-3 max-w-full truncate text-meta font-normal leading-3 text-ink-3">{hint ?? ""}</span>
+        </span> : <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
           <span className="min-w-0 truncate">{columnLabel(column)}</span>
-          {visibleHint ? <span className="shrink-0 text-meta font-normal text-ink-3">{visibleHint}</span> : null}
           {sortable && sorted ? <SortCaret direction={sorted} /> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
         const accessibleLabel = expansion ?? columnLabel(column);
-        const buttonLabel = hint ? `${accessibleLabel}, ${scaleDescription(hint)}` : expansion ? accessibleLabel : undefined;
+        const buttonLabel = hint && !scaleIsInExpansion(expansion, hint) ? `${accessibleLabel}, ${scaleDescription(hint)}` : expansion ? accessibleLabel : undefined;
         const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => {
         const lowSample = rowIsLowSample(row.original, sampleKey);
-        return <tr key={row.id} className="transition-colors hover:bg-hover">{row.getAllCells().map((cell, columnIndex) => {
+        return <tr key={row.id} className="transition-colors motion-reduce:transition-none hover:bg-hover">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
         const numeric = meta?.numeric ?? false;

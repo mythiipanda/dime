@@ -78,7 +78,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     return Response.json({ ok: true, revision: "revision" });
   }, async (host, dom) => {
     const openColumns = async () => {
-      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => /\d+ of \d+ columns/.test(candidate.textContent ?? ""));
+      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => /Columns\s*\d+ of \d+/.test(candidate.textContent ?? ""));
       assert.ok(button, "columns menu trigger renders");
       await act(async () => button!.click());
     };
@@ -176,9 +176,9 @@ test("Warehouse fraction columns render as percentages with curated labels", asy
   await mount(<WarehouseSampleGrid columns={columns} rows={[{ PLAYER_NAME: "Wing A", W_PCT: 0.537, E_OFF_RATING: 118.4 }]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
     const winHeader = [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes("Win rate"));
     assert.ok(winHeader, "fraction columns use a rate label");
-    assert.equal(winHeader?.querySelector("button > span:first-child > span:first-child")?.textContent, "Win rate", "percent signs leave the metric label");
-    assert.equal(winHeader?.querySelector("button > span:first-child")?.childElementCount, 2, "the percent scale shares the single header line");
-    assert.equal(winHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "%", "the percent scale rides inline in the column header");
+    assert.equal(winHeader?.querySelector("button > span:first-child > span:first-child > span:first-child")?.textContent, "Win rate", "percent signs leave the metric label");
+    assert.equal(winHeader?.querySelector("button > span:first-child")?.childElementCount, 2, "the percent scale stays inside the column header");
+    assert.equal(winHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "%", "the percent scale uses the quiet unit line");
     assert.equal(host.querySelector('thead th[scope="colgroup"]'), null, "no separate scale band floats above the headers");
     assert.equal(host.querySelectorAll("thead tr").length, 1, "the grid keeps a single header row");
     assert.match(host.textContent!, /Est\. Offensive Rating/);
@@ -224,7 +224,7 @@ test("Warehouse sample grid sorts rows on header click with descending-first num
   });
 });
 
-test("Warehouse sample grid groups compact metric scales and keeps uniform numeric pitch", async () => {
+test("Warehouse sample grid applies full metric scales and keeps uniform numeric pitch", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "GP", type: "INTEGER", unit: "games_played", note: null, nullable: true },
@@ -237,13 +237,14 @@ test("Warehouse sample grid groups compact metric scales and keeps uniform numer
     const headers = [...host.querySelectorAll<HTMLElement>("thead th")];
     const minHeader = headers.find(th => th.textContent?.includes("MIN"));
     const ratingHeader = headers.find(th => th.textContent?.includes("Net Rating"));
-    assert.equal(minHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "/game", "the per-game scale rides inline in the column header");
-    assert.equal(ratingHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "/100", "the rating scale is persistently visible without schema archaeology");
-    assert.equal(minHeader?.querySelector("button > span:first-child > span:first-child")?.textContent, "MIN", "the label line keeps the compact metric label");
+    assert.equal(minHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "per game", "the per-game scale rides in the column header");
+    assert.equal(ratingHeader?.querySelector("button > span:first-child > span:nth-child(2)")?.textContent, "per 100", "the rating scale is persistently visible without schema archaeology");
+    assert.equal(minHeader?.querySelector("button > span:first-child > span:first-child > span:first-child")?.textContent, "MIN", "the label line keeps the compact metric label");
     assert.doesNotMatch(host.textContent!, /minutes_per_game/, "raw unit slugs stay in schema metadata");
     assert.equal(minHeader?.title, "", "headers do not depend on browser-native slug tooltips");
+    assert.equal(minHeader?.querySelector("button")?.getAttribute("aria-label"), "Minutes per game", "accessible labels do not repeat a scale already inside the metric name");
     assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
-    assert.ok(!host.querySelector("thead .break-words"), "header labels never wrap onto a second line");
+    assert.ok(!host.querySelector("thead .break-words"), "header labels stay on one line above their unit");
     const numericWidths = [1, 2, 3].map(index => Number.parseFloat(host.querySelectorAll<HTMLElement>("colgroup col")[index]?.style.width ?? "0"));
     assert.ok(numericWidths[0] === numericWidths[1] && numericWidths[1] === numericWidths[2], `counting-stat columns share one uniform pitch (got ${numericWidths})`);
     const allWidths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
@@ -253,7 +254,7 @@ test("Warehouse sample grid groups compact metric scales and keeps uniform numer
   });
 });
 
-test("Warehouse sample grid groups shared scales and expands abbreviated metrics", async () => {
+test("Warehouse sample grid repeats shared scales and expands abbreviated metrics", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
@@ -274,14 +275,14 @@ test("Warehouse sample grid groups shared scales and expands abbreviated metrics
       const row = headerNamed(label)?.querySelector("button > span:first-child");
       return row && row.childElementCount > 1 ? row.children[1].textContent : null;
     };
-    assert.equal(inlineScale("Net Rating"), "/100", "the first rating states the shared per-100 scale inline");
-    assert.equal(inlineScale("Off Rating"), null, "adjacent ratings do not repeat the per-100 scale");
-    assert.equal(inlineScale("Def Rating"), null, "the final adjacent rating relies on the contiguous group statement");
+    assert.equal(inlineScale("Net Rating"), "per 100", "net rating states its per-100 scale");
+    assert.equal(inlineScale("Off Rating"), "per 100", "offensive rating repeats the same unit treatment");
+    assert.equal(inlineScale("Def Rating"), "per 100", "defensive rating repeats the same unit treatment");
     for (const label of ["TS", "EFG", "USG"]) {
       const header = headerNamed(label);
       assert.ok(header, `${label} header renders`);
-      assert.equal(inlineScale(label), label === "TS" ? "%" : null, label === "TS" ? "TS states the shared percent scale inline" : `${label} does not repeat the adjacent percent scale`);
-      assert.equal(header?.querySelector("button > span:first-child > span:first-child")?.textContent, label, `${label} keeps its compact label`);
+      assert.equal(inlineScale(label), "%", `${label} states the same percent scale`);
+      assert.equal(header?.querySelector("button > span:first-child > span:first-child > span:first-child")?.textContent, label, `${label} keeps its compact label`);
     }
     assert.equal(inlineScale("PIE"), "0–1", "PIE keeps its divergent zero-to-one scale visible");
     assert.equal(headerNamed("TS")?.querySelector("button")?.getAttribute("aria-label"), "True shooting percentage, percent scale", "TS exposes its full metric name accessibly");
@@ -295,7 +296,7 @@ test("Warehouse sample grid groups shared scales and expands abbreviated metrics
   });
 });
 
-test("Warehouse sample grid consolidates adjacent unit scales without exposing raw metadata", async () => {
+test("Warehouse sample grid repeats adjacent unit scales without exposing raw metadata", async () => {
   const columns = [
     { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
     { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
@@ -313,8 +314,8 @@ test("Warehouse sample grid consolidates adjacent unit scales without exposing r
       const row = header?.querySelector("button > span:first-child");
       return row && row.childElementCount > 1 ? row.children[1].textContent : null;
     };
-    assert.equal(scaleFor(minHeader), "/game", "the first adjacent per-game column states the shared scale inline");
-    assert.equal(scaleFor(possHeader), null, "the adjacent per-game column does not repeat the scale");
+    assert.equal(scaleFor(minHeader), "per game", "minutes states the per-game scale");
+    assert.equal(scaleFor(possHeader), "per game", "possessions uses the same unit treatment");
     assert.equal(possHeader?.title, "", "browser-native slug tooltips are gone");
     assert.doesNotMatch(host.textContent!, /possessions_per_game|minutes_per_game/, "raw unit slugs stay in schema metadata, not the visible header");
   });
@@ -812,9 +813,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /Player 1/);
     assert.doesNotMatch(host.textContent!, /Player 4/);
     assert.doesNotMatch(host.textContent!, /0 of 4/);
-    assert.match(host.textContent!, /Choose two players\./);
+    assert.doesNotMatch(host.textContent!, /Choose two players\.|in one sourced view/);
     const title = host.querySelector("#compare-composer-title");
-    assert.equal(title?.textContent, "Compare players");
+    assert.equal(title?.textContent, "Pick two players");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
@@ -844,7 +845,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "primary");
+    assert.equal(compareButton?.getAttribute("data-variant"), "accent");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
@@ -868,7 +869,7 @@ test("Compare composer reveals optional slots progressively", async () => {
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
-      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "primary");
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
     },
   );
   await mount(
@@ -945,10 +946,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Cap room equation · 2028-29/);
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     assert.ok(capBand, "the cap equation is exposed as a labeled group");
-    for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Roster charges", "$6.0M", "Active holds", "$30.0M", "Projected room", "Room after holds"]) {
+    for (const fragment of ["Cap ceiling", "194.0", "Committed salary", "178.0", "Pending options", "12.0", "Roster charges", "6.0", "Active holds", "30.0", "Projected room", "Room after holds"]) {
       assert.ok(capBand.textContent!.includes(fragment), `cap equation band carries ${fragment}`);
     }
-    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
+    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−2.0");
     assert.ok(roomFigure, "the projected room outcome is the equation's intermediate readout");
     assert.doesNotMatch(roomFigure!.className, /clamp/, "the intermediate room outcome does not outrank the bottom line");
     assert.doesNotMatch(roomFigure!.className, /text-red/, "the intermediate negative stays neutral so the bottom line owns the failure tone");
@@ -970,6 +971,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit section with the cap equation");
     assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation stays under the gap ledger before target evidence");
     assert.match(host.textContent!, /Counted as exercised/);
+    assert.match(host.textContent!, /Cap room equation · 2028-29\$ millions/, "the equation states its unit once in the header");
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
@@ -983,8 +985,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
     assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
     assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
-    assert.match(host.textContent!, /Ball security is the lead addressable gap\. No targets are ranked for shooting\./, "the lead claim carries its coverage caveat");
-    assert.doesNotMatch(host.textContent!, /Ball security is the lead addressable gap: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
+    assert.match(host.textContent!, /Ball security is the best addressable gap\. This pool has no viable shooting targets\./, "the lead claim carries its coverage caveat");
+    assert.doesNotMatch(host.textContent!, /Ball security is the best addressable gap: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
     assert.doesNotMatch(host.textContent!, /1 ranked target|cap projection/, "the fit cards do not repeat count or team-context metadata");
@@ -1014,7 +1016,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
-    const leadCopy = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("No targets are ranked for shooting"))!;
+    const leadCopy = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("no viable shooting targets"))!;
     assert.ok(leadCopy, "the unrepresented shooting gap is disclosed without a fake table");
     assert.equal(leadCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
     assert.equal(fitRegion.querySelectorAll(".draft-fit-group").length, 1, "only populated groups claim grid columns");
@@ -1026,7 +1028,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitCells?.[0]?.className ?? "", /border-b border-line-soft/);
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
-    for (const fragment of ["25.4 PPG", "35.4% 3P", "76 GP"]) assert.ok(fitCells?.[1]?.textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    for (const fragment of ["25.4 PPG", "35.4% 3P"]) assert.ok(fitCells?.[1]?.textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    assert.match(fitCells?.[0]?.textContent ?? "", /76 GP/, "games played moves into the player metadata");
+    assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /76 GP/, "the profile column stays a single controlled cluster");
     assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /11\.2 APG/, "the profile does not duplicate the keyed statistic");
     assert.equal(fitCells?.[2]?.textContent, "11.2", "the keyed statistic stays compact in its numeric column");
     assert.equal(fitCells?.[0]?.querySelector("[class*='team-dot']"), null, "team color is not duplicated beside the team abbreviation");
@@ -1053,7 +1057,7 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.match(host.textContent!, /Offense is the lead addressable gap\. Shooting is worse, but no targets are ranked for shooting\./);
+    assert.match(host.textContent!, /Shooting is the larger weakness, but this pool has no viable shooting targets\. Offense is the best addressable gap\./);
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!;
     assert.ok((ledger.textContent ?? "").indexOf("Shooting") < (ledger.textContent ?? "").indexOf("Offense"), "the ledger orders gaps by measured severity");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the caveat is not detached below the evidence");
@@ -1089,7 +1093,9 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     const primaryRow = [...fitRegion.querySelectorAll("tr")].find(row => row.textContent?.includes("Primary Wing"))!;
     const cells = primaryRow.querySelectorAll("td");
     assert.ok(cells[0].textContent?.startsWith("Primary WingATL · unrestricted"), "the player cell leads with identity and contract context");
-    for (const fragment of ["38.0% 3P", "70 GP"]) assert.ok(cells[1].textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    assert.ok(cells[1].textContent?.includes("38.0% 3P"), "the profile column carries 38.0% 3P");
+    assert.match(cells[0].textContent ?? "", /70 GP/, "games played moves into the player metadata");
+    assert.doesNotMatch(cells[1].textContent ?? "", /70 GP/, "the profile column stays a single controlled cluster");
     assert.equal(cells[2].textContent, "20.1", "the keyed metric stays compact in its numeric column");
     assert.doesNotMatch(fitRegion.textContent!, /APG/, "a flat assist range does not repeat as metadata noise");
     assert.equal(fitRegion.querySelector("[class*='team-dot']"), null, "target rows do not duplicate team color beside team abbreviations");
@@ -1446,7 +1452,7 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[aria-label="Filter rows by season"]')!.click();
+      host.querySelector<HTMLButtonElement>('[aria-label="Season"]')!.click();
     });
     const seasonOption = [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes("2021-22"));
     assert.ok(seasonOption, "season options render in the listbox");
