@@ -154,7 +154,7 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
-  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+  return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="w-full min-w-[25rem] table-fixed border-collapse">
       <colgroup>
         <col style={{ width: "32%" }} />

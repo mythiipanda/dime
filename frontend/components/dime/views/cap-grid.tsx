@@ -840,7 +840,7 @@ export function CapGrid({
       </div>
       <div className="relative">
       <div className="relative">
-      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
         <table className={gridTableWidth}>
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />

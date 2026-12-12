@@ -182,7 +182,15 @@ legible through the value step before any border is added.
 - Focus: a visible ring in an accent or foreground tint. Never remove focus
   without a replacement.
 - No pill spam, border spam or divider spam: use space to separate ideas;
-  rules are for tables and structural boundaries.
+  rules are for tables and structural boundaries. Shell chrome — the sidebar
+  edge, the header underside, the composer's dock — separates by background
+  value step and spacing, not hairlines; region hairlines survive only where
+  no value step already carries the boundary (overlays, dense data rules).
+- Scrollbars are one global treatment, never per-component: thin, no track,
+  no buttons, a low-contrast ink-derived thumb (`--scroll-thumb`) that
+  strengthens on hover (`--scroll-thumb-hover`), in both themes. Components
+  neither restyle nor re-color scrollbars; hiding them is allowed only where
+  scrolling is fully gestural or replaced by another control.
 - Artifact surfaces inside the chat stream carry no nested framing: the shell
   supplies one hairline boundary, and every interior section (header, chart,
   table, footer) pads itself — the shell surface itself adds no padding, so

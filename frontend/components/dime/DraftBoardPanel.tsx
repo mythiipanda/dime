@@ -187,26 +187,6 @@ function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
   );
 }
 
-const boardScrollerStyles = `
-.draft-board-scroller.draft-board-scroller {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.draft-board-scroller.draft-board-scroller::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-}
-.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-track {
-  background: transparent;
-}
-.draft-board-scroller.draft-board-scroller::-webkit-scrollbar-corner {
-  background: transparent;
-}
-`;
-
 function nearestScroller(el: HTMLElement): HTMLElement | null {
   let node = el.parentElement;
   while (node) {
@@ -393,7 +373,6 @@ function ProspectBoardTable({
 }) {
   return (
     <>
-      <style>{boardScrollerStyles}</style>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="text-meta text-ink-3">
