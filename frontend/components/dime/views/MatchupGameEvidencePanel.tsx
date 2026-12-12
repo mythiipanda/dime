@@ -296,23 +296,22 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
   return rows;
 }
 
-function expectationSummary(rows: ExpectationComparison[], game: GameInput) {
-  const tested = rows.filter(row => row.read === "held" || row.read === "flipped");
-  const held = tested.filter(row => row.read === "held").length;
-  const finalDiff = finiteNumber(game.away_score) && finiteNumber(game.home_score) ? game.away_score - game.home_score : 0;
-  const winner = finalDiff > 0 ? game.away.abbr : finalDiff < 0 ? game.home.abbr : null;
-  const outcome = winner ? `${winner} won by ${Math.abs(finalDiff).toFixed(0)}. ` : "";
-  if (rows.length === 1 && rows[0].label === "Game result" && (rows[0].read === "held" || rows[0].read === "flipped")) {
-    return `${outcome}The season edge in net rating (${rows[0].season} per 100 possessions) ${rows[0].read}.`;
-  }
-  if (!tested.length) return `${outcome}The season profile was even where it could be tested. The final created the separation.`;
-  if (held === tested.length) {
-    return `${outcome}${tested.length === 1 ? "The tested season edge held." : `All ${held} tested season edges held.`}`;
-  }
-  if (held === 0) {
-    return `${outcome}${tested.length === 1 ? "The tested season edge flipped." : `All ${tested.length} tested season edges flipped.`}`;
-  }
-  return `${outcome}${held} of ${tested.length} tested season edges held.`;
+function ResultExpectationStrip({ row }: { row: ExpectationComparison }) {
+  const facts = [
+    ["Season net edge", row.season],
+    ["Final margin", row.final],
+    ["Expectation", row.readLabel],
+  ] as const;
+  return (
+    <dl className="grid max-w-[680px] gap-y-3 border-y border-line py-3 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-0">
+      {facts.map(([label, value], index) => (
+        <div key={label} className={`min-w-0 ${index > 0 ? "sm:border-l sm:border-line sm:pl-4" : ""}`}>
+          <dt className="text-meta leading-snug text-ink-3">{label}</dt>
+          <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function expectationFootnote(rows: ExpectationComparison[]): string {
@@ -356,7 +355,6 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
           </tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-meta text-ink-3">{expectationFootnote(rows)}</p>
     </div>
   );
 }
@@ -393,7 +391,8 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
   const hasEvidence = hasTableEvidence || hasPlayerEvidence;
   const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
-  const inlineSeasonEvidence = evidenceState === "absent" && facts.length === 0 && !!seasonEvidence;
+  const outcome = comparisons.find(row => row.label === "Game result");
+  const metricComparisons = comparisons.filter(row => row.label !== "Game result");
 
   return (
     <section aria-label="Final result against season expectation">
@@ -403,25 +402,19 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
           <div className="min-w-0">
             {comparisons.length ? (
               <>
-                <p className="max-w-[640px] text-body font-semibold leading-snug tracking-tight text-ink">{expectationSummary(comparisons, game)}</p>
-                {comparisons.length > 1 ? (
-                  <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
+                {outcome ? <ResultExpectationStrip row={outcome} /> : null}
+                {metricComparisons.length ? (
+                  <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
                 ) : null}
+                <p className="mt-1.5 text-meta leading-snug text-ink-3">{expectationFootnote(comparisons)}</p>
               </>
             ) : null}
             {!loading && evidenceState === "absent" ? (
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="max-w-[560px] text-meta leading-snug text-ink-3">
-                  {comparisons.length
-                    ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
-                    : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
-                </p>
-                {inlineSeasonEvidence ? (
-                  <QuietDetails label="Season ratings before tip-off" className="mt-0 min-w-0 open:w-full">
-                    {seasonEvidence}
-                  </QuietDetails>
-                ) : null}
-              </div>
+              <p className="mt-2 max-w-[560px] text-meta leading-snug text-ink-3">
+                {comparisons.length
+                  ? "Detailed final-game statistics are unavailable, so the comparison uses the verified final score only."
+                  : "Detailed final-game statistics are unavailable, so the season profile cannot be tested."}
+              </p>
             ) : null}
           </div>
           {facts.length ? (
@@ -437,8 +430,8 @@ export function MatchupGameEvidencePanel({ game, seasonEvidence }: { game: GameI
           ) : null}
         </div>
       ) : null}
-      {!loading && seasonEvidence && !inlineSeasonEvidence ? (
-        <QuietDetails label="Season ratings before tip-off" className="mt-2">
+      {!loading && seasonEvidence ? (
+        <QuietDetails label="Season ratings before tip-off" className="mt-3">
           {seasonEvidence}
         </QuietDetails>
       ) : null}

@@ -263,7 +263,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
 }) {
   const followsSelectedGame = mode !== "compare" && !!selectedGame;
   return (
-    <div className="pb-3">
+    <div className="border-b border-material-line pb-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>

@@ -190,10 +190,9 @@ function EdgeScale({ domain }: { domain: readonly [number, number] }) {
   );
 }
 
-function EdgeLane({ edge, attackTeam, domain, colorFor }: { edge: number | null; attackTeam: string; domain: readonly [number, number]; colorFor: (abbr: string) => string | null }) {
+function EdgeLane({ edge, attackTeam, domain }: { edge: number | null; attackTeam: string; domain: readonly [number, number] }) {
   const bar = laneBar(edge, domain);
   const label = edgeLabel(edge);
-  const barColor = colorFor(attackTeam);
   return (
     <div className="flex items-center gap-2">
       <span className="w-[32px] shrink-0 text-meta font-medium leading-none text-ink-2">{attackTeam}</span>
@@ -202,8 +201,8 @@ function EdgeLane({ edge, attackTeam, domain, colorFor }: { edge: number | null;
         {bar ? (
           <span
             aria-hidden
-            className={`absolute inset-y-0 rounded-full ${barColor ? "" : "bg-ink"}`}
-            style={{ left: `${bar.left}%`, width: `${bar.width}%`, ...(barColor ? { backgroundColor: barColor } : {}) }}
+            className="absolute inset-y-0 rounded-full bg-ink"
+            style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
           />
         ) : null}
       </div>
@@ -216,15 +215,15 @@ function EdgeLane({ edge, attackTeam, domain, colorFor }: { edge: number | null;
 }
 
 function FactorValueCell({ value, grouped }: { value: string; grouped?: boolean }) {
-  return <td className={`w-[1%] whitespace-nowrap px-3 py-3 text-right align-middle text-body font-medium tabular-nums leading-none text-ink ${grouped ? "border-l border-line" : ""}`}>{value}</td>;
+  return <td className={`w-[10%] whitespace-nowrap px-2 py-3 text-right align-middle text-body font-medium tabular-nums leading-none text-ink ${grouped ? "border-l border-line" : ""}`}>{value}</td>;
 }
 
-function FactorEdgeCell({ edgeA, edgeB, teamA, teamB, domain, colorFor }: { edgeA: number | null; edgeB: number | null; teamA: string; teamB: string; domain: readonly [number, number]; colorFor: (abbr: string) => string | null }) {
+function FactorEdgeCell({ edgeA, edgeB, teamA, teamB, domain }: { edgeA: number | null; edgeB: number | null; teamA: string; teamB: string; domain: readonly [number, number] }) {
   return (
-    <td className="w-[34%] min-w-[190px] border-l border-line px-3 py-3 align-middle">
+    <td className="w-[38%] min-w-[220px] border-l border-line px-3 py-3 align-middle">
       <div className="flex flex-col gap-2">
-        <EdgeLane edge={edgeA} attackTeam={teamA} domain={domain} colorFor={colorFor} />
-        <EdgeLane edge={edgeB} attackTeam={teamB} domain={domain} colorFor={colorFor} />
+        <EdgeLane edge={edgeA} attackTeam={teamA} domain={domain} />
+        <EdgeLane edge={edgeB} attackTeam={teamB} domain={domain} />
       </div>
     </td>
   );
@@ -239,20 +238,18 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     { attack: b, defense: a },
   ];
   const domain = edgeDomain(directions);
-  const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
-  const colorFor = (abbr: string) => abbr === payload.team_a ? colors.away : colors.home;
   return (
     <SectionShell title="Four factors" subtitle="Season rates, each attack measured against the opposing defense" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div className="overflow-x-auto" role="region" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} tabIndex={0}>
-          <table className="w-full min-w-[660px] max-w-[700px] border-collapse">
-            <caption className="sr-only">Four factors for {payload.team_a} and {payload.team_b}. Season rates are grouped by team and role. Edge lanes pair each attack with the opposing defense; positive edges extend right and favor the attack, negative edges extend left and favor the defense, and bars use the attacking team's color.</caption>
+          <table className="w-full min-w-[660px] border-collapse">
+            <caption className="sr-only">Four factors for {payload.team_a} and {payload.team_b}. Season rates are grouped by team and role. Edge lanes pair each attack with the opposing defense; positive edges extend right and favor the attack, and negative edges extend left and favor the defense.</caption>
             <thead>
               <tr className="border-b border-line text-ui text-ink-2">
-                <th scope="col" rowSpan={2} className="py-2 pr-3 text-left align-bottom font-medium">Factor</th>
+                <th scope="col" rowSpan={2} className="w-[22%] py-2 pr-3 text-left align-bottom font-medium">Factor</th>
                 <th scope="colgroup" colSpan={2} className="border-l border-line px-3 pb-1 pt-2 text-center font-medium"><TeamHeader abbr={payload.team_a} /></th>
                 <th scope="colgroup" colSpan={2} className="border-l border-line px-3 pb-1 pt-2 text-center font-medium"><TeamHeader abbr={payload.team_b} /></th>
-                <th scope="col" rowSpan={2} className="w-[34%] min-w-[190px] border-l border-line px-3 pb-2 pt-2 text-left align-bottom font-medium">Edge pp<EdgeScale domain={domain} /></th>
+                <th scope="col" rowSpan={2} className="w-[38%] min-w-[220px] border-l border-line px-3 pb-2 pt-2 text-left align-bottom font-medium">Edge pp<EdgeScale domain={domain} /></th>
               </tr>
               <tr className="border-b border-line text-meta text-ink-3">
                 <th scope="col" className="border-l border-line px-3 pb-2 text-right font-medium">attack</th>
@@ -269,7 +266,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
                   <FactorValueCell value={factorValue(a, "defense", key)} />
                   <FactorValueCell grouped value={factorValue(b, "offense", key)} />
                   <FactorValueCell value={factorValue(b, "defense", key)} />
-                  <FactorEdgeCell edgeA={factorEdge(a, b, key)} edgeB={factorEdge(b, a, key)} teamA={payload.team_a} teamB={payload.team_b} domain={domain} colorFor={colorFor} />
+                  <FactorEdgeCell edgeA={factorEdge(a, b, key)} edgeB={factorEdge(b, a, key)} teamA={payload.team_a} teamB={payload.team_b} domain={domain} />
                 </tr>
               ))}
             </tbody>
