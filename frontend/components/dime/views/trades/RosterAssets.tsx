@@ -33,6 +33,11 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name A–Z" },
 ] as const;
 
+const rosterColumnGrid =
+  "grid grid-cols-[minmax(0,1fr)_6rem_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] sm:gap-2";
+const rosterColumnGridCompact =
+  "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_1rem] sm:gap-2";
+
 export function RosterAssets({
   side,
   abbr,
@@ -84,6 +89,7 @@ export function RosterAssets({
     else filtered.sort((a, b) => b.salary - a.salary || a.name.localeCompare(b.name));
     return filtered;
   }, [roster, query, sort]);
+  const showContract = roster?.state === "ready" && roster.players.some((player) => player.contract);
   return (
     <div className="flex min-h-0 flex-1 flex-col border-t border-material-line">
       <div role="region" aria-label={`${abbr} roster`} className="flex min-h-0 flex-1 flex-col">
@@ -98,6 +104,7 @@ export function RosterAssets({
               playerIds={playerIds}
               color={color}
               visiblePlayers={visiblePlayers}
+              showContract={showContract}
               query={query}
               setQuery={setQuery}
               sort={sort}
@@ -122,6 +129,7 @@ function AvailablePlayersSection({
   playerIds,
   color,
   visiblePlayers,
+  showContract,
   query,
   setQuery,
   sort,
@@ -138,6 +146,7 @@ function AvailablePlayersSection({
   playerIds: RosterAssetsProps["playerIds"];
   color: string | null;
   visiblePlayers: RosterPlayer[];
+  showContract: boolean;
   query: string;
   setQuery: (value: string) => void;
   sort: string;
@@ -148,6 +157,7 @@ function AvailablePlayersSection({
   removeItem: RosterAssetsProps["removeItem"];
   addPlayer: RosterAssetsProps["addPlayer"];
 }) {
+  const columnGrid = showContract ? rosterColumnGrid : rosterColumnGridCompact;
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-material-line px-4 py-2">
@@ -176,6 +186,12 @@ function AvailablePlayersSection({
           />
         </span>
       </div>
+      <div className={`${columnGrid} border-b border-material-line px-4 py-1 text-meta leading-none text-ink-3`}>
+        <span>Player</span>
+        {showContract ? <span className="text-center">Contract</span> : null}
+        <span className="text-right">Salary</span>
+        <span aria-hidden="true" />
+      </div>
       <div>
         {visiblePlayers.length === 0 ? (
           <div className="px-4 py-3 text-meta text-ink-3">No players match this filter</div>
@@ -184,6 +200,7 @@ function AvailablePlayersSection({
             key={player.name}
             player={player}
             side={side}
+            showContract={showContract}
             pkg={pkg}
             playerIds={playerIds}
             color={color}
@@ -223,9 +240,15 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
   return null;
 }
 
+function contractLabel(contract: RosterPlayer["contract"]) {
+  if (!contract) return "—";
+  return `${contract.years} yr · ${money(contract.remainingSalary)}`;
+}
+
 function RosterPlayerRow({
   player,
   side,
+  showContract,
   pkg,
   playerIds,
   color,
@@ -237,6 +260,7 @@ function RosterPlayerRow({
 }: {
   player: RosterPlayer;
   side: number;
+  showContract: boolean;
   pkg: Package;
   playerIds: Record<string, number>;
   color: string | undefined | null;
@@ -250,7 +274,8 @@ function RosterPlayerRow({
   return (
     <button
       data-roster-row
-      className={`${playerButton} relative text-ink`}
+      data-player-name={player.name}
+      className={`${playerButton} ${showContract ? rosterColumnGrid : rosterColumnGridCompact} relative text-ink`}
       style={picked ? pickedRowStyle : undefined}
       aria-pressed={picked}
       title={picked ? `Remove ${player.name} from the package` : `Add ${player.name} to the package`}
@@ -270,10 +295,15 @@ function RosterPlayerRow({
         />
         <span className="truncate text-body font-medium">{player.name}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
-        <span className="w-16 text-right text-ui font-semibold tabular-nums text-ink">
-          {money(player.salary)}
+      {showContract ? (
+        <span className="truncate text-center text-meta tabular-nums text-ink-2">
+          {contractLabel(player.contract)}
         </span>
+      ) : null}
+      <span className="text-right text-ui font-semibold tabular-nums text-ink">
+        {money(player.salary)}
+      </span>
+      <span className="flex items-center justify-end">
         {picked ? (
           <span
             className="grid size-4 shrink-0 place-items-center rounded-sm"
@@ -352,23 +382,24 @@ function PickGroupChip({
   const picked = pickedCount > 0;
   const nextId = ids.find((id) => !pkg.picks.includes(id));
   const dragId = nextId ?? ids[0]!;
-  const summaries = [...new Set(members.map((member) => member.summary || pickLabel(member)))];
+  const summaries = [...new Set(members.map((member) => {
+    const summary = member.summary || pickLabel(member);
+    return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
+  }))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
   const protection = compactProtection(first.protection);
-  const secondary = [protection, first.conditional ? "conditional" : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const terms = [protection, first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
   const foreign = Boolean(first.orig) && first.orig !== abbr;
   return (
     <button
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border px-2 text-meta leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+      className={`inline-flex h-8 w-full shrink-0 cursor-pointer flex-col items-stretch justify-center rounded-control border px-1 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
         first.round === 1
           ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
           : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
-      }`}
+      } ${first.conditional || first.protection ? "border-dashed" : ""}`}
       style={picked ? pickedChipStyle : undefined}
       aria-pressed={picked}
       aria-label={label}
@@ -379,12 +410,20 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
-      {foreign ? <span className="font-medium text-ink-2">{first.orig}</span> : null}
-      {secondary ? <span className="text-ink-3">{secondary}</span> : null}
-      {members.length > 1 ? (
-        <span className="grid size-4 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
-          {members.length}
+      <span className="flex min-w-0 items-baseline justify-between gap-1">
+        <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"} ${first.protection ? "line-through decoration-ink-3 decoration-1" : ""}`}>{first.year}</span>
+        <span className="flex min-w-0 items-center justify-end gap-1">
+          {foreign ? <span className="shrink-0 text-meta font-medium text-ink-2">{first.orig}</span> : null}
+          {members.length > 1 ? (
+            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
+              {members.length}
+            </span>
+          ) : null}
+        </span>
+      </span>
+      {terms ? (
+        <span className="mt-0.5 truncate text-left text-meta font-medium leading-none text-ink-2">
+          {terms}
         </span>
       ) : null}
     </button>
@@ -436,7 +475,7 @@ function PickRoundRow({
       <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
         {roundName(row.round)}
       </span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+      <div className="min-w-0 flex-1">
         {collapsible ? (
           <button
             type="button"
@@ -465,15 +504,17 @@ function PickRoundRow({
             ) : null}
           </button>
         ) : null}
-        {collapsed
-          ? null
-          : row.groups.map((members) => (
-              <PickGroupChip
-                key={members.map((member) => pickKey(member)).join("+")}
-                members={members}
-                {...chipProps}
-              />
-            ))}
+        <div className={`grid min-w-0 grid-cols-[repeat(auto-fill,7.25rem)] items-center gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
+          {collapsed
+            ? null
+            : row.groups.map((members) => (
+                <PickGroupChip
+                  key={members.map((member) => pickKey(member)).join("+")}
+                  members={members}
+                  {...chipProps}
+                />
+              ))}
+        </div>
       </div>
     </div>
   );

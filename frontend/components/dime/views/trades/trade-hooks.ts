@@ -13,6 +13,7 @@ import type {
   LegsResponse,
   Package,
   PartnerRow,
+  RosterPlayer,
   TpeRow,
   TradeCapLines,
 } from "./trade-types";
@@ -56,6 +57,44 @@ export function usePlayerIds(assets: Record<string, Assets>) {
   return playerIds;
 }
 
+type ContractSummary = NonNullable<RosterPlayer["contract"]>;
+
+function contractSummaries(data: unknown, season: string) {
+  const summaries = new Map<string, ContractSummary>();
+  if (!data || typeof data !== "object") return summaries;
+  const players = (data as { players?: unknown }).players;
+  if (!Array.isArray(players)) return summaries;
+  for (const row of players) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as { player?: unknown; years?: unknown };
+    if (typeof record.player !== "string" || !Array.isArray(record.years)) continue;
+    const seasons = record.years.flatMap((year) => {
+      if (!year || typeof year !== "object") return [];
+      const entry = year as { season?: unknown; salary?: unknown };
+      if (typeof entry.season !== "string" || entry.season < season) return [];
+      if (typeof entry.salary !== "number" || !Number.isFinite(entry.salary) || entry.salary <= 0) return [];
+      return [entry.salary];
+    });
+    if (seasons.length === 0) continue;
+    summaries.set(normalizePlayerName(record.player), {
+      years: seasons.length,
+      remainingSalary: seasons.reduce((total, salary) => total + salary, 0) / 1_000_000,
+    });
+  }
+  return summaries;
+}
+
+function assetPlayers(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const record = row as { name?: unknown; salary?: unknown };
+    if (typeof record.name !== "string" || record.name.length === 0) return [];
+    if (typeof record.salary !== "number" || !Number.isFinite(record.salary)) return [];
+    return [{ name: record.name, salary: record.salary }];
+  });
+}
+
 export function useTeamAssets(teams: string[]) {
   const [assets, setAssets] = useState<Record<string, Assets>>({});
   const loadAssets = useCallback((abbr: string) => {
@@ -64,9 +103,11 @@ export function useTeamAssets(teams: string[]) {
       if (existing && existing.state !== "error") return previous;
       return { ...previous, [abbr]: { state: "loading" } };
     });
-    fetch(
-      `${BACKEND}${apiPath(`/trade/assets?team=${abbr}&season=${TRADE_SEASON}`)}`,
-    )
+    const seasonQuery = `team=${abbr}&season=${TRADE_SEASON}`;
+    const capSheet = fetch(`${BACKEND}${apiPath(`/cap/sheet?${seasonQuery}`)}`)
+      .then((response) => response.json())
+      .catch(() => null);
+    fetch(`${BACKEND}${apiPath(`/trade/assets?${seasonQuery}`)}`)
       .then((response) => response.json())
       .then((data) => {
         if (!data.ok) {
@@ -83,12 +124,30 @@ export function useTeamAssets(teams: string[]) {
           ...previous,
           [abbr]: {
             state: "ready",
-            players: data.players ?? [],
-            picks: data.picks ?? [],
+            players: assetPlayers(data.players),
+            picks: Array.isArray(data.picks) ? data.picks : [],
             source: data.meta?.source ?? "salary_records",
             season: data.season ?? TRADE_SEASON,
           },
         }));
+        void capSheet.then((sheet) => {
+          const contracts = contractSummaries(sheet, TRADE_SEASON);
+          if (contracts.size === 0) return;
+          setAssets((previous) => {
+            const current = previous[abbr];
+            if (current?.state !== "ready") return previous;
+            return {
+              ...previous,
+              [abbr]: {
+                ...current,
+                players: current.players.map((player) => {
+                  const contract = contracts.get(normalizePlayerName(player.name));
+                  return contract ? { ...player, contract } : player;
+                }),
+              },
+            };
+          });
+        });
       })
       .catch(() =>
         setAssets((previous) => ({
