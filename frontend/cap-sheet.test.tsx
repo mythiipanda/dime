@@ -796,9 +796,9 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
     const payrollCallout = instrument.querySelector(".ds-data-hero");
     assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value is called out at the needle");
-    assert.doesNotMatch(text, /2026-27 payroll/, "the needle value carries no duplicated payroll eyebrow");
+    assert.match(text, /Payroll estimate · 2026-27/, "the needle figure carries its caption naming the metric and season");
     const needle = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.className.includes("top-[26px]") && span.className.includes("w-1"),
+      (span) => span.className.includes("top-[40px]") && span.className.includes("w-1"),
     );
     assert.equal(needle.length, 1, "payroll carries the tallest direct needle through the scale");
     assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll needle owns the accent");
@@ -812,7 +812,9 @@ test("cap orientation is one integrated threshold instrument and money cells res
       1,
       "only the breached tax threshold carries the breach hue",
     );
-    assert.doesNotMatch(text, /\$2\.4M room/, "the scale does not duplicate the margin ledger");
+    assert.match(text, /\$2\.4M/, "each tick carries its room-to-line margin on the scale");
+    assert.match(text, /\$11\.0M/, "the first apron tick carries its room margin");
+    assert.match(text, /\$23\.7M/, "the second apron tick carries its room margin");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
     assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the instrument");
@@ -872,7 +874,21 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
     assert.doesNotMatch(gridSection?.textContent ?? "", /—/, "empty season cells render without floating dashes");
-    assert.match(gridSection?.textContent ?? "", /\* not fully guaranteed · PO player option · TO team option · EX excluded · amber within \$10M of the line/, "the glyph and color legend renders beside provenance");
+    const keyList = gridSection?.querySelector("ul");
+    assert.ok(keyList, "the annotation key renders as its own row aligned to the grid");
+    const keyItems = [...(keyList?.querySelectorAll("li") ?? [])].map((item) => item.textContent ?? "");
+    assert.deepEqual(
+      keyItems.map((item) => item.replace(/\s+/g, " ").trim()),
+      [
+        "* not fully guaranteed",
+        "PO player option",
+        "TO team option",
+        "EX excluded",
+        "amber within $10M of the line",
+      ],
+      "the key pairs each encoded glyph with its meaning",
+    );
+    assert.doesNotMatch(gridSection?.textContent ?? "", /EX excluded · amber/, "provenance no longer mashes the key into one run-on line");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -979,7 +995,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     assert.ok(apronName, "the second apron label renders on the scale");
     const apronLabel = apronName.closest("span[class*='absolute']");
     assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
-    assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the scale leaves exact deltas to the margin ledger");
+    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the scale annotates each tick with its room-to-line margin");
     const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
       (span) => span.className.includes("top-[7px]") && span.style.backgroundColor === "var(--red)",
     );

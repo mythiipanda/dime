@@ -23,6 +23,8 @@ import { thresholdPresentationState, thresholdStateColor } from "./cap-panels";
 const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--field)_55%,var(--page))]";
+const seasonCellBox =
+  "block min-h-8 w-full px-[var(--table-cell-x)] py-1.5 text-right max-md:min-h-11 max-md:py-2";
 
 function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
@@ -179,8 +181,10 @@ function PlayerSeasonCell({
   const year = player.years.find((y) => y.season === season);
   if (!year)
     return (
-      <td className="px-[var(--table-cell-x)] py-1.5 text-right align-middle ds-data-cell text-ink-3 transition-colors group-hover:bg-inset">
-        <MoneyWithOption salary={null} />
+      <td className="p-0 text-right align-middle ds-data-cell text-ink-3 transition-colors group-hover:bg-inset">
+        <span className={seasonCellBox}>
+          <MoneyWithOption salary={null} />
+        </span>
       </td>
     );
   const decision = optionDecision(player, year.season);
@@ -212,15 +216,15 @@ function PlayerSeasonCell({
   const optionTitle = guarantee ? `${optionCopy}. ${guarantee}` : optionCopy;
   return (
     <td
-      className={`relative text-right align-middle ds-data-cell text-ink transition-colors group-hover:bg-inset ${
-        clickable ? "p-0" : "px-[var(--table-cell-x)] py-1.5"
-      } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
+      className={`relative p-0 text-right align-middle ds-data-cell text-ink transition-colors group-hover:bg-inset ${
+        inactive ? "text-red line-through opacity-60 decoration-red" : ""
+      }`}
       title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
       {clickable ? (
         <button
           type="button"
-          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-[var(--table-cell-x)] py-1.5 text-right max-md:min-h-11 max-md:py-2 ds-data-cell transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
+          className={`group/cell relative z-10 cursor-pointer touch-manipulation ds-data-cell transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent] ${seasonCellBox}`}
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -235,12 +239,14 @@ function PlayerSeasonCell({
           />
         </button>
       ) : (
-        <MoneyWithOption
-          salary={year.salary}
-          option={year.option && year.salary != null ? year.option : null}
-          guaranteeCaveat={guaranteeCaveat}
-          excluded={nonStandard && !inactive}
-        />
+        <span className={seasonCellBox}>
+          <MoneyWithOption
+            salary={year.salary}
+            option={year.option && year.salary != null ? year.option : null}
+            guaranteeCaveat={guaranteeCaveat}
+            excluded={nonStandard && !inactive}
+          />
+        </span>
       )}
     </td>
   );
@@ -621,6 +627,30 @@ function ProvenanceDetail({
   );
 }
 
+const ANNOTATION_KEY_ITEMS: ReadonlyArray<[string, string]> = [
+  ["*", "not fully guaranteed"],
+  ["PO", "player option"],
+  ["TO", "team option"],
+  ["EX", "excluded"],
+];
+
+function AnnotationKey() {
+  return (
+    <ul className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      {ANNOTATION_KEY_ITEMS.map(([glyph, label]) => (
+        <li key={glyph} className="whitespace-nowrap">
+          <span className="font-bold uppercase tracking-[0.05em] text-ink-2">{glyph}</span>{" "}
+          <span>{label}</span>
+        </li>
+      ))}
+      <li className="whitespace-nowrap">
+        <span className="font-bold text-orange">amber</span>{" "}
+        <span>within $10M of the line</span>
+      </li>
+    </ul>
+  );
+}
+
 function ProvenanceLine({
   sheet,
   partialData,
@@ -633,10 +663,6 @@ function ProvenanceLine({
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
-      <span className="min-w-0">
-        · * not fully guaranteed · PO player option · TO team option ·
-        EX excluded · amber within $10M of the line
-      </span>
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -686,11 +712,14 @@ function CapProvenance({
   ).length;
   return (
     <div className={className}>
-      <ProvenanceLine
-        sheet={sheet}
-        partialData={partialData}
-        unavailableTypeCount={unavailableTypeCount}
-      />
+      <AnnotationKey />
+      <div className="mt-1 text-ink-3">
+        <ProvenanceLine
+          sheet={sheet}
+          partialData={partialData}
+          unavailableTypeCount={unavailableTypeCount}
+        />
+      </div>
     </div>
   );
 }
