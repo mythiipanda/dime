@@ -100,7 +100,7 @@ function CapTerm({ operator = "", label, value, final = false }: { operator?: st
   const negative = value != null && value < 0;
   const valueScale = final ? "font-head text-2xl font-bold leading-none tracking-tight" : "text-ui font-medium leading-none";
   return (
-    <div className={`flex min-w-0 flex-col gap-1.5${final ? " ml-auto" : ""}`}>
+    <div className="flex min-w-0 flex-col gap-1.5">
       <span className={`text-meta leading-4 ${final ? "font-semibold text-ink-2" : "text-ink-3"}`}>{label}</span>
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
         {operator ? <span aria-hidden="true" className={`${final ? "text-ui" : "text-meta"} text-ink-3`}>{operator}</span> : null}
@@ -119,7 +119,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   return (
     <div>
       <p className="mb-2 text-meta leading-4 text-ink-3">Cap room equation{capSeason ? ` · ${capSeason}` : ""}</p>
-      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex max-w-full flex-wrap items-end gap-x-8 gap-y-3 border-b border-line-soft pb-4">
+      <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="flex max-w-full flex-wrap items-end gap-x-6 gap-y-3 border-b border-line-soft pb-4">
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
         {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
@@ -250,14 +250,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                 </div>
               ) : null}
               {group.rows.length ? (
-              <table className="draft-fit-table w-full max-w-full text-left text-ui">
-                <colgroup>
-                  <col className="draft-fit-col-player" />
-                  <col className="draft-fit-col-evidence" />
-                  <col className="draft-fit-col-money" />
-                  <col className="draft-fit-col-hold" />
-                  <col className="draft-fit-col-availability" />
-                </colgroup>
+              <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-3 font-normal">Player</EvidenceTh>
@@ -277,14 +270,13 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                         <EvidenceTd className="truncate border-b border-line-soft py-2 pr-3" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
-                          <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}</span></span>
+                          <span className="mt-0.5 flex min-w-0 items-center text-meta text-ink-3"><TeamDot team={row.team} className="mr-1.5" /><span className="min-w-0 truncate">{row.team} · {faTypeLabel(row.fa_type)}{context ? ` · ${context}` : ""}</span></span>
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
                           <span className="flex items-center justify-end gap-2">
                             <DataBar value={keyValue} domain={keyDomain} signed={keyDomain[0] < 0} anchor="right" tone="accent" trackless className="w-12 shrink-0" labelPosition="hidden" />
                             <span className="w-11 text-right font-semibold tabular-nums text-ink">{formatFitStat(group.key, keyValue)}</span>
                           </span>
-                          {context ? <span className="mt-0.5 block truncate text-right text-meta leading-4 text-ink-3">{context}</span> : null}
                         </EvidenceTd>
                         <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2 pr-3 align-middle tabular-nums font-medium text-ink-2">{money(row.prior_salary)}</EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2 pr-3 align-middle tabular-nums">
@@ -358,19 +350,14 @@ const draftWorkspaceCss = `
   position: relative;
 }
 .draft-fit-groups {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px 48px;
 }
 .draft-fit-table {
-  table-layout: fixed;
-  min-width: 42rem;
+  width: max-content;
 }
-.draft-fit-col-player { width: 22%; }
-.draft-fit-col-evidence { width: 24%; }
-.draft-fit-col-money { width: 15%; }
-.draft-fit-col-hold { width: 26%; }
-.draft-fit-col-availability { width: 13%; }
 .draft-pin-action {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-out-strong);
