@@ -525,13 +525,11 @@ test("Matchup comparison uses paired values and explicit edges", async () => {
     assert.deepEqual(cells("3P%"), ["3P%", "37.0%", "Even", "37.0%"]);
     assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
     assert.doesNotMatch(host.textContent!, /Higher is better/);
-    const strips = [...host.querySelectorAll('ol[aria-label*="results"]')];
-    assert.equal(strips.length, 2, "each team anchors its own form strip");
-    const glyphs = strips.map(list => [...list.querySelectorAll("li")].map(node => node.textContent));
-    assert.deepEqual(glyphs[0], ["L", "W", "W", "L", "W"], "the strip reads oldest to newest");
-    assert.deepEqual(glyphs[1], ["L", "W", "W", "L", "W"]);
-    assert.equal(strips.every(list => [...list.querySelectorAll("li")].every(node => node.className.includes("rounded") && node.className.includes("size-"))), true, "form results render as shaped tiles rather than floating letters");
-    assert.equal(strips.every(list => [...list.querySelectorAll("li")].every(node => !node.getAttribute("style"))), true, "form tiles carry no team-colored inline furniture");
+    assert.equal(host.querySelectorAll('ol[aria-label*="results"]').length, 0, "form renders as a muted textual summary rather than saturated tiles");
+    const summaries = [...host.querySelectorAll('span[aria-label*="wins"]')];
+    assert.equal(summaries.length, 2, "each team anchors its own form summary");
+    assert.deepEqual(summaries.map(node => node.textContent), ["3–2 last 5", "3–2 last 5"], "the summary compresses the record for the last five games");
+    assert.ok(summaries.every(node => node.className.includes("text-ink-3") && !node.className.includes("bg-")), "form summaries stay muted and carry no saturated furniture");
     assert.doesNotMatch(host.textContent!, /oldest → newest|latest/);
   });
 });
@@ -576,7 +574,11 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-px"]').length, 8, "each lane carries a zero-axis rule rather than a capsule");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="border-l"]').length, 0, "the comparison drops spreadsheet vertical rules");
   assert.equal([...document.querySelectorAll('[role="listitem"] p')].filter(node => node.className.includes("mt-1")).length, 0, "raw-rate captions no longer add a third line to every row");
-  assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /−7\.5|\+7\.5|Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no detached scale or instruction-manual legend remains");
+  assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no detached scale or instruction-manual legend remains");
+  const sectionText = document.querySelector("section")!.textContent ?? "";
+  assert.equal((sectionText.match(/−7\.5/g) ?? []).length, 1, "the lower end tick labels the shared domain exactly once");
+  assert.equal((sectionText.match(/\+7\.5/g) ?? []).length, 1, "the upper end tick labels the shared domain exactly once");
+  assert.match(rows[0].className, /minmax\(240px,400px\)/, "lanes are capped into a compact instrument rather than stretching across the card");
   dom.window.close();
 });
 
@@ -709,7 +711,10 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
     assert.equal(askButtons[0]?.textContent, "Ask about this game");
     const mastheadGroup = host.querySelector('[role="group"][aria-label="BOS Team at DET Team"]');
-    assert.ok(mastheadGroup?.parentElement?.contains(askButtons[0] ?? null), "the game actions live on the masthead band they act on");
+    assert.equal(mastheadGroup?.parentElement?.contains(askButtons[0] ?? null), false, "the actions no longer float loose beneath the masthead columns");
+    const headerRow = host.querySelector("#matchup-dossier-heading")?.parentElement?.parentElement;
+    assert.ok(headerRow?.contains(askButtons[0] ?? null), "the game actions group with the section header they act on");
+    assert.ok(headerRow?.contains(host.querySelector('button[aria-label="Matchup actions"]') ?? null), "save and share rides the same stable header position");
     assert.equal(askButtons[0]?.getAttribute("data-variant"), "quiet", "the ask action uses the same quiet chrome as the other header actions");
     assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "quiet", "save and share uses the same quiet chrome");
     assert.equal(askButtons[0]?.className.includes("text-accent"), false, "chrome never outranks the final score and edge numbers with accent color");

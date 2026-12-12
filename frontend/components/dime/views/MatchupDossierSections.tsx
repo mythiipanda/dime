@@ -203,7 +203,7 @@ function TeamFactorLane({ edge, color, domain, abbr }: { edge: number | null; co
         <span className={`text-body font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>{label.text}</span>
       </span>
       <span className="relative h-full min-w-0 flex-1">
-        <span className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink-3/40" style={{ left: `${zeroPercent(domain)}%` }} />
+        <span className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink-3/70" style={{ left: `${zeroPercent(domain)}%` }} />
         {bar ? (
           <span
             className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
@@ -232,7 +232,28 @@ function FactorEdgeLanes({ edgeA, edgeB, colorA, colorB, domain, abbrA, abbrB }:
   );
 }
 
-const factorGridClasses = "grid grid-cols-1 gap-y-1.5 lg:grid-cols-[minmax(150px,0.55fr)_minmax(220px,1.45fr)] lg:items-center lg:gap-x-4";
+const factorGridClasses = "grid grid-cols-1 gap-y-1.5 lg:grid-cols-[170px_minmax(240px,400px)] lg:items-center lg:gap-x-5";
+
+function tickText(value: number): string {
+  const rounded = Math.round(value * 2) / 2;
+  if (rounded === 0) return "0";
+  const magnitude = Math.abs(rounded).toFixed(1).replace(/\.0$/, "");
+  return rounded > 0 ? `+${magnitude}` : `−${magnitude}`;
+}
+
+function FactorScale({ domain }: { domain: readonly [number, number] }) {
+  const [min, max] = domain;
+  return (
+    <div aria-hidden className="flex items-center gap-3 pt-0.5">
+      <span className="w-24 shrink-0" />
+      <span className="relative block h-3.5 min-w-0 flex-1 text-meta leading-none tabular-nums text-ink-3">
+        <span className="absolute left-0">{tickText(min)}</span>
+        <span className="absolute -translate-x-1/2" style={{ left: `${zeroPercent(domain)}%` }}>0</span>
+        <span className="absolute right-0">{tickText(max)}</span>
+      </span>
+    </div>
+  );
+}
 
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
@@ -265,6 +286,12 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
               </div>
             );
           })}
+        </div>
+      )}
+      {!unavailable && (
+        <div className={factorGridClasses}>
+          <span className="hidden lg:block" />
+          <FactorScale domain={domain} />
         </div>
       )}
     </SectionShell>
@@ -492,7 +519,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
         <KeyPlayers data={data} />
       </div>
       <footer className="mt-5 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">
-        <p>{sourceSentence}. A dash means the source did not declare a value; empty sections stay empty rather than zero-filled.</p>
+        <p>{sourceSentence}. A dash means the source did not declare a value.</p>
       </footer>
     </div>
   );

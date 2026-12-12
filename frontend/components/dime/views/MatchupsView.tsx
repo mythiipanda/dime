@@ -167,24 +167,14 @@ function recentResults(form: ("W" | "L")[]): ("W" | "L")[] {
   return form.slice(0, 5).reverse();
 }
 
-function FormResults({ form, abbr, align = "left" }: { form: ("W" | "L")[]; abbr: string; align?: "left" | "right" }) {
+function FormResults({ form, abbr }: { form: ("W" | "L")[]; abbr: string }) {
   const results = recentResults(form);
   if (!results.length) return null;
   const wins = results.filter(result => result === "W").length;
   return (
-    <>
-      <span className="whitespace-nowrap text-meta tabular-nums text-ink-3 sm:hidden">{wins}-{results.length - wins} last {results.length}</span>
-      <ol className={`hidden items-center gap-1 sm:flex ${align === "right" ? "justify-end" : ""}`} aria-label={`${abbr} results in the last ${results.length} games, oldest first`}>
-        {results.map((result, index) => (
-          <li
-            key={`${result}-${index}`}
-            className={`flex size-[18px] items-center justify-center rounded text-meta font-bold leading-none ${result === "W" ? "bg-green-tint text-green" : "bg-inset text-ink-3 shadow-hairline"}`}
-          >
-            {result}
-          </li>
-        ))}
-      </ol>
-    </>
+    <span className="whitespace-nowrap text-meta tabular-nums text-ink-3" aria-label={`${abbr}: ${wins} wins, ${results.length - wins} losses in the last ${results.length} games`}>
+      {wins}–{results.length - wins} last {results.length}
+    </span>
   );
 }
 
@@ -389,7 +379,7 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
       <span className="mt-0.5 hidden max-w-44 truncate text-meta leading-snug text-ink-3 sm:block">{team.name}</span>
       <div className={`mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${away ? "" : "justify-end"}`}>
         <span className="whitespace-nowrap text-body font-medium tabular-nums leading-snug text-ink-2">{team.record}</span>
-        {team.form.length ? <FormResults form={team.form} abbr={team.abbr} align={away ? "left" : "right"} /> : null}
+        {team.form.length ? <FormResults form={team.form} abbr={team.abbr} /> : null}
       </div>
     </div>
   );
