@@ -787,7 +787,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the payroll figure headlines the instrument and labels the needle directly on the scale");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once in the instrument, as the supporting measure beneath the verdict");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const axis = [...instrument.querySelectorAll("span")].find(
@@ -808,8 +808,8 @@ test("cap orientation is one integrated threshold instrument and money cells res
     );
     assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
     const payrollCallout = instrument.querySelector(".text-title");
-    assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value headlines the instrument at display scale");
-    assert.match(text, /Payroll estimate \(partial\) · 2026-27/, "the headline caption carries the same partial qualifier the grid totals admit");
+    assert.match(payrollCallout?.textContent ?? "", /^Over the tax$/, "the verdict headlines the instrument at display scale");
+    assert.match(text, /Payroll estimate \$198\.0M \(partial\) · 2026-27/, "the supporting measure carries the payroll figure with the partial qualifier the grid totals admit");
     const needle = [...instrument.querySelectorAll("span")].filter(
       (span) => span.className.includes("-inset-y-[3px]") && span.className.includes("w-[3px]"),
     );
@@ -1060,14 +1060,14 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.doesNotMatch(text, /Over the second apron by/, "the instrument carries the breach without a restating headline");
+    assert.match(text, /Over the second apron by \$10\.7M/, "the strictest breach leads the instrument at display scale");
     const apronName = [...dom.window.document.querySelectorAll('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].find(
       (span) => span.textContent === "apron 2",
     );
     assert.ok(apronName, "the second apron label renders on the scale");
     const apronLabel = apronName.closest("span[class*='absolute']");
     assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
-    assert.match(apronLabel?.textContent ?? "", /\$10\.7M over/, "the scale annotates each tick with its room-to-line margin");
+    assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the binding margin lives in the headline, not duplicated at its tick");
     const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
       (span) => span.className.includes("top-[7px]") && span.style.backgroundColor === "var(--red)",
     );
@@ -1078,7 +1078,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
   }
 });
 
-test("cap orientation carries the verdict beside the hero figure and margins live only on the scale", async () => {
+test("cap orientation leads with the verdict and room, with margins carried once", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
   Object.assign(globalThis, {
     window: dom.window,
@@ -1112,16 +1112,13 @@ test("cap orientation carries the verdict beside the hero figure and margins liv
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.match(text, /Under tax and both aprons/, "the verdict sits in the orientation instrument");
-    assert.equal(text.includes("Room"), false, "no right-aligned room ledger duplicates the scale margins");
+    const hero = dom.window.document.querySelector(".text-title");
+    assert.match(hero?.textContent ?? "", /^Under tax — \$2\.4M of room$/, "the verdict and room under the tax line lead at display scale");
+    assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the binding margin renders once, in the headline");
     assert.equal((text.match(/\$11\.0M/g) ?? []).length, 1, "the first apron margin renders once, on the scale");
     assert.equal((text.match(/\$23\.7M/g) ?? []).length, 1, "the second apron margin renders once, on the scale");
-    const hero = dom.window.document.querySelector(".text-title");
-    assert.ok(hero, "the payroll figure headlines at display scale");
-    const verdict = [...dom.window.document.querySelectorAll("span")].find(
-      (span) => span.textContent?.trim() === "Under tax and both aprons",
-    );
-    assert.ok(verdict, "the verdict renders next to the payroll figure");
+    assert.doesNotMatch(text, /only \$2\.4M room/, "the suppressed tick detail never duplicates the headline margin");
+    assert.match(text, /Payroll estimate \$198\.0M/, "the payroll figure supports the verdict as a secondary measure");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -1379,7 +1376,7 @@ test("a player row menu adds a waiver to the scenario", async () => {
     );
     assert.ok(trigger, "the player row exposes scenario actions");
     const actionResting = trigger.parentElement?.className ?? "";
-    assert.ok(actionResting.includes("opacity-45"), "the row action stays visible at rest at low emphasis so scenario editing is discoverable without hover");
+    assert.ok(actionResting.includes("opacity-0"), "the row action leaves the resting surface clean on hover-capable pointers");
     assert.ok(actionResting.includes("group-hover:opacity-100"), "hovering the row raises the action to full emphasis");
     assert.ok(actionResting.includes("group-focus-within:opacity-100"), "keyboard focus into the row reveals the action");
     assert.ok(actionResting.includes("any-pointer-coarse:opacity-100"), "touch devices keep the action visible without a hover path");
