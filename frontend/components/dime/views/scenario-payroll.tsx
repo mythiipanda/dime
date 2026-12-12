@@ -2,7 +2,7 @@
 
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -35,9 +35,10 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const labelledTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   const ariaLabel = Math.abs(margin) < 1 ? "Payroll is at the luxury tax line" : `Payroll is ${formatMoneyCompact(Math.abs(margin))} ${over ? "over" : "below"} the luxury tax line`;
   return <div className="mt-2.5">
-    <div className="relative h-[20px] select-none" role="img" aria-label={ariaLabel}>
-      <div className="absolute left-0 right-0 top-[8px] h-[4px] rounded-full bg-line">
-        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[7px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
+    <div className="relative h-[22px] select-none" role="img" aria-label={ariaLabel}>
+      <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${payrollPos}%`, backgroundColor: fill }} />
+        {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
         <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.2)" }} />
       </div>
     </div>

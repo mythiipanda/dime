@@ -614,7 +614,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     });
     assert.match(host.textContent!, /Payroll concentration/);
     const restingComposition = host.querySelector("section[aria-labelledby='scenario-resting-title']")!;
-    assert.match(restingComposition.className, /xl:min-h-\[calc\(100dvh-8\.25rem\)\]/, "the first-run composer and outcome rail share one viewport-scaled composition");
+    assert.doesNotMatch(restingComposition.className, /min-h-\[calc\(100dvh/, "the resting composition sizes to its content instead of forcing a viewport-height void");
     assert.match(restingComposition.className, /xl:grid-cols-\[minmax\(0,3fr\)_minmax\(0,2fr\)\]/);
     assert.ok(restingComposition.querySelector("aside")?.className.includes("bg-material-inset"), "the outcome rail fills the composition instead of ending as a floating card");
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
@@ -655,11 +655,20 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(scaleRegion, "scale is present with an accessible summary");
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
     assert.equal([...scaleRegion.querySelectorAll("span")].some(element => element.style.opacity === "0.18"), false, "the scale does not duplicate the stated tax margin as a second filled encoding");
-    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-px") && element.className.includes("opacity-75")).map(element => Number.parseFloat(element.style.left));
-    assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the track as a secondary hairline");
+    const scaleFill = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.backgroundColor);
+    assert.ok(scaleFill, "the track fills up to the payroll position in the team color");
+    assert.ok(Number.parseFloat(scaleFill!.style.width) > 50, "a payroll past the tax line fills most of the landmark window");
+    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).map(element => Number.parseFloat(element.style.left));
+    assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the track");
+    assert.ok(tickPositions.length && [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).every(element => element.className.includes("-inset-y-")), "threshold ticks carry real height beyond the track instead of near-invisible hairlines");
     assert.ok(Math.min(...tickPositions) < 10, "the salary cap anchors the left end of the scale");
     assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
     assert.ok(scaleRegion.querySelector(".size-\\[13px\\]"), "payroll uses a distinct round handle rather than another vertical tick");
+    const trajectoryHeaders = [...trajectoryRegion.querySelectorAll("thead th")].map(cell => cell.textContent ?? "");
+    assert.ok(trajectoryHeaders.includes("vs. tax"), "the tax column header names the margin the cells carry");
+    assert.ok(trajectoryHeaders.includes("vs. apron 1"), "the apron column header names the margin the cells carry");
+    assert.ok(!trajectoryHeaders.includes("Tax"), "bare threshold names no longer head margin columns");
+    assert.doesNotMatch(trajectoryRegion.textContent!, /official lines/, "official lines are the unmarked default rather than repeated shorthand");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
