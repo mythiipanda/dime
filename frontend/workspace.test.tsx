@@ -633,7 +633,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const text = host.textContent!;
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
-    assert.match(text, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
+    assert.match(text, /Season net edge \(per 100\)EvenFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
     const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
     const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
     assert.equal(comparisonRow("Game result"), undefined, "the game result appears once in the strip rather than repeating as a table row");
@@ -677,9 +677,9 @@ test("Final matchup without detailed evidence discloses the gap and keeps pregam
     return Response.json({ ok: true });
   }, async host => {
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
-    assert.match(host.textContent!, /Detailed final-game statistics are unavailable, so the comparison uses the verified final score only\./);
+    assert.match(host.textContent!, /Detailed final-game statistics are unavailable\.The comparison uses the verified final score only\./);
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
-    assert.match(host.textContent!, /Season net edgeEvenFinal marginBOS by 14ExpectationNew edge/);
+    assert.match(host.textContent!, /Season net edge \(per 100\)EvenFinal marginBOS by 14ExpectationNew edge/);
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
     assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the fact strip rather than a one-row table");
     assert.match(host.textContent!, /Season ratings before tip-off/);
