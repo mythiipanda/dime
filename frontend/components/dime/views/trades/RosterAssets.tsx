@@ -188,7 +188,7 @@ function AvailablePlayersSection({
       </div>
       <div className={`${columnGrid} border-b border-material-line px-4 py-1 text-meta leading-none text-ink-3`}>
         <span>Player</span>
-        {showContract ? <span className="text-center">Contract</span> : null}
+        {showContract ? <span className="text-right">Contract</span> : null}
         <span className="text-right">Salary</span>
         <span aria-hidden="true" />
       </div>
@@ -238,11 +238,6 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
     </div>
   );
   return null;
-}
-
-function contractLabel(contract: RosterPlayer["contract"]) {
-  if (!contract) return "—";
-  return `${contract.years} yr · ${money(contract.remainingSalary)}`;
 }
 
 function RosterPlayerRow({
@@ -296,8 +291,16 @@ function RosterPlayerRow({
         <span className="truncate text-body font-medium">{player.name}</span>
       </span>
       {showContract ? (
-        <span className="truncate text-center text-meta tabular-nums text-ink-2">
-          {contractLabel(player.contract)}
+        <span className="truncate text-right text-meta tabular-nums">
+          {player.contract ? (
+            <>
+              <span className="text-ink-3">{player.contract.years} yr</span>
+              {" · "}
+              <span className="text-ink-2">{money(player.contract.remainingSalary)}</span>
+            </>
+          ) : (
+            <span className="text-ink-3">—</span>
+          )}
         </span>
       ) : null}
       <span className="text-right text-ui font-semibold tabular-nums text-ink">
@@ -359,13 +362,6 @@ type PickChipActionProps = {
   addPick: (side: number, id: string) => void;
 };
 
-function compactProtection(protection: string | null): string {
-  if (!protection) return "";
-  const compact = protection.replace(/protected/i, "").replace(/\s+/g, " ").trim();
-  if (!compact) return "";
-  return compact.charAt(0).toLowerCase() + compact.slice(1);
-}
-
 function PickGroupChip({
   members,
   pkg,
@@ -387,15 +383,14 @@ function PickGroupChip({
     return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
   }))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
-  const protection = compactProtection(first.protection);
-  const terms = [protection, first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
+  const terms = [first.protection ?? "", first.conditional ? "conditional" : ""].filter(Boolean).join(" · ");
   const foreign = Boolean(first.orig) && first.orig !== abbr;
   return (
     <button
       type="button"
       data-pick-chip
       data-round={first.round}
-      className={`inline-flex h-8 w-full shrink-0 cursor-pointer flex-col items-stretch justify-center rounded-control border px-1 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+      className={`inline-flex min-h-8 shrink-0 cursor-pointer flex-col items-stretch justify-center rounded-control border px-2 py-1 leading-none shadow-hairline transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
         first.round === 1
           ? "border-material-line-strong bg-material-raised font-medium text-ink hover:border-ink-3 hover:bg-material-panel"
           : "border-material-line bg-material-panel text-ink-2 hover:border-line-strong hover:bg-material-raised"
@@ -410,8 +405,8 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className="flex min-w-0 items-baseline justify-between gap-1">
-        <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"} ${first.protection ? "line-through decoration-ink-3 decoration-1" : ""}`}>{first.year}</span>
+      <span className="flex min-w-0 items-baseline justify-between gap-1.5">
+        <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
         <span className="flex min-w-0 items-center justify-end gap-1">
           {foreign ? <span className="shrink-0 text-meta font-medium text-ink-2">{first.orig}</span> : null}
           {members.length > 1 ? (
@@ -422,7 +417,7 @@ function PickGroupChip({
         </span>
       </span>
       {terms ? (
-        <span className="mt-0.5 truncate text-left text-meta font-medium leading-none text-ink-2">
+        <span className="mt-1 max-w-44 truncate text-left text-meta font-medium leading-none text-ink-2">
           {terms}
         </span>
       ) : null}
@@ -504,7 +499,7 @@ function PickRoundRow({
             ) : null}
           </button>
         ) : null}
-        <div className={`grid min-w-0 grid-cols-[repeat(auto-fill,7.25rem)] items-center gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
+        <div className={`flex min-w-0 flex-wrap items-center gap-1 ${collapsible && !collapsed ? "mt-1" : ""}`}>
           {collapsed
             ? null
             : row.groups.map((members) => (

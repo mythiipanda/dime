@@ -158,7 +158,7 @@ export function TradeColumnFooter({
           className="w-full rounded-full border border-material-line bg-material-raised px-3.5 py-2 text-left text-meta font-medium text-ink-2 shadow-hairline transition-colors duration-150 hover:bg-material-panel"
           onClick={() => sendToCapSheet(side)}
         >
-          Send {abbr} to the working scenario → cap sheet & planner
+          Send {abbr} to the cap sheet with the trade applied
         </button>
       )}
     </div>
