@@ -203,7 +203,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(addSigning.disabled, true, "the composer submit stays unavailable until the required terms exist");
     const rowActions = [...payrollRegion.querySelectorAll<HTMLButtonElement>('button[aria-label^="Actions for"]')];
     assert.equal(rowActions.length, 4, "each payroll row exposes its action menu");
-    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("opacity-0")), "row actions rest invisible instead of tiling a permanent ellipsis column");
+    assert.ok(rowActions.every((button) => button.parentElement?.className.includes("ds-row-action")), "row actions rest as quiet persistent affordances instead of tiling a permanent ellipsis column");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-hover:opacity-100")), "row actions reveal on row hover");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("group-focus-within:opacity-100")), "row actions reveal when keyboard focus enters the row");
     assert.ok(rowActions.every((button) => button.parentElement?.className.includes("any-pointer-coarse:opacity-100")), "row actions stay visible on touch pointers without hover");

@@ -113,7 +113,7 @@ function MoneyWithOption({
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
       ) : null}
       <span
-        className={`ml-1 flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-6 justify-center"}`}
+        className={`ml-[var(--table-marker-gap)] flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-[var(--table-marker-width)] justify-center"}`}
       >
         {excluded ? (
           <ExcludedTag />
@@ -185,7 +185,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-30 whitespace-nowrap pl-2 pr-7 pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
@@ -226,7 +226,7 @@ function PlayerSeasonCell({
   const year = player.years.find((y) => y.season === season);
   if (!year)
     return (
-      <td className="border-b border-line-soft px-2 py-1 text-right align-middle tabular-nums text-ink-3 transition-colors group-hover:bg-inset">
+      <td className="px-[var(--table-cell-x)] py-1.5 text-right align-middle ds-data-cell text-ink-3 transition-colors group-hover:bg-inset">
         <MoneyWithOption salary={null} />
       </td>
     );
@@ -259,15 +259,15 @@ function PlayerSeasonCell({
   const optionTitle = guarantee ? `${optionCopy}. ${guarantee}` : optionCopy;
   return (
     <td
-      className={`relative border-b border-line-soft text-right align-middle tabular-nums text-ink transition-colors group-hover:bg-inset ${
-        clickable ? "p-0" : "px-2 py-1"
+      className={`relative text-right align-middle ds-data-cell text-ink transition-colors group-hover:bg-inset ${
+        clickable ? "p-0" : "px-[var(--table-cell-x)] py-1.5"
       } ${inactive ? "text-red line-through opacity-60 decoration-red" : ""}`}
       title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
     >
       {clickable ? (
         <button
           type="button"
-          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-2 py-1 text-right max-md:min-h-11 max-md:py-2 tabular-nums transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
+          className="group/cell relative z-10 block min-h-8 w-full cursor-pointer touch-manipulation px-[var(--table-cell-x)] py-1.5 text-right max-md:min-h-11 max-md:py-2 ds-data-cell transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent]"
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -315,7 +315,7 @@ function PlayerRow({
   const contractType = contractNounLabel(player.contract_type, { underContract });
   return (
     <tr className="group">
-      <td className={`${stickyPlayerCell} border-b border-line-soft py-0.5 align-middle`}>
+      <td className={`${stickyPlayerCell} py-1 align-middle`}>
         <span className="relative block min-w-0 pr-8 any-pointer-coarse:pr-12">
           <span className="block truncate text-ui font-medium leading-4 text-ink">
             {player.player}
@@ -324,7 +324,7 @@ function PlayerRow({
             {contractType}
           </span>
           {underContract && (
-            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:bg-inset group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+            <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-inset group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
               <OverflowMenu label={`Actions for ${player.player}`} align="start">
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player })}>Waive</OverflowMenuItem>
                 <OverflowMenuItem onSelect={() => moveAdded({ kind: "waive", player: player.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -373,7 +373,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`pl-2 pr-7 py-1 text-right align-middle leading-4 tabular-nums ${row === "payroll" ? "border-t border-line-strong" : "border-t border-line-soft"} ${row === "payroll" ? "text-ui font-bold text-ink" : "text-meta text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${row === "payroll" ? "pb-1.5 pt-3" : "py-1.5"} text-right align-middle leading-4 ds-data-cell ${row === "payroll" ? "text-data font-bold text-ink" : "text-data-sm text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -415,7 +415,7 @@ function PayrollTotalsRows({
         return (
           <tr key={row}>
             <td
-              className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 py-1 leading-4 ${row === "payroll" ? "border-t border-line-strong text-ui font-bold text-ink" : "border-t border-line-soft text-meta text-ink-2"}`}
+              className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${row === "payroll" ? "pb-1.5 pt-3 text-ui font-bold text-ink" : "py-1 text-meta text-ink-2"}`}
               title={
                 partial
                   ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
@@ -477,7 +477,7 @@ function ThresholdValueCell({
     totals.payroll > threshold;
   return (
     <td
-      className={`pl-2 pr-7 py-0.5 text-right align-middle text-meta leading-4 tabular-nums ${first ? "border-t border-line-soft" : ""} ${breached ? "font-semibold" : "text-ink-2"}`}
+      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell ${breached ? "font-semibold" : "text-data-sm text-ink-2"}`}
       style={breached ? { color: thresholdColor(line) } : undefined}
     >
       {formatMoneyCompact(threshold)}
@@ -499,7 +499,7 @@ function ThresholdRows({
       {thresholdLineKeys.map((line, index) => (
         <tr key={line}>
           <td
-            className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 py-0.5 leading-4 ${index === 0 ? "border-t border-t-line-soft" : ""}`}
+            className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${index === 0 ? "pb-1 pt-2.5" : "py-0.5"}`}
           >
             <span className="whitespace-nowrap text-meta text-ink-3">
               {thresholdLineLabel(line)}

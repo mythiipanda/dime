@@ -303,7 +303,7 @@ function RosterPlayerRow({
           )}
         </span>
       ) : null}
-      <span className="text-right text-ui font-semibold tabular-nums text-ink">
+      <span className="ds-data-cell text-right font-semibold text-ink">
         {money(player.salary)}
       </span>
       <span className="flex items-center justify-end">

@@ -62,7 +62,7 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
   columns.forEach(column => {
     if (!isNumericType(column.type)) return;
     const cellLength = cellContentLength(column, rows, precisionByColumn.get(column.name) ?? null);
-    pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 7.7 + 26));
+    pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 8.1 + 26));
   });
   const widths = columns.map(column => {
     const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null);
@@ -271,7 +271,7 @@ function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, 
     const formatted = fmtCell(display.value, isIdColumn(column.name) ? null : display.precision);
     const text = signed && display.value > 0 ? `+${formatted}` : formatted;
     const tone = lowSample ? "text-ink-3" : signed ? signedTone(display.value) : CONTEXT_COLUMN_RE.test(column.name) ? "text-ink-2" : "text-ink";
-    const weight = emphasized && !lowSample ? " font-medium" : "";
+    const weight = emphasized && !lowSample ? " font-semibold" : "";
     return <span className={`tabular-nums ${tone}${weight}`}>{text}</span>;
   }
   return fmtCell(raw);
@@ -435,7 +435,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       })}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map(row => {
         const lowSample = rowIsLowSample(row.original, sampleKey);
-        return <tr key={row.id} className="hover:bg-hover/60">{row.getAllCells().map((cell, columnIndex) => {
+        return <tr key={row.id} className="transition-colors hover:bg-hover">{row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
         const numeric = meta?.numeric ?? false;
@@ -445,7 +445,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
         const emphasized = sortable && sorting.some(entry => entry.id === column.name);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap border-b border-line px-2 py-1.5 ${numeric ? "text-right tabular-nums text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page" : "relative"} truncate whitespace-nowrap px-2 py-2 ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample, emphasized)}</span>
         </td>;
       })}</tr>;

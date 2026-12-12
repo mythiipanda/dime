@@ -435,7 +435,7 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     assert.ok(stats, "career aggregates render as a compact stat cluster");
     assert.equal(stats.querySelectorAll("dt").length, 1, "the masthead carries one composed career aggregate — no mismatched peer widget");
     assert.ok(stats.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
-    assert.match(stats.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
+    assert.match(stats.querySelector("dd")?.className ?? "", /ds-data-hero/, "RAPTOR keeps the strongest but no longer monumental value scale");
     assert.doesNotMatch(stats.className, /justify-between/, "the stat cluster no longer floats across empty header space");
     assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
     const header = host.querySelector("header");

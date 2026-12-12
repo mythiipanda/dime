@@ -793,7 +793,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     )!;
     const plainAmount = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
     const plainGutter = plainAmount?.nextElementSibling as HTMLElement | null;
-    assert.ok(plainGutter?.className.includes("w-6"), "non-option money cells reserve the option-mark gutter");
+    assert.ok(plainGutter?.className.includes("w-[var(--table-marker-width)]"), "non-option money cells reserve the option-mark gutter");
     assert.equal(plainGutter?.textContent?.trim(), "", "the reserved gutter stays empty without an option");
     const optionCell = tatumRow.querySelectorAll("td")[3];
     const optionAmount = optionCell?.querySelector(".flex-1");
@@ -1230,7 +1230,7 @@ test("a player row menu adds a waiver to the scenario", async () => {
     );
     assert.ok(trigger, "the player row exposes scenario actions");
     const actionResting = trigger.parentElement?.className ?? "";
-    assert.ok(actionResting.includes("opacity-0"), "the row action rests quiet instead of striping the identity column");
+    assert.ok(actionResting.includes("ds-row-action"), "the row action rests as a quiet persistent affordance instead of striping the identity column");
     assert.ok(actionResting.includes("group-hover:opacity-100"), "hovering the row reveals the action");
     assert.ok(actionResting.includes("group-focus-within:opacity-100"), "keyboard focus into the row reveals the action");
     assert.ok(actionResting.includes("any-pointer-coarse:opacity-100"), "touch devices keep the action visible without a hover path");
