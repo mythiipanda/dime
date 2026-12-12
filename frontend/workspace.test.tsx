@@ -1139,16 +1139,16 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
     const fitHeaders = [...(targetRow?.closest("table")?.querySelectorAll("th") ?? [])].map(column => column.textContent);
-    assert.deepEqual(fitHeaders, ["Player", "PPG", "3P", "APG", "Contract", "Cap hold"], "production, contract context and cap consequence sit beside the player identity");
+    assert.deepEqual(fitHeaders, ["Player", "PPG", "3P", "APG", "Type", "Prior salary", "Cap hold"], "production, contract context and cap consequence sit beside the player identity");
     assert.equal(fitCells?.[1]?.textContent, "25.4", "the first context column carries the compact PPG value");
     assert.equal(fitCells?.[2]?.textContent, "35.4%", "the second context column carries the compact 3P value");
     assert.match(fitCells?.[0]?.textContent ?? "", /76 GP/, "games played moves into the player metadata");
     assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /76 GP/, "the context columns stay single compact values");
     assert.equal(fitCells?.[3]?.textContent, "11.2", "the keyed statistic stays compact in its numeric column");
     assert.equal(fitCells?.[0]?.querySelector("[class*='team-dot']"), null, "team color is not duplicated beside the team abbreviation");
-    assert.equal([...fitRegion.querySelectorAll("th")].some(column => column.textContent === "Prior salary"), false, "contract evidence stays in one compact column rather than a separate salary column");
-    assert.equal(fitCells?.[4]?.textContent, "unrestricted · prior $46.0M", "the contract column carries free-agent type and prior salary evidence");
-    assert.equal(fitCells?.[5]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
+    assert.equal(fitCells?.[4]?.textContent, "unrestricted", "the type column carries the free-agent type token without repetitive boilerplate");
+    assert.equal(fitCells?.[5]?.textContent, "$46.0M", "the prior salary column carries the money as a lean numeric");
+    assert.equal(fitCells?.[6]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
     assert.doesNotMatch(host.textContent!, /against ATL's cap/);
     assert.equal([...fitRegion.querySelectorAll("th")].at(-1)?.textContent, "Cap hold", "the numeric evidence ends at the cap consequence");
     assert.match(host.textContent!, /silver_draft_boards/);
@@ -1205,7 +1205,7 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     const primaryRow = [...fitRegion.querySelectorAll("tr")].find(row => row.textContent?.includes("Primary Wing"))!;
     const cells = primaryRow.querySelectorAll("td");
-    assert.equal(cells[0].querySelector("span")?.textContent, "Primary Wing", "the player cell leads with identity");
+    assert.equal(cells[0].querySelector(".truncate")?.textContent, "Primary Wing", "the player cell leads with identity");
     assert.match(cells[0].textContent ?? "", /ATL · 70 GP/, "team and games played stay in the player metadata");
     assert.equal(cells[1].textContent, "38.0%", "the 3P context column carries the compact value");
     assert.match(cells[0].textContent ?? "", /70 GP/, "games played moves into the player metadata");
@@ -1216,7 +1216,7 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
   });
 });
 
-test("Draft fit cap holds hoist shared option status into one footnote", async () => {
+test("Draft fit cap holds mark pending options on each affected row", async () => {
   const target = (name: string, extra: Record<string, unknown>) => ({ name, team: "ATL", fa_type: "ufa", prior_salary: 20000000, cap_hold: 30000000, ppg: 20.1, rpg: 4.0, apg: 5.0, spg: 1.0, bpg: 0.5, fg3_pct: 0.37, gp: 70, ...extra });
   const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
     fit: { ...draftFixture.blocks.fit, targets: [
@@ -1229,11 +1229,13 @@ test("Draft fit cap holds hoist shared option status into one footnote", async (
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     assert.doesNotMatch(host.textContent!, /against ATL's cap/, "the default counted status is not repeated per row");
     assert.doesNotMatch(host.textContent!, /option decision required/, "the option status is not repeated per row");
-    const footnotes = host.textContent!.match(/Cap holds depend on pending option decisions: [^.]*\./g) ?? [];
-    assert.equal(footnotes.length, 1, "the shared option status is hoisted into one footnote");
-    assert.match(footnotes[0], /Option Wing/);
-    assert.match(footnotes[0], /Option Guard/);
-    assert.doesNotMatch(footnotes[0], /Standard Forward/);
+    assert.doesNotMatch(host.textContent!, /Cap holds? depends? on pending option decisions?/, "the option contingency is not exiled to a prose footnote name list");
+    const optionWingRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Option Wing"))!;
+    const optionWingCells = optionWingRow.querySelectorAll("td");
+    assert.match(optionWingCells[optionWingCells.length - 1].textContent ?? "", /pending option/, "a player-option row marks the contingency inside its cap hold cell");
+    const optionGuardRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Option Guard"))!;
+    const optionGuardCells = optionGuardRow.querySelectorAll("td");
+    assert.match(optionGuardCells[optionGuardCells.length - 1].textContent ?? "", /pending option/, "an option-dependent row marks the contingency inside its cap hold cell");
     const standardRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Standard Forward"))!;
     const standardCells = standardRow.querySelectorAll("td");
     assert.equal(standardCells[standardCells.length - 1].textContent, "$30.0M", "a standard counted hold carries no status subline");
