@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
+import { Skeleton } from "@/components/ds/Skeleton";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
@@ -309,13 +310,9 @@ function VerdictBand({ facts }: { facts: DecidingFact[] }) {
 
 function MissingFinalGameDetail({ usesVerifiedScore }: { usesVerifiedScore: boolean }) {
   return (
-    <div className="mt-5 border-t border-line pt-2">
-      <DataState
-        tone="absent"
-        label="Detailed final-game statistics are unavailable."
-        detail={usesVerifiedScore ? "The comparison uses the verified final score only." : undefined}
-      />
-    </div>
+    <p className="mt-2 text-meta leading-snug text-ink-3">
+      Detailed final-game statistics are unavailable.{usesVerifiedScore ? " The comparison uses the verified final score only." : ""}
+    </p>
   );
 }
 
@@ -393,7 +390,16 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
 
   return (
     <section aria-label="Final result against season expectation">
-      {loading ? <p className="text-ui text-ink-3" role="status">Loading final-game evidence…</p> : null}
+      {loading ? (
+        <div role="status" aria-label="Loading final-game evidence" className="grid grid-cols-2 gap-x-4 py-1 sm:grid-cols-3">
+          {[0, 1, 2].map(index => (
+            <div key={index} className={index === 2 ? "hidden sm:block" : ""}>
+              <Skeleton className="h-2.5 w-16" />
+              <Skeleton className="mt-1.5 h-4 w-24" />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {!loading ? (
         <>
           <VerdictBand facts={facts} />

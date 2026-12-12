@@ -427,10 +427,7 @@ function LineupGroup({ group }: { group: string }) {
       {names.map((name, index) => (
         <span key={`${name}-${index}`}>
           {index > 0 ? " " : null}
-          <span className="whitespace-nowrap">
-            {name}
-            {index < names.length - 1 ? " –" : ""}
-          </span>
+          <span className="whitespace-nowrap">{index > 0 ? `– ${name}` : name}</span>
         </span>
       ))}
     </>
@@ -511,7 +508,8 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
                   value={Number.isFinite(zone.share) ? zone.share : null}
                   domain={shareDomain}
                   tone="ink"
-                  trackClassName="h-2"
+                  trackClassName="h-2 bg-line"
+                  barClassName="opacity-50"
                   labelPosition="hidden"
                   className="w-full"
                   ariaLabel={`${zone.zone} share of attempts`}
@@ -520,7 +518,7 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
               </span>
             </td>
             <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>
-              <span className="block leading-5">{pct1(zone.fg_pct)}</span>
+              <span className="block font-bold leading-5 text-ink">{pct1(zone.fg_pct)}</span>
               <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
             </td>
           </tr>
@@ -778,14 +776,12 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)_minmax(0,16rem)]">
+      <div className="mt-3 grid items-start gap-x-10 gap-y-5 md:grid-cols-[minmax(0,24rem)_auto]">
         <div className="min-w-0">
           <EdgeComparisonTable a={a} b={b} />
         </div>
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-4">
           <EdgeDelta a={a} b={b} />
-        </div>
-        <div className="min-w-0 md:col-start-2 lg:col-start-3">
           <EdgeMetadata a={a} b={b} />
         </div>
       </div>
