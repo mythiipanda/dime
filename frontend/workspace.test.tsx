@@ -964,7 +964,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
     assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
     assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
-    assert.match(host.textContent!, /Ball security is the lead gap: 13\.9 TOV%, bottom 1%/, "the fit panel lead is a compact factual statement");
+    assert.match(host.textContent!, /Ball security is the lead gap\./, "the fit panel lead is a compact factual statement");
+    assert.doesNotMatch(host.textContent!, /Ball security is the lead gap: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
     assert.doesNotMatch(host.textContent!, /1 ranked target|cap projection/, "the fit cards do not repeat count or team-context metadata");
@@ -989,8 +990,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%;\s*max-width: 26rem/, "the fit table holds a controlled evidence measure");
-    assert.match(host.textContent!, /\.draft-fit-panel-single/, "a single evidence group does not frame a large empty panel");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%;\s*table-layout: fixed/, "the fit table fills its evidence panel");
+    assert.doesNotMatch(host.textContent!, /max-width: 26rem/, "the fit table is not capped inside a wide panel");
+    assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     const shootingNotice = [...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting.");
     assert.ok(shootingNotice, "the unrepresented shooting gap is disclosed without a fake table");
