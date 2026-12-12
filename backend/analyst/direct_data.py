@@ -50,27 +50,11 @@ def product_save_chat(thread: str, role: str, content: str, owner: str) -> dict:
     return {"ok": True}
 
 @tool(description='Append an existing product run row to the state database.')
-def product_save_run(
-    thread: str,
-    question: str,
-    answer: str,
-    owner: str,
-    run_id: str,
-    duration_ms: int = 0,
-    reasoning: str = '',
-) -> dict:
+def product_save_run(thread: str, question: str, answer: str, owner: str, run_id: str,
+                     duration_ms: int = 0, reasoning: str = '') -> dict:
     from shared import store
-    store.save_run(
-        thread,
-        question,
-        answer,
-        [],
-        [],
-        owner=owner,
-        run_id=run_id,
-        duration_ms=duration_ms,
-        reasoning=reasoning,
-    )
+    store.save_run(thread, question, answer, [], [], owner=owner, run_id=run_id,
+                   duration_ms=duration_ms, reasoning=reasoning)
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
