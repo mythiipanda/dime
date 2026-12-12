@@ -658,7 +658,8 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.doesNotMatch(restingComposition.className, /min-h-\[calc\(100dvh/, "the resting composition sizes to its content instead of forcing a viewport-height void");
     assert.doesNotMatch(restingComposition.className, /grid/, "the resting composition is a horizontal stack, not a stretched column grid that opens a dead void beside the builder");
     assert.ok(restingComposition.className.includes("mx-auto") && restingComposition.className.includes("my-auto") && restingComposition.className.includes("max-w-"), "the resting composition caps its working measure and centers instead of stretching the full surface width");
-    assert.match(host.querySelector("#scenario-resting-title")!.className, /text-meta/, "the move ordinal is demoted to section-label scale");
+    assert.match(host.querySelector("#scenario-resting-title")!.className, /ds-page-title/, "the resting builder carries a real page-title hierarchy instead of a meta-scale ordinal");
+    assert.equal(host.querySelector("#scenario-resting-title")!.tagName, "H1", "the visible builder title is the document heading rather than a hidden duplicate");
     const baselineStrip = restingComposition.querySelector("aside")!;
     assert.ok(baselineStrip.className.includes("bg-material-inset"), "the baseline strip fills the composition width as an inset band instead of a floating card");
     assert.ok(restingComposition.compareDocumentPosition(baselineStrip) & Node.DOCUMENT_POSITION_FOLLOWING, "the baseline strip sits beneath the builder so neither column can stretch a void into the other");
@@ -729,10 +730,14 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.equal(marginCaption.textContent, "$3.0M over the tax", "the margin caption names its referent inline so sighted readers get the full fact");
     assert.ok(marginCaption instanceof HTMLElement && (marginCaption.style.left.endsWith("%") || marginCaption.style.right.endsWith("%")), "the margin caption is anchored in the scale coordinate system");
     const positionedLabels = [...baselineStrip.querySelectorAll("span")].filter(element => element.className.includes("absolute") && /^(Cap|Tax|Apron)/.test(element.textContent ?? ""));
-    assert.equal(positionedLabels.length, 4, "each threshold label remains positioned on the scale");
+    assert.equal(positionedLabels.length, 0, "threshold values read in a compact legend row instead of competing for positions on the miniature axis");
+    const legendItems = [...baselineStrip.querySelectorAll("span")].filter(element => /^(Cap|Tax|Apron \d)\s*\$/.test(element.textContent ?? "") && element.className.includes("inline-flex"));
+    assert.equal(legendItems.length, 4, "each cap-system landmark is direct-labeled once in the legend");
+    for (const item of legendItems) {
+      assert.ok(item.querySelector("span"), "each legend item carries its threshold color chip so the row maps back to the track ticks");
+    }
     const tickElements = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]"));
-    assert.deepEqual(positionedLabels.map(element => element instanceof HTMLElement ? element.style.left : ""), tickElements.map(element => element.style.left), "threshold labels share the tick coordinate system before collision shifting");
-    assert.equal(baselineStrip.querySelector("[title='Cap, tax and apron lines at their positions on the scale']"), null, "threshold labels no longer compete for positions on the miniature axis");
+    assert.equal(tickElements.length, 4, "the colored ticks stay on the track so the legend colors resolve to positions");
     const trajectoryHeaders = [...trajectoryRegion.querySelectorAll("thead th")].map(cell => cell.textContent ?? "");
     assert.ok(trajectoryHeaders.includes("vs. tax"), "the tax column header names the margin the cells carry");
     assert.ok(trajectoryHeaders.includes("vs. apron 1"), "the apron column header names the margin the cells carry");
