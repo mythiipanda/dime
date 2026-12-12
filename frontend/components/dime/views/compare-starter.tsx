@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
@@ -101,35 +101,24 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
   return typeof value === "number" && Number.isFinite(value) ? metric.fmt(value) : "—";
 }
 
-function compactPlayerName(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return name;
-  return `${parts[0][0]}. ${parts.at(-1)}`;
-}
-
-function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["players"][number]; index: number; reverse: boolean }) {
+function ExampleIdentity({ player, index, stat, reverse }: { player: ExampleMatchup["players"][number]; index: number; stat: string | null; reverse: boolean }) {
   return (
     <span className={`flex min-w-0 items-center gap-2.5 ${reverse ? "flex-row-reverse text-right" : ""}`}>
-      <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-8 shrink-0 rounded-full @xl:size-9" />
+      <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-8 shrink-0 rounded-full" />
       <span className="min-w-0">
         <span className="block truncate text-ui font-semibold leading-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">
-          {compactPlayerName(player.name)}
+          {player.name}
         </span>
-        <span className="mt-1 block truncate text-meta leading-none text-ink-3">{player.team}</span>
+        <span className="mt-1 block truncate text-meta leading-none tabular-nums text-ink-3">{player.team}{stat ? ` · ${stat} ${TEASER_METRICS[0].label}` : ""}</span>
       </span>
     </span>
   );
 }
 
-function ExampleStat({ line, pending, metric, reverse }: { line: SeasonLine | null | undefined; pending: boolean; metric: (typeof TEASER_METRICS)[number]; reverse: boolean }) {
-  const value = pending ? "—" : teaserMetricValue(line ?? null, metric);
-  return (
-    <span className={`block w-11 shrink-0 whitespace-nowrap font-head text-lg font-bold tabular-nums leading-none text-ink-2 transition-colors duration-150 group-hover:text-ink ${reverse ? "text-left" : "text-right"}`}>{value}</span>
-  );
-}
-
 function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
   const metric = TEASER_METRICS[0];
+  const pending = lines === undefined;
+  const stats = example.players.map((_, index) => pending ? null : teaserMetricValue(lines?.[index] ?? null, metric));
   return (
     <button
       type="button"
@@ -137,18 +126,14 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid min-h-[3.5rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_1rem] items-center gap-x-2 gap-y-1.5 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 @xl:grid-cols-[minmax(0,1fr)_3rem_2rem_3rem_minmax(0,1fr)_1rem] @xl:gap-x-3 @xl:px-5"
+      className="group grid min-h-[3.5rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 @xl:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_3.5rem] @xl:gap-x-3 @xl:px-5"
     >
-      <span className="col-start-1 row-start-1 min-w-0"><ExampleIdentity player={example.players[0]} index={0} reverse={false} /></span>
-      <span className="col-start-1 row-start-2 flex justify-end @xl:col-start-2 @xl:row-start-1"><ExampleStat line={lines?.[0]} pending={lines === undefined} metric={metric} reverse={false} /></span>
-      <span className="col-start-2 row-start-2 flex min-h-7 items-center justify-center text-meta font-semibold uppercase tracking-[0.08em] leading-none text-ink-3 @xl:col-start-3 @xl:row-start-1 @xl:min-h-9">
+      <span className="min-w-0"><ExampleIdentity player={example.players[0]} index={0} stat={stats[0] === "—" ? null : stats[0]} reverse={false} /></span>
+      <span className="flex items-center justify-center text-meta font-semibold uppercase tracking-[0.08em] leading-none text-ink-3">
         {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : "vs"}
       </span>
-      <span className="col-start-3 row-start-2 flex justify-start @xl:col-start-4 @xl:row-start-1"><ExampleStat line={lines?.[1]} pending={lines === undefined} metric={metric} reverse /></span>
-      <span className="col-start-3 row-start-1 min-w-0 @xl:col-start-5"><ExampleIdentity player={example.players[1]} index={1} reverse /></span>
-      <span className="col-start-4 row-start-1 row-span-2 flex items-center justify-end self-center @xl:col-start-6 @xl:row-span-1">
-        <ChevronRight size={15} aria-hidden="true" className="text-ink-3 transition-colors duration-150 group-hover:text-accent-ink" />
-      </span>
+      <span className="min-w-0"><ExampleIdentity player={example.players[1]} index={1} stat={stats[1] === "—" ? null : stats[1]} reverse /></span>
+      <span aria-hidden="true" className="hidden items-center justify-end text-meta font-semibold text-accent-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 @xl:flex">Compare</span>
     </button>
   );
 }
@@ -266,17 +251,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   );
   const status = compareStatus(picks.length);
   return (
-    <div className="flex w-full flex-1 flex-col justify-center py-6 lg:py-10">
+    <div className="flex w-full flex-1 flex-col pb-10 pt-2 lg:pt-6">
       <section
         aria-labelledby="compare-composer-title"
-        className="grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
+        className="mx-auto grid w-full max-w-5xl min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
       >
-        <div className="flex min-w-0 flex-col px-5 py-8 sm:px-9 lg:px-11 lg:py-10 xl:px-12">
+        <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
           <div className="max-w-xl">
-            <h1 id="compare-composer-title" className="font-head text-title font-semibold leading-tight tracking-tight text-ink">Compare players on the same evidence</h1>
-            <p className="mt-2 max-w-[31rem] text-body leading-relaxed text-ink-2">Season lines, impact, contracts, shooting zones, and age curves in one sourced read.</p>
+            <h1 id="compare-composer-title" className="font-head text-lg font-semibold leading-tight tracking-tight text-ink">Compare players</h1>
+            <p className="mt-1.5 max-w-[31rem] text-body leading-relaxed text-ink-2">Season lines, impact, contracts, zones, and age curves in one sourced view.</p>
           </div>
-          <div className="mt-7 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
+          <div className="mt-5 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
             {renderSlot(0)}
             <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3 sm:h-12">vs</span>
             {renderSlot(1)}
@@ -286,11 +271,11 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               </div>
             )}
           </div>
-          <div className="mt-auto flex max-w-xl flex-col gap-3 pt-7 sm:flex-row sm:items-center sm:justify-end">
-            {status && <p id="compare-composer-status" role="status" className="text-meta text-ink-3 max-sm:text-center">{status}</p>}
+          {status && <p id="compare-composer-status" role="status" className="mt-3 max-w-xl text-meta text-ink-3">{status}</p>}
+          <div className="mt-5 flex max-w-xl items-center justify-end border-t border-line-soft pt-4">
             <Button
               id="compare-composer-submit"
-              variant={canCompare ? "primary" : "secondary"}
+              variant="primary"
               size="md"
               onClick={onCompare}
               disabled={!canCompare}
