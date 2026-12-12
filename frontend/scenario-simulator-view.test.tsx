@@ -616,7 +616,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.doesNotMatch(rowGrid.className, /max-w-/, "the meter rows are not narrower than the section head they sit under");
     assert.match(rowGrid.className, /minmax\(4rem,1fr\)/, "narrow layouts keep a flexible meter column beside each value");
     assert.match(rowGrid.className, /sm:grid-cols-\[minmax\(5rem,9\.5rem\)_minmax\(7rem,1fr\)_max-content\]/, "wider layouts cap the meter so values stay attached to their rows");
-    assert.match(distribution.textContent!, /0%30%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
+    assert.match(distribution.textContent!, /0%40%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
     assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
     assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
     const details = host.querySelector("details");
@@ -629,7 +629,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.equal(details!.open, true, "ledger expands on demand");
     assert.doesNotMatch(host.textContent!, /Ordered moves/, "the zero-move composer is the empty state rather than a hollow destination panel");
     assert.doesNotMatch(host.textContent!, /No moves yet\. Add the first one above\./);
-    assert.match(host.textContent!, /Up to three moves, evaluated in order/, "the working composer states the sequence capacity");
+    assert.equal((host.textContent!.match(/three moves/g) ?? []).length, 1, "the sequence capacity is stated once in the composed first run");
     assert.doesNotMatch(host.textContent!, /Distance to tax/, "the scale no longer carries a competing heading");
     assert.match(host.textContent!, /\$3\.0M over/, "the tax gap remains the cap position's primary numeric read");
     assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label repeating the hero figure");

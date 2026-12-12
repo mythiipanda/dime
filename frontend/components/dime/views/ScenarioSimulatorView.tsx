@@ -186,18 +186,6 @@ function marginTone(fact: { over: boolean } | null): string {
   return fact ? fact.over ? "text-orange" : "text-ink" : "text-ink-3";
 }
 
-function StripFact({ label, value, tone = "text-ink" }: { label: string; value: string; tone?: string }) {
-  return <div className="min-w-0">
-    <span className="block text-meta font-medium text-ink-3">{label}</span>
-    <span className={`mt-0.5 block text-lg font-semibold leading-tight tabular-nums ${tone}`}>{value}</span>
-  </div>;
-}
-
-function marginRead(fact: { value: string; over: boolean } | null): string {
-  if (!fact) return "–";
-  return `${fact.value} ${fact.over ? "over" : "below"}`;
-}
-
 function optionNote(option: string | null | undefined): string | undefined {
   if (option === "team") return "team option";
   if (option === "player") return "player option";
@@ -211,6 +199,104 @@ function describeMove(move: ScenarioMove): string {
   if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
   if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? " · stretch provision" : ""}`;
   return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
+}
+
+type ScenarioCapLines = { cap: number; tax: number; apron1: number; apron2: number };
+
+function trajectoryMargin(payroll: number, line: number | null | undefined): string {
+  if (line == null || !Number.isFinite(line)) return "–";
+  const margin = line - payroll;
+  return `${formatMoneyCompact(Math.abs(margin))} ${margin < 0 ? "over" : "below"}`;
+}
+
+function trajectorySeasonStatus(season: ProjectionSeason): string {
+  if (!season.lines) return "lines not projected";
+  return season.lines_projected ? "projected lines" : "official lines";
+}
+
+function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
+  return <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
+    <table className="w-full min-w-[34rem] table-fixed border-collapse">
+      <thead>
+        <tr>
+          <th scope="col" className="w-28 border-b border-line-strong pb-2 text-left text-meta font-semibold text-ink-3">Season</th>
+          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
+          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Tax</th>
+          <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Apron 1</th>
+          <th scope="col" className="w-14 border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Roster</th>
+        </tr>
+      </thead>
+      <tbody>
+        {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
+          <th scope="row" className="border-t border-line py-2.5 text-left align-top">
+            <span className="block text-ui font-semibold tabular-nums text-ink">{season.season}</span>
+            <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span>
+          </th>
+          <td className="border-t border-line py-2.5 text-right align-top font-head text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(season.pay_after)}</td>
+          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.tax)}</td>
+          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.apron1)}</td>
+          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
+        </tr>)}
+      </tbody>
+    </table>
+  </div>;
+}
+
+function MoveVerdictPreview() {
+  return <ol className="mt-4 flex flex-1 list-none flex-col justify-between gap-3">
+    {["First move", "Second move", "Third move"].map((label, index) => <li key={label} className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line-soft pb-2 last:border-b-0 last:pb-0">
+      <span className="row-span-2 self-center font-head text-[1.45rem] font-bold leading-none tabular-nums text-ink">{index + 1}</span>
+      <span className="min-w-0 truncate text-ui font-semibold text-ink">{label}</span>
+      <span className="text-ui font-semibold text-ink-3">Not evaluated</span>
+      <span className="col-start-2 col-end-4 mt-0.5 block text-meta leading-snug text-ink-3">Validation · league baseline · cap effect</span>
+    </li>)}
+  </ol>;
+}
+
+function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, payrollBreakdown }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; payrollBreakdown: ReactNode }) {
+  const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
+  const trajectory = seasons.slice(0, 3);
+  return <aside className="@container flex min-h-0 min-w-0 flex-col overflow-y-auto border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="scenario-output-preview-title">
+    <div className="px-5 pb-4 pt-6 sm:px-7 lg:px-8 lg:pt-7">
+      <p className="text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">Evaluation output</p>
+      <h2 id="scenario-output-preview-title" className="mt-2 font-head text-title font-semibold leading-tight tracking-tight text-ink">The cap sheet moves with every transaction.</h2>
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col px-5 pb-6 sm:px-7 lg:px-8 lg:pb-7">
+      <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <TeamDot team={team} />
+            <div className="min-w-0">
+              <div className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</div>
+              <div className="mt-0.5 text-meta leading-none text-ink-3">{BASE_SEASON}{baseRoster != null ? ` · ${baseRoster} player${baseRoster === 1 ? "" : "s"}` : ""}</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-meta font-semibold uppercase tracking-wide text-ink-3">Starting payroll</div>
+            <div className={`mt-1 font-head text-[2.5rem] font-bold leading-none tracking-[-0.04em] tabular-nums ${basePayroll != null ? "text-ink" : "text-ink-2"}`}>{payrollText}</div>
+          </div>
+        </div>
+        {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
+      </section>
+      <section aria-label="Payroll trajectory before moves" className="border-b border-line-soft py-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
+          <p className="text-meta text-ink-3">baseline before moves</p>
+        </div>
+        {trajectory.length ? <TrajectoryPreview seasons={trajectory} /> : <p className="mt-3 text-ui text-ink-2">The baseline projection appears here when team data is available.</p>}
+      </section>
+      <div className="grid min-h-0 flex-1 gap-x-7 gap-y-5 pt-4 @2xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+        <section aria-label="Move verdict preview" className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h3 className="text-ui font-semibold text-ink">Legality, move by move</h3>
+            <p className="text-meta text-ink-3">verdicts return in order</p>
+          </div>
+          <MoveVerdictPreview />
+        </section>
+        {payrollBreakdown ? <div className="min-w-0">{payrollBreakdown}</div> : null}
+      </div>
+    </div>
+  </aside>;
 }
 
 function SaveStatus({ state, hasObject }: { state: SaveState; hasObject: boolean }) {
@@ -259,6 +345,7 @@ export default function ScenarioSimulatorView() {
   const [tradeDraftReset, setTradeDraftReset] = useState(0);
   const [writer] = useState(() => new ScenarioWorkspaceWriter());
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
+  const [baselineSeasons, setBaselineSeasons] = useState<ProjectionSeason[]>([]);
   const simulationSeq = useRef(0);
   const saveSeq = useRef(0);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
@@ -364,10 +451,13 @@ export default function ScenarioSimulatorView() {
     if (!hydrated) return;
     let cancelled = false;
     setBaseline(null);
+    setBaselineSeasons([]);
     void fetchProjection(team, BASE_SEASON, []).then(result => {
       if (cancelled) return;
-      const season = Array.isArray(result?.seasons) ? result.seasons.find(entry => entry && typeof entry === "object" && !Array.isArray(entry) && entry.season === BASE_SEASON) ?? result.seasons[0] : null;
-      setBaseline(season && typeof season === "object" && !Array.isArray(season) ? season : null);
+      const seasons = Array.isArray(result?.seasons) ? result.seasons.filter(entry => entry && typeof entry === "object" && !Array.isArray(entry)) : [];
+      const season = seasons.find(entry => entry.season === BASE_SEASON) ?? seasons[0] ?? null;
+      setBaseline(season);
+      setBaselineSeasons(seasons);
     });
     return () => { cancelled = true; };
   }, [hydrated, team]);
@@ -455,15 +545,13 @@ export default function ScenarioSimulatorView() {
   const readinessText = !canAdd
     ? "This simulator evaluates at most three moves in order."
     : draftUntouched
-      ? `Move ${unitCount + 1} of up to three in the sequence.`
+      ? `Start with move ${unitCount + 1}.`
       : draftReady
         ? `Ready: ${draftSummary(moveType, outgoing, incoming, player, amount, years, exception, stretch)}`
         : firstGap;
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
-  const baseTaxMargin = marginFact(basePayroll, baseLines?.tax, "Room to tax", "Over the tax", "tax line");
-  const baseApronMargin = marginFact(basePayroll, baseLines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).sort((a, b) => b.salary - a.salary) : [];
   const capLine = baseLines && Number.isFinite(baseLines.cap) ? baseLines.cap : null;
@@ -489,20 +577,12 @@ export default function ScenarioSimulatorView() {
       {payrollRows}
     </QuietDetails>
   </> : null;
-  const showCapPosition = !moves.length && !simulation?.steps.length;
-  const capStrip = showCapPosition ? <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="rounded-xl border border-line-soft bg-surface px-4 pb-2.5 pt-3 shadow-hairline">
-    <div className="flex flex-wrap items-end gap-x-7 gap-y-2.5">
-      <span className="flex items-center gap-2 pb-1">
-        <TeamDot team={team} />
-        <span className="text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
-        <span className="text-meta text-ink-3">{BASE_SEASON}{baseRoster != null ? ` · ${baseRoster} player${baseRoster === 1 ? "" : "s"}` : ""}</span>
-      </span>
-      <StripFact label="Payroll" value={basePayroll != null ? formatMoneyCompact(basePayroll) : "–"} tone={basePayroll != null ? "text-ink" : "text-ink-3"} />
-      <StripFact label="Tax line" value={marginRead(baseTaxMargin)} tone={marginTone(baseTaxMargin)} />
-      <StripFact label="Apron 1" value={marginRead(baseApronMargin)} tone={marginTone(baseApronMargin)} />
-    </div>
-    {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
-  </section> : null;
+  const restingPayrollBreakdown = payrollRows ? <>
+    <PayrollDistribution players={rosterPlayers} payroll={basePayroll} limit={3} />
+    <QuietDetails label="Roster ledger">
+      {payrollRows}
+    </QuietDetails>
+  </> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
   const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
   const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
@@ -518,7 +598,7 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = payrollBreakdown && !showCapPosition ? <details className="group rounded-xl border border-line-soft bg-surface shadow-hairline">
+  const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-xl border border-line-soft bg-surface shadow-hairline">
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
       <ChevronDown width={13} height={13} strokeWidth={2.2} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
       <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
@@ -530,30 +610,8 @@ export default function ScenarioSimulatorView() {
   const shareHint = saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
   const hasDraft = objectId != null || moves.length > 0;
   const sequenceActive = moves.length > 0;
-  const baselineRail = !sequenceActive && payrollBreakdown ? <Panel title="Baseline payroll" description={`${teamDisplayName(team)} · ${BASE_SEASON}, before any moves`}>
-    {payrollBreakdown}
-  </Panel> : null;
-  const formCollapsed = moves.length > 0 && !formOpen;
-  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
-    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
-    {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
-    {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
-        {moves.length ? <Panel title="Ordered moves">
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
-        </Panel> : null}
-        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-4 py-2.5">
-          <TeamDot team={team} />
-          <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
-          <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>
-          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
-        </div> : null}
-        {capStrip}
-        <div hidden={formCollapsed}>
-        <Panel title="Build the sequence" description="Up to three moves, evaluated in order">
-          <div className="space-y-3">
+  const builderFields = (
+  <div className="space-y-3">
             <div>
               <FieldLabel>Move type</FieldLabel>
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="grid w-full grid-cols-4 [&_button]:min-h-10 [&_button]:text-ui" />
@@ -600,12 +658,56 @@ export default function ScenarioSimulatorView() {
               </QuietDetails>
             </div>
           </div>
+  );
+  const formCollapsed = moves.length > 0 && !formOpen;
+  if (!sequenceActive) {
+    return <div className="workspace-page flex min-h-full flex-col">
+      {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
+      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl lg:flex-1 bg-material-panel shadow-material-panel lg:min-h-[calc(100dvh-8.25rem)] lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]">
+        <div className="flex min-w-0 flex-col px-5 py-7 sm:px-8 sm:py-9 lg:px-10 xl:px-12">
+          <div className="my-auto w-full">
+            <div className="max-w-xl">
+              <p className="text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">Scenario simulator</p>
+              <h1 id="scenario-resting-title" className="mt-3 max-w-[12ch] font-head text-[clamp(2.45rem,4vw,3.65rem)] font-bold leading-[0.98] tracking-[-0.045em] text-ink">See three moves ahead on the cap sheet.</h1>
+              <p className="mt-5 max-w-[32rem] text-body leading-relaxed text-ink-2">Build the order once. Dime returns legality, roster shape, payroll trajectory, and the cap lines each move crosses.</p>
+            </div>
+            <div className="mt-9 border-t border-line-soft pt-5">
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="font-head text-title font-semibold tracking-tight text-ink">Build the sequence</h2>
+                <span className="text-meta font-medium text-ink-3">ordered evaluation</span>
+              </div>
+              {builderFields}
+            </div>
+          </div>
+        </div>
+        <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} payrollBreakdown={restingPayrollBreakdown} />
+      </section>
+    </div>;
+  }
+  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
+    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
+    {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
+    {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
+    {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
+        {moves.length ? <Panel title="Ordered moves">
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+        </Panel> : null}
+        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-4 py-2.5">
+          <TeamDot team={team} />
+          <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
+          <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>
+          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
+        </div> : null}
+        <div hidden={formCollapsed}>
+        <Panel title="Build the sequence" description="Legality and payroll update after each transaction">
+          {builderFields}
         </Panel>
         </div>
         {outcomeSummaryPanel}
       </div>
       <div className="min-w-0 space-y-3">
-        {baselineRail}
         {sequenceActive ? <>
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
