@@ -805,7 +805,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 4);
+    assert.equal(firstExample?.children.length, 3);
     assert.equal(firstExample?.children[1]?.textContent, "vs");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
@@ -815,9 +815,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
-    assert.ok(firstExample?.querySelector("svg"), "each row carries a persistent chevron affordance at rest");
-    assert.doesNotMatch(firstExample?.children[3]?.className ?? "", /opacity-0/, "the row-level affordance is visible without hover or focus");
-    assert.doesNotMatch(firstExample?.children[3]?.textContent ?? "", /Compare/, "the trailing affordance is a quiet glyph, not a repeated action label");
+    assert.equal(firstExample?.querySelector("svg"), null, "no decorative chevron column — the row itself is the clickable button");
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /PTS/, "the stat unit is declared once in the rail header, not repeated per player");
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "First player…");
@@ -826,7 +824,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.equal(compareButton?.textContent, "Compare");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "secondary");
+    assert.equal(compareButton?.getAttribute("data-variant"), "primary");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
