@@ -29,10 +29,10 @@ function HeadshotImg({ id, name, boxClass, fontSize }: { id: number | undefined;
 }
 
 export function PlayerChip({ name, id, onRemove }: { name: string; id?: number; onRemove: () => void }) {
-  return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
+  return <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-1 text-meta text-ink">
     <HeadshotImg id={id} name={name} boxClass="size-5" fontSize="8px" />
-    {name}
-    <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
+    <span className="min-w-0 truncate">{name}</span>
+    <button type="button" aria-label={`Remove ${name}`} className="-my-1 grid size-7 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-hover hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
   </span>;
 }
 

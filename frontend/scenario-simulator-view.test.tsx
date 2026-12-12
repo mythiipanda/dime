@@ -224,10 +224,15 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.ok(lanePair.contains(incomingSearch), "the incoming search lives in the exchange");
     assert.equal(lanePair.className.includes("border"), false, "the exchange is not nested inside another bordered card");
     assert.equal(lanePair.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
-    assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"), true, "wider layouts sit the lanes beside a real swap control");
+    assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]"), true, "wider layouts sit the lanes beside a real exchange spine");
     const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
     assert.ok(swap, "the swap glyph is a keyboard-accessible control");
     assert.equal(swap.type, "button");
+    assert.match(swap.className, /self-stretch/, "the swap control is the exchange spine rather than a floating badge");
+    assert.equal(swap.className.includes("rounded-full"), false, "the swap spine stays joined to both lanes");
+    const outgoingDirection = outgoingLane.querySelector("span")!;
+    assert.match(outgoingDirection.className, /font-head/, "the lane direction carries primary typography");
+    assert.match(outgoingDirection.className, /font-bold/, "the lane direction is not a muted field label");
     await act(async () => {
       swap.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -307,6 +312,11 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
     await act(async () => root.render(<ScenarioSimulatorView />));
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const chipRemove = host.querySelector("button[aria-label='Remove Jayson Tatum']")!;
+    const chipShell = chipRemove.closest("span")!;
+    assert.match(chipRemove.className, /size-7/, "chip removal has a real pointer target");
+    assert.match(chipShell.className, /max-w-full/, "long player chip identities are capped inside the lane");
+    assert.match(chipShell.parentElement!.className, /min-w-0/, "the chip row can shrink instead of forcing the lane wider");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const matrix = host.querySelector("[aria-label='Multi-year projection']")!;
@@ -314,8 +324,8 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
     assert.equal(host.querySelectorAll("table tbody tr").length, 2);
     assert.equal(host.querySelectorAll("table thead th").length, 7);
     assert.match(host.textContent!, /2026-27/);
-    assert.match(host.textContent!, /official lines/);
-    assert.match(host.textContent!, /projected lines/);
+    assert.doesNotMatch(matrix.textContent!, /official lines/, "official cap lines are the unmarked default in the matrix");
+    assert.match(matrix.textContent!, /estimated/, "projected cap lines use plain-language estimated status");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
@@ -487,12 +497,12 @@ test("scenario simulator keeps uncovered projection seasons as full rows with al
     assert.ok(headers.includes("Roster slots"));
     assert.equal(host.querySelectorAll("table tbody tr").length, 4);
     const rowHeaders = [...host.querySelectorAll("table tbody th")].map(cell => cell.textContent ?? "");
-    assert.ok(rowHeaders.some(text => text.includes("2026-27") && text.includes("official lines")));
-    assert.ok(rowHeaders.some(text => text.includes("2027-28") && text.includes("projected lines")));
-    assert.ok(rowHeaders.some(text => text.includes("2028-29") && text.includes("lines not projected")));
-    assert.ok(rowHeaders.some(text => text.includes("2029-30") && text.includes("lines not projected")));
+    assert.ok(rowHeaders.some(text => text === "2026-27"), "official cap lines stay unmarked by default");
+    assert.ok(rowHeaders.some(text => text.includes("2027-28") && text.includes("estimated")));
+    assert.ok(rowHeaders.some(text => text.includes("2028-29") && text.includes("lines unavailable")));
+    assert.ok(rowHeaders.some(text => text.includes("2029-30") && text.includes("lines unavailable")));
     const region = host.querySelector("[aria-label='Multi-year projection']")!;
-    assert.equal((region.textContent!.match(/lines not projected/g) ?? []).length, 2);
+    assert.equal((region.textContent!.match(/lines unavailable/g) ?? []).length, 2);
     assert.match(host.textContent!, /\$200\.0M/);
     assert.match(host.textContent!, /\$195\.0M/);
     const bodyText = host.querySelector("table tbody")!.textContent!;
@@ -616,7 +626,12 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     const restingComposition = host.querySelector("section[aria-labelledby='scenario-resting-title']")!;
     assert.doesNotMatch(restingComposition.className, /min-h-\[calc\(100dvh/, "the resting composition sizes to its content instead of forcing a viewport-height void");
     assert.match(restingComposition.className, /xl:grid-cols-\[minmax\(0,3fr\)_minmax\(0,2fr\)\]/);
-    assert.ok(restingComposition.querySelector("aside")?.className.includes("bg-material-inset"), "the outcome rail fills the composition instead of ending as a floating card");
+    const restingAside = restingComposition.querySelector("aside")!;
+    assert.ok(restingAside.className.includes("bg-material-inset"), "the outcome rail keeps the material inset role");
+    assert.match(restingAside.className, /self-start/, "the contextual rail sizes to its visible content instead of stretching the builder");
+    assert.match(restingAside.className, /xl:max-h-\[32rem\]/, "the expanded rail is capped beside the builder");
+    assert.match(restingAside.className, /xl:overflow-y-auto/, "expanded baseline detail scrolls independently at desktop width");
+    assert.equal((restingAside as HTMLElement).tabIndex, 0, "the scrollable baseline rail is keyboard-focusable");
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
     const rowGrid = distribution.querySelector("ul")!;
@@ -627,14 +642,18 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(distribution.textContent!, /0%40%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
     assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
     assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
-    const details = host.querySelector("details");
-    assert.ok(details, "roster ledger present in first-run");
-    assert.equal(details!.open, false, "ledger collapsed by default so the first fold stays curated");
+    const payrollDetail = [...host.querySelectorAll("details")].find(element => element.querySelector("summary")?.textContent?.includes("Payroll breakdown"));
+    assert.ok(payrollDetail, "payroll concentration, trajectory and ledger share one progressive disclosure");
+    assert.equal(payrollDetail!.open, false, "baseline detail is collapsed by default so the first fold stays curated");
+    assert.ok(payrollDetail!.contains(distribution), "payroll concentration moves behind the breakdown disclosure");
+    const scaleRegionBeforeOpen = host.querySelector("[role='img'][aria-label*='luxury tax line']")!;
+    assert.equal(payrollDetail!.contains(scaleRegionBeforeOpen), false, "the compact starting-position summary keeps the cap scale visible");
     await act(async () => {
-      details!.querySelector("summary")!.click();
+      payrollDetail!.querySelector("summary")!.click();
       await new Promise(resolve => setTimeout(resolve, 30));
     });
-    assert.equal(details!.open, true, "ledger expands on demand");
+    assert.equal(payrollDetail!.open, true, "baseline detail expands on demand");
+    assert.match(payrollDetail!.textContent!, /Roster ledger/, "the roster ledger is inside the shared payroll breakdown");
     assert.doesNotMatch(host.textContent!, /Ordered moves/, "the zero-move composer is the empty state rather than a hollow destination panel");
     assert.doesNotMatch(host.textContent!, /No moves yet\. Add the first one above\./);
     assert.equal((host.textContent!.match(/three moves/g) ?? []).length, 1, "the sequence capacity is stated once in the composed first run");
