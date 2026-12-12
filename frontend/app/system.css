@@ -21,7 +21,8 @@
   --overlay-backdrop: oklch(0 0 0 / 0.45);
 }
 
-.ds-button { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-control); font-size: var(--type-ui); font-weight: 700; line-height: 1.25; user-select: none; transition: background-color var(--motion-fast) var(--ease-out-strong), color var(--motion-fast) var(--ease-out-strong), border-color var(--motion-fast) var(--ease-out-strong), box-shadow var(--motion-fast) var(--ease-out-strong), opacity var(--motion-fast), scale 140ms var(--ease-out-strong); }
+.ds-button { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-control); font-size: var(--type-ui); font-weight: 600; line-height: 1.25; user-select: none; transition: background-color var(--motion-fast) var(--ease-out-strong), color var(--motion-fast) var(--ease-out-strong), border-color var(--motion-fast) var(--ease-out-strong), box-shadow var(--motion-fast) var(--ease-out-strong), opacity var(--motion-fast), scale 140ms var(--ease-out-strong); }
+.ds-button[data-variant=primary], .ds-button[data-variant=accent] { font-weight: 700; }
 .ds-button:active:not(:disabled):not([aria-disabled=true]) { scale: 0.97; }
 .ds-button svg { flex-shrink: 0; }
 .ds-button-xs { min-height: var(--control-xs); padding-inline: 0.625rem; gap: 0.25rem; font-size: var(--type-meta); }

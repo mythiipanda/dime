@@ -94,7 +94,7 @@ test("empty libraries use one board creation gallery", async () => {
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
     const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
-    assert.match(valueTemplateCard.textContent!, /Top 2 of 10 · 15\+ MPG · 2025–26 · ranked by PIE relative to 2026–27 salary/);
+    assert.match(valueTemplateCard.textContent!, /Showing 2 of 10 · 15\+ MPG · 2025–26 · ranked by PIE relative to 2026–27 salary/);
     const caption = [...valueTemplateCard.querySelectorAll("p")].find(el => el.textContent?.includes("ranked by PIE"));
     assert.ok(caption);
     assert.ok(!caption.className.includes("truncate"));
@@ -111,7 +111,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.host.textContent!, /Judge whether a high-volume guard is efficient enough to build an offense around\./);
     assert.doesNotMatch(m.host.textContent!, /ranked by .{0,80} context\./);
     assert.doesNotMatch(m.host.textContent!, /10-player pool/);
-    assert.match(m.host.textContent!, /Top 2 of 10 · 20\+ MPG · 2025–26/);
+    assert.match(m.host.textContent!, /Showing 2 of 10 · 20\+ MPG · 2025–26/);
     assert.doesNotMatch(m.host.textContent!, /See \d+ more in the full board/);
     assert.doesNotMatch(m.host.textContent!, /Points, TS%, Usage, Assist share, 3P%, 2026–27 salary/);
     const scoringCard = m.host.querySelector('[aria-label="Scoring guards template"]')!;
@@ -125,7 +125,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["32%", "22.666666666666668%", "22.666666666666668%", "22.666666666666668%"]);
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["45%", "18.333333333333332%", "18.333333333333332%", "18.333333333333332%"]);
     assert.ok(valueCard.className.includes("min-w-0"));
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(el => el.textContent);
     assert.deepEqual(valueHeaders.slice(1), ["PIE per\u00a0$M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
