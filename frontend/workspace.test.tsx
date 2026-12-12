@@ -928,11 +928,12 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const targetTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Target evidence")!;
     assert.match(targetTitle.className, /font-head text-lg/, "the target panel keeps one clear title scale");
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
-    const groupTitle = host.querySelector<HTMLElement>(".draft-fit-group h4")!;
-    for (const title of [gapLedgerTitle, groupTitle]) assert.doesNotMatch(title.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
+    assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
+    assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
     assert.match(host.textContent!, /Ball security is the lead gap: 13\.9 TOV%, bottom 1%/, "the fit panel lead is a compact factual statement");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
+    assert.doesNotMatch(host.textContent!, /1 ranked target|cap projection/, "the fit cards do not repeat count or team-context metadata");
     assert.doesNotMatch(host.textContent!, /NBA teams/);
     assert.match(host.textContent!, /Shooting55\.7 eFG%bottom 5% · 344th/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
@@ -954,7 +955,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%/, "the fit table owns the width of its evidence column");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%;\s*max-width: 26rem/, "the fit table holds a controlled evidence measure");
+    assert.match(host.textContent!, /\.draft-fit-panel-single/, "a single evidence group does not frame a large empty panel");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     const shootingNotice = [...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting.");
     assert.ok(shootingNotice, "the unrepresented shooting gap is disclosed without a fake table");
@@ -977,7 +979,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitCells?.[2]?.textContent ?? "", /\$59\.8M/);
     assert.equal(fitCells?.[2]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
     assert.doesNotMatch(host.textContent!, /against ATL's cap/);
-    assert.match(fitCells?.[3]?.textContent ?? "", /76 games/);
+    assert.equal(fitCells?.[3]?.textContent, "76");
+    assert.equal([...fitRegion.querySelectorAll("th")].at(-1)?.textContent, "GP", "games played carries its unit in the column header");
     assert.match(host.textContent!, /silver_draft_boards/);
     assert.match(host.textContent!, /silver_free_agents/);
     assert.match(host.textContent!, /silver_cap_room/);
@@ -1043,7 +1046,7 @@ test("Draft fit cap holds hoist shared option status into one footnote", async (
     const holdCell = standardRow.querySelectorAll("td")[2];
     assert.equal(holdCell.textContent, "$30.0M", "a standard counted hold carries no status subline");
     const uncountedRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Uncounted Big"))!;
-    assert.match(uncountedRow.querySelectorAll("td")[2].textContent ?? "", /not currently counted/, "a row whose status differs keeps its subline");
+    assert.match(uncountedRow.querySelectorAll("td")[2].textContent ?? "", /not counted/, "a row whose status differs keeps its subline");
   });
 });
 
