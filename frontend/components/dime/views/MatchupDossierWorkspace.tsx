@@ -283,8 +283,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
   const followsSelectedGame = mode !== "compare" && !!selectedGame;
   const statusSeparator = followsSelectedGame ? "" : " · ";
   return (
-    <div className="border-b border-material-line pb-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -317,7 +316,6 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
           </div>
         </div>
         {actions}
-      </div>
     </div>
   );
 }
@@ -460,7 +458,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       objectId={workspace.objectId}
       updatePayload={workspace.updatePayload}
       resetToGame={resetToGame}
-      actions={masthead ? undefined : actionsRow}
+      actions={actionsRow}
     />
   );
   const notices = (
@@ -488,15 +486,14 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
         <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
           <div className="border-b border-material-line px-4 py-3 sm:px-5">
             {masthead}
-            <div className="mt-1.5 flex items-center justify-end">{actionsRow}</div>
           </div>
-          <div className="px-4 py-3 sm:px-5">
+          <div className="px-4 pb-4 pt-3 sm:px-5">
             {evidence}
-          </div>
-          <div className="border-t border-material-line px-4 py-4 sm:px-5">
-            {header}
-            {notices}
-            {content}
+            <div className="mt-4 border-t border-line pt-4">
+              {header}
+              {notices}
+              {content}
+            </div>
           </div>
         </article>
       </section>
