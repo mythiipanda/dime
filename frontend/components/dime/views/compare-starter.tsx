@@ -108,7 +108,7 @@ function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["p
   return (
     <span className={`flex min-w-0 items-center gap-1.5 ${reverse ? "flex-row-reverse text-right" : ""}`}>
       <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 shrink-0 rounded-full" />
-      <span className="min-w-0 truncate text-ui font-medium leading-tight text-ink sm:whitespace-normal sm:line-clamp-2">
+      <span className="min-w-0 text-ui font-medium leading-tight text-ink line-clamp-2">
         {shortPlayerName(player.name)}
       </span>
     </span>
@@ -118,7 +118,7 @@ function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["p
 function ExampleStat({ value, leader, reverse }: { value: string | null; leader: boolean; reverse: boolean }) {
   const missing = value == null || value === "—";
   return (
-    <span className={`shrink-0 text-data-sm tabular-nums ${reverse ? "text-left" : "text-right"} ${missing ? "font-medium text-ink-3" : leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+    <span className={`hidden shrink-0 text-data-sm tabular-nums sm:inline ${reverse ? "text-left" : "text-right"} ${missing ? "font-medium text-ink-3" : leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
       {value ?? ""}
     </span>
   );
@@ -199,8 +199,8 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
           leading={<PlayerSlotDot index={index} />}
-          triggerClassName="h-16 min-w-0! rounded-control border-line-strong bg-field px-4 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-          inputClassName="h-16 text-ui focus-visible:outline-none!"
+          triggerClassName="h-16 min-w-0! rounded-control border-line-strong bg-field px-4 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink lg:h-24"
+          inputClassName="h-16 text-ui focus-visible:outline-none! lg:h-24 lg:text-body"
         />
       </div>
     );
@@ -210,13 +210,13 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex h-16 items-center rounded-control border border-line-strong bg-surface px-3 shadow-btn"
+      className="relative flex h-16 items-center rounded-control border border-line-strong bg-surface px-3 shadow-btn lg:h-24"
     >
-      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-10 rounded-full" />
+      <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-10 rounded-full lg:size-14" />
       <span className="ml-2.5 min-w-0 pr-6">
         <span className="flex items-center gap-1.5">
           <PlayerSlotDot index={index} />
-          <span className="truncate text-ui font-semibold leading-tight text-ink">{pick.name}</span>
+          <span className="truncate text-ui font-semibold leading-tight text-ink lg:text-body">{pick.name}</span>
         </span>
         <span className="mt-1 block text-meta leading-none text-ink-2">{pick.season}</span>
       </span>
@@ -230,15 +230,13 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
   );
 }
 
-function compareActionLabel(count: number): string {
-  if (count === 0) return "Pick two players";
-  if (count === 1) return "Pick one more player";
-  return "Compare";
+function pickHelperLabel(count: number): string {
+  return count === 0 ? "Pick two players" : "Pick one more player";
 }
 
 function VersusDivider() {
   return (
-    <span aria-hidden="true" className="flex h-7 items-center justify-center">
+    <span aria-hidden="true" className="flex h-7 items-center justify-center lg:h-11">
       <span className="relative h-px w-full bg-line-strong/60">
         <span className="absolute left-1/2 top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/60 bg-material-panel text-meta font-semibold uppercase leading-none tracking-[0.08em] text-ink-3">vs</span>
       </span>
@@ -262,6 +260,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   onLoadExample: (key: string, names: string[]) => void;
 }) {
   const canCompare = picks.length >= 2;
+  const reduceMotion = useReducedMotion() ?? false;
   const teasers = useExampleTeasers();
   const previousPickCount = useRef(picks.length);
   const focusAfterPick = useRef(false);
@@ -292,17 +291,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto w-full max-w-6xl lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         <header className="w-full max-w-2xl">
           <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
           <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
         </header>
         <section
           aria-labelledby="compare-composer-title"
-          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,55%)_minmax(0,45%)]"
+          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,55%)_minmax(0,45%)]"
         >
-          <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:px-7 lg:py-6">
-            <div>
+          <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-7 lg:py-6">
+            <div className="lg:my-auto">
               <div className="grid gap-3">
                 <div>
                   {renderSlot(0)}
@@ -316,17 +315,23 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                 )}
               </div>
               {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
-              <div className="mt-5">
-                <Button
-                  id="compare-composer-submit"
-                  variant={canCompare ? "accent" : "secondary"}
-                  size="md"
-                  onClick={onCompare}
-                  disabled={!canCompare}
-                  aria-live="polite"
-                  className="h-12 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
-                >{compareActionLabel(picks.length)}</Button>
-              </div>
+              {!canCompare && <p className="mt-4 text-meta text-ink-3" aria-live="polite">{pickHelperLabel(picks.length)}</p>}
+              {canCompare && (
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
+                  className="mt-5"
+                >
+                  <Button
+                    id="compare-composer-submit"
+                    variant="accent"
+                    size="md"
+                    onClick={onCompare}
+                    className="h-12 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 lg:h-14 lg:text-body"
+                  >Compare</Button>
+                </motion.div>
+              )}
             </div>
           </div>
           <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
