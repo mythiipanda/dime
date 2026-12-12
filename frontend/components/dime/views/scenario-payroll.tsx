@@ -25,9 +25,10 @@ function nearestThreshold(payroll: number, ticks: readonly ThresholdTick[]): { t
   return nearest ? { tick: nearest, margin: nearest.value - payroll } : null;
 }
 
-function thresholdMarginText(margin: number): string {
-  if (Math.abs(margin) < 1) return "at line";
-  return `${formatMoneyCompact(Math.abs(margin))} ${margin < 0 ? "over" : "below"}`;
+function thresholdMarginText(margin: number, tick: ThresholdTick): string {
+  const referent = tick.key === "cap" || tick.key === "tax" ? `the ${tick.name}` : tick.name;
+  if (Math.abs(margin) < 1) return `at ${referent}`;
+  return `${formatMoneyCompact(Math.abs(margin))} ${margin < 0 ? "over" : "below"} ${referent}`;
 }
 
 function payrollAriaLabel(nearest: { tick: ThresholdTick; margin: number } | null): string {
@@ -49,7 +50,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const nearestPos = nearest ? pos(nearest.tick.value) : payrollPos;
   const marginStart = Math.min(payrollPos, nearestPos);
   const marginWidth = Math.abs(payrollPos - nearestPos);
-  const nearestText = nearest ? thresholdMarginText(nearest.margin) : "";
+  const nearestText = nearest ? thresholdMarginText(nearest.margin, nearest.tick) : "";
   const ariaLabel = payrollAriaLabel(nearest);
   const marginCenter = (marginStart + marginWidth / 2);
   const marginAnchor = marginCenter < 18 ? "start" : marginCenter > 82 ? "end" : "center";
