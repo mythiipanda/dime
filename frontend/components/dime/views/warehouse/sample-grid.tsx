@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { Tooltip } from "@/components/motion/tooltip";
-import { analyticalColumnGroup, columnDecimalPrecision, columnLabel, columnScaleHint, defaultSortColumn, fmtCell, isFractionUnit, isIdColumn, isNumericType, type WarehouseColumnGroup } from "./format";
+import { analyticalColumnGroup, columnDecimalPrecision, columnLabel, columnScaleHint, fmtCell, isFractionUnit, isIdColumn, isNumericType, type WarehouseColumnGroup } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
 export type WarehouseRow = Record<string, unknown>;
@@ -431,17 +431,6 @@ function HoverSortHint({ numeric }: { numeric: boolean }) {
   </span>;
 }
 
-function metricGroupStarts(columns: WarehouseColumn[]): boolean[] {
-  let previous: WarehouseColumnGroup | null = null;
-  return columns.map(column => {
-    if (!isNumericType(column.type)) return false;
-    const group = analyticalColumnGroup(column.name);
-    const starts = previous !== group;
-    previous = group;
-    return starts;
-  });
-}
-
 function minimumFittedWidth(columns: WarehouseColumn[]): number {
   const hints = scaleHintLayout(columns).solo;
   return ORDINAL_WIDTH + columns.reduce((sum, column, index) => sum + columnWidthFloor(column, hints[index], index), 0);
@@ -470,8 +459,6 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const hintLayout = useMemo(() => scaleHintLayout(columns), [columns]);
   const hasSoloHints = hintLayout.solo.some(Boolean);
   const hasScaleTier = hasSoloHints || hintLayout.runs.length > 0;
-  const groupStarts = useMemo(() => metricGroupStarts(columns), [columns]);
-  const keyColumn = sorting[0]?.id ?? defaultSortColumn(columns);
   return <>
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
@@ -487,8 +474,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           const pinnedChrome = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
           const soloHint = hintLayout.solo[columnIndex];
           if (!run && !soloHint) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
-          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-x border-b border-line-strong px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-medium leading-3 text-ink-2 ${pinnedChrome}`}>{soloHint}</th>;
-          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-x border-b border-line-strong px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-medium leading-3 text-ink-2 ${pinnedChrome}`}>{run.hint}</th>;
+          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{soloHint}</th>;
+          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
         })}
       </tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
@@ -514,10 +501,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           {labelContent}
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
-        const priority = keyColumn === column.name;
-        const groupStart = groupStarts[columnIndex];
-        const priorityChrome = `${priority ? "bg-surface" : ""}${groupStart ? " border-l border-ink-3/30 pl-4" : ""}`;
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : priority ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${priorityChrome} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        const headRule = sorted ? "border-accent-ink" : "border-line-strong";
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
@@ -534,10 +519,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const pinned = columnIndex === 0 && !useFitted;
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
-        const priority = keyColumn === column.name;
-        const groupStart = groupStarts[columnIndex];
-        const priorityChrome = `${priority ? "bg-surface group-hover:bg-hover-2" : ""}${groupStart ? " border-l border-ink-3/30 pl-4" : ""}`;
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${priorityChrome} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample)}</span>
         </td>;
       })}</tr>;
