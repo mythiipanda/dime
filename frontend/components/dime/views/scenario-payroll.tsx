@@ -65,7 +65,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
       <div className="relative h-[15px] select-none" role="img" aria-label={ariaLabel}>
         <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-line" />
         {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-[calc(50%+2px)] h-[5px] w-[2px] -translate-x-1/2 rounded-full opacity-75" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
-        <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-[1px] bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
+        <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
       </div>
     </div>
     <ThresholdTickLabels className="mt-2.5" ticks={labelTicks} format={formatMoneyCompact} />
