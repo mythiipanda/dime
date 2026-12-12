@@ -382,7 +382,7 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
                 })}
               </div>
               {unavailableModels.length > 0 ? (
-                <div className="mt-1 border-t border-line pt-1">
+                <div className="mt-1 pt-1">
                   <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
                     <span className="min-w-0 flex-1 text-left text-meta text-ink-3">{showUnavailable ? "Hide" : "Show"} {unavailableModels.length} unavailable {unavailableModels.length === 1 ? "provider" : "providers"}</span>
                     <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />

@@ -215,7 +215,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto overscroll-x-contain rounded-control [scrollbar-width:thin] [scrollbar-color:var(--line-strong)_transparent] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain rounded-control focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
