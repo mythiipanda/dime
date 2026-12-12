@@ -8,7 +8,7 @@ test("cap share link mints and renders a read-only recipient view", async ({ pag
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.getByRole("button", { name: "Sign a free agent" }).click();
   await page.getByLabel("Player", { exact: true }).fill("Recipient Smoke");
-  await page.getByLabel("Salary (millions of dollars per year)", { exact: true }).fill("2.25");
+  await page.getByLabel("Salary ($M per year)", { exact: true }).fill("2.25");
   await page.getByRole("button", { name: "Add signing", exact: true }).click();
   await page.getByRole("button", { name: "Share scenario", exact: true }).click();
   const linkInput = page.getByLabel("share link");
