@@ -77,10 +77,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
     assert.equal(button(m.host, "Create custom board").dataset.variant, "primary");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "secondary");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"), "per-card actions stay quiet so exactly one primary fill anchors the view");
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "secondary"), "per-card actions wear a boxed chrome as the clear card action while exactly one primary fill anchors the view");
     assert.equal([...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.dataset.variant === "primary").length, 1, "the creation chooser is the only primary action on the surface");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
@@ -133,10 +133,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["", "5.25rem", "4.5rem", "4.5rem"], "the player column absorbs the slack while short numeric columns stay narrow");
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["11rem", "", "", ""], "the player column is capped so the slack distributes evenly across the numeric columns");
     assert.equal(previewTable.querySelectorAll("tbody tr").length, 3);
     assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-bottom")), "metric headers bottom-align so a wrapped long label stays composed with single-line labels");
-    assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => el.className.includes("hover:bg-hover")), "rows carry a hover tint so the eye can travel from name to numbers");
+    assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => !el.className.includes("hover:")), "preview rows are static samples with no false interactive affordance");
     const rimCard = m.host.querySelector('[aria-label="Rim protectors template"]')!;
     const rimHeaders = [...rimCard.querySelectorAll("thead th")].slice(1);
     assert.match(rimHeaders.find(el => el.textContent?.includes("Defensive rating"))?.getAttribute("aria-label") ?? "", /lower is better/, "lower-is-better metrics declare their direction");

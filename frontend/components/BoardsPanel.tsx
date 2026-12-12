@@ -155,20 +155,20 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${14.5 + columns.reduce((sum, { emphasis }) => sum + (emphasis ? 5.25 : 4.5), 0)}rem` }}>
+    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${11 + columns.reduce((sum, { emphasis }) => sum + (emphasis ? 5.25 : 4.5), 0)}rem` }}>
       <colgroup>
-        <col />
-        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.25rem" : "4.5rem" }} />)}
+        <col style={{ width: "11rem" }} />
+        {columns.map(({ metric }) => <col key={metric.id} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
+          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="h-8 pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
         </tr>
       </thead>
       <tbody>
-        {rows.map(row => <tr key={row.id} className="border-t border-line-soft transition-colors duration-150 hover:bg-hover">
-          <td className="max-w-0 py-2.5 pr-3 align-middle">
+        {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
+          <td className="max-w-0 py-2 pr-3 align-middle">
             <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
               <span className="min-w-0">
@@ -177,7 +177,7 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2.5 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
+          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
         </tr>)}
       </tbody>
     </table>
@@ -201,12 +201,12 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
     .map(metric => ({ metric, emphasis: !costAdjusted && metric.id === seedMetricId }));
   if (costAdjusted && seedMetric) previewColumns.unshift({ metric: valueIndexMetric(seedMetric), emphasis: true, format: formatValueIndex });
   const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
-  return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full min-w-0 flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
-    <div className="min-w-0">
+  return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
+    <div className="min-w-0 flex-1">
       <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
+      {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     </div>
-    {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
       {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}</p> : null}
       {columnsReady ? <Popover>
@@ -219,7 +219,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="quiet" className="shrink-0 font-medium" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" className="shrink-0 font-medium" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
@@ -261,7 +261,7 @@ function TemplatesSection({ trailing, metrics, showStartBlank, onCreate, blankTe
       </div>
       {creationChooser ? <CustomBoardChooser {...creationChooser} /> : showStartBlank && blankTemplate ? <Button size="sm" variant="quiet" onClick={() => onCreate(blankTemplate)}><Plus size={14} />Start blank</Button> : null}
     </div>}
-    <div className="grid items-start gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+    <div className="grid items-stretch gap-4 xl:grid-cols-2">{boardTemplates.filter(template => template.seed).map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
@@ -491,7 +491,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
           onCopy={copyBoardShareLink}
           onRotate={rotateBoardShare}
           rotating={share.rotating}
-          note={`Share link created. Recipients see this board recomputed with current stats when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included — only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired — only this link works now." : ""}`}
+          note={`Share link created. Recipients see this board recomputed with current stats when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included. Only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired. Only this link works now." : ""}`}
         />
       </div>
     )}
