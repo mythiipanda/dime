@@ -102,7 +102,7 @@ function teamMetricRows(away: TeamGameLine, home: TeamGameLine) {
   const shooting = (line: TeamGameLine) => <SplitMetricValue primary={`${line.fgm}/${line.fga}`} secondary={pct(line.fgPct)} />;
   const threes = (line: TeamGameLine) => <SplitMetricValue primary={`${line.fg3m}/${line.fg3a}`} secondary={pct(line.fg3Pct)} />;
   const freeThrows = (line: TeamGameLine) => <SplitMetricValue primary={`${line.ftm}/${line.fta}`} secondary={pct(line.ftPct)} />;
-  const rebounds = (line: TeamGameLine) => `${line.reb} total · ${line.oreb} offensive`;
+  const rebounds = (line: TeamGameLine) => <SplitMetricValue primary={String(line.reb)} secondary={`${line.oreb} offensive`} />;
   return [
     ["Field goals", shooting(away), shooting(home)],
     ["Three-pointers", threes(away), threes(home)],
@@ -370,17 +370,10 @@ function evidencePresent(evidence: MatchupGameEvidence | null) {
 
 export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
   const { evidence, loading } = useGameEvidence(game);
-  if (loading || evidencePresent(evidence) || evidence?.scoreConflict || evidence?.errors.length) return null;
-  return <span className="whitespace-nowrap text-meta text-ink-3">Box score unavailable</span>;
-}
-
-export function FinalSeasonEdgeNote({ game }: { game: GameInput }) {
-  const { evidence, loading } = useGameEvidence(game);
-  const fact = seasonEdgeFact(game);
-  if (loading || evidencePresent(evidence) || !fact) return null;
+  if (loading || evidencePresent(evidence)) return null;
   return (
-    <span className="max-w-64 text-center text-meta leading-snug text-ink-3">
-      Season net-rating edge <span className="font-semibold tabular-nums text-ink-2">{fact.value}</span> per 100
+    <span className="inline-flex max-w-full items-center whitespace-nowrap rounded-full border border-line px-1.5 py-px text-meta leading-4 text-ink-3">
+      Verified score only
     </span>
   );
 }
@@ -397,6 +390,17 @@ function seasonEdgeFact(game: GameInput): DecidingFact | null {
   };
 }
 
+function FinalEvidenceTransition() {
+  return (
+    <section aria-label="Final result against season expectation">
+      <div className="border-y border-line py-3">
+        <p className="text-body font-medium leading-snug text-ink">Final-game detail unavailable</p>
+        <p className="mt-0.5 text-meta leading-snug text-ink-3">Season context follows.</p>
+      </div>
+    </section>
+  );
+}
+
 export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const { evidence, loading } = useGameEvidence(game);
   const gameFacts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
@@ -407,7 +411,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const hasEvidence = evidencePresent(evidence);
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
-  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) return null;
+  if (!loading && !hasEvidence) return <FinalEvidenceTransition />;
 
   return (
     <section aria-label="Final result against season expectation">
@@ -431,21 +435,6 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
             </>
           ) : null}
         </>
-      ) : null}
-      {!loading && !hasEvidence && evidence?.scoreConflict ? (
-        <DataState
-          tone="error"
-          className="mt-1"
-          label="Detailed statistics do not match the verified score."
-          detail={comparisons.length ? "The comparison uses the verified final score only." : undefined}
-        />
-      ) : null}
-      {!loading && !hasEvidence && !evidence?.scoreConflict && evidence?.errors.length ? (
-        <DataState
-          tone="error"
-          className="mt-1"
-          label="Final-game evidence could not be loaded."
-        />
       ) : null}
       {!loading && hasEvidence && evidence?.errors.length ? (
         <DataState

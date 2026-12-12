@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataState } from "@/components/ds/DataState";
@@ -142,7 +141,12 @@ function useDossierData(payload: MatchupDossierPayload, validPair: boolean) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!validPair) return;
+    if (!validPair) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -257,22 +261,21 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
   exportMarkdown: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <OverflowMenu label="Matchup actions" variant="ghost" trigger={<span className="inline-flex items-center gap-1">Save &amp; share<ChevronDown width={12} height={12} strokeWidth={2.2} aria-hidden className="text-ink-3" /></span>}>
-        <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
+    <div className="flex items-center gap-1.5">
+      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="secondary" />
+      <OverflowMenu label="Matchup actions">
+        <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
         <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
       </OverflowMenu>
-      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="accent" />
     </div>
   );
 }
 
-function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, updatePayload, resetToGame, actions }: {
+function WorkspaceHeader({ payload, mode, loading, dirty, objectId, updatePayload, resetToGame, actions }: {
   payload: MatchupDossierPayload;
   mode: WorkspaceMode;
-  selectedGame?: SelectedGameContext;
   loading: boolean;
   dirty: boolean;
   objectId: string | null;
@@ -280,42 +283,26 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
   resetToGame: () => void;
   actions?: ReactNode;
 }) {
-  const followsSelectedGame = mode !== "compare" && !!selectedGame;
-  const statusSeparator = followsSelectedGame ? "" : " · ";
+  const status = dirty ? "unsaved changes" : objectId ? "saved" : "";
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-meta leading-snug text-ink-3">
-              {!followsSelectedGame ? (
-                <>
-                  <span className="font-bold text-ink">{payload.team_a}</span>
-                  <span> vs </span>
-                  <span className="font-bold text-ink">{payload.team_b}</span>
-                  <span> · </span>
-                  <span>{payload.season}</span>
-                </>
-              ) : null}
-              {!dirty && objectId ? <span>{statusSeparator}saved</span> : null}
-              {dirty ? <span className="text-orange">{statusSeparator}unsaved changes</span> : null}
-            </p>
-            <QuietDetails subtle label={<span className="text-ui font-semibold text-ink-2 transition-colors group-hover:text-ink">{mode === "compare" ? "Adjust comparison" : "Compare other teams"}</span>} className="mt-0 min-w-0 open:w-full [&_summary]:min-h-11 sm:[&_summary]:min-h-8">
-              <div className="rounded-control bg-material-inset px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
-                  <span>Comparing</span>
-                  <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-                  <span>against</span>
-                  <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-                  <span>in</span>
-                  <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
-                  {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
-                </div>
-              </div>
-            </QuietDetails>
-          </div>
+      <div className="min-w-0">
+        <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+          <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+          <span className="inline-flex items-center gap-x-1.5">
+            <span className="text-meta text-ink-3">vs</span>
+            <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+          </span>
+          <span className="inline-flex items-center gap-x-1.5">
+            <span className="text-meta text-ink-3">in</span>
+            <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+          </span>
+          {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
+          {status ? <span className={`pl-1 text-meta leading-snug ${dirty ? "text-orange" : "text-ink-3"}`}>{status}</span> : null}
         </div>
-        {actions}
+      </div>
+      {actions}
     </div>
   );
 }
@@ -452,7 +439,6 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     <WorkspaceHeader
       payload={payload}
       mode={mode}
-      selectedGame={activeGameContext}
       loading={loading}
       dirty={workspace.dirty}
       objectId={workspace.objectId}
