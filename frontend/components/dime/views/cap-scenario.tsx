@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useRef, type RefObject } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
@@ -15,9 +14,7 @@ import {
   type ScenarioMove,
 } from "@/lib/capsheet-fixture";
 import type { ViewContext } from "@/lib/view-context";
-import type { YearTotals } from "./cap-payroll";
-import { CapStatusPanel, PayrollTaxBySeason, type ApronState } from "./cap-panels";
-import { CapProvenance } from "./cap-grid";
+import { RestrictionList } from "./cap-panels";
 import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
 
 function SigningForm({
@@ -45,7 +42,7 @@ function SigningForm({
         onClose();
       }}
     >
-      <div className="grid gap-2.5">
+      <div className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_auto]">
         <label className="block">
           <span className="mb-1 block text-meta font-semibold text-ink-2">
             Player
@@ -59,7 +56,7 @@ function SigningForm({
         </label>
         <label className="block">
           <span className="mb-1 block text-meta font-semibold text-ink-2">
-            Salary (millions of dollars per year)
+            Salary ($M per year)
           </span>
           <TextField
             value={vm.signingAmount}
@@ -68,17 +65,15 @@ function SigningForm({
             className="w-full tabular-nums"
           />
         </label>
-        <div className="flex justify-end pt-1">
-          <Button
-            type="submit"
-            size="sm"
-            variant={vm.canAddSigning ? "accent" : "secondary"}
-            disabled={!vm.canAddSigning}
-            className="justify-center whitespace-nowrap"
-          >
-            Add signing
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          size="sm"
+          variant={vm.canAddSigning ? "accent" : "secondary"}
+          disabled={!vm.canAddSigning}
+          className="justify-self-start whitespace-nowrap"
+        >
+          Add signing
+        </Button>
       </div>
     </form>
   );
@@ -185,7 +180,7 @@ function ScenarioActions({
 }) {
   const { moves, share } = vm;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
       <AskAction
         onAsk={onAsk}
         className="rounded-full"
@@ -254,124 +249,68 @@ function ScenarioActions({
   );
 }
 
-export function ScenarioAside({
+export function ScenarioWorkspace({
   vm,
   sheet,
   team,
-  state,
-  yearTotals,
-  seasons,
+  signingOpen,
+  onCloseSigning,
   onAsk,
 }: {
   vm: CapScenarioView;
   sheet: CapSheetResponse;
   team: string;
-  state: ApronState | null | undefined;
-  yearTotals: (season: string) => YearTotals | null;
-  seasons: string[];
+  signingOpen: boolean;
+  onCloseSigning: () => void;
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
-  const { moves, scenario } = vm;
-  const [signingOpen, setSigningOpen] = useState(false);
-  const signingTriggerRef = useRef<HTMLButtonElement>(null);
+  const { moves } = vm;
+  const restrictions = vm.scenario?.restrictions ?? [];
   const signingNameInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (signingOpen) signingNameInputRef.current?.focus();
   }, [signingOpen]);
 
-  function closeSigningComposer() {
-    setSigningOpen(false);
-    signingTriggerRef.current?.focus();
-  }
+  if (!signingOpen && moves.length === 0) return null;
   return (
-    <aside className="flex w-full shrink-0 flex-col lg:w-[272px] lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
-      <CapStatusPanel
-        sheet={sheet}
-        totals={yearTotals(sheet.season)}
-        state={state}
-        scenario={scenario}
-      />
-
-      <section
-        aria-labelledby="cap-scenario-title"
-        className="mt-4 border-t border-line-soft pt-3"
-      >
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="cap-scenario-title" className="text-meta font-semibold text-ink-2">
-            Scenario
-          </h2>
-          {moves.length > 0 && (
-            <span className="flex items-center gap-3">
-              <SyncStatus state={vm.draftSyncState} />
-              <span className="text-meta tabular-nums text-ink-3">
-                {moves.length} move{moves.length === 1 ? "" : "s"}
-              </span>
+    <section
+      aria-labelledby="cap-scenario-title"
+      className="mt-4 border-t border-material-line-strong pt-3"
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 id="cap-scenario-title" className="text-meta font-semibold text-ink-2">
+          Scenario
+        </h2>
+        {moves.length > 0 && (
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <SyncStatus state={vm.draftSyncState} />
+            <span className="text-meta tabular-nums text-ink-3">
+              {moves.length} move{moves.length === 1 ? "" : "s"}
             </span>
+            <span className="text-meta text-ink-2">
+              Evaluation season {vm.scenarioSeason ?? "mixed"}
+            </span>
+          </span>
+        )}
+      </div>
+      {signingOpen && (
+        <SigningForm
+          vm={vm}
+          nameInputRef={signingNameInputRef}
+          onClose={onCloseSigning}
+        />
+      )}
+      {moves.length > 0 && (
+        <div className="mt-2">
+          <ScenarioMovesBlock vm={vm} />
+          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
+          {restrictions.length > 0 && (
+            <div className="mt-3 border-t border-material-line pt-3">
+              <RestrictionList restrictions={restrictions} />
+            </div>
           )}
         </div>
-        {moves.length > 0 && (
-          <p className="mt-1 text-meta text-ink-2">
-            Evaluation season {vm.scenarioSeason ?? "mixed"}
-          </p>
-        )}
-        {moves.length > 0 && <ScenarioMovesBlock vm={vm} />}
-        {moves.length > 0 && (
-          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
-        )}
-        {moves.length === 0 && (
-          <p className="mt-2 text-meta leading-5 text-ink-3">
-            No moves yet. Option decisions, waives, and trades start in the
-            grid; signings start below. Each move re-evaluates payroll against
-            the cap lines.
-          </p>
-        )}
-        <Button
-          ref={signingTriggerRef}
-          size="sm"
-          variant="secondary"
-          className="mt-2 gap-1.5"
-          aria-expanded={signingOpen}
-          aria-controls={signingOpen ? "cap-signing-composer" : undefined}
-          onClick={() => setSigningOpen((open) => !open)}
-        >
-          <Plus aria-hidden="true" className="size-3.5" />
-          Sign a free agent
-        </Button>
-        {signingOpen && (
-          <SigningForm
-            vm={vm}
-            nameInputRef={signingNameInputRef}
-            onClose={closeSigningComposer}
-          />
-        )}
-      </section>
-
-      <section
-        aria-labelledby="cap-payroll-tax-title"
-        className="mt-4 border-t border-line-soft pt-3"
-      >
-        <h2
-          id="cap-payroll-tax-title"
-          className="text-meta font-semibold text-ink-2"
-        >
-          Payroll vs tax
-        </h2>
-        <div className="mt-1.5">
-          <PayrollTaxBySeason
-            sheet={sheet}
-            seasons={seasons}
-            yearTotals={yearTotals}
-          />
-        </div>
-      </section>
-
-      <div aria-hidden="true" className="min-h-4 flex-1" />
-      <CapProvenance
-        sheet={sheet}
-        seasons={seasons}
-        yearTotals={yearTotals}
-        className="border-t border-line-soft pt-3 text-meta leading-4 text-ink-3"
-      />
-    </aside>
+      )}
+    </section>
   );
 }

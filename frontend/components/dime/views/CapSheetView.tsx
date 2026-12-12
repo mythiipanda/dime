@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -19,8 +19,8 @@ import {
 } from "@/lib/capsheet-fixture";
 import { type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
-import { CapOrientation, type ApronState } from "./cap-panels";
-import { ScenarioAside } from "./cap-scenario";
+import { CapOrientation, CapStatusPanel, type ApronState } from "./cap-panels";
+import { ScenarioWorkspace } from "./cap-scenario";
 import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
 import {
   Popover,
@@ -374,6 +374,8 @@ function CapSheetWorkspace({
   optionToggled,
   removedFromSeason,
   playerMoveAdded,
+  signingOpen,
+  onCloseSigning,
 }: {
   onAsk?: AskHandler;
   sheet: CapSheetResponse;
@@ -390,27 +392,60 @@ function CapSheetWorkspace({
   optionToggled: (player: CapPlayer, season: string) => void;
   removedFromSeason: (player: CapPlayer) => string | null;
   playerMoveAdded: (move: ScenarioMove) => void;
+  signingOpen: boolean;
+  onCloseSigning: () => void;
 }) {
   const { moves } = vm;
+  const evaluationSeason = vm.scenario?.season ?? sheet.season;
+  const baseOrientationTotals =
+    yearTotals(evaluationSeason) ?? yearTotals(sheet.season);
+  const orientationTotals =
+    vm.scenario && baseOrientationTotals
+      ? {
+          ...baseOrientationTotals,
+          committed: vm.scenario.pay_after,
+          payroll: vm.scenario.pay_after,
+        }
+      : baseOrientationTotals;
   return (
     <div
       key={sheet.team ?? team}
-      className="mt-2 flex flex-col gap-8 lg:flex-row"
+      className="mt-2"
       inert={loading || error ? true : undefined}
       aria-busy={loading}
     >
-      <section className="min-w-0 flex-1" aria-labelledby="cap-grid-title">
+      <div className="rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
+        <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <CapOrientation
+            sheet={sheet}
+            totals={orientationTotals}
+            lines={sheet.lines[evaluationSeason] ?? sheet.lines[sheet.season]}
+            state={state}
+            showStatus={moves.length === 0}
+            includePending={includePending}
+            season={evaluationSeason}
+          />
+          <CapStatusPanel
+            sheet={sheet}
+            totals={yearTotals(sheet.season)}
+            state={state}
+            scenario={vm.scenario}
+          />
+        </div>
+        <ScenarioWorkspace
+          vm={vm}
+          sheet={sheet}
+          team={team}
+          signingOpen={signingOpen}
+          onCloseSigning={onCloseSigning}
+          onAsk={onAsk}
+        />
+      </div>
+
+      <section className="mt-5 min-w-0" aria-labelledby="cap-grid-title">
         <h2 id="cap-grid-title" className="sr-only">
           {sheet.team} payroll estimate by season
         </h2>
-        <CapOrientation
-          sheet={sheet}
-          totals={yearTotals(sheet.season)}
-          lines={sheet.lines[sheet.season]}
-          state={state}
-          showStatus={moves.length === 0}
-          includePending={includePending}
-        />
         <CapGrid
           sheet={sheet}
           seasons={seasons}
@@ -422,16 +457,6 @@ function CapSheetWorkspace({
           moveAdded={playerMoveAdded}
         />
       </section>
-
-      <ScenarioAside
-        vm={vm}
-        sheet={sheet}
-        team={team}
-        state={state}
-        yearTotals={yearTotals}
-        seasons={seasons}
-        onAsk={onAsk}
-      />
     </div>
   );
 }
@@ -448,6 +473,8 @@ export default function CapSheetView({
 }) {
   const [team, setTeam] = useState(initialCapTeam);
   const [includePending, setIncludePending] = useState(false);
+  const [signingOpen, setSigningOpen] = useState(false);
+  const signingTriggerRef = useRef<HTMLButtonElement>(null);
   const fixture = useFixture();
   const { sheet, error, loading, retry } = useCapSheetData(team, fixture);
   const vm = useCapScenario({ team, setTeam, sheet, seed, fixture });
@@ -498,8 +525,17 @@ export default function CapSheetView({
 
   const state = vm.scenario?.state ?? sheet?.state;
 
+  useEffect(() => {
+    setSigningOpen(false);
+  }, [team]);
+
+  function closeSigningComposer() {
+    setSigningOpen(false);
+    signingTriggerRef.current?.focus();
+  }
+
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 py-3 sm:px-6 lg:px-8">
+    <div className="workspace-page mx-auto w-full px-4 py-3 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
@@ -521,6 +557,18 @@ export default function CapSheetView({
                 Load saved scenario
               </Button>
             )}
+            <Button
+              ref={signingTriggerRef}
+              size="sm"
+              variant="secondary"
+              className="gap-1.5 max-md:min-h-11"
+              aria-expanded={signingOpen}
+              aria-controls={signingOpen ? "cap-signing-composer" : undefined}
+              onClick={() => setSigningOpen((open) => !open)}
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              Sign a free agent
+            </Button>
             <ViewOptionsControl
               includePending={includePending}
               setIncludePending={setIncludePending}
@@ -558,6 +606,8 @@ export default function CapSheetView({
           optionToggled={optionToggled}
           removedFromSeason={removedFromSeason}
           playerMoveAdded={playerMoveAdded}
+          signingOpen={signingOpen}
+          onCloseSigning={closeSigningComposer}
         />
       )}
     </div>
