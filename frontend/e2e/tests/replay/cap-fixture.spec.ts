@@ -14,7 +14,7 @@ for (const entry of matrix) {
     await expect(page.getByRole("combobox", { name: "Team" })).toHaveValue("BOS");
     await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
-    if (entry.width > 400) await expect(page.getByRole("button", { name: "Add signing", exact: true })).toBeVisible();
+    if (entry.width > 400) await expect(page.getByRole("button", { name: "Sign a free agent", exact: true })).toBeVisible();
     await expect(page.getByText(/fetched Nov 20, 2026/)).toBeVisible();
     await settle(page);
     await evidenceShot(page, testInfo, "cap-fixture");
@@ -35,6 +35,7 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await expect(page.getByRole("dialog")).toContainText("Roster payroll");
   await expect(page.getByRole("dialog")).toContainText("Dead money");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Sign a free agent", exact: true }).click();
   await page.getByLabel("Signing name").fill("Harness Signing");
   await page.getByLabel("Signing amount in millions of dollars per year").fill("1.5");
   await page.getByRole("button", { name: "Add signing", exact: true }).click();
