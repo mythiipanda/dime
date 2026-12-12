@@ -845,7 +845,7 @@ const draftFixture = {
       { team: "DET", cap_season: "2028-29", committed: 80000000, option_salary: 0, fa_holds: 9000000, roster_charges: 12000000, projected_room: 75000000 },
     ], provenance: { table: "silver_cap_room", as_of: "2026-09-10T05:10:00Z" } },
     fit: { ok: true, team: "NYK", cap_season: "2028-29",
-      gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 22, of: 30 }, { factor: "shooting", label: "Shooting", value: 0.557, rank: 18, of: 30 }],
+      gaps: [{ factor: "ball_security", label: "Ball security", value: 0.139, rank: 358, of: 360 }, { factor: "shooting", label: "Shooting", value: 0.557, rank: 344, of: 360 }],
       cap: { cap_season: "2028-29", committed: 178000000, option_salary: 12000000, fa_holds: 30000000, roster_charges: 6000000, projected_room: -2000000 },
       targets: [{ name: "Trae Young", team: "ATL", fa_type: "ufa", prior_salary: 45999600, cap_hold: 59799480, ppg: 25.4, rpg: 2.9, apg: 11.2, spg: 1.1, bpg: 0.1, fg3_pct: 0.354, gp: 76 }],
       errors: [],
@@ -897,26 +897,33 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const equationText = capBand.textContent!;
     assert.ok(equationText.indexOf("Projected room before holds") < equationText.indexOf("Active free-agent holds"), "the holds adjustment continues below the first result");
     assert.ok(equationText.indexOf("Active free-agent holds") < equationText.indexOf("Room after current holds"), "the bottom line follows the holds adjustment");
-    assert.match(capBand.className, /\bflex\b/, "the cap equation renders as one wrapping summary strip");
     const fitScroll = host.querySelector<HTMLElement>("[aria-label='New York Knicks fit targets']")!;
     const fitHero = capBand.closest("section");
-    assert.ok(fitHero, "the cap equation and target evidence share one composed fit panel");
-    assert.match(capBand.className, /\bflex-wrap\b/, "the cap equation is a horizontal ledger strip, not a fixed rail");
+    assert.ok(fitHero, "the cap equation and target evidence share one fit section");
+    assert.match(capBand.className, /\bborder-b\b/, "the cap equation is a compact ledger in the team-fit rail");
+    assert.ok(capBand.querySelector(".grid"), "equation terms align as ledger rows rather than a display strip");
     assert.doesNotMatch(host.textContent!, /@container \(min-width: 62rem\)/, "the equation no longer surrenders width to a rail column");
-    assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit panel with the cap equation");
-    assert.ok(fitScroll.compareDocumentPosition(capBand) & 4, "the cap equation resolves the target evidence at the panel baseline");
+    assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit section with the cap equation");
+    assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation stays under the gap ledger before target evidence");
     assert.match(host.textContent!, /Counted as exercised/);
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
-    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 30% · 22nd/);
-    assert.equal(host.textContent!.match(/Ranked across 30 NBA teams/g)?.length, 1);
-    assert.match(host.textContent!, /Ball security is the lead gap · 13\.9 TOV% · bottom 30%/, "the fit panel lead is a compact factual statement");
+    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 1% · 358th/);
+    assert.equal(host.textContent!.match(/Ranked across 360 team-seasons, 2015-16–2026-27/g)?.length, 1);
+    const fitSection = host.querySelector<HTMLElement>("section[aria-labelledby='draft-fit-headline']")!;
+    assert.doesNotMatch(fitSection.className, /min-h-|max-h-/, "the fit composition sizes to its evidence instead of a fixed shell");
+    const targetTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Target evidence")!;
+    assert.match(targetTitle.className, /font-head text-lg/, "the target panel keeps one clear title scale");
+    const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
+    const groupTitle = host.querySelector<HTMLElement>(".draft-fit-group h4")!;
+    for (const title of [gapLedgerTitle, groupTitle]) assert.doesNotMatch(title.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
+    assert.match(host.textContent!, /Ball security is the lead gap: 13\.9 TOV%, bottom 1%/, "the fit panel lead is a compact factual statement");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     const groupCount = [...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target");
     assert.ok(groupCount, "each target group header carries its row count");
-    assert.doesNotMatch(host.textContent!, /of 30 NBA teams/);
-    assert.match(host.textContent!, /Shooting55\.7 eFG%bottom 44% · 18th/);
+    assert.doesNotMatch(host.textContent!, /NBA teams/);
+    assert.match(host.textContent!, /Shooting55\.7 eFG%bottom 5% · 344th/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /Additional roster gap/);
@@ -1212,6 +1219,7 @@ test("Draft markdown report uses the exact projected cap season", async () => {
       assert.match(markdown, /## 2028-29 cap room/);
       assert.match(markdown, /Cap room equation for 2028-29/);
       assert.match(markdown, /room if retained: −\$32\.0M/);
+      assert.match(markdown, /358th among 360 team-seasons, 2015-16–2026-27/);
       assert.doesNotMatch(markdown, /2027 cap room/);
     } finally {
       if (originalCreateObjectURL) Object.defineProperty(globalThis.URL, "createObjectURL", originalCreateObjectURL);
@@ -1273,7 +1281,7 @@ test("Draft view degrades per block when tables are missing", async () => {
     assert.match(host.textContent!, /silver_draft_boards not in warehouse/);
     assert.match(host.textContent!, /silver_free_agents not in warehouse/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 30% · 22nd/);
+    assert.match(host.textContent!, /Ball security13\.9 TOV%bottom 1% · 358th/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
   });
