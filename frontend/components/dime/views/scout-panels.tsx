@@ -228,8 +228,7 @@ function EdgeAxis({ a, b }: { a: PackTeam; b: PackTeam }) {
                 )}
                 style={{ left: `${position}%` }}
               >
-                <span className="font-bold text-ink">{side.abbrev} {formatSigned(value)}</span>
-                {side.net_rank != null ? <span className="ml-1 text-ink-3">#{side.net_rank}</span> : null}
+                <span className="font-bold text-ink">{side.abbrev}</span>
               </span>
             </Fragment>
           );
@@ -286,19 +285,19 @@ function EdgeComparisonTable({ a, b }: { a: PackTeam; b: PackTeam }) {
   );
 }
 
-function topUnitSummary(side: PackTeam) {
+type TopUnitStats = { abbrev: string; per48: number; minutes: number };
+
+function topUnitStats(side: PackTeam): TopUnitStats | null {
   const topLineup = side.top_lineups?.[0];
   const plusMinus = typeof topLineup?.PLUS_MINUS === "number" ? topLineup.PLUS_MINUS : null;
   const minutes = typeof topLineup?.MIN === "number" && topLineup.MIN > 0 ? Math.round(topLineup.MIN) : null;
-  if (plusMinus == null || minutes == null) return null;
-  const per48 = (plusMinus / minutes) * 48;
-  const sample = topLineup?.SAMPLE_TIER === "medium" ? " (limited sample)" : topLineup?.SAMPLE_TIER === "small" ? " (very small sample)" : "";
-  return `${side.abbrev} ${formatSigned(per48)} per 48 in ${minutes} min${sample}`;
+  if (!side.abbrev || plusMinus == null || minutes == null) return null;
+  return { abbrev: side.abbrev, per48: (plusMinus / minutes) * 48, minutes };
 }
 
 function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
   const hasRecord = [a, b].some((side) => side.record);
-  const topUnits = [a, b].map(topUnitSummary).filter((summary): summary is string => Boolean(summary));
+  const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
   if (!hasRecord && topUnits.length === 0) return null;
   return (
     <dl className="mt-4 max-w-[24rem] space-y-1.5 border-t border-line pt-3 text-meta leading-5 tabular-nums">
@@ -311,7 +310,22 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
       {topUnits.length > 0 ? (
         <div className="flex gap-3">
           <dt className="w-14 shrink-0 text-ink-3">Top unit</dt>
-          <dd className="min-w-0 text-ink-2">{topUnits.join(" · ")}</dd>
+          <dd className="min-w-0 flex-1 text-ink-2">
+            <div className="grid grid-cols-[minmax(3rem,1fr)_4rem_3.5rem] gap-x-3 gap-y-1">
+              <span className="col-start-2 text-right text-ink-3">per 48</span>
+              <span className="col-start-3 text-right text-ink-3">min</span>
+              {topUnits.map((unit) => (
+                <div key={unit.abbrev} className="contents">
+                  <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-ink">
+                    <TeamColorDot abbrev={unit.abbrev} />
+                    {unit.abbrev}
+                  </span>
+                  <span className="text-right text-ink">{formatSigned(unit.per48)}</span>
+                  <span className="text-right text-ink-3">{unit.minutes}</span>
+                </div>
+              ))}
+            </div>
+          </dd>
         </div>
       ) : null}
     </dl>
@@ -346,7 +360,7 @@ function MinuteMark({ value, domain, label }: { value: number | null; domain: Da
   const position = value == null ? null : domainPosition(value, domain);
   return (
     <span
-      className="relative block h-4 min-w-8 flex-1"
+      className="relative hidden h-4 min-w-8 flex-1 sm:block"
       role={value == null ? undefined : "meter"}
       aria-label={value == null ? undefined : label}
       aria-valuemin={value == null ? undefined : domain[0]}
@@ -369,9 +383,9 @@ function RotationRow({ player, mpgDomain }: { player: RotationPlayer; mpgDomain:
   const diff = rotationNumber(player.DIFF);
   return (
     <tr>
-      <th scope="row" className={cn(tableCell, "overflow-hidden text-ellipsis whitespace-nowrap font-normal text-ink")} title={name}>{name}</th>
+      <th scope="row" className={cn(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
       <td className={tableNumeric}>
-        <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(4rem,1fr)_4.5ch] sm:gap-3">
+        <span className="grid grid-cols-[4.5ch] items-center justify-end gap-2 sm:grid-cols-[3.5rem_4.5ch] sm:gap-3">
           <MinuteMark value={mpg} domain={mpgDomain} label={`${name} minutes per game`} />
           <span className="text-right text-ink-2">{mpg == null ? "-" : mpg.toFixed(1)}</span>
         </span>
@@ -421,17 +435,19 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
     <div className="min-w-0">
       <DataTable label={`${all.length} player rotation rows`} className="min-w-[19rem] table-fixed">
         <colgroup>
-          <col className="w-28 sm:w-36" />
           <col />
-          <col className="w-14" />
-          <col className="w-16" />
+          <col className="w-14 sm:w-28" />
+          <col className="w-12 sm:w-14" />
+          <col className="w-14 sm:w-16" />
         </colgroup>
         <thead>
           <tr>
             <th scope="col" className={tableHeadCell}>Player</th>
             <th scope="col" className={tableHeadNumeric}>
-              <span className="grid grid-cols-[minmax(2.5rem,1fr)_4.5ch] items-end gap-2 sm:gap-3">
-                <DataBarScale domain={mpgDomain} format={(value) => (Number.isInteger(value) ? String(value) : value.toFixed(1))} className="w-full" />
+              <span className="grid grid-cols-[4.5ch] items-end justify-end gap-2 sm:grid-cols-[3.5rem_4.5ch] sm:gap-3">
+                <span className="hidden sm:block">
+                  <DataBarScale domain={mpgDomain} format={(value) => (Number.isInteger(value) ? String(value) : value.toFixed(1))} showMidpoint={false} className="w-full" />
+                </span>
                 <span className="text-right leading-none">MPG</span>
               </span>
             </th>
