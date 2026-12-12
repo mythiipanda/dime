@@ -79,7 +79,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     return Response.json({ ok: true, revision: "revision" });
   }, async (host, dom) => {
     const openColumns = async () => {
-      const button = [...host.querySelectorAll<HTMLElement>("button")].find(candidate => /Columns\s*\d+ of \d+/.test(candidate.textContent ?? ""));
+      const button = host.querySelector<HTMLElement>("button[aria-label^=\"Columns,\"]");
       assert.ok(button, "columns menu trigger renders");
       await act(async () => button!.click());
     };
@@ -111,12 +111,13 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     assert.equal(host.querySelector('input[aria-label="Filter columns in this table"]'), null, "column filtering lives inside the columns popover rather than the toolbar");
     await openColumns();
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
+    assert.match(document.body.textContent!, /3 of 3 columns/, "the column count rides inside the columns popover rather than the toolbar trigger");
     assert.match(document.body.textContent!, /DECIMAL\(10,2\)/);
-    assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
+    assert.equal(host.querySelector("h1")?.textContent, "Advanced metrics"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
     assert.equal(host.querySelector('[aria-label="Back to all warehouse tables"]'), null, "the table switcher owns table escape without a duplicate header back-link");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
-    assert.equal(host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')?.getAttribute("aria-label"), "Warehouse table: Advanced", "the table switcher announces the natural table name rather than the warehouse slug");
+    assert.equal(host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')?.getAttribute("aria-label"), "Warehouse table: Advanced metrics", "the table switcher announces the natural table name rather than the warehouse slug");
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
     const emptyOption = tableOption("Empty");
     assert.equal(emptyOption?.title.includes("silver_empty"), false, "table picker metadata does not expose the raw slug");
