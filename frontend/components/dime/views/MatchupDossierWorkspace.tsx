@@ -280,9 +280,8 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
               <span>{payload.season}</span>
               {!dirty && objectId ? <span> · saved</span> : null}
               {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
-              <span aria-hidden className="text-ink-3"> ·</span>
             </p>
-            <QuietDetails label={mode === "compare" ? "Adjust custom comparison" : "Compare teams outside this game"} className="mt-0 min-w-0 open:w-full">
+            <QuietDetails label={mode === "compare" ? "Adjust comparison" : "Compare other teams"} className="mt-0 min-w-0 open:w-full">
               <div className="rounded-control bg-material-inset px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-meta text-ink-3">
                   <span>Comparing</span>
