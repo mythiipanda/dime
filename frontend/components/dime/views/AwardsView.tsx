@@ -201,7 +201,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   if (compactIdentity) {
     return (
       <span
-        className="block min-w-0 font-semibold leading-snug text-ui text-ink"
+        className="block min-w-0 truncate font-semibold leading-snug text-ui text-ink"
         title={`${candidate.player} · ${candidate.team}`}
       >
         {candidate.player}
@@ -215,7 +215,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
     >
       <span
         className={leader
-          ? "whitespace-normal font-head text-body font-bold leading-tight tracking-tight text-ink"
+          ? "whitespace-normal font-head text-lg font-bold leading-tight tracking-tight text-ink"
           : "whitespace-normal font-semibold leading-snug text-ui text-ink lg:whitespace-nowrap"}
       >
         {candidate.player}
@@ -258,7 +258,7 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={leader
-        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink"
+        ? "font-head text-[1.45rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink"
         : "text-body font-semibold leading-none tabular-nums text-ink-2"
       }>{scoreSigma(score)}</span>
     </div>
@@ -354,30 +354,39 @@ type CaseEdge =
   | { kind: "fragment"; fragment: CaseFragment }
   | { kind: "noise"; text: string };
 
-function selectCaseEdge(candidate: Candidate, columns: string[]): CaseEdge | null {
-  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
-  const outsideColumns = (fragment: CaseFragment) => !visibleStats.has(fragment.stat.trim().toLowerCase());
+function selectCaseEdge(candidate: Candidate): CaseEdge | null {
   const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
   const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
   const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
   const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
-  const parsedAgainst = candidate.case_against && !repeatAverage ? parseCaseAgainst(candidate.case_against) : null;
-  if (parsedFor && outsideColumns(parsedFor)) return { kind: "fragment", fragment: parsedFor };
-  const noiseFor = candidate.case_for && !parsedFor ? humanizeFallbackCase(candidate.case_for) : "";
+  if (parsedFor) return { kind: "fragment", fragment: parsedFor };
+  const noiseFor = candidate.case_for ? humanizeFallbackCase(candidate.case_for) : "";
+  const parsedAgainst = candidate.case_against ? parseCaseAgainst(candidate.case_against) : null;
   const noiseAgainst = candidate.case_against && !parsedAgainst && !repeatAverage ? humanizeFallbackCase(candidate.case_against) : "";
   const noise = noiseFor || noiseAgainst;
   if (noise) return { kind: "noise", text: noise };
   return null;
 }
 
-function CaseLine({ candidate, columns = [], className = "" }: { candidate: Candidate; columns?: string[]; className?: string }) {
+function CaseLine({ candidate, className = "" }: { candidate: Candidate; className?: string }) {
   if (!candidate.case_for && !candidate.case_against) return null;
-  const edge = selectCaseEdge(candidate, columns);
+  const edge = selectCaseEdge(candidate);
   if (!edge) return null;
   return (
     <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 xl:overflow-hidden ${className}`}>
       {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} /> : <span className="min-w-0 xl:truncate">{edge.text}</span>}
     </div>
+  );
+}
+
+function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
+  const label = displayStatLabel(stat);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+      <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
+      <span aria-hidden="true" className="text-meta leading-none text-ink-3 lg:mx-auto">—</span>
+      <span className="sr-only">{label} is not among {player}&apos;s three strongest drivers</span>
+    </span>
   );
 }
 
@@ -395,12 +404,12 @@ function LadderRow({ candidate, leader, displayRank, tied, columns }: {
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong" : "border-b border-line"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
       <div className="lg:row-span-2 lg:self-center">
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={40} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={leader ? 48 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
@@ -413,10 +422,10 @@ function LadderRow({ candidate, leader, displayRank, tied, columns }: {
           const driver = driverByStat.get(stat);
           return driver
             ? <DriverUnit key={stat} driver={driver} />
-            : <span key={stat} aria-hidden="true" />;
+            : <MissingDriverCell key={stat} stat={stat} player={candidate.player} />;
         })}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
+      <CaseLine candidate={candidate} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:mt-0" />
     </div>
   );
 }
@@ -462,7 +471,7 @@ function AwardRaceIndex({ boards, activeAward }: { boards: AwardBoard[]; activeA
       <div className="flex items-baseline px-1 pb-2">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
       </div>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2 xl:grid-cols-4 xl:gap-y-7">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 xl:gap-y-7">
         {groups.map(({ board, candidates }) => {
           const presentation = scorePresentation(candidates);
           const topScore = candidates[0]?.score;
@@ -506,7 +515,7 @@ function LadderInfoPopover() {
           Each bar is a z-score: how far that stat sits from the pool average, in standard deviations, on a −3σ to +3σ scale. The center tick marks the pool average.
         </p>
         <p className="text-ink-2">
-          Only each player's three strongest drivers are shown, strongest first.
+          Only each player's three strongest drivers are shown.
         </p>
         <p className="text-ink-2">
           The index combines the drivers into one number. Candidates with exactly equal index scores share a rank, marked with a T.
@@ -552,8 +561,11 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
               <LadderInfoPopover />
             </span>
           </div>
-          <div className="flex items-center justify-end border-b border-line px-1 py-0.5 lg:hidden">
-            <LadderInfoPopover />
+          <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 py-1">
+            <p className="min-w-0 text-meta leading-4 text-ink-3">
+              Bars: z-score vs pool average<span aria-hidden="true"> · </span><span className="whitespace-nowrap">— outside the three strongest drivers</span>
+            </p>
+            <span className="lg:hidden"><LadderInfoPopover /></span>
           </div>
           <LadderRow
             candidate={leader}
@@ -585,11 +597,11 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
           {winners.length > 0 ? (
             <div className="flex flex-col gap-1">
               <span className="text-meta leading-5 text-ink-3">Recent winners</span>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="flex flex-wrap gap-x-5 gap-y-0.5">
                 {winners.map((winner) => (
                   <div
                     key={`${winner.season}-${winner.player}`}
-                    className="flex min-w-0 items-baseline gap-x-2 whitespace-nowrap text-meta leading-6"
+                    className="flex min-w-0 max-w-full items-baseline gap-x-2 whitespace-nowrap text-meta leading-6"
                   >
                     <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
                     <span className="min-w-0 truncate font-semibold text-ink-2">{winner.player}</span>
@@ -782,7 +794,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           compact
           level={2}
           title="Award projections couldn't be loaded"
-          detail="Dime couldn't reach the live projections right now. Retrying reloads the same board."
+          detail="Dime couldn't reach the live projections right now."
           onRetry={() => setAttempt(current => current + 1)}
         />
       )}
